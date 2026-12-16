@@ -1,0 +1,192 @@
+import AppKit
+import SwiftUI
+
+/// 展开时直接使用岛的窗口。隐藏和紧凑时只在拖动靠近刘海时预备一个非激活窗口。
+/// 两种窗口共用一个原生接收者。只有 AppKit 确认拖动进入后，才显示对应模块的投放提示。
+@MainActor
+final class FileDropController: NSObject, NSWindowDelegate, NSDraggingDestination {
+    private let session: PanelSession
+    private let resolve: () -> (any FileDropReceiving)?
+    private let onEnd: (String?) -> Void
+    private var receiver: (any FileDropReceiving)?
+    private weak var panel: NSWindow?
+    private var panelRect: CGRect?
+    private(set) var transient: NSPanel?
+    private var watchdog: Task<Void, Never>?
+    private var sequence: Int?
+    private var prepared = false
+    private var deliveredSequence: Int?
+
+    var targetID: String? { receiver?.id }
+    var isActive: Bool { transient != nil || receiver != nil }
+
+    init(session: PanelSession, resolve: @escaping () -> (any FileDropReceiving)?,
+         onEnd: @escaping (String?) -> Void) {
+        self.session = session
+        self.resolve = resolve
+        self.onEnd = onEnd
+    }
+
+    static func dropRect(geometry: ScreenGeometry, panelRect: CGRect?) -> CGRect {
+        let screen = geometry.screenFrame
+        let height = max(148, screen.maxY - (panelRect?.minY ?? screen.maxY))
+        return CGRect(x: screen.midX - 205, y: screen.maxY - height, width: 410, height: height)
+    }
+
+    /// 库窗口的透明范围比岛大。仅在岛自身的屏幕矩形内接受文件。
+    func attach(to window: NSWindow?, rect: CGRect?) {
+        panelRect = rect
+        guard panel !== window else { return }
+        if let panel, panel.delegate === self {
+            panel.unregisterDraggedTypes()
+            panel.delegate = nil
+        }
+        panel = window
+        guard let window else { return }
+        window.delegate = self
+        window.registerForDraggedTypes([.fileURL])
+    }
+
+    /// 仅为候选窗口预留命中区域，绝不从全局拖动粘贴板取文件。
+    func arm(geometry: ScreenGeometry, panelRect: CGRect?) {
+        guard !isActive, !session.isExporting, resolve() != nil else { return }
+        let rect = Self.dropRect(geometry: geometry, panelRect: panelRect)
+        let window = NSPanel(contentRect: rect, styleMask: [.borderless, .nonactivatingPanel],
+                             backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.isOpaque = false
+        // 保留非零的背景覆盖，让 WindowServer 在投放提示出现前就能命中这个窗口。
+        window.backgroundColor = NSColor.black.withAlphaComponent(0.01)
+        window.hasShadow = false
+        window.hidesOnDeactivate = false
+        window.level = IslandWindowLevel.dropTarget
+        window.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary]
+        let prompt = PanelFileDrop(session: session, topInset: geometry.notchRect?.height ?? geometry.menubarHeight)
+        let host = NSHostingView(rootView: prompt)
+        host.sizingOptions = []
+        host.frame = NSRect(origin: .zero, size: rect.size)
+        window.contentView = host
+        window.delegate = self
+        window.registerForDraggedTypes([.fileURL])
+        transient = window
+        window.orderFrontRegardless()
+        Log.debug("file drop armed level=\(window.level.rawValue)")
+        watchForAbandonedDrag()
+    }
+
+    private func watchForAbandonedDrag() {
+        guard watchdog == nil else { return }
+        // 兜底只处理系统没有发结束通知的情况。松开按键并不等于取消投放。
+        watchdog = Task { [weak self] in
+            var idleTicks = 0
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(120))
+                guard !Task.isCancelled, let self, self.isActive else { return }
+                let released = NSEvent.pressedMouseButtons & 1 == 0
+                let outside = self.transient.map {
+                    !$0.frame.insetBy(dx: -32, dy: -40).contains(NSEvent.mouseLocation)
+                } ?? false
+                if self.sequence == nil && outside && !released {
+                    self.cancel()
+                    return
+                }
+                idleTicks = released ? idleTicks + 1 : 0
+                if idleTicks >= (self.prepared ? 40 : self.sequence == nil ? 3 : 8) {
+                    self.cancel()
+                    return
+                }
+            }
+        }
+    }
+
+    private func contains(_ sender: NSDraggingInfo) -> Bool {
+        guard let window = sender.draggingDestinationWindow else { return false }
+        let point = window.convertPoint(toScreen: sender.draggingLocation)
+        if let transient { return window === transient && transient.frame.contains(point) }
+        return window === panel && panelRect?.contains(point) == true
+    }
+
+    private func operation(_ sender: NSDraggingInfo) -> NSDragOperation {
+        guard !session.isExporting, contains(sender),
+              sender.draggingSequenceNumber != deliveredSequence,
+              sender.draggingSourceOperationMask.contains(.copy),
+              sender.draggingPasteboard.types?.contains(.fileURL) == true,
+              let target = resolve(), receiver == nil || receiver === target
+        else { return [] }
+        return .copy
+    }
+
+    func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        let operation = draggingUpdated(sender)
+        Log.debug("file drop candidate copy=\(sender.draggingSourceOperationMask.contains(.copy)) file=\(sender.draggingPasteboard.types?.contains(.fileURL) == true) inside=\(contains(sender))")
+        return operation
+    }
+
+    func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        guard operation(sender) == .copy, let target = resolve() else {
+            if sequence == sender.draggingSequenceNumber { finish(nil) }
+            return []
+        }
+        if sequence != sender.draggingSequenceNumber {
+            sequence = sender.draggingSequenceNumber
+            receiver = target
+            prepared = false
+            session.dropPrompt = .init(title: target.title, symbol: target.icon)
+            watchForAbandonedDrag()
+            Log.debug("file drop entered")
+        }
+        return .copy
+    }
+
+    func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        guard sequence == sender.draggingSequenceNumber, operation(sender) == .copy else { return false }
+        prepared = true
+        return true
+    }
+
+    func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        guard sequence == sender.draggingSequenceNumber, let receiver else { return false }
+        // 系统确认投放后指针可能已经移开。只复核接收者和会话，避免再按位置误判取消。
+        guard prepared, !session.isExporting, resolve() === receiver else { cancel(); return false }
+        deliveredSequence = sender.draggingSequenceNumber
+        let files = FileTransfer.read(sender.draggingPasteboard)
+        let success = !files.isEmpty && receiver.receiveFiles(files)
+        Log.debug("file drop delivered count=\(files.count) accepted=\(success)")
+        finish(success ? receiver.id : nil)
+        return success
+    }
+
+    func draggingExited(_ sender: NSDraggingInfo?) {
+        guard sender == nil || sender?.draggingSequenceNumber == sequence else { return }
+        cancel()
+    }
+
+    func draggingEnded(_ sender: NSDraggingInfo) {
+        guard sender.draggingSequenceNumber == sequence else { return }
+        cancel()
+    }
+
+    func cancel() { finish(nil) }
+
+    private func finish(_ deliveredID: String?) {
+        guard isActive else { return }
+        sequence = nil
+        prepared = false
+        receiver = nil
+        watchdog?.cancel()
+        watchdog = nil
+        session.dropPrompt = nil
+        if let window = transient {
+            transient = nil
+            window.ignoresMouseEvents = true
+            // AppKit 尚在发送 performDragOperation。等本轮返回后再撤掉接收窗口。
+            Task { @MainActor in
+                window.unregisterDraggedTypes()
+                window.delegate = nil
+                try? await Task.sleep(for: .seconds(IslandMotion.current.feedbackDuration))
+                window.orderOut(nil)
+            }
+        }
+        onEnd(deliveredID)
+    }
+}

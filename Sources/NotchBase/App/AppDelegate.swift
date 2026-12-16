@@ -1,0 +1,41 @@
+import AppKit
+
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    private var environment: AppEnvironment?
+    private let reopen = Notification.Name("dev.notchbase.app.showPreferences")
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        // Finder 与开发目录可能存在两份同标识的应用。让先启动的实例处理设置。
+        if let id = Bundle.main.bundleIdentifier,
+           NSRunningApplication.runningApplications(withBundleIdentifier: id).contains(where: {
+               $0.processIdentifier != ProcessInfo.processInfo.processIdentifier && !$0.isTerminated
+           }) {
+            DistributedNotificationCenter.default().postNotificationName(
+                reopen, object: nil, userInfo: nil, deliverImmediately: true
+            )
+            NSApp.terminate(nil)
+            return
+        }
+        DistributedNotificationCenter.default().addObserver(
+            self, selector: #selector(reopenSettings(_:)), name: reopen, object: nil
+        )
+        let environment = AppEnvironment()
+        self.environment = environment
+        environment.start()
+    }
+
+    /// 菜单栏图标隐藏时，也可从访达或聚焦搜索再次打开应用进入设置。
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        environment?.showSettings()
+        return false
+    }
+
+    func applicationDidBecomeActive(_ notification: Notification) {
+        environment?.refreshLoginStatus()
+    }
+
+    @objc private func reopenSettings(_ notification: Notification) {
+        environment?.showSettings()
+    }
+}

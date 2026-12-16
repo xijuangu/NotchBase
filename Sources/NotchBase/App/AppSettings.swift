@@ -1,0 +1,71 @@
+import Foundation
+
+/// 鼠标移到刘海区域时的行为。
+enum HoverMode: String, CaseIterable, Identifiable {
+    /// 显示紧凑提示，点击后展开。
+    case peek
+    /// 直接展开面板。
+    case expand
+    /// 不响应鼠标，只能从菜单栏展开。
+    case off
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .peek: "显示提示，点击后展开"
+        case .expand: "直接展开面板"
+        case .off: "不响应"
+        }
+    }
+}
+
+/// 用户偏好，直接存在 UserDefaults 里。
+@MainActor
+final class AppSettings: ObservableObject {
+    private enum Key {
+        static let hideDelay = "settings.hideDelay"
+        static let hoverDelay = "settings.hoverDelay"
+        static let leading = "settings.leading"
+        static let trailing = "settings.trailing"
+        static let hoverMode = "settings.hoverMode"
+        static let showStatusItem = "settings.showStatusItem"
+    }
+
+    static let hideDelays = [250, 500, 1000, 2000]
+    static let hoverDelays = [0, 150, 300, 500]
+
+    @Published var hideDelay: Int { didSet { defaults.set(hideDelay, forKey: Key.hideDelay) } }
+    @Published var hoverDelay: Int { didSet { defaults.set(hoverDelay, forKey: Key.hoverDelay) } }
+
+    /// nil 表示按模块顺序自动选取，空串表示使用默认提示，其余值是模块 ID。
+    @Published var leading: String? { didSet { defaults.set(leading, forKey: Key.leading) } }
+    @Published var trailing: String? { didSet { defaults.set(trailing, forKey: Key.trailing) } }
+
+    @Published var hoverMode: HoverMode {
+        didSet {
+            defaults.set(hoverMode.rawValue, forKey: Key.hoverMode)
+            // 关闭悬停后保留菜单入口，方便手动展开面板。
+            if hoverMode == .off, !showStatusItem { showStatusItem = true }
+        }
+    }
+
+    @Published var showStatusItem: Bool {
+        didSet { defaults.set(showStatusItem, forKey: Key.showStatusItem) }
+    }
+
+    private let defaults: UserDefaults
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        let hide = defaults.integer(forKey: Key.hideDelay)
+        let hover = defaults.integer(forKey: Key.hoverDelay)
+        hideDelay = Self.hideDelays.contains(hide) ? hide : 500
+        hoverDelay = Self.hoverDelays.contains(hover) ? hover : 0
+        leading = defaults.string(forKey: Key.leading)
+        trailing = defaults.string(forKey: Key.trailing)
+        self.hoverMode = defaults.string(forKey: Key.hoverMode).flatMap(HoverMode.init(rawValue:)) ?? .peek
+        let requested = defaults.object(forKey: Key.showStatusItem) as? Bool ?? true
+        self.showStatusItem = requested || (defaults.string(forKey: Key.hoverMode) == HoverMode.off.rawValue)
+    }
+}

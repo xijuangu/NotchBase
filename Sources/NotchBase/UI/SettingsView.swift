@@ -1,0 +1,194 @@
+import SwiftUI
+
+private enum PreferencesPage: String, CaseIterable {
+    case modules = "模块与页面"
+    case notch = "刘海与交互"
+    case general = "通用"
+
+    var symbol: String {
+        switch self {
+        case .modules: "square.grid.2x2"
+        case .notch: "rectangle.topthird.inset.filled"
+        case .general: "gearshape"
+        }
+    }
+}
+
+struct SettingsView: View {
+    @ObservedObject var settings: AppSettings
+    @ObservedObject var registry: ModuleRegistry
+    @ObservedObject var pageLayout: PageLayout
+    @ObservedObject var session: PanelSession
+    @ObservedObject var launchAtLogin: LaunchAtLogin
+    let version: String
+    let onPreview: () -> Void
+    let onQuit: () -> Void
+
+    @State private var page = PreferencesPage.modules
+    @Namespace private var selection
+    @Environment(\.islandMotion) private var motion
+    @Environment(\.colorScheme) private var scheme
+
+    private var accent: Color {
+        scheme == .dark ? .mint : Color(red: 0.015, green: 0.48, blue: 0.46)
+    }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            sidebar
+            Divider()
+            VStack(alignment: .leading, spacing: 0) {
+                HStack {
+                    Text(page.rawValue).font(.system(size: 21, weight: .bold))
+                        .contentTransition(.opacity)
+                        .animation(motion.feedback, value: page)
+                    Spacer()
+                    Button(action: onPreview) {
+                        Label(session.isPinned ? "收起面板" : "预览面板",
+                              systemImage: session.isPinned ? "chevron.up" : "rectangle.on.rectangle")
+                    }
+                    .controlSize(.regular)
+                    .contentTransition(.opacity)
+                    .animation(motion.feedback, value: session.isPinned)
+                    .help("展开并固定刘海面板，再点一次收起")
+                }
+                .padding(.horizontal, 28)
+                .padding(.top, 44)
+                .padding(.bottom, 22)
+                ZStack(alignment: .topLeading) {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 20) {
+                            switch page {
+                            case .modules: LayoutSettings(registry: registry, layout: pageLayout)
+                            case .notch: NotchSettings(settings: settings, registry: registry)
+                            case .general: general
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 28)
+                        .padding(.bottom, 26)
+                    }
+                    .scrollBounceBehavior(.basedOnSize)
+                    .id(page)
+                    .transition(motion.pageTransition)
+                }
+                .animation(motion.page, value: page)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(Color(nsColor: .windowBackgroundColor))
+        }
+        .tint(accent)
+        .toggleStyle(.switch)
+        .frame(minWidth: 690, minHeight: 480)
+        .ignoresSafeArea()
+    }
+
+    private var sidebar: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Image(nsImage: NSApp.applicationIconImage)
+                    .resizable().frame(width: 42, height: 42)
+                    .accessibilityHidden(true)
+                Text("NotchBase").font(.system(size: 16, weight: .bold, design: .rounded))
+            }
+            .padding(.top, 40)
+            .padding(.leading, 2)
+            .padding(.bottom, 20)
+
+            ForEach(PreferencesPage.allCases, id: \.self) { section in
+                let selected = page == section
+                Button { page = section } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: section.symbol)
+                            .font(.system(size: 14, weight: .medium))
+                            .frame(width: 20)
+                            .foregroundStyle(selected ? accent : .secondary)
+                        Text(section.rawValue)
+                            .font(.system(size: 13, weight: selected ? .semibold : .regular))
+                    }
+                    .padding(.horizontal, 10)
+                    .frame(maxWidth: .infinity, minHeight: 35, alignment: .leading)
+                    .background {
+                        if selected {
+                            RoundedRectangle(cornerRadius: 9).fill(accent.opacity(0.13))
+                                .matchedGeometryEffect(id: "section", in: selection)
+                        }
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(IslandPressStyle())
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+
+            Spacer()
+            HStack {
+                Text("v" + version).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                Spacer()
+                Button(action: onQuit) {
+                    Image(systemName: "power").frame(width: 24, height: 24)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+                .help("退出 NotchBase")
+                .accessibilityLabel("退出 NotchBase")
+                .keyboardShortcut("q", modifiers: .command)
+            }
+            .padding(.horizontal, 8)
+            .padding(.bottom, 15)
+        }
+        .padding(.horizontal, 12)
+        .frame(width: 180)
+        .animation(motion.page, value: page)
+        .background(.regularMaterial)
+    }
+
+    @ViewBuilder private var general: some View {
+        PreferenceGroup("启动与访问") {
+            PreferenceRow {
+                PreferenceToggle("登录时启动", isOn: Binding(
+                    get: { launchAtLogin.isEnabled || launchAtLogin.requiresApproval },
+                    set: { launchAtLogin.setEnabled($0) }))
+            }
+            if launchAtLogin.requiresApproval {
+                PreferenceRow {
+                    Text("请在系统设置的「登录项与扩展」中允许 NotchBase。").font(.caption)
+                    Spacer()
+                    Button("打开登录项") { launchAtLogin.openSettings() }
+                }
+            }
+            if let message = launchAtLogin.errorMessage {
+                PreferenceRow { Text(message).font(.caption).foregroundStyle(.red) }
+            }
+            Divider()
+            PreferenceRow {
+                PreferenceToggle("显示菜单栏图标", isOn: $settings.showStatusItem)
+                    .disabled(settings.hoverMode == .off)
+            }
+        }
+        Text(settings.hoverMode == .off
+             ? "已关闭悬停响应，菜单栏图标将保留，方便随时展开面板。"
+             : "再次从「应用程序」打开 NotchBase，即可回到设置。")
+            .font(.callout).foregroundStyle(.secondary)
+
+        PreferenceGroup("关于") {
+            PreferenceRow {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("NotchBase").fontWeight(.semibold)
+                    Text("版本 \(version) · macOS 14 及以上").font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button("在访达中显示") {
+                    NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
+                }
+            }
+            Divider()
+            PreferenceRow {
+                Text("DynamicNotchKit 1.1.0").foregroundStyle(.secondary)
+                Spacer()
+                if let license = Bundle.main.url(forResource: "DynamicNotchKit-LICENSE", withExtension: "txt") {
+                    Button("查看许可") { NSWorkspace.shared.open(license) }
+                }
+            }
+        }
+    }
+}

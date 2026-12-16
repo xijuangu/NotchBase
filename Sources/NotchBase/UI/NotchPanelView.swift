@@ -1,0 +1,120 @@
+import SwiftUI
+
+struct NotchPanelView: View {
+    @ObservedObject var registry: ModuleRegistry
+    @ObservedObject var pageLayout: PageLayout
+    @ObservedObject var session: PanelSession
+    let onOpenSettings: () -> Void
+    let onCollapse: () -> Void
+    let onResize: () -> Void
+
+    @Environment(\.islandMotion) private var motion
+    @Namespace private var pageIndicator
+    private var currentPage: Int { pageLayout.currentPage }
+    private var modules: [any NotchModule] {
+        pageLayout.visibleModules(in: registry)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            header
+            ViewThatFits(in: .vertical) {
+                cards.fixedSize(horizontal: false, vertical: true)
+                ScrollViewReader { reader in
+                    ScrollView { cards }
+                        .frame(height: session.contentLimit)
+                        .onChange(of: session.revealRequest, initial: true) {
+                            if let id = session.revealRequest?.moduleID {
+                                reader.scrollTo(id, anchor: .top)
+                            }
+                        }
+                }
+            }
+            .frame(maxHeight: session.contentLimit, alignment: .top)
+            .id(currentPage)
+            .animateChange(.layout, for: modules.map(\.id))
+            .transition(motion.pageTransition)
+            .animation(motion.page, value: currentPage)
+            .modifier(IslandContentHeight(motion: motion))
+        }
+        .frame(width: 380, alignment: .leading)
+        .fixedSize(horizontal: false, vertical: true)
+        .foregroundStyle(.white)
+        .environment(\.colorScheme, .dark)
+        .environmentObject(session)
+        .overlay { PanelFileDrop(session: session) }
+        .contentShape(Rectangle())
+        .onGeometryChange(for: CGSize.self, of: \.size) { _ in onResize() }
+    }
+
+    private var header: some View {
+        HStack(spacing: 6) {
+            NotchMark(width: 16, height: 5)
+            Text("NotchBase").font(.system(size: 13, weight: .semibold, design: .rounded))
+            Spacer()
+            if pageLayout.pageCount > 1 {
+                pageStrip.animation(motion.page, value: currentPage)
+            }
+            Spacer()
+            IconButton(systemName: session.isPinned ? "pin.fill" : "pin",
+                       accessibilityLabel: session.isPinned ? "取消固定" : "固定面板",
+                       active: session.isPinned) { session.isPinned.toggle() }
+            IconButton(systemName: "gearshape", accessibilityLabel: "设置", action: onOpenSettings)
+            IconButton(systemName: "chevron.up", accessibilityLabel: "收起", action: onCollapse)
+        }
+    }
+
+    private var pageStrip: some View {
+        HStack(spacing: 0) {
+            ForEach(0..<pageLayout.pageCount, id: \.self) { index in
+                let selected = index == currentPage
+                Button { pageLayout.setCurrentPage(index) } label: {
+                    Circle()
+                        .fill(.white.opacity(selected ? 0 : 0.38))
+                        .frame(width: 5, height: 5)
+                        .overlay {
+                            if selected {
+                                Capsule().fill(.mint).frame(width: 14, height: 5)
+                                    .matchedGeometryEffect(id: "selection", in: pageIndicator)
+                            }
+                        }
+                        .frame(width: 21, height: 24)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(IslandPressStyle())
+                .help("第 \(index + 1) 页")
+                .accessibilityLabel("第 \(index + 1) 页")
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var cards: some View {
+        if modules.isEmpty {
+            EmptyStateView(hasOtherPages: !registry.enabledModules.isEmpty,
+                           hasRegisteredModules: !registry.modules.isEmpty, onOpenSettings: onOpenSettings)
+        } else {
+            VStack(spacing: 8) {
+                ForEach(modules, id: \.id) { module in ModuleCardView(module: module).id(module.id) }
+            }
+        }
+    }
+}
+
+/// 只插值卡片容器的可见高度。模块按自己的自然尺寸布局，采样、按钮等内部更新不继承动画。
+private struct IslandContentHeight: ViewModifier {
+    let motion: IslandMotion
+    @State private var height: CGFloat?
+
+    func body(content: Content) -> some View {
+        content
+            .fixedSize(horizontal: false, vertical: true)
+            .onGeometryChange(for: CGFloat.self, of: \.size.height) { next in
+                guard next > 0, height != next else { return }
+                withAnimation(height == nil ? nil : motion.resize) { height = next }
+            }
+            .frame(height: height, alignment: .top)
+            .clipped()
+    }
+}

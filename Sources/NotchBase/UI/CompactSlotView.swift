@@ -1,0 +1,61 @@
+import SwiftUI
+
+enum CompactSide {
+    case leading, trailing
+}
+
+/// 自动模式沿用模块声明的默认侧；显式选择时也可把指示移到另一侧。
+@MainActor
+struct CompactContent {
+    let moduleID: String
+    let indicator: AnyView
+
+    static func view(_ module: any NotchModule, side: CompactSide, allowOpposite: Bool) -> AnyView? {
+        switch side {
+        case .leading:
+            return module.makeCompactLeadingView() ?? (allowOpposite ? module.makeCompactTrailingView() : nil)
+        case .trailing:
+            return module.makeCompactTrailingView() ?? (allowOpposite ? module.makeCompactLeadingView() : nil)
+        }
+    }
+
+    static func resolve(_ modules: [any NotchModule], settings: AppSettings, side: CompactSide) -> CompactContent? {
+        let selected = side == .leading ? settings.leading : settings.trailing
+        let opposite = side == .leading ? settings.trailing : settings.leading
+        if let selected {
+            guard let module = modules.first(where: { $0.id == selected }) else { return nil }
+            return view(module, side: side, allowOpposite: true).map { CompactContent(moduleID: module.id, indicator: $0) }
+        }
+        for module in modules where module.id != opposite {
+            if let indicator = view(module, side: side, allowOpposite: false) {
+                return CompactContent(moduleID: module.id, indicator: indicator)
+            }
+        }
+        return nil
+    }
+}
+
+struct CompactSlotView: View {
+    @ObservedObject var registry: ModuleRegistry
+    @ObservedObject var settings: AppSettings
+    let side: CompactSide
+
+    var body: some View {
+        let content = CompactContent.resolve(registry.enabledModules, settings: settings, side: side)
+        ZStack {
+            if let content {
+                content.indicator.id(content.moduleID).transition(.opacity)
+            } else if side == .leading {
+                NotchMark(width: 10, height: 4)
+            } else {
+                Image(systemName: "chevron.down").accessibilityLabel("展开面板")
+            }
+        }
+        .animateChange(.feedback, for: content?.moduleID)
+        .font(.system(size: 11, weight: .semibold))
+        .foregroundStyle(.white.opacity(0.85))
+        // 两侧始终等宽，避免库横向平移面板。
+        .frame(width: 16, height: 16)
+        .padding(side == .leading ? .trailing : .leading, 8)
+    }
+}

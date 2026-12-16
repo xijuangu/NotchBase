@@ -1,0 +1,17 @@
+# 个人模块仅参与显式的本机构建
+/LocalModules/
+
+# 构建产物与依赖缓存
+.build/
+build/
+.deps/
+.verify/
+
+# Xcode / SwiftPM 本地状态
+.swiftpm/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+
+# macOS
+.DS_Store
