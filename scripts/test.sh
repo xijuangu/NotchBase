@@ -29,3 +29,11 @@ run_check RuntimeChecks "${base[@]}" "${settings[@]}" \
 run_check ModuleChecks "${base[@]}" "${builtins[@]}"
 run_check BuiltInChecks "${base[@]}" "${builtins[@]}"
 ./scripts/test_sdk.sh
+
+# 六张卡片使用隔离的工作区、时间、系统权限与设备替身，无需 SwiftTerm 或实际授权。
+for module in QuickAccess TextShelf Battery FocusTimer Calendar Music; do
+    run_check "${module}Checks" "${base[@]}" \
+        Sources/NotchBase/Core/{PanelSession,IslandMotion}.swift \
+        Sources/NotchBase/UI/{IconButton,NotchButton,PreferenceControls}.swift \
+        "Sources/NotchBase/Extras/${module}Module.swift"
+done

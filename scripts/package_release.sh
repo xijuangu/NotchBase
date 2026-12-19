@@ -35,7 +35,9 @@ copy="$stage/$base/NotchBase.app"
 ditto --norsrc --noextattr --noacl "$app" "$copy"
 cp LICENSE NOTICE THIRD_PARTY_NOTICES.txt "$stage/$base/"
 if [[ "$kind" == notarized ]]; then
-    codesign --force --options runtime --timestamp --sign "$NOTCHBASE_SIGN_IDENTITY" "$copy"
+    codesign --force --options runtime --timestamp --entitlements App/NotchBase.entitlements \
+        --sign "$NOTCHBASE_SIGN_IDENTITY" "$copy"
+    python3 scripts/verify_entitlements.py "$copy"
     codesign --verify --deep --strict "$copy"
     ditto -c -k --keepParent "$copy" "$stage/submit.zip"
     xcrun notarytool submit "$stage/submit.zip" --keychain-profile "$NOTCHBASE_NOTARY_PROFILE" \

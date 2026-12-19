@@ -14,7 +14,7 @@ final class ModuleEditor: NSObject, ModuleEditorPresenting, NSWindowDelegate {
             window.makeKeyAndOrderFront(nil)
             return false
         }
-        let root = content.padding(20).frame(minWidth: 320, maxWidth: 640)
+        let root = content.padding(20).frame(minWidth: 320)
             .onExitCommand { [weak self] in self?.close(owner: owner) }
         let host = NSHostingController(rootView: root)
         let panel = EditorPanel(contentViewController: host)
@@ -25,8 +25,8 @@ final class ModuleEditor: NSObject, ModuleEditorPresenting, NSWindowDelegate {
         panel.delegate = self
         panel.contentMinSize = NSSize(width: 320, height: 110)
         let size = host.view.fittingSize
-        panel.setContentSize(NSSize(width: min(640, max(320, size.width)),
-                                    height: min(480, max(110, size.height))))
+        panel.setContentSize(NSSize(width: min(960, max(320, size.width)),
+                                    height: min(640, max(110, size.height))))
         panel.center()
         self.owner = owner
         window = panel

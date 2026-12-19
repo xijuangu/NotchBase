@@ -19,7 +19,7 @@ main.swift → AppDelegate → AppEnvironment
   └─ StatusItemController + SettingsWindowController
 ```
 
-- [应用入口](../Sources/NotchBase/App/AppEnvironment.swift)注册基础模块、个人构建的扩展和显式请求的开发样例。菜单栏、设置和面板共享实例。`LSUIElement` 与 `.accessory` 让应用驻留菜单栏。重复启动时由现有实例打开设置。
+- [应用入口](../Sources/NotchBase/App/AppEnvironment.swift)注册基础模块、个人构建的扩展、[可选模块](../Sources/NotchBase/Extras/ExtraModules.swift)和显式请求的开发样例。菜单栏、设置和面板共享实例。`LSUIElement` 与 `.accessory` 让应用驻留菜单栏。重复启动时由现有实例打开设置。
 - [SDK](../SDK/Sources/NotchBaseSDK/ModuleAPI.swift)只包含公开协议、类型和[偏好存储](../SDK/Sources/NotchBaseSDK/SettingsStore.swift)。宿主和个人扩展链接同一份协议。应用内保留旧类型名，原模块可以沿用原有注册方式。
 - [注册表](../Sources/NotchBase/Modules/ModuleRegistry.swift)只接受唯一且非空的标识。它管理开关、顺序和可见性。布局、模块接口及业务数据互相独立。两个基础模块都停用时仍可进入设置。
 - [运行时](../Sources/NotchBase/Modules/ModuleRuntime.swift)为每张卡片提供绑定自身标识的宿主入口。打开菜单时生成操作快照，点击时重新解析模块和操作。停用时关闭所属编辑窗口，退出时停止任务并保留开关。
@@ -42,10 +42,18 @@ main.swift → AppDelegate → AppEnvironment
 
 [窗口驱动](../Sources/NotchBase/Core/PanelWindowDriver.swift)封装 DynamicNotchKit 1.1.0。实际交互范围由 `contentView.fittingSize`、屏幕位置和 6 pt 容差计算。尺寸变化后在下一轮布局刷新。指针在外部、拖出或正在收起时让透明窗口穿透。
 
-1. 仅对窗口库的 `DynamicNotchPanel` 子类覆盖 `canBecomeKey`。普通卡片不获取键盘焦点。需要文字输入时，由用户点击快捷操作并在这次同步调用内请求独立的 `ModuleEditor`。同时只允许一个编辑器，同一模块再次请求会保留原草稿。
+1. 仅对窗口库的 `DynamicNotchPanel` 子类覆盖 `canBecomeKey`。普通卡片不获取键盘焦点。需要文字输入时，由用户点击快捷操作或卡片内绑定的操作，再在这次同步调用内请求独立的 `ModuleEditor`。同时只允许一个编辑器，同一模块再次请求会保留原草稿。
 2. 窗口库会在屏幕变化时重建主屏窗口。驱动只观察当前实例，清理隐藏时的多余窗口。可见时恢复窗口层级、命中范围和投放代理，避免新窗口遮住系统拖动图像。
 3. 开始关闭时由驱动暂存旧窗口控制器，并让旧视图继续观察形状动画。解除与库的窗口关联后调用 `hide()`，用连续时钟按动画期限回收，避免等待被遮挡窗口的透明度回调。退出时同时回收正在关闭的窗口。
 4. [IslandMotion](../Sources/NotchBase/Core/IslandMotion.swift)统一开合、翻页、按压和数据变化。默认展开 360 ms、形态转换和收起 300 ms，最后 50 ms 淡出边缘。开启减弱动态效果时缩短开合，取消位移翻页、按压缩放、列表重排和采样动画。
+
+## 可选模块与编辑窗口
+
+[模块卡片](../Sources/NotchBase/UI/ModuleCardView.swift)将自身的标识绑定到操作入口。设置与菜单使用相同的运行时。呈现编辑器之前重新检查启用状态、操作标识和当前请求者。独立 SDK 的协议保持兼容。应用内部的 `ModuleWithTemporaryWork` 提供停用和退出前的提示文案。
+
+[终端会话](../Sources/NotchBase/Extras/TerminalSession.swift)持有 SwiftTerm 视图和子进程。视图离开窗口时仍可处理输出，挂回时继续使用原有的 PTY。新建会话才启动 shell。关窗、停用和结束标签各有不同的生命周期。用户粘贴时才读取通用剪贴板，终端转义序列无法借此访问剪贴板。
+
+[可选模块设计](EXTRAS.md)列出各自的数据寿命。电池仅在可见时监听变化。日历和音乐需要显式连接，隐藏后停止刷新并清除详情。计时使用单调时钟，隐藏后只在到期时唤醒。停用会结束会话并取消任务。
 
 ## 模块、布局与资源
 
@@ -57,7 +65,7 @@ main.swift → AppDelegate → AppEnvironment
 
 ## 偏好和升级
 
-保留 `dev.notchbase.app` 作为应用标识，标准版和个人版共享本机偏好。重新排序时保留当前构建没有注册的模块位置。
+保留 `dev.notchbase.app` 作为应用标识，标准版和个人版共享本机偏好。在「已启用」调整顺序会跳过停用项，同时保留当前构建没有注册的模块位置。
 
 | 键 | 含义与缺省行为 |
 | --- | --- |
@@ -67,6 +75,7 @@ main.swift → AppDelegate → AppEnvironment
 | `settings.leading`、`settings.trailing` | 缺失为自动，空串为默认提示，其他值为模块 ID。 |
 | `modules.enabledOverrides`、`modules.order` | 显式开关与用户排序。新模块排在已排序模块之后。 |
 | `modules.options.<模块 ID>` | 独立模块的 Codable 配置。重置时仅移除此键。业务数据由模块自行管理。 |
+| `modules.data.quick-access.entries` | 常用入口列表，只存选定的本机路径与标识，独立于显示偏好。 |
 | `pages.count`、`pages.assignments` | 1–6 页，内部索引从 0 开始。缩减页数会把被移除页面的模块并入末页。 |
 | `pages.remember`、`pages.last` | 默认每次从首页开始。用户启用记忆后恢复上次浏览页。 |
 
@@ -81,9 +90,9 @@ main.swift → AppDelegate → AppEnvironment
 
 ## 构建边界
 
-标准构建只编译 `Sources/NotchBase/` 和 `SDK/Sources/NotchBaseSDK/` 下的宿主及 SDK 源码，链接固定版本的窗口库。只在 `--local` 构建中加入 `LocalModules/Sources/` 与 `NOTCHBASE_LOCAL`，产物单独存放在 `build/local/`，带有 `NotchBaseLocalBuild` 标记。模块在同一进程运行，请只接入可信代码。
+标准构建只编译 `Sources/NotchBase/` 和 `SDK/Sources/NotchBaseSDK/` 下的宿主及 SDK 源码，链接固定版本的 DynamicNotchKit 和 SwiftTerm。只在 `--local` 构建中加入 `LocalModules/Sources/` 与 `NOTCHBASE_LOCAL`，产物单独存放在 `build/local/`，带有 `NotchBaseLocalBuild` 标记。模块在同一进程运行，请只接入可信代码。
 
-[构建脚本](../scripts/build_app.sh)优先使用完整 Xcode 的 SwiftPM。命令行兼容构建从固定提交导出临时副本，用 `EnvironmentKey` 替换 `@Entry`，移除 `#Preview` 并适配 `onChange`。两条路径都校验依赖版本。标准构建输入摘要用于发现过期构建，下载件另有 SHA-256，详见[测试与发布](RELEASING.md)。
+[构建脚本](../scripts/build_app.sh)优先使用完整 Xcode 的 SwiftPM。命令行兼容构建从固定提交导出临时副本，用 `EnvironmentKey` 替换 `@Entry`，移除 `#Preview` 并适配 `onChange`。[终端兼容脚本](../scripts/build_terminal.sh)导出固定提交并生成上游构建插件的版本常量，按提交、脚本、目标和工具链缓存编译结果。两条路径都校验依赖版本。标准构建输入摘要用于发现过期构建，下载件另有 SHA-256，详见[测试与发布](RELEASING.md)。
 
 ## 诊断
 

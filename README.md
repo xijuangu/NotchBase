@@ -4,9 +4,9 @@
 
 把指针移到屏幕顶部，就能看到你选的状态和卡片。小到刘海两侧各显示什么，大到跨屏唤起、分页和模块的独立偏好，都可以自己决定。开发者用 SwiftUI 写卡片，窗口、动画、布局、拖放和生命周期由 NotchBase 统一管理。
 
-**1.0.0** · macOS 14+ · Swift 6 · SwiftUI + AppKit · [Apache-2.0](LICENSE)
+**1.1.0** · macOS 14+ · Swift 6 · SwiftUI + AppKit · [Apache-2.0](LICENSE)
 
-[上手与升级](docs/USAGE.md) · [多显示器](docs/DISPLAYS.md) · [模块开发](docs/MODULES.md) · [架构](docs/ARCHITECTURE.md) · [测试与分发](docs/RELEASING.md) · [路线图](docs/ROADMAP.md)
+[上手与升级](docs/USAGE.md) · [可选模块](docs/EXTRAS.md) · [多显示器](docs/DISPLAYS.md) · [模块开发](docs/MODULES.md) · [架构](docs/ARCHITECTURE.md) · [测试与分发](docs/RELEASING.md) · [路线图](docs/ROADMAP.md)
 
 <p align="center">
   <img src="docs/notchbase-default.png" width="412" alt="展开的默认面板，上方为 CPU 与内存，下方为文件中转">
@@ -20,6 +20,19 @@
 | --- | --- |
 | [CPU 与内存](Sources/NotchBase/BuiltIn/SystemMonitorModule.swift) | 查看总负载、核心占用和内存构成。刷新间隔可调，卡片和紧凑指示都隐藏后暂停采样。 |
 | [文件中转](Sources/NotchBase/BuiltIn/FileShelfModule.swift) | 拖入文件或文件夹，再单独或批量拖到另一个应用。仅在内存里暂存引用，退出后清空列表，原件保留。 |
+
+## 按需添加
+
+打开「设置 → 模块与页面 → 可添加」，启用需要的卡片。七个[可选模块](docs/EXTRAS.md)都有独立设置，首次启动时全部关闭。
+
+- **项目终端、常用入口、文字暂存**　从刘海回到仍在运行的 zsh 会话，打开常用项目，或在窗口之间带走一段保留缩进的代码。
+- **专注计时、电池状态、日历日程、音乐控制**　安排下一轮专注，查看续航，浏览月历，按需连接日程或已运行的播放器。
+
+<p align="center">
+  <img src="docs/notchbase-modules.png" width="800" alt="七张可选卡片的外观示例，使用演示数据">
+</p>
+
+上图将卡片并排展示，使用演示数据。实际面板按你的排序和分页显示。[查看双标签终端和键盘操作](docs/EXTRAS.md#项目终端)。
 
 ## 按自己的习惯配置
 
@@ -42,7 +55,7 @@
 
 已公开的下载件见 [GitHub Releases](https://github.com/xijuangu/NotchBase/releases)。请按实际版本选择架构并核对校验值。[使用指南](docs/USAGE.md) 包含本地包的安装、升级和回退方法。
 
-从这份源码构建需要 Swift 6、macOS SDK、Git 和 Python 3。首次构建会获取固定版本的 DynamicNotchKit。进入仓库根目录后运行以下命令。
+从这份源码构建需要 Swift 6、macOS SDK、Git 和 Python 3。首次构建会获取固定版本的 DynamicNotchKit 和 SwiftTerm。进入仓库根目录后运行以下命令。
 
 ```bash
 ./scripts/test.sh
@@ -79,4 +92,4 @@ open build/NotchBase.app --args --settings
 
 [更新记录](CHANGELOG.md) · [反馈问题](https://github.com/xijuangu/NotchBase/issues) · [署名](NOTICE)
 
-Copyright 2026 xijuangu。NotchBase 采用 [Apache License 2.0](LICENSE)。[DynamicNotchKit 1.1.0](https://github.com/mrkai77/DynamicNotchKit/tree/1.1.0) 的 MIT 许可收录在[第三方许可](THIRD_PARTY_NOTICES.txt)中。
+Copyright 2026 xijuangu。NotchBase 采用 [Apache License 2.0](LICENSE)。[DynamicNotchKit 1.1.0](https://github.com/mrkai77/DynamicNotchKit/tree/1.1.0) 和 [SwiftTerm 1.21.0](https://github.com/migueldeicaza/SwiftTerm/tree/v1.21.0) 的 MIT 许可收录在[第三方许可](THIRD_PARTY_NOTICES.txt)中。

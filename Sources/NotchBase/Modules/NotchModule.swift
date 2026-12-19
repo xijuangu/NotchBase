@@ -10,3 +10,14 @@ public typealias ModuleActionProviding = NotchBaseSDK.ModuleActionProviding
 public typealias ModuleHost = NotchBaseSDK.ModuleHost
 public typealias HostedModule = NotchBaseSDK.HostedModule
 #endif
+
+@MainActor
+protocol ModuleWithTemporaryWork: NotchModule {
+    /// 只有停用会丢失当前工作时才提示。
+    var disableWarning: String? { get }
+    var quitWarning: String? { get }
+}
+
+extension ModuleWithTemporaryWork {
+    var quitWarning: String? { nil }
+}

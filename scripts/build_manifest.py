@@ -17,7 +17,8 @@ def check(condition, message):
 
 def manifest():
     inputs = [INFO, ROOT / "Package.swift", ROOT / "App/NotchBase.icns",
-              ROOT / "scripts/build_app.sh", ROOT / "scripts/build_manifest.py"]
+              ROOT / "scripts/build_app.sh", ROOT / "scripts/build_terminal.sh",
+              ROOT / "App/NotchBase.entitlements", ROOT / "scripts/build_manifest.py"]
     for folder in ("Sources/NotchBase", "SDK/Sources/NotchBaseSDK"):
         inputs.extend((ROOT / folder).rglob("*.swift"))
     digest = hashlib.sha256()

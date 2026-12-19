@@ -30,7 +30,7 @@ final class AppEnvironment {
         pageLayout: pageLayout,
         session: coordinator.session,
         launchAtLogin: launchAtLogin,
-        version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0.0",
+        version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.1.0",
         onPreview: { [weak self] in self?.coordinator.togglePreview() },
         onPreviewPage: { [weak self] page in
             self?.coordinator.showPinned()
@@ -50,6 +50,9 @@ final class AppEnvironment {
         statusItem.start()
         coordinator.start()
         runtime.connect()
+        coordinator.session.performAction = { [weak runtime] id, action in
+            runtime?.perform(.init(moduleID: id, actionID: action)) ?? false
+        }
 
         if CommandLine.arguments.contains("--settings") { showSettings() }
         switch LaunchArguments().showPanel {
@@ -57,6 +60,10 @@ final class AppEnvironment {
         case .expanded: coordinator.showPinned(.expanded)
         case nil: break
         }
+    }
+
+    var quitWarnings: [String] {
+        registry.enabledModules.compactMap { ($0 as? any ModuleWithTemporaryWork)?.quitWarning }
     }
 
     func stop() {
@@ -76,6 +83,7 @@ final class AppEnvironment {
         #if NOTCHBASE_LOCAL
         LocalModules.register(in: registry)
         #endif
+        ExtraModules.register(in: registry)
         if CommandLine.arguments.contains("--example-module") { registry.register(ExampleModule()) }
     }
 }

@@ -35,6 +35,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         environment?.refreshLoginStatus()
     }
 
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard let warnings = environment?.quitWarnings, !warnings.isEmpty else { return .terminateNow }
+        let alert = NSAlert()
+        alert.messageText = "退出 NotchBase？"
+        alert.informativeText = warnings.joined(separator: "\n")
+        alert.addButton(withTitle: "取消")
+        alert.addButton(withTitle: "退出")
+        return alert.runModal() == .alertSecondButtonReturn ? .terminateNow : .terminateCancel
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
         environment?.stop()
         DistributedNotificationCenter.default().removeObserver(self)

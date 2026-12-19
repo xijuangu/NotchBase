@@ -72,10 +72,11 @@ final class ModuleRegistry: ObservableObject {
     }
 
     /// 同一份顺序用于设置、展开态和自动选择的紧凑指示。新模块默认排在已排序模块后面。
-    func move(_ module: any NotchModule, by delta: Int) {
-        guard let i = modules.firstIndex(where: { $0.id == module.id }),
-              delta == 1 || delta == -1, modules.indices.contains(i + delta) else { return }
-        modules.swapAt(i, i + delta)
+    func move(_ module: any NotchModule, by delta: Int, enabledOnly: Bool = false) {
+        let positions = modules.indices.filter { !enabledOnly || enabledIDs.contains(modules[$0].id) }
+        guard let i = positions.firstIndex(where: { modules[$0] === module }),
+              delta == 1 || delta == -1, positions.indices.contains(i + delta) else { return }
+        modules.swapAt(positions[i], positions[i + delta])
         // 标准版看不到某些个人扩展，调整排序时保留这些扩展的原位置。
         let known = Set(modules.map(\.id))
         var reordered = modules.map(\.id).makeIterator()

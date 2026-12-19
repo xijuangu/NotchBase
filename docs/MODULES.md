@@ -45,6 +45,8 @@ open build/local/NotchBase.app --args --settings
 2. 拖入一段选中的文字，确认提示指向「字符统计」后松手。面板会定位到卡片。
 3. 通过「快捷操作」选择该模块的「输入文字…」，试用编辑窗口。也可选择「显示统计」短暂查看结果。
 
+若同时启用了「文字暂存」，先切到样例所在页并将样例排在其他文字接收者之前。投放提示中的卡片名称决定本次交付目标。
+
 普通 `./scripts/build_app.sh` 和根目录的 `swift build` 都不加载 `LocalModules/`。注册入口由个人版宿主提供，外部模块包本身无需导入 `ModuleRegistry`。
 
 ## 在独立包中开发
@@ -156,6 +158,8 @@ var moduleActions: [ModuleAction] {
     }]
 }
 ```
+
+应用内置的[文字暂存](../Sources/NotchBase/Extras/TextShelfModule.swift)与[项目终端](../Sources/NotchBase/Extras/TerminalModule.swift)还通过卡片内的 `performModuleAction` 触发同一套操作。该环境值属于应用内部实现。独立 SDK 模块使用公开的快捷操作接口。
 
 需要控制展示的模块再实现 `HostedModule`。通过 `connect(to:)` 获取与当前模块绑定的 `ModuleHost`，保存在 `private weak var host: (any ModuleHost)?` 中。每次请求都应允许宿主拒绝。
 

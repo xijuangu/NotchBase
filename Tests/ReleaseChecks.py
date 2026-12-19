@@ -64,6 +64,10 @@ with zipfile.ZipFile(zip_path) as archive:
     require(binary == (app / "Contents/MacOS/NotchBase").read_bytes(), "压缩包二进制不匹配")
     require(all(s in binary for s in [b"SystemMonitorModule", b"FileShelfModule", b"ModuleRuntime"]),
             "缺少基础模块或宿主")
+    for module in ("QuickAccess", "TextShelf", "Terminal", "FocusTimer", "Battery", "Calendar", "Music"):
+        require((module + "Module").encode() in binary, "缺少可选模块 " + module)
+    require(b"SwiftTerm" in binary and b"SwiftTerm 1.21.0" in (root / "THIRD_PARTY_NOTICES.txt").read_bytes(),
+            "缺少终端库或授权声明")
     require(b"LocalModules" not in binary and b"NotchBaseLocalBuild" not in binary, "含有个人构建代码")
 
 
@@ -71,10 +75,17 @@ with tempfile.TemporaryDirectory(dir=root / "build") as scratch:
     copy = Path(scratch) / app.name
     shutil.copytree(app, copy)
     validate(copy)
+    # 仅在临时副本上验证强化运行时的权限回读，无证书、网络或公证操作。
+    check_entitlements = ["python3", root / "scripts/verify_entitlements.py", copy]
+    subprocess.run(["codesign", "--force", "--options", "runtime", "--timestamp=none",
+                    "--entitlements", root / "App/NotchBase.entitlements", "--sign", "-", copy],
+                   check=True, capture_output=True)
+    subprocess.run(["codesign", "--verify", "--deep", "--strict", copy], check=True)
+    subprocess.run(check_entitlements, check=True)
     plist = copy / "Contents/Info.plist"
     plist.write_bytes(plistlib.dumps(dict(info, NotchBaseLocalBuild=True)))
     require("个人构建" in validate(copy, False), "未拦截个人标识")
     shutil.copy2(app / "Contents/Info.plist", plist)
     (copy / "Contents/Resources/Source.sha256").write_text("0" * 64)
     require("源码与构建不一致" in validate(copy, False), "未拦截过期构建")
-print(f"发布检查通过 · {version} {machine} · 临时签名、完整清单、个人标记、输入一致性、许可和 SHA-256")
+print(f"发布检查通过 · {version} {machine} · 临时签名、权限回读、完整清单、个人标记、输入一致性、许可和 SHA-256")

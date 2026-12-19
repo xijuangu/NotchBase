@@ -1,0 +1,31 @@
+#!/bin/bash
+# 可选模块集成测试。--terminal 会额外用专用的本地 zsh 会话验证 PTY。
+set -euo pipefail
+cd "$(dirname "$0")/.."
+if [[ $# -gt 1 || ( $# -eq 1 && "$1" != --terminal ) ]]; then
+    echo "用法 ./scripts/test_extras.sh [--terminal]" >&2
+    exit 2
+fi
+mkdir -p build/checks
+stage="$(mktemp -d "$PWD/build/checks/extras.XXXXXX")"
+trap 'rm -rf "$stage"' EXIT
+export CLANG_MODULE_CACHE_PATH="${CLANG_MODULE_CACHE_PATH:-$PWD/build/checks/cache}"
+./scripts/build_terminal.sh
+mkdir -p "$stage"/{home,tmp}
+export HOME="$stage/home" CFFIXED_USER_HOME="$stage/home" TMPDIR="$stage/tmp"
+common=(-swift-version 6 -target "$(uname -m)-apple-macos14.0" -parse-as-library
+    -I build/terminal build/terminal/SwiftTerm.o
+    SDK/Sources/NotchBaseSDK/*.swift
+    Sources/NotchBase/Modules/{NotchModule,ModuleSettings}.swift
+    Sources/NotchBase/Core/{IslandMotion,PanelSession}.swift
+    Sources/NotchBase/UI/{IconButton,NotchButton,PreferenceControls}.swift)
+swiftc "${common[@]}" Sources/NotchBase/Modules/{ModuleRegistry,ModuleRuntime,PageLayout}.swift \
+    Sources/NotchBase/Extras/*.swift Sources/NotchBase/BuiltIn/*.swift \
+    Sources/NotchBase/Core/{Log,FileTransfer}.swift Sources/NotchBase/UI/FileDragHandle.swift \
+    Tests/ExtraChecks.swift -o "$stage/extras"
+"$stage/extras"
+if [[ "${1:-}" == --terminal ]]; then
+    swiftc "${common[@]}" Sources/NotchBase/Extras/Terminal*.swift \
+        Tests/TerminalChecks.swift -o "$stage/terminal"
+    "$stage/terminal"
+fi

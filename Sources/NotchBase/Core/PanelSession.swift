@@ -1,4 +1,16 @@
-import Foundation
+import SwiftUI
+
+/// 仅提供所属卡片已注册的快捷操作，按 ID 重新检查模块启用状态。
+private struct CardActionKey: EnvironmentKey {
+    static let defaultValue: @MainActor @Sendable (String) -> Bool = { _ in false }
+}
+
+extension EnvironmentValues {
+    var performModuleAction: @MainActor @Sendable (String) -> Bool {
+        get { self[CardActionKey.self] }
+        set { self[CardActionKey.self] = newValue }
+    }
+}
 
 /// 单次展开共享的临时状态。投放定位和拖出保护均独立于用户的图钉及分页偏好。
 @MainActor
@@ -7,6 +19,8 @@ final class PanelSession: ObservableObject {
         let moduleID: String
         private let token = UUID()
     }
+
+    var performAction: @MainActor (String, String) -> Bool = { _, _ in false }
 
     @Published var isPinned = false
     @Published var contentLimit: CGFloat = 340

@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ModuleCardView: View {
     let module: any NotchModule
+    @EnvironmentObject private var session: PanelSession
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -10,6 +11,9 @@ struct ModuleCardView: View {
                 .foregroundStyle(.white.opacity(0.72))
                 .accessibilityAddTraits(.isHeader)
             module.makeExpandedView()
+                .environment(\.performModuleAction, { [weak session, id = module.id] action in
+                    session?.performAction(id, action) ?? false
+                })
         }
         .padding(13)
         .frame(maxWidth: .infinity, alignment: .leading)
