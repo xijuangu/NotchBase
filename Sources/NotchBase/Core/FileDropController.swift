@@ -7,24 +7,54 @@ import SwiftUI
 final class FileDropController: NSObject, NSWindowDelegate, NSDraggingDestination {
     private let session: PanelSession
     private let resolve: () -> (any FileDropReceiving)?
+    private let resolveText: () -> (any TextDropReceiving)?
     private let onEnd: (String?) -> Void
-    private var receiver: (any FileDropReceiving)?
+    private var receiver: (any NotchModule)?
+    private var kind: DropKind?
     private weak var panel: NSWindow?
+    private var panelTypes: [NSPasteboard.PasteboardType] = []
     private var panelRect: CGRect?
     private(set) var transient: NSPanel?
     private var watchdog: Task<Void, Never>?
     private var sequence: Int?
     private var prepared = false
-    private var deliveredSequence: Int?
+    /// 已交付或因目标改变而失效的序号。不能把同一次拖动重新路由给其他模块。
+    private var blockedSequence: Int?
 
     var targetID: String? { receiver?.id }
     var isActive: Bool { transient != nil || receiver != nil }
 
     init(session: PanelSession, resolve: @escaping () -> (any FileDropReceiving)?,
+         resolveText: @escaping () -> (any TextDropReceiving)? = { nil },
          onEnd: @escaping (String?) -> Void) {
         self.session = session
         self.resolve = resolve
+        self.resolveText = resolveText
         self.onEnd = onEnd
+    }
+
+    private var registeredTypes: [NSPasteboard.PasteboardType] {
+        var types: [NSPasteboard.PasteboardType] = []
+        if resolve() != nil { types.append(.fileURL) }
+        if resolveText() != nil { types.append(.string) }
+        return types
+    }
+
+    private func target(for kind: DropKind) -> (any NotchModule)? {
+        switch kind {
+        case .files: resolve()
+        case .text: resolveText()
+        }
+    }
+
+    func refreshTargets() {
+        if let kind, target(for: kind) !== receiver { invalidate() }
+        let types = registeredTypes
+        if transient != nil && types.isEmpty { cancel() }
+        guard let panel, types != panelTypes else { return }
+        panelTypes = types
+        panel.unregisterDraggedTypes()
+        if !types.isEmpty { panel.registerForDraggedTypes(types) }
     }
 
     static func dropRect(geometry: ScreenGeometry, panelRect: CGRect?) -> CGRect {
@@ -42,14 +72,15 @@ final class FileDropController: NSObject, NSWindowDelegate, NSDraggingDestinatio
             panel.delegate = nil
         }
         panel = window
+        panelTypes = []
         guard let window else { return }
         window.delegate = self
-        window.registerForDraggedTypes([.fileURL])
+        refreshTargets()
     }
 
     /// 仅为候选窗口预留命中区域，绝不从全局拖动粘贴板取文件。
     func arm(geometry: ScreenGeometry, panelRect: CGRect?) {
-        guard !isActive, !session.isExporting, resolve() != nil else { return }
+        guard !isActive, !session.isExporting, !registeredTypes.isEmpty else { return }
         let rect = Self.dropRect(geometry: geometry, panelRect: panelRect)
         let window = NSPanel(contentRect: rect, styleMask: [.borderless, .nonactivatingPanel],
                              backing: .buffered, defer: false)
@@ -67,7 +98,7 @@ final class FileDropController: NSObject, NSWindowDelegate, NSDraggingDestinatio
         host.frame = NSRect(origin: .zero, size: rect.size)
         window.contentView = host
         window.delegate = self
-        window.registerForDraggedTypes([.fileURL])
+        window.registerForDraggedTypes(registeredTypes)
         transient = window
         window.orderFrontRegardless()
         Log.debug("file drop armed level=\(window.level.rawValue)")
@@ -108,10 +139,11 @@ final class FileDropController: NSObject, NSWindowDelegate, NSDraggingDestinatio
 
     private func operation(_ sender: NSDraggingInfo) -> NSDragOperation {
         guard !session.isExporting, contains(sender),
-              sender.draggingSequenceNumber != deliveredSequence,
+              sender.draggingSequenceNumber != blockedSequence,
               sender.draggingSourceOperationMask.contains(.copy),
-              sender.draggingPasteboard.types?.contains(.fileURL) == true,
-              let target = resolve(), receiver == nil || receiver === target
+              let candidate = DropKind(types: sender.draggingPasteboard.types),
+              let target = target(for: candidate),
+              receiver == nil || (receiver === target && kind == candidate)
         else { return [] }
         return .copy
     }
@@ -123,13 +155,19 @@ final class FileDropController: NSObject, NSWindowDelegate, NSDraggingDestinatio
     }
 
     func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
-        guard operation(sender) == .copy, let target = resolve() else {
-            if sequence == sender.draggingSequenceNumber { finish(nil) }
+        guard operation(sender) == .copy, let candidate = DropKind(types: sender.draggingPasteboard.types),
+              let target = target(for: candidate) else {
+            if sequence == sender.draggingSequenceNumber {
+                if let kind, target(for: kind) !== receiver || DropKind(types: sender.draggingPasteboard.types) != kind {
+                    invalidate()
+                } else { finish(nil) }
+            }
             return []
         }
         if sequence != sender.draggingSequenceNumber {
             sequence = sender.draggingSequenceNumber
             receiver = target
+            kind = candidate
             prepared = false
             session.dropPrompt = .init(title: target.title, symbol: target.icon)
             watchForAbandonedDrag()
@@ -147,11 +185,12 @@ final class FileDropController: NSObject, NSWindowDelegate, NSDraggingDestinatio
     func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
         guard sequence == sender.draggingSequenceNumber, let receiver else { return false }
         // 系统确认投放后指针可能已经移开。只复核接收者和会话，避免再按位置误判取消。
-        guard prepared, !session.isExporting, resolve() === receiver else { cancel(); return false }
-        deliveredSequence = sender.draggingSequenceNumber
-        let files = FileTransfer.read(sender.draggingPasteboard)
-        let success = !files.isEmpty && receiver.receiveFiles(files)
-        Log.debug("file drop delivered count=\(files.count) accepted=\(success)")
+        guard prepared, !session.isExporting, let kind, target(for: kind) === receiver,
+              sender.draggingSourceOperationMask.contains(.copy) else { invalidate(); return false }
+        blockedSequence = sender.draggingSequenceNumber
+        prepared = false
+        let success = kind.deliver(from: sender.draggingPasteboard, to: receiver)
+        Log.debug("drop accepted=\(success)")
         finish(success ? receiver.id : nil)
         return success
     }
@@ -166,6 +205,11 @@ final class FileDropController: NSObject, NSWindowDelegate, NSDraggingDestinatio
         cancel()
     }
 
+    private func invalidate() {
+        if let sequence { blockedSequence = sequence }
+        finish(nil)
+    }
+
     func cancel() { finish(nil) }
 
     private func finish(_ deliveredID: String?) {
@@ -173,6 +217,7 @@ final class FileDropController: NSObject, NSWindowDelegate, NSDraggingDestinatio
         sequence = nil
         prepared = false
         receiver = nil
+        kind = nil
         watchdog?.cancel()
         watchdog = nil
         session.dropPrompt = nil

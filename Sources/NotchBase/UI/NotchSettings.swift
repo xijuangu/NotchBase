@@ -4,7 +4,18 @@ struct NotchSettings: View {
     @ObservedObject var settings: AppSettings
     @ObservedObject var registry: ModuleRegistry
 
+    @State private var displays: [DisplayInfo] = []
+
     var body: some View {
+        displayPreference
+            .onAppear { refreshDisplays() }
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in
+                refreshDisplays()
+            }
+            .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)) { _ in
+                refreshDisplays()
+            }
+
         PreferenceGroup("紧凑指示") {
             ZStack(alignment: .top) {
                 LinearGradient(colors: [Color(red: 0.12, green: 0.27, blue: 0.37), .teal.opacity(0.6), .mint.opacity(0.48)],
@@ -50,10 +61,64 @@ struct NotchSettings: View {
             .font(.callout).foregroundStyle(.secondary)
     }
 
+    private func refreshDisplays() {
+        displays = NSScreen.screens.map { DisplayInfo($0) }
+    }
+
+    private var displayPreference: some View {
+        PreferenceGroup("显示器") {
+            PreferenceRow {
+                Label("面板位置", systemImage: "display")
+                Spacer()
+                Picker("面板位置", selection: $settings.display) {
+                    Text("自动").tag(DisplayPreference.automatic)
+                    Text("跟随鼠标").tag(DisplayPreference.followPointer)
+                    Divider()
+                    ForEach(displays.indices, id: \.self) { index in
+                        if let id = displays[index].id, displays.firstIndex(where: { $0.id == id }) == index {
+                            Text("固定到 \(displays[index].name) · \(index + 1)")
+                                .tag(DisplayPreference.fixed(id))
+                        }
+                    }
+                    if case .fixed(let id) = settings.display, !displays.contains(where: { $0.id == id }) {
+                        Text("固定的显示器已断开").tag(settings.display).disabled(true)
+                    }
+                }
+                .labelsHidden()
+                .lineLimit(1)
+                .frame(maxWidth: 255, alignment: .trailing)
+            }
+            Divider()
+            PreferenceRow {
+                Text(displayDescription)
+                    .font(.callout).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+            }
+        }
+    }
+
+    private var displayDescription: String {
+        switch settings.display {
+        case .automatic:
+            "优先使用带刘海的屏幕。没有刘海时，从主屏顶部中央唤起。"
+        case .followPointer:
+            "在任意屏幕的顶部中央唤起。固定面板后，它会留在当前屏幕。"
+        case .fixed(let id):
+            displays.contains { $0.id == id }
+                ? "只在选定的屏幕上唤起。断开时临时切换为自动。"
+                : "当前使用自动选屏，重新连接后会恢复原来的选择。"
+        }
+    }
+
     private func slot(_ title: String, selection: Binding<String?>) -> some View {
         Picker(title, selection: selection) {
             Text("自动").tag(String?.none)
             Text("默认提示").tag(Optional(""))
+            if let id = selection.wrappedValue, !id.isEmpty,
+               !registry.modules.contains(where: { $0.id == id }) {
+                Text("当前构建未载入").tag(Optional(id)).disabled(true)
+            }
             ForEach(registry.modules, id: \.id) { module in
                 if CompactContent.view(module, side: .leading, allowOpposite: true) != nil {
                     Text(module.title + (registry.isEnabled(module) ? "" : "（已关闭）"))

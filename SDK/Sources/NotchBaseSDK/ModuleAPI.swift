@@ -1,0 +1,93 @@
+import SwiftUI
+
+/// 一张展开态卡片和可选的紧凑指示。窗口、分页与卡片外观由宿主统一提供。
+///
+/// 使用稳定、非空且在宿主中唯一的标识。模块实例可跨页面、窗口和屏幕复用。
+/// 宿主可能仅为设置预览请求视图。请在可见性回调中管理采样和订阅。
+@MainActor
+public protocol NotchModule: AnyObject, Identifiable where ID == String {
+    var id: String { get }
+    var title: String { get }
+    /// SF Symbols 图标名称。
+    var icon: String { get }
+    var summary: String { get }
+    /// 用户已有的显式选择优先。
+    var isEnabledByDefault: Bool { get }
+
+    func makeExpandedView() -> AnyView
+    func makeCompactLeadingView() -> AnyView?
+    func makeCompactTrailingView() -> AnyView?
+
+    /// 注册时接收初始状态，随后跟随模块开关。
+    func activationDidChange(isActive: Bool)
+    /// 卡片或紧凑指示可见时启动工作，隐藏后暂停。
+    func panelVisibilityDidChange(isVisible: Bool)
+}
+
+public extension NotchModule {
+    var summary: String { "" }
+    var isEnabledByDefault: Bool { true }
+    func makeCompactLeadingView() -> AnyView? { nil }
+    func makeCompactTrailingView() -> AnyView? { nil }
+    func activationDidChange(isActive: Bool) {}
+    func panelVisibilityDidChange(isVisible: Bool) {}
+}
+
+/// 设置可以在模块停用时打开。重置操作只影响此模块的偏好。
+@MainActor
+public protocol ConfigurableModule: NotchModule {
+    func makeSettingsView() -> AnyView
+    func restoreDefaults()
+}
+
+/// 接收用户实际放下的本机文件或文件夹。成功接收时返回 true。
+@MainActor
+public protocol FileDropReceiving: NotchModule {
+    func receiveFiles(_ urls: [URL]) -> Bool
+}
+
+/// 接收用户实际放下的纯文本。拒绝时返回 false，不应产生副作用。
+@MainActor
+public protocol TextDropReceiving: NotchModule {
+    func receiveText(_ text: String) -> Bool
+}
+
+/// 一个由用户主动触发的快捷操作。标识在所属模块内唯一。
+public struct ModuleAction: Identifiable {
+    public let id: String
+    public let title: String
+    public let icon: String
+    public let action: @MainActor () -> Void
+
+    public init(id: String, title: String, icon: String, action: @escaping @MainActor () -> Void) {
+        self.id = id
+        self.title = title
+        self.icon = icon
+        self.action = action
+    }
+}
+
+/// 返回当前可执行的操作。宿主可以反复读取此属性，读取时不要执行操作。
+@MainActor
+public protocol ModuleActionProviding: NotchModule {
+    var moduleActions: [ModuleAction] { get }
+}
+
+/// 宿主为每个模块单独提供的展示入口。请求可能因模块停用或交互冲突而失败。
+@MainActor
+public protocol ModuleHost: AnyObject {
+    /// 请求短暂展示模块所在的页面，不获取键盘焦点。
+    @discardableResult func reveal(for duration: Duration) -> Bool
+
+    /// 仅用于用户明确触发的编辑操作。请检查返回值，避免在请求被拒时丢弃草稿。
+    @discardableResult func presentEditor(title: String, content: AnyView) -> Bool
+
+    /// 关闭此模块的编辑窗口。
+    func dismissEditor()
+}
+
+/// 需要临时展示或独立编辑窗口的模块通过此回调获得宿主，建议使用弱引用。
+@MainActor
+public protocol HostedModule: NotchModule {
+    func connect(to host: any ModuleHost)
+}

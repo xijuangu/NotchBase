@@ -5,6 +5,8 @@ import Combine
 @MainActor
 final class StatusItemController: NSObject, NSMenuDelegate {
     private let coordinator: NotchCoordinator
+    private let runtime: ModuleRuntime
+    private let actionsItem = NSMenuItem(title: "快捷操作", action: nil, keyEquivalent: "")
     private let settings: AppSettings
     private let launchAtLogin: LaunchAtLogin
     private let onOpenSettings: () -> Void
@@ -37,6 +39,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         quitItem.target = self
 
         menu.addItem(toggleItem)
+        menu.addItem(actionsItem)
         menu.addItem(settingsItem)
         menu.addItem(.separator())
         menu.addItem(launchItem)
@@ -48,11 +51,13 @@ final class StatusItemController: NSObject, NSMenuDelegate {
 
     init(
         coordinator: NotchCoordinator,
+        runtime: ModuleRuntime,
         settings: AppSettings,
         launchAtLogin: LaunchAtLogin,
         onOpenSettings: @escaping () -> Void
     ) {
         self.coordinator = coordinator
+        self.runtime = runtime
         self.settings = settings
         self.launchAtLogin = launchAtLogin
         self.onOpenSettings = onOpenSettings
@@ -131,7 +136,43 @@ final class StatusItemController: NSObject, NSMenuDelegate {
 
     /// 菜单打开前再同步一次状态：菜单可能是上次同步之后才弹出来的。
     nonisolated func menuNeedsUpdate(_ menu: NSMenu) {
-        MainActor.assumeIsolated { syncMenuState() }
+        MainActor.assumeIsolated {
+            syncMenuState()
+            rebuildActions()
+        }
+    }
+
+    private func rebuildActions() {
+        let groups = runtime.groups
+        actionsItem.isHidden = groups.isEmpty
+        let commands = NSMenu()
+        for group in groups {
+            let module = NSMenuItem(title: group.title, action: nil, keyEquivalent: "")
+            module.image = NSImage(systemSymbolName: group.icon, accessibilityDescription: nil)
+            let submenu = NSMenu()
+            for (index, entry) in group.entries.enumerated() {
+                if index == 1 { submenu.addItem(.separator()) }
+                let item = NSMenuItem(title: entry.title, action: #selector(performAction(_:)), keyEquivalent: "")
+                item.image = NSImage(systemSymbolName: entry.icon, accessibilityDescription: nil)
+                item.target = self
+                item.representedObject = entry.key
+                submenu.addItem(item)
+            }
+            module.submenu = submenu
+            commands.addItem(module)
+        }
+        actionsItem.submenu = commands
+    }
+
+    @objc private func performAction(_ sender: NSMenuItem) {
+        guard let key = sender.representedObject as? ModuleRuntime.ActionKey else { return }
+        runtime.perform(key)
+    }
+
+    func presentActions() {
+        rebuildActions()
+        guard let commands = actionsItem.submenu, !commands.items.isEmpty else { return }
+        commands.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
     }
 
     @objc private func togglePanel() {

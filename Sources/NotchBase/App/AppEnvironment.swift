@@ -11,8 +11,14 @@ final class AppEnvironment {
 
     private lazy var coordinator = NotchCoordinator(settings: settings, registry: registry, pageLayout: pageLayout)
 
+    private lazy var runtime = ModuleRuntime(registry: registry, editor: ModuleEditor()) {
+        [weak self] id, duration, selected in
+        self?.coordinator.reveal(moduleID: id, duration: duration, userSelected: selected) ?? false
+    }
+
     private lazy var statusItem = StatusItemController(
         coordinator: coordinator,
+        runtime: runtime,
         settings: settings,
         launchAtLogin: launchAtLogin,
         onOpenSettings: { [weak self] in self?.showSettings() }
@@ -24,8 +30,13 @@ final class AppEnvironment {
         pageLayout: pageLayout,
         session: coordinator.session,
         launchAtLogin: launchAtLogin,
-        version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.3.2",
+        version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0.0",
         onPreview: { [weak self] in self?.coordinator.togglePreview() },
+        onPreviewPage: { [weak self] page in
+            self?.coordinator.showPinned()
+            self?.pageLayout.setCurrentPage(page)
+        },
+        onActions: { [weak self] in self?.statusItem.presentActions() },
         onQuit: { NSApp.terminate(nil) }
     )
 
@@ -38,6 +49,7 @@ final class AppEnvironment {
 
         statusItem.start()
         coordinator.start()
+        runtime.connect()
 
         if CommandLine.arguments.contains("--settings") { showSettings() }
         switch LaunchArguments().showPanel {
@@ -45,6 +57,11 @@ final class AppEnvironment {
         case .expanded: coordinator.showPinned(.expanded)
         case nil: break
         }
+    }
+
+    func stop() {
+        coordinator.stop()
+        registry.shutdown()
     }
 
     func refreshLoginStatus() { launchAtLogin.refresh() }

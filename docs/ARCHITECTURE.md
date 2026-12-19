@@ -1,61 +1,67 @@
 # 架构与决策
 
-[返回首页](../README.md) · [编写模块](MODULES.md) · [测试与发布](RELEASING.md) · [路线图](ROADMAP.md)
+[首页](../README.md) · [编写模块](MODULES.md) · [显示器](DISPLAYS.md) · [测试与发布](RELEASING.md)
 
-NotchBase 把窗口、手势、配置和资源生命周期集中在底座里。功能模块只关心自己的数据和视图。默认不常驻刘海窗口，面板隐藏时通知模块暂停持续任务。
+一份应用环境、一组模块实例、一个可见的面板。窗口可以随时回收，跨页、跨屏的数据由模块持有。面板外壳管理动效和命中区域，卡片只声明自己需要的能力。
 
-## 代码怎么读
+## 从哪里读起
 
 ```text
 main.swift → AppDelegate → AppEnvironment
-                             ├─ AppSettings / LaunchAtLogin
-                             ├─ ModuleRegistry / PageLayout
-                             ├─ NotchCoordinator → DynamicNotchKit
-                             │                    ├─ CompactSlotView
-                             │                    └─ NotchPanelView → ModuleCardView
-                             ├─ StatusItemController
-                             └─ SettingsWindowController → SettingsView
+  ├─ AppSettings + LaunchAtLogin
+  ├─ ModuleRegistry + PageLayout → BuiltInModules / 个人注册入口
+  ├─ ModuleRuntime → ModuleHost → ModuleEditor
+  ├─ NotchCoordinator
+  │    ├─ PointerMonitor → DisplayCatalog / ScreenGeometry / PageSwipe
+  │    ├─ PanelTransitionQueue → PanelWindowDriver → DynamicNotchKit
+  │    ├─ PanelSession → CompactSlotView / NotchPanelView
+  │    └─ FileDropController → FileTransfer → 接收模块
+  └─ StatusItemController + SettingsWindowController
 ```
 
-- `App/` 负责应用生命周期和设置窗口。`AppEnvironment.registerModules(in:)` 依次注册基础模块、个人构建的扩展和显式请求的开发样例。设置窗口、菜单栏和面板共用一份偏好与模块实例。
-- `Core/` 负责屏幕选择、指针事件、面板状态机和窗口适配，业务模块无需引用窗口库。
-- `Modules/` 定义 `NotchModule`、`ModuleRegistry`、`PageLayout`，提供一个显式启用的开发样例。
-- [`BuiltIn/`](../Sources/NotchBase/BuiltIn/BuiltInModules.swift) 注册两张默认启用的基础卡片。CPU 与内存按可见性启停采样，文件中转在内存里维护本次会话的引用。两者都通过模块协议接入，底座可以在两张卡片都关闭时继续工作。
-- `UI/` 提供卡片外壳、紧凑指示、空页、标题栏和设置控件。`Core/PanelSession.swift` 保存固定、拖动、投放定位和高度上限，不写入偏好。
-- `Tests/` 使用可执行检查程序。`./scripts/test.sh` 直接调用 Swift 编译器，使用隔离偏好域和独立的测试模块。
-
-`Info.plist` 中的 `LSUIElement` 与入口处的 `.accessory` 保持菜单栏应用形态。Finder 再次打开应用会唤起设置。并存的开发版和安装版通过相同 Bundle ID 检测已运行实例，后启动的实例通知已有实例打开设置后退出。检验另一份构建前先退出已有实例。
+- [应用入口](../Sources/NotchBase/App/AppEnvironment.swift)注册基础模块、个人构建的扩展和显式请求的开发样例。菜单栏、设置和面板共享实例。`LSUIElement` 与 `.accessory` 让应用驻留菜单栏。重复启动时由现有实例打开设置。
+- [SDK](../SDK/Sources/NotchBaseSDK/ModuleAPI.swift)只包含公开协议、类型和[偏好存储](../SDK/Sources/NotchBaseSDK/SettingsStore.swift)。宿主和个人扩展链接同一份协议。应用内保留旧类型名，原模块可以沿用原有注册方式。
+- [注册表](../Sources/NotchBase/Modules/ModuleRegistry.swift)只接受唯一且非空的标识。它管理开关、顺序和可见性。布局、模块接口及业务数据互相独立。两个基础模块都停用时仍可进入设置。
+- [运行时](../Sources/NotchBase/Modules/ModuleRuntime.swift)为每张卡片提供绑定自身标识的宿主入口。打开菜单时生成操作快照，点击时重新解析模块和操作。停用时关闭所属编辑窗口，退出时停止任务并保留开关。
 
 ## 面板与指针
 
-`NotchCoordinator` 区分目标状态 `desiredMode` 和动画结束后的状态 `mode`。窗口操作串行执行。新动作打断展开和形态切换之后的固定等待，跳过被取代的请求。已经开始的窗口关闭需要完整收尾，期间重新进入刘海的请求会保留。
+[选屏和状态策略](../Sources/NotchBase/Core/PanelPolicy.swift)只读屏幕快照、偏好和手势样本。指针命中另一块屏幕的触发区时才在屏间迁移。休眠、唤醒、显示器变化和切换偏好由[协调器](../Sources/NotchBase/Core/NotchCoordinator.swift)处理。硬件刘海的触发区左右扩 8 pt、上下扩 3 pt。无刘海时使用顶部中央 300 pt，至少保留 20 pt 高度。
 
-| 状态 | 进入 | 离开 |
+| 状态 | 如何进入 | 如何离开 |
 | --- | --- | --- |
-| `hidden` | 无面板窗口。保留唤起用的事件监听。 | 指针停留达到偏好时长或用户手动展开。 |
-| `compact` | 默认悬停时出现两侧指示。 | 点击展开，移开 250 ms 后收起。 |
-| `expanded` | 点击、直接悬停、菜单、设置预览。 | 点收起按钮或硬件刘海，或移开达到设置时长。固定时不会自动收起。 |
+| `hidden` | 完成关闭后释放窗口，保留事件监听。 | 指针停留、手动唤起、投放成功或短暂展示。 |
+| `compact` | 带刘海的屏幕默认显示两侧指示。 | 点击展开，或移开 250 ms 后收起。 |
+| `expanded` | 点击、直接悬停、菜单、预览、投放。无刘海时紧凑请求直接展开。 | 手动收起或移开达到设定时长。固定、拖动或短暂展示期间暂停自动收起。 |
 
-`ScreenGeometry` 优先选择带刘海的屏幕，将硬件矩形左右扩 8 pt、上下扩 3 pt 得到触发区。无刘海时取主屏菜单栏中间 300 pt，紧凑请求转换成展开。指针提前离开会取消等待。手动收起后，指针离开触发区前不会再自动打开。菜单手动展开会等指针进入过面板才开始判断移出。
+`desiredMode` 表示最新请求，`mode` 表示已经稳定的状态。新请求可以跳过过期的展开等待。已经开始的关闭会先结束，再处理重开。强制换屏时，即使新旧形态相同也要先回收旧窗口。退出时禁止再次提交展示请求。
 
-`PointerMonitor` 将本地和全局移动、拖拽、滚动事件传给协调器。点击只监听本应用，未注册键盘事件。面板不获取焦点，滚动可能派发给其他应用，翻页按指针是否落在面板内判断。累计横向位移超过阈值才翻页，一次手势最多翻一页，忽略该手势剩余的惯性滚动。垂直滚动交给内容区。
+`PointerMonitor` 观察移动、拖动和滚动，点击只在本应用处理。横向位移超过阈值后每次手势最多翻一页，忽略其余惯性滚动。垂直滚动交给内容区，拖动文件行不会触发翻页。手动关闭后要离开触发区才能再次自动唤起。
 
-DynamicNotchKit 的透明窗口占屏幕半宽、半高。协调器按 `contentView.fittingSize` 和屏幕位置计算可交互区域，另加 6 pt 容差。指针在外面或开始收起时打开 `ignoresMouseEvents`。切页、内容更新或重排触发 `onGeometryChange`，在下一轮布局后重新计算。显示器参数改变时取消悬停，收起正在显示的面板，并清理库在隐藏时重建的窗口。
+## 窗口、焦点与动画
 
-## 布局与资源
+[窗口驱动](../Sources/NotchBase/Core/PanelWindowDriver.swift)封装 DynamicNotchKit 1.1.0。实际交互范围由 `contentView.fittingSize`、屏幕位置和 6 pt 容差计算。尺寸变化后在下一轮布局刷新。指针在外部、拖出或正在收起时让透明窗口穿透。
 
-`PageLayout.visibleModules(in:)` 让界面和生命周期使用同一份当前页列表。仅渲染这一页，卡片宽度由 380 pt 的面板统一约束。`ViewThatFits` 优先使用自然高度，超出窗口预算才换成纵向滚动，卡片区域上限为 420 pt。标题和翻页点一直可见。系统启用减弱动态效果时，缩短面板动画并取消翻页过渡。
+1. 仅对窗口库的 `DynamicNotchPanel` 子类覆盖 `canBecomeKey`。普通卡片不获取键盘焦点。需要文字输入时，由用户点击快捷操作并在这次同步调用内请求独立的 `ModuleEditor`。同时只允许一个编辑器，同一模块再次请求会保留原草稿。
+2. 窗口库会在屏幕变化时重建主屏窗口。驱动只观察当前实例，清理隐藏时的多余窗口。可见时恢复窗口层级、命中范围和投放代理，避免新窗口遮住系统拖动图像。
+3. 开始关闭时由驱动暂存旧窗口控制器，并让旧视图继续观察形状动画。解除与库的窗口关联后调用 `hide()`，用连续时钟按动画期限回收，避免等待被遮挡窗口的透明度回调。退出时同时回收正在关闭的窗口。
+4. [IslandMotion](../Sources/NotchBase/Core/IslandMotion.swift)统一开合、翻页、按压和数据变化。默认展开 360 ms、形态转换和收起 300 ms，最后 50 ms 淡出边缘。开启减弱动态效果时缩短开合，取消位移翻页、按压缩放、列表重排和采样动画。
 
-紧凑态用 `CompactContent.resolve` 在两侧分别解析模块和视图。自动模式按排序选择，明确指定的模块优先。两侧等宽是为了避免库按两侧宽度差平移整个刘海。设置里的缩略预览可用静态占位，不单独启动服务。
+## 模块、布局与资源
 
-`ModuleRegistry.present` 对前后可见 ID 集合做差，只通知发生变化的模块。`NotchCoordinator` 合并同一轮偏好、注册表和分页通知，等 `@Published` 完成赋值后重新解析。停用可见模块时先通知不可见，再停用。模块的异步工作需要自行取消和释放。隐藏时，底座仍可响应菜单、指针与屏幕变化。
+`PageLayout.visibleModules(in:)` 让界面和生命周期使用同一份列表。只渲染当前页。卡片由 380 pt 宽的面板约束，内容区高度上限随屏幕变化，最高 420 pt。超高时使用纵向滚动，标题和翻页点仍可见。紧凑态以等宽槽位保持居中。预览不单独启动服务。
+
+`ModuleRegistry.present` 只通知前后可见集合发生变化的模块。偏好、注册表和分页变化合并到下一轮更新。停用时先通知不可见，再通知停用。CPU 与内存使用后台任务采样并在主执行器上发布一份快照，取消后拒绝迟到的读数。隐藏、停用和结束时暂停工作。
+
+模块请求临时展示的时长限定为 1–10 秒。它不能抢占拖放或用户固定的其他页面。用户从菜单明确选择某张卡片时允许跨页。临时定位不覆盖记住的浏览页，结束后根据指针和图钉决定是否收起。
 
 ## 偏好和升级
 
-保留 `dev.notchbase.app` 作为本机应用标识。以下数据由 `UserDefaults` 保存，应用升级无需重置偏好。
+保留 `dev.notchbase.app` 作为应用标识，标准版和个人版共享本机偏好。重新排序时保留当前构建没有注册的模块位置。
 
 | 键 | 含义与缺省行为 |
 | --- | --- |
+| `settings.display` | 缺失或无效值使用自动选屏，`pointer` 表示跟随鼠标，UUID 表示固定屏幕。临时断开不会覆盖选择。 |
 | `settings.hoverMode`、`settings.showStatusItem` | 默认紧凑提示、显示图标。关闭悬停时保留菜单入口。 |
 | `settings.hoverDelay`、`settings.hideDelay` | 单位为毫秒，无效值分别回退到 0 和 500。 |
 | `settings.leading`、`settings.trailing` | 缺失为自动，空串为默认提示，其他值为模块 ID。 |
@@ -66,49 +72,24 @@ DynamicNotchKit 的透明窗口占屏幕半宽、半高。协调器按 `contentV
 
 登录项状态由 `SMAppService.mainApp` 管理，应用激活或进入设置时重新读取。窗口位置单独通过 AppKit 自动保存。`--example-module` 才注册开发样例，保留它已有的开关与分配记录。
 
-## 系统接口和失败处理
+## 投放与拖出
 
-### 文件拖放
-
-`FileTransfer` 负责文件 URL 过滤、去重和模块选择。`FileDropReceiving` 是可选能力，与是否提供设置或紧凑态指示无关。当前页优先，再按模块顺序选择目标。没有已启用的接收模块时不显示投放区。
-
-- `IslandWindowLevel` 将岛与临时接收区分别放到状态栏上方一层和两层。每次创建窗口都要重设。库默认使用屏保层，在当前 macOS 上会盖住拖动图像。测试通过 `CGWindowLevelForKey(.draggingWindow)` 读取系统实际层级，验证窗口在菜单栏和拖动图像之间。
-- 隐藏或紧凑时，`PointerMonitor` 在拖动靠近时通知底座预备非激活窗口。展开时复用已有的岛窗口，只在其可见范围内接受文件。`FileDropController` 给两种窗口注册原生文件 URL 类型，`PanelFileDrop` 只呈现提示。预备窗口本身不会显示「松开」。
-- `draggingEntered` 和 `draggingUpdated` 依据当前 `NSDraggingInfo` 的类型与复制权限显示提示。`prepareForDragOperation` 确认接收，`performDragOperation` 从本次拖放的粘贴板读取本机 URL，同步交给仍然启用的原接收者，成功后定位卡片。标准拖动粘贴板只作提早唤醒的线索，详见 [Apple 的拖放目标说明](https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/DragandDrop/Concepts/dragdestination.html)。
-- 旧版每 120 ms 检查一次按键，松手到投递之间可能提前撤销接收。现在用系统的退出和结束回调管理会话，定时检查只在拖动期间兜底。回归测试在确认后延迟 210 ms 并移开位置，要求仍交付一次。重复回调、注销模块、拖出边界后取消均不得增加条目。
-- `FileDragHandle` 通过原生拖动会话向外部应用提供可复制的文件引用。横向翻页跳过文件行。拖出时暂停自动收起，同时让底座的透明窗口穿透，完成后按指针位置恢复。
-- 标准版的文件接收者是 `FileShelfModule`。文件中转负责去重后的列表、清空与拖出成功后的移除规则，窗口和投放路由只依赖模块协议。停用它且没有其他接收者时，投放区不再出现。
+1. [FileTransfer](../Sources/NotchBase/Core/FileTransfer.swift)按类型匹配已启用的接收模块，优先当前页，再按用户顺序选择。文件优先于文字。纯文本接收要求单条、非全空白，UTF-8 不超过 64 KiB。
+2. 隐藏或紧凑时，临近唤起区的拖动会准备非激活窗口。展开时复用已有窗口。面板与临时接收区分别高于状态栏一层和两层，低于系统拖动图像。只在 AppKit 确认允许复制且命中接收区后显示提示。
+3. [FileDropController](../Sources/NotchBase/Core/FileDropController.swift)记录会话编号、类型与接收对象。准备成功后，即使指针移开也根据当前拖动信息交付。接收者或类型发生变化时拒绝，避免转交其他模块。已交付的序号不能再次交付。只在拖动期间检查遗失的结束事件。
+4. [文件中转](../Sources/NotchBase/BuiltIn/FileShelfModule.swift)按本机路径去重并暂存引用。原生拖出仅提供复制操作。拖出期间禁止投给自己，取消时保留条目。可选的成功移除只清理引用，不删除原件。底座不读取通用剪贴板，也不记录文件清单或投放原文。
 
 ## 构建边界
 
-标准构建只从 `Sources/NotchBase` 收集应用源码。SwiftPM 和命令行构建均排除 `LocalModules/`。本地源码放在仓库根目录下独立的 `LocalModules/Sources/`，通过显式的 `--local` 构建参数编译。编译条件 `NOTCHBASE_LOCAL` 控制注册入口，产物位于 `build/local/`，并附加 `NotchBaseLocalBuild` 标记。
+标准构建只编译 `Sources/NotchBase/` 和 `SDK/Sources/NotchBaseSDK/` 下的宿主及 SDK 源码，链接固定版本的窗口库。只在 `--local` 构建中加入 `LocalModules/Sources/` 与 `NOTCHBASE_LOCAL`，产物单独存放在 `build/local/`，带有 `NotchBaseLocalBuild` 标记。模块在同一进程运行，请只接入可信代码。
 
-标准版与个人版使用同一个应用标识和本机偏好域，同时只运行一个实例。打包脚本只读取标准路径，还会核对应用的 Info.plist 是否与受版本管理的文件一致，避免将带本机标记的应用打成发布包。
+[构建脚本](../scripts/build_app.sh)优先使用完整 Xcode 的 SwiftPM。命令行兼容构建从固定提交导出临时副本，用 `EnvironmentKey` 替换 `@Entry`，移除 `#Preview` 并适配 `onChange`。两条路径都校验依赖版本。标准构建输入摘要用于发现过期构建，下载件另有 SHA-256，详见[测试与发布](RELEASING.md)。
 
-## 窗口库兼容层
-
-`Package.swift` 固定 DynamicNotchKit 1.1.0。`NotchPanelFocus` 集中处理平台适配，升级库时重点复查以下行为。
-
-1. 库的面板可成为键盘焦点窗口。曾观察到首次聚焦激活文本服务、主线程停顿。适配层只对该类调整 `canBecomeKey`，保留鼠标点击。涉及文字编辑的模块需另外设计焦点策略。
-2. 库通常在收起约 0.25 秒后开始 0.15 秒的淡出，再销毁窗口。`PanelAnimatorProxy` 拦截这次透明度写入，保留等长占位动画，给形状收缩留足时间。将 `fadesOutOnHide` 设为 `true` 可恢复库的淡出。
-3. `IslandMotion` 统一管理开合、切换、页面、按压、内容和数据过渡。默认展开 360 ms、紧凑与展开切换 300 ms、收起 300 ms。末尾 50 ms 淡出肩部与阴影。开启减弱动态效果后缩短开合，取消位移翻页、按压缩放、列表重排和采样动画。运行期间跟随系统变化。
-4. 升级库时对照查看居中、收起末帧、透明区域的点击穿透、屏幕变化、减弱动态效果和文本焦点。旧版动画测量不代表当前版已逐帧复测。
-
-## 构建与诊断
-
-`scripts/build_app.sh` 优先使用完整 Xcode 的 SwiftPM。只有 Command Line Tools 或 SwiftPM 构建失败时，通过 `swiftc` 编译固定版本依赖。兼容路径在临时副本中用 `EnvironmentKey` 替换 `@Entry`、移除 `#Preview`。签名和校验通过后再发布应用与 ZIP，失败时保留先前的应用包。图标生成入口为 `scripts/generate_icon.swift`。对外下载包由 `scripts/package_release.sh` 另行生成，包含应用、许可与署名文件，校验值单独发布。
+## 诊断
 
 ```bash
-./scripts/test.sh
-./scripts/test_file_drop.sh
-./scripts/build_app.sh
-./scripts/test_panel.sh
-codesign --verify --deep --strict --verbose=2 build/NotchBase.app
 open build/NotchBase.app --args --verbose --show-panel
 log show --last 2m --predicate 'subsystem == "dev.notchbase.app"' --style compact
-defaults read dev.notchbase.app
 ```
 
-`test_panel.sh` 需要已登录的 macOS 图形会话和已构建的窗口库。它会短暂显示独立的测试面板，直接调用原生投放代理并检查视图命中、穿透、连续开合和翻页高度。真实跨应用投放使用「文件中转」在访达用鼠标验证。
-
-启动参数只作用于新进程。`--settings` 打开设置，`--show-panel=compact` 固定紧凑态，`--show-panel` 固定展开态。诊断日志默认关闭，`--verbose` 或 `NOTCHBASE_LOG=1` 可打开。重点检查 `request hidden` 到 `settled hidden` 之间的时序、窗口销毁标记和模块停止日志。
+启动参数只作用于新进程。`--settings` 打开设置，`--show-panel=compact` 固定紧凑态，`--show-panel` 固定展开态。诊断日志默认关闭，`--verbose` 或 `NOTCHBASE_LOG=1` 可打开。对照 `request hidden`、`settled hidden` 和采样停止日志排查窗口收尾。

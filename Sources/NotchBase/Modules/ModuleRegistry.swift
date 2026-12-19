@@ -13,6 +13,7 @@ final class ModuleRegistry: ObservableObject {
     /// 已启用模块的 id。
     @Published private(set) var enabledIDs: Set<String> = []
 
+    var didDisable: ((String) -> Void)?
     private var order: [String]
     private var presentedIDs: Set<String> = []
     private var enabledOverrides: [String: Bool]
@@ -20,7 +21,10 @@ final class ModuleRegistry: ObservableObject {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        self.order = defaults.stringArray(forKey: Key.order) ?? []
+        var seen: Set<String> = []
+        self.order = (defaults.stringArray(forKey: Key.order) ?? []).filter {
+            !$0.isEmpty && seen.insert($0).inserted
+        }
         self.enabledOverrides = defaults.dictionary(forKey: Key.enabledOverrides) as? [String: Bool] ?? [:]
     }
 
@@ -29,11 +33,10 @@ final class ModuleRegistry: ObservableObject {
         modules.filter { enabledIDs.contains($0.id) }
     }
 
-    func register(_ module: any NotchModule) {
-        guard !modules.contains(where: { $0.id == module.id }) else {
-            assertionFailure("模块 id 重复：\(module.id)")
-            return
-        }
+    @discardableResult
+    func register(_ module: any NotchModule) -> Bool {
+        guard !module.id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              !modules.contains(where: { $0.id == module.id }) else { return false }
         if let rank = order.firstIndex(of: module.id) {
             let i = modules.firstIndex { (order.firstIndex(of: $0.id) ?? Int.max) > rank }
             modules.insert(module, at: i ?? modules.count)
@@ -42,6 +45,7 @@ final class ModuleRegistry: ObservableObject {
         }
         refreshEnabledIDs()
         updateActivation(of: module)
+        return true
     }
 
     func isEnabled(_ module: any NotchModule) -> Bool {
@@ -49,7 +53,7 @@ final class ModuleRegistry: ObservableObject {
     }
 
     func setEnabled(_ enabled: Bool, for module: any NotchModule) {
-        guard isEnabled(module) != enabled else { return }
+        guard modules.contains(where: { $0 === module }), isEnabled(module) != enabled else { return }
         if !enabled && presentedIDs.contains(module.id) {
             module.panelVisibilityDidChange(isVisible: false)
         }
@@ -57,6 +61,7 @@ final class ModuleRegistry: ObservableObject {
         defaults.set(enabledOverrides, forKey: Key.enabledOverrides)
         refreshEnabledIDs()
         updateActivation(of: module)
+        if !enabled { didDisable?(module.id) }
     }
 
     private func updateActivation(of module: any NotchModule) {
@@ -71,7 +76,11 @@ final class ModuleRegistry: ObservableObject {
         guard let i = modules.firstIndex(where: { $0.id == module.id }),
               delta == 1 || delta == -1, modules.indices.contains(i + delta) else { return }
         modules.swapAt(i, i + delta)
-        order = modules.map(\.id)
+        // 标准版看不到某些个人扩展，调整排序时保留这些扩展的原位置。
+        let known = Set(modules.map(\.id))
+        var reordered = modules.map(\.id).makeIterator()
+        order = order.map { known.contains($0) ? (reordered.next() ?? $0) : $0 }
+        while let id = reordered.next() { order.append(id) }
         defaults.set(order, forKey: Key.order)
     }
 
@@ -81,6 +90,17 @@ final class ModuleRegistry: ObservableObject {
         presentedIDs = ids
         for module in enabledModules where changed.contains(module.id) {
             module.panelVisibilityDidChange(isVisible: ids.contains(module.id))
+        }
+    }
+
+    /// 退出时释放模块的订阅和任务，不修改持久化的开关。
+    func shutdown() {
+        present([])
+        let active = enabledModules
+        enabledIDs = []
+        for module in active {
+            module.activationDidChange(isActive: false)
+            didDisable?(module.id)
         }
     }
 

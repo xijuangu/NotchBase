@@ -17,6 +17,7 @@ MIN_MACOS="14.0"
 TARGET="$(uname -m)-apple-macos${MIN_MACOS}"
 DEPS_NAME="DynamicNotchKit"
 DEPS_VERSION="1.1.0"
+DEPS_REVISION="cd0b3e52d537db115ad3a9d89601f20e0bee8d27"
 DEPS_URL="https://github.com/mrkai77/DynamicNotchKit.git"
 
 OUT_DIR="$ROOT/build"
@@ -33,6 +34,8 @@ elif [[ "$#" -ne 0 ]]; then
     exit 2
 fi
 mkdir -p "$OUT_DIR"
+export CLANG_MODULE_CACHE_PATH="${CLANG_MODULE_CACHE_PATH:-$ROOT/build/module-cache}"
+SOURCE_DIGEST="$(python3 scripts/build_manifest.py)"
 STAGING="$(mktemp -d "$OUT_DIR/.notchbase.XXXXXX")"
 trap 'rm -rf "$STAGING"' EXIT
 APP="$STAGING/$APP_NAME.app"
@@ -60,12 +63,15 @@ build_with_swiftpm() {
         tail -n 20 "$log" >&2
         return 1
     }
+    if [[ "$(git -C "$ROOT/.build/checkouts/$DEPS_NAME" rev-parse HEAD)" != "$DEPS_REVISION" ]]; then
+        echo "SwiftPM 使用的 $DEPS_NAME 版本与预期提交不符" >&2
+        return 1
+    fi
     cp "$ROOT/.build/release/$APP_NAME" "$APP/Contents/MacOS/$APP_NAME" || return 1
 
     local license="$ROOT/.build/checkouts/$DEPS_NAME/LICENSE"
-    if [ -f "$license" ]; then
-        cp "$license" "$APP/Contents/Resources/$DEPS_NAME-LICENSE.txt"
-    fi
+    cp "$license" "$APP/Contents/Resources/$DEPS_NAME-LICENSE.txt" || return 1
+    BUILD_METHOD=swiftpm
 }
 
 apply_compat_patches() {
@@ -120,6 +126,13 @@ import sys
 path = pathlib.Path(sys.argv[1])
 source = path.read_text()
 path.write_text(re.sub(r"\n#Preview \{.*?\n\}\n", "\n", source, flags=re.S))
+# 底座的最低系统为 14。使用该系统提供的无参数回调。
+view = path.with_name("NotchView.swift")
+source = view.read_text()
+for side in ("Leading", "Trailing"):
+    call = ".onChange(of: dynamicNotch.disableCompact" + side + ") {"
+    source = source.replace(call + " _ in", call)
+view.write_text(source)
 PY
 }
 
@@ -131,9 +144,14 @@ build_with_swiftc() {
         mkdir -p "$ROOT/.deps"
         git -c advice.detachedHead=false clone --quiet --depth 1 --branch "$DEPS_VERSION" "$DEPS_URL" "$deps"
     fi
+    # 固定发布所用的源码，防止上游标签漂移。兼容旧版已应用过补丁的缓存。
+    if [[ "$(git -C "$deps" rev-parse HEAD)" != "$DEPS_REVISION" ]]; then
+        echo "DynamicNotchKit 缓存与 1.1.0 不符，请检查 .deps 目录。" >&2
+        return 1
+    fi
     # 不修改 SwiftPM 的源码和本地依赖缓存。
     mkdir -p "$STAGING/dependency"
-    cp -R "$deps/Sources" "$STAGING/dependency/"
+    git -C "$deps" archive HEAD Sources LICENSE | tar -xf - -C "$STAGING/dependency"
     apply_compat_patches "$STAGING/dependency"
 
     rm -rf "$WORK_DIR"
@@ -147,6 +165,10 @@ build_with_swiftc() {
         "${SOURCES[@]}"
     libtool -static -o "$WORK_DIR/lib$DEPS_NAME.a" "$WORK_DIR/$DEPS_NAME.o"
 
+    # CLI 构建也链接独立 SDK，确保外部卡片和宿主使用同一份协议。
+    swiftc -swift-version 6 -target "$TARGET" -O -wmo -parse-as-library \
+        -module-name NotchBaseSDK -emit-module -emit-module-path "$WORK_DIR/NotchBaseSDK.swiftmodule" \
+        -emit-object -o "$WORK_DIR/NotchBaseSDK.o" "$ROOT"/SDK/Sources/NotchBaseSDK/*.swift
     collect_sources "$ROOT/Sources/$APP_NAME"
     if [[ "$LOCAL_BUILD" == 1 ]]; then
         local -a app_sources=("${SOURCES[@]}")
@@ -154,11 +176,12 @@ build_with_swiftc() {
         SOURCES=(-D NOTCHBASE_LOCAL "${app_sources[@]}" "${SOURCES[@]}")
     fi
     swiftc -O -swift-version 6 -target "$TARGET" \
-        -I "$WORK_DIR" -L "$WORK_DIR" -l"$DEPS_NAME" \
+        -I "$WORK_DIR" -L "$WORK_DIR" -l"$DEPS_NAME" "$WORK_DIR/NotchBaseSDK.o" \
         "${SOURCES[@]}" \
         -o "$APP/Contents/MacOS/$APP_NAME"
 
-    cp "$deps/LICENSE" "$APP/Contents/Resources/$DEPS_NAME-LICENSE.txt"
+    cp "$STAGING/dependency/LICENSE" "$APP/Contents/Resources/$DEPS_NAME-LICENSE.txt"
+    BUILD_METHOD=swiftc
 }
 
 # --- 组装 .app ---
@@ -186,6 +209,15 @@ case "${NOTCHBASE_BUILD:-auto}" in
     *) echo "NOTCHBASE_BUILD 只支持 auto、swiftc、swiftpm" >&2; exit 2 ;;
 esac
 
+if [[ "$SOURCE_DIGEST" != "$(python3 scripts/build_manifest.py)" ]]; then
+    echo "构建中途源码发生了变化，请重试" >&2
+    exit 1
+fi
+printf '%s\n' "$SOURCE_DIGEST" > "$APP/Contents/Resources/Source.sha256"
+# 归档、直接拷贝应用时始终保留许可。
+cp "$ROOT"/{LICENSE,NOTICE,THIRD_PARTY_NOTICES.txt} "$APP/Contents/Resources/"
+test -s "$APP/Contents/Resources/$DEPS_NAME-LICENSE.txt"
+
 # --- 签名（本机自用：ad-hoc 签名，不需要开发者证书）---
 codesign --force --sign - --timestamp=none "$APP" >/dev/null
 codesign --verify --deep --strict "$APP"
@@ -200,5 +232,6 @@ if ! mv "$APP" "$OUT_DIR/$APP_NAME.app"; then
     exit 1
 fi
 mv "$STAGING/$APP_NAME.zip" "$OUT_DIR/$APP_NAME.zip"
+printf '%s\n' "$BUILD_METHOD" > "$OUT_DIR/build-method"
 echo "已构建: $OUT_DIR/$APP_NAME.app"
 echo "已打包: $OUT_DIR/$APP_NAME.zip"

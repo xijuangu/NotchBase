@@ -3,13 +3,6 @@ import SwiftUI
 
 struct FileShelfView: View {
     @ObservedObject var model: FileShelfModule
-    @State private var page = 0
-    private let pageSize = 3
-    private var lastPage: Int { max(0, (model.files.count - 1) / pageSize) }
-    private var index: Int { min(page, lastPage) }
-    private var visibleFiles: ArraySlice<URL> {
-        model.files.dropFirst(index * pageSize).prefix(pageSize)
-    }
 
     var body: some View {
         VStack(spacing: 7) {
@@ -30,40 +23,40 @@ struct FileShelfView: View {
                 .overlay(RoundedRectangle(cornerRadius: 10)
                     .strokeBorder(.mint.opacity(0.32), style: StrokeStyle(dash: [5, 4])))
             } else {
-                ForEach(visibleFiles, id: \.path) { url in
+                ForEach(model.visibleFiles, id: \.path) { url in
                     fileRow(url).transition(.opacity)
                 }
                 footer
             }
-            if let message = model.message {
-                HStack(spacing: 5) {
-                    Image(systemName: "exclamationmark.circle").foregroundStyle(.orange)
-                    Text(message).font(.system(size: 11))
-                    Spacer()
-                    IconButton(systemName: "xmark", accessibilityLabel: "关闭提示") { model.message = nil }
-                }
-            }
         }
-        .animateChange(.layout, for: visibleFiles)
-        .animateChange(.feedback, for: model.message)
+        .animateChange(.layout, for: model.visibleFiles)
+        .animateChange(.feedback, for: model.unavailable)
         .animateChange(.layout, for: model.options.showsFolder)
-        .onChange(of: model.files) { old, new in
-            page = new.count >= old.count ? 0 : min(page, lastPage)
-        }
     }
 
     private func fileRow(_ url: URL) -> some View {
-        HStack(spacing: 5) {
+        let missing = url == model.unavailable
+        let parent = url.deletingLastPathComponent().lastPathComponent
+        let folder = parent.isEmpty ? "/" : parent
+        let filename = url.lastPathComponent.isEmpty ? "/" : url.lastPathComponent
+        return HStack(spacing: 5) {
             HStack(spacing: 9) {
-                Image(nsImage: NSWorkspace.shared.icon(forFile: url.path))
-                    .resizable().frame(width: 26, height: 26)
+                if missing {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange).frame(width: 26, height: 26)
+                } else {
+                    Image(nsImage: NSWorkspace.shared.icon(forFile: url.path))
+                        .resizable().frame(width: 26, height: 26)
+                }
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(url.lastPathComponent)
+                    Text(filename)
                         .font(.system(size: 12, weight: .medium))
                         .lineLimit(1).truncationMode(.middle)
-                    if model.options.showsFolder {
-                        let folder = url.deletingLastPathComponent().lastPathComponent
-                        Text(folder.isEmpty ? "/" : folder).font(.system(size: 10))
+                    if missing {
+                        Text("无法访问，请重试或移除后重新拖入")
+                            .font(.system(size: 10)).foregroundStyle(.orange).lineLimit(1)
+                    } else if model.options.showsFolder {
+                        Text(folder).font(.system(size: 10))
                             .foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                     }
                 }
@@ -72,14 +65,14 @@ struct FileShelfView: View {
             .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
             .overlay(dragHandle([url]))
             .help("拖出 " + url.path)
-            IconButton(systemName: "folder", accessibilityLabel: "在访达中显示 " + url.lastPathComponent) {
-                if FileManager.default.fileExists(atPath: url.path) {
-                    NSWorkspace.shared.activateFileViewerSelecting([url])
-                } else {
-                    model.reportMissingFile()
-                }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(model.options.showsFolder ? filename + "，所在文件夹 " + folder : filename)
+            .accessibilityValue(missing ? "无法访问，请重试或移除后重新拖入" : "可拖出")
+            .accessibilityAction(named: "在访达中显示") { model.showInFinder(url) }
+            IconButton(systemName: "folder", accessibilityLabel: "在访达中显示 " + filename) {
+                model.showInFinder(url)
             }
-            IconButton(systemName: "xmark", accessibilityLabel: "从中转列表移除 " + url.lastPathComponent) {
+            IconButton(systemName: "xmark", accessibilityLabel: "从中转列表移除 " + filename) {
                 model.remove([url])
             }
         }
@@ -100,25 +93,31 @@ struct FileShelfView: View {
                     .help("按住此处拖出所有文件")
             }
             Spacer(minLength: 0)
-            if lastPage > 0 {
+            if model.pageCount > 1 {
                 IconButton(systemName: "chevron.left", accessibilityLabel: "上一组文件") {
-                    page = index == 0 ? lastPage : index - 1
+                    model.movePage(forward: false)
                 }
-                Text("\(index + 1) / \(lastPage + 1)").monospacedDigit()
+                Text("\(model.page + 1) / \(model.pageCount)").monospacedDigit()
+                    .accessibilityLabel("文件分组")
+                    .accessibilityValue("第 \(model.page + 1) 组，共 \(model.pageCount) 组")
+                    .accessibilityAdjustableAction { direction in
+                        model.movePage(forward: direction == .increment)
+                    }
                 IconButton(systemName: "chevron.right", accessibilityLabel: "下一组文件") {
-                    page = index == lastPage ? 0 : index + 1
+                    model.movePage(forward: true)
                 }
             }
-            Button("清空列表") { model.remove(model.files) }
+            Button("清空列表", action: model.clear)
                 .buttonStyle(IslandPressStyle()).foregroundStyle(.secondary)
                 .help("只清空临时引用，保留原文件")
         }
         .font(.system(size: 11, weight: .medium))
+        .lineLimit(1).minimumScaleFactor(0.8)
     }
 
     private func dragHandle(_ urls: [URL]) -> some View {
         FileDragHandle(urls: urls,
             onCompletion: { model.finishDrag($0, copied: $1) },
-            onMissingFile: { model.reportMissingFile() })
+            onMissingFile: model.reportMissingFile)
     }
 }

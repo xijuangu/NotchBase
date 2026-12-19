@@ -64,6 +64,12 @@ final class PageLayout: ObservableObject {
         objectWillChange.send()
     }
 
+    /// 临时定位不覆盖用户记住的上次浏览页。
+    func reveal(_ moduleID: String) {
+        let page = pageIndex(forModuleID: moduleID)
+        if currentPage != page { currentPage = page }
+    }
+
     /// 翻到指定页，越界时停在边界。
     func setCurrentPage(_ index: Int) {
         let clamped = min(max(index, 0), max(pageCount - 1, 0))

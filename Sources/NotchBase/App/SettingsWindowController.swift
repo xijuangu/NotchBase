@@ -15,6 +15,8 @@ final class SettingsWindowController {
         launchAtLogin: LaunchAtLogin,
         version: String,
         onPreview: @escaping () -> Void,
+        onPreviewPage: @escaping (Int) -> Void,
+        onActions: @escaping () -> Void,
         onQuit: @escaping () -> Void
     ) {
         self.rootView = SettingsView(
@@ -25,6 +27,8 @@ final class SettingsWindowController {
             launchAtLogin: launchAtLogin,
             version: version,
             onPreview: onPreview,
+            onPreviewPage: onPreviewPage,
+            onActions: onActions,
             onQuit: onQuit
         )
     }

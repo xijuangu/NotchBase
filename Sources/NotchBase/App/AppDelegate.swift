@@ -35,6 +35,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         environment?.refreshLoginStatus()
     }
 
+    func applicationWillTerminate(_ notification: Notification) {
+        environment?.stop()
+        DistributedNotificationCenter.default().removeObserver(self)
+    }
+
     @objc private func reopenSettings(_ notification: Notification) {
         environment?.showSettings()
     }

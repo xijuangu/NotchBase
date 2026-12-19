@@ -3,7 +3,7 @@ import SwiftUI
 
 /// 只在内存中保留本次运行的文件引用。路径不写入偏好，也不读取或复制文件内容。
 @MainActor
-final class FileShelfModule: FileDropReceiving, ConfigurableModule, ObservableObject {
+final class FileShelfModule: FileDropReceiving, ConfigurableModule, ModuleActionProviding, HostedModule, ObservableObject {
     let id = "file-shelf"
     let title = "文件中转"
     let icon = "tray.and.arrow.down"
@@ -18,7 +18,20 @@ final class FileShelfModule: FileDropReceiving, ConfigurableModule, ObservableOb
     private let store: ModuleSettingsStore<Options>
     @Published var options: Options { didSet { store.save(options) } }
     @Published private(set) var files: [URL] = []
-    @Published var message: String?
+    @Published private(set) var page = 0
+    @Published private(set) var unavailable: URL?
+    private let pageSize = 3
+    private weak var host: (any ModuleHost)?
+    private var chooser: NSOpenPanel?
+
+    var pageCount: Int { files.isEmpty ? 0 : (files.count - 1) / pageSize + 1 }
+    var visibleFiles: ArraySlice<URL> { files.dropFirst(page * pageSize).prefix(pageSize) }
+
+    var moduleActions: [ModuleAction] {
+        [ModuleAction(id: "choose-files", title: "添加文件或文件夹…", icon: "folder.badge.plus") { [weak self] in
+            self?.chooseFiles()
+        }]
+    }
 
     init(defaults: UserDefaults = .standard) {
         let store = ModuleSettingsStore(id, initial: Options(), defaults: defaults)
@@ -26,6 +39,7 @@ final class FileShelfModule: FileDropReceiving, ConfigurableModule, ObservableOb
         self.options = store.load()
     }
 
+    func connect(to host: any ModuleHost) { self.host = host }
     func makeExpandedView() -> AnyView { AnyView(FileShelfView(model: self)) }
     func makeSettingsView() -> AnyView { AnyView(FileShelfSettings(model: self)) }
     func restoreDefaults() { options = store.initial }
@@ -33,23 +47,60 @@ final class FileShelfModule: FileDropReceiving, ConfigurableModule, ObservableOb
     func receiveFiles(_ urls: [URL]) -> Bool {
         let incoming = FileTransfer.localURLs(urls)
         guard !incoming.isEmpty else { return false }
-        // 重复投放把已有条目移到前面，方便立即取用。
-        files = FileTransfer.localURLs(incoming + files)
-        message = nil
+        // 只规范化新地址。大批量重复投放时无需再次转换整份列表。
+        let paths = Set(incoming.map(\.path))
+        if !files.starts(with: incoming) {
+            files = incoming + files.filter { !paths.contains($0.path) }
+        }
+        if let unavailable, paths.contains(unavailable.path) { self.unavailable = nil }
+        // 重投的路径可能已经排在最前，仍然需要从其他组切回第一组。
+        if page != 0 { page = 0 }
         return true
+    }
+
+    func movePage(forward: Bool) {
+        guard pageCount > 1 else { return }
+        page = (page + (forward ? 1 : pageCount - 1)) % pageCount
     }
 
     func remove(_ urls: [URL]) {
         let paths = Set(urls.map(\.path))
+        guard !paths.isEmpty else { return }
         files.removeAll { paths.contains($0.path) }
-        message = nil
+        if let unavailable, paths.contains(unavailable.path) { self.unavailable = nil }
+        if page >= pageCount { page = max(0, pageCount - 1) }
+    }
+
+    func clear() {
+        files.removeAll()
+        unavailable = nil
+        page = 0
     }
 
     func finishDrag(_ urls: [URL], copied: Bool) {
-        if copied && options.removeAfterDrag { remove(urls) }
+        guard copied else { return }
+        if options.removeAfterDrag {
+            remove(urls)
+        } else if let unavailable, urls.contains(unavailable) {
+            self.unavailable = nil
+        }
     }
 
-    private var chooser: NSOpenPanel?
+    /// 批量拖出失败时定位首个不可用项，交由用户决定重新连接卷、移除或重投。
+    func reportMissingFile(_ url: URL) {
+        guard let index = files.firstIndex(where: { $0.path == url.path }) else { return }
+        unavailable = files[index]
+        page = index / pageSize
+    }
+
+    func showInFinder(_ url: URL) {
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            reportMissingFile(url)
+            return
+        }
+        if unavailable == url { unavailable = nil }
+        NSWorkspace.shared.activateFileViewerSelecting([url])
+    }
 
     func chooseFiles() {
         if let chooser { chooser.makeKeyAndOrderFront(nil); return }
@@ -62,19 +113,23 @@ final class FileShelfModule: FileDropReceiving, ConfigurableModule, ObservableOb
         panel.resolvesAliases = false
         self.chooser = panel
         NSApp.activate()
-        panel.begin { [weak self] response in
-            guard let self else { return }
-            if response == .OK { _ = self.receiveFiles(panel.urls) }
+        panel.begin { [weak self, weak panel] response in
+            guard let self, let panel, self.chooser === panel else { return }
             self.chooser = nil
+            if response == .OK { self.acceptSelection(panel.urls) }
         }
     }
 
-    func activationDidChange(isActive: Bool) {
-        if !isActive { chooser?.cancel(nil) }
+    /// 从菜单栏唤起文件选择器时岛可能已收起，选择成功后给出短暂反馈。
+    func acceptSelection(_ urls: [URL]) {
+        if receiveFiles(urls) { host?.reveal(for: .seconds(3)) }
     }
 
-    func reportMissingFile() {
-        message = "有文件已移动或不可用，请移除后重新拖入"
+    func activationDidChange(isActive: Bool) {
+        guard !isActive else { return }
+        let panel = chooser
+        chooser = nil
+        panel?.cancel(nil)
     }
 }
 

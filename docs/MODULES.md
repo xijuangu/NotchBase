@@ -1,97 +1,128 @@
 # 模块开发指南
 
-[返回首页](../README.md) · [架构与决策](ARCHITECTURE.md)
+[首页](../README.md) · [架构与决策](ARCHITECTURE.md) · [测试与发布](RELEASING.md)
 
-一个模块提供一张卡片和可选的紧凑指示。模块随应用编译，实现 `NotchModule` 后，在个人构建入口集中注册。排序、分配页面、启停、持久化和外观由底座处理。
+NotchBase 用一个 Swift 对象表示一张卡片。提供标题、SF Symbols 图标和一个 SwiftUI 视图就能显示内容。宿主负责窗口、卡片外观、排序、分页和启停。每个模块可以按需提供紧凑指示、独立设置、拖放接收、快捷操作和编辑界面。
 
-标准版的[注册入口](../Sources/NotchBase/BuiltIn/BuiltInModules.swift)只有两个基础模块。可以参考 [CPU 与内存](../Sources/NotchBase/BuiltIn/SystemMonitorModule.swift) 的按需采样和独立设置，或对照 [文件中转](../Sources/NotchBase/BuiltIn/FileShelfModule.swift) 与[文件列表视图](../Sources/NotchBase/BuiltIn/FileShelfView.swift) 实现文件收发。个人扩展使用独立的注册入口，无需修改这些文件。
+**支持范围**　NotchBaseSDK 1.0 使用 Swift 6，最低系统为 macOS 14。模块随应用编译，在宿主进程内执行，共享应用的访问权限。只编入你信任的源码。1.0 不提供运行时加载、隔离沙箱或签名插件商店。
 
-## 加一张卡片
+## 先运行示例
 
-在仓库根目录建立 `LocalModules/Sources/`，新建 `ClockModule.swift`。这个目录默认由 Git 忽略，只参与个人构建。
+[字符统计](../Examples/SelectionCard/Sources/SelectionCard/SelectionCard.swift) 是单独的示例包，演示用户主动拖入文字、从快捷操作打开编辑窗口、短暂显示结果。它仅在内存中记录字符数，停用时清空。标准版不注册这张卡片。
 
-```swift
-import SwiftUI
+在仓库根目录运行独立测试。脚本先分别编译 SDK、示例和测试入口，再通过模拟宿主检查公开接口。它不下载窗口库，也不启动 NotchBase。
 
-@MainActor
-final class ClockModule: NotchModule {
-    let id = "clock"
-    let title = "本地时间"
-    let icon = "clock"
-    let summary = "按系统格式显示当前时间"
-    let isEnabledByDefault = false
-
-    func makeExpandedView() -> AnyView {
-        AnyView(
-            TimelineView(.everyMinute) { context in
-                Text(context.date, style: .time)
-                    .font(.title2.monospacedDigit())
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-        )
-    }
-
-    func makeCompactTrailingView() -> AnyView? {
-        AnyView(Image(systemName: "clock"))
-    }
-}
+```bash
+./scripts/test_sdk.sh
 ```
 
-在同一目录新建 `LocalModules.swift`。如果已有注册入口，只追加 `registry.register(ClockModule())`，保留其他注册项。
+要在面板中试用，把示例源码放入默认由 Git 忽略的个人目录。下面的命令保留已有同名文件。
+
+```bash
+mkdir -p LocalModules/Sources
+cp -n Examples/SelectionCard/Sources/SelectionCard/SelectionCard.swift LocalModules/Sources/
+```
+
+在 `LocalModules/Sources/LocalModules.swift` 中注册它。如果该文件已有入口，只在 `register(in:)` 中添加一行 `registry.register(SelectionCard())`，保留其他注册项。
 
 ```swift
 @MainActor
 enum LocalModules {
     static func register(in registry: ModuleRegistry) {
-        registry.register(ClockModule())
+        registry.register(SelectionCard())
     }
 }
 ```
 
-在仓库根目录构建。先退出其他正在运行的版本，再打开本机版的设置。
+先保存文件中转等临时内容，退出已运行的实例，再试用个人版。
 
 ```bash
 ./scripts/build_app.sh --local
 open build/local/NotchBase.app --args --settings
 ```
 
-在「模块与页面」中启用「本地时间」，点击预览。个人构建使用命令行编译器。标准构建不读取个人目录，`swift build` 也不会加载它。只想了解最小接口时，可查看 [ExampleModule.swift](../Sources/NotchBase/Modules/ExampleModule.swift)。通过 `--example-module` 启动后才会注册这个开发样例。
+1. 在「模块与页面」启用「字符统计」，点「预览面板」。
+2. 拖入一段选中的文字，确认提示指向「字符统计」后松手。面板会定位到卡片。
+3. 通过「快捷操作」选择该模块的「输入文字…」，试用编辑窗口。也可选择「显示统计」短暂查看结果。
 
-## 接口和生命周期
+普通 `./scripts/build_app.sh` 和根目录的 `swift build` 都不加载 `LocalModules/`。注册入口由个人版宿主提供，外部模块包本身无需导入 `ModuleRegistry`。
 
-以 [NotchModule.swift](../Sources/NotchBase/Modules/NotchModule.swift) 为准。协议运行在主执行器，注册表持有模块实例。耗时工作放在异步服务中，界面状态回到主执行器更新。
+## 在独立包中开发
 
-| 接口 | 约定 |
-| --- | --- |
-| `id` | 唯一、稳定的字符串。启用、顺序、页面、固定指示都依赖它。更名时需要迁移旧值。 |
-| `title`、`icon`、`summary` | 名称、SF Symbol 和设置里的简短说明。说明默认留空。 |
-| `isEnabledByDefault` | 默认 `true`。涉及额外授权或持续工作的模块可默认关闭。用户已有选择优先。 |
-| `makeExpandedView()` | 返回卡片内容，外壳统一绘制标题、图标、背景和边距。 |
-| `makeCompactLeadingView()`、`makeCompactTrailingView()` | 默认返回 `nil`。系统会在布局解析和设置预览时多次调用，避免在这里订阅通知、读文件或启动任务。 |
-| `activationDidChange(isActive:)` | 注册时收到初始状态，随后跟随开关。禁用时清理资源。 |
-| `panelVisibilityDidChange(isVisible:)` | 当前页或实际选中的紧凑槽位需要此模块时为 `true`。翻离、隐藏、取消指示或禁用后为 `false`。 |
+[SDK/Package.swift](../SDK/Package.swift) 可作为单独的 SwiftPM 本地依赖，只使用系统框架。完整工具链可以在仓库根目录运行以下命令。
 
-紧凑态切到展开态，若模块依然可见，不会重复启动。仅在设置中展示指示预览不会启动模块，需为无数据状态设计合理占位。模块视图可能随翻页销毁，把跨页状态放在模块的 `ObservableObject` 中。
+```bash
+swift build --package-path SDK
+swift build --package-path Examples/SelectionCard
+```
 
-### 监听和轮询
-
-持续工作跟随可见性，停止操作要允许重复调用。
+参考[示例清单](../Examples/SelectionCard/Package.swift)。外部项目将相对路径替换为本地检出的 `NotchBase/SDK` 路径。依赖名 `SDK` 取自文件夹名，产品和导入名均为 `NotchBaseSDK`。
 
 ```swift
-func panelVisibilityDidChange(isVisible: Bool) {
-    if isVisible { start() } else { stop() }
-}
+dependencies: [
+    .package(path: "../../SDK")
+],
+targets: [
+    .target(
+        name: "SelectionCard",
+        dependencies: [.product(name: "NotchBaseSDK", package: "SDK")]
+    )
+]
+```
 
-func activationDidChange(isActive: Bool) {
-    if !isActive { stop() }
+[仓库根清单](../Package.swift) 也导出同一份 `NotchBaseSDK` 源码，适合已经依赖整个项目的构建。两条路径选用一条即可。要只构建接口、避免解析应用的其他依赖，选独立的 `SDK/`。
+
+### 编写自己的卡片
+
+下面的最小示例同时兼容独立 SDK 和个人版命令行构建。两条应用构建路径都会链接独立 SDK。条件导入也能兼容单目标测试。复制到个人目录后，像前面一样注册 `ClockModule()`。
+
+```swift
+import SwiftUI
+#if canImport(NotchBaseSDK)
+import NotchBaseSDK
+#endif
+
+@MainActor
+public final class ClockModule: NotchModule {
+    public let id = "example.local-time"
+    public let title = "本地时间"
+    public let icon = "clock"
+
+    public init() {}
+
+    public func makeExpandedView() -> AnyView {
+        AnyView(TimelineView(.everyMinute) { context in
+            Text(context.date, style: .time)
+                .font(.title2.monospacedDigit())
+                .frame(maxWidth: .infinity, alignment: .leading)
+        })
+    }
 }
 ```
 
-在 `start()` 里防止重复订阅，在 `stop()` 里取消任务、移除通知、清空旧采样基线。用户已确认、必须收尾的一次性操作可独立结束。不要把这种例外用于周期任务。
+现有个人版构建直接收集 `LocalModules/Sources/` 下的 Swift 文件。示例只依赖 SDK 和系统框架。带有其他依赖或资源的模块需要在自己的宿主构建中显式链接和打包。
 
-## 可选的独立设置
+## 接口和生命周期
 
-让模块实现 `ConfigurableModule`。底座自动显示调节按钮，提供标题、完成和恢复默认设置。模块自行实现设置内容和重置逻辑，使用 [ModuleSettingsStore](../Sources/NotchBase/Modules/ModuleSettings.swift) 保存每个模块的偏好。以下为可放进 `ObservableObject` 模块的片段。
+公开协议以 [ModuleAPI.swift](../SDK/Sources/NotchBaseSDK/ModuleAPI.swift) 为准。宿主在主执行器上调用模块，注册表持有模块实例。耗时工作放到独立任务或服务，完成后回到主执行器更新界面。
+
+| 接口 | 约定 |
+| --- | --- |
+| `id` | 唯一、稳定、非空的字符串。开关、顺序、页面和指示都依赖它。建议用带前缀的标识，例如 `example.local-time`。 |
+| `title`、`icon`、`summary` | 名称、SF Symbols 图标名和可选说明。 |
+| `isEnabledByDefault` | 默认 `true`。涉及额外授权或敏感内容的模块建议默认关闭。用户已有的选择优先。 |
+| `makeExpandedView()` | 返回卡片主体，宿主绘制标题、图标、背景和边距。 |
+| `makeCompactLeadingView()`、`makeCompactTrailingView()` | 默认 `nil`。布局解析和设置预览可能多次请求视图，不要在这里订阅通知、读文件或启动任务。 |
+| `activationDidChange(isActive:)` | 注册时收到初始状态，随后跟随开关。停用时释放资源。 |
+| `panelVisibilityDidChange(isVisible:)` | 卡片或紧凑指示实际展示时启动持续任务。翻离、隐藏、取消指示或停用时暂停。 |
+
+从紧凑态切换到展开态，若模块一直可见就不会重复启动。设置预览不启动模块，需考虑无数据占位。视图可能随翻页而销毁，跨页状态放在模块的 `ObservableObject` 中。`start()` 应防止重复订阅，`stop()` 应能重复调用，取消计时、通知和异步任务。完整实现见 [CPU 与内存](../Sources/NotchBase/BuiltIn/SystemMonitorModule.swift)。
+
+## 独立设置
+
+实现 `ConfigurableModule` 的 `makeSettingsView() -> AnyView` 和 `restoreDefaults()`。宿主提供设置入口、标题和恢复默认操作。即使模块停用也可以修改设置，打开设置时不要启动后台工作。
+
+[ModuleSettingsStore](../SDK/Sources/NotchBaseSDK/SettingsStore.swift) 将可编码、可比较的配置保存到 `modules.options.<模块 ID>`。以下片段用于 `ObservableObject` 模块，设置视图通过 `@ObservedObject` 观察模块，可以绑定 `$model.options.showsLabel`。
 
 ```swift
 struct Options: Codable, Equatable {
@@ -112,31 +143,52 @@ init(defaults: UserDefaults = .standard) {
 func restoreDefaults() { options = store.initial }
 ```
 
-实现 `makeSettingsView() -> AnyView` 返回设置视图，视图通过 `@ObservedObject` 观察模块，控件可绑定 `$model.options.showsLabel`。配置缺失或无法解码时回退到初始值。更新结构时注意旧值兼容性。设置视图可在模块停用时打开，勿在创建视图时启动服务。
+配置缺失或无法解码时会回退到初始值。保存初始值会移除该键，不影响其他模块、开关、页面和顺序。新增必填字段时应提供向后兼容的解码逻辑。不要把凭据、投放内容或长期业务数据写入偏好。
 
-## 内容变化与动效
+## 快捷操作与宿主请求
 
-岛负责开合、卡片高度变化、重排、翻页和拖放提示。模块只需提供自然尺寸。要让局部状态变化更平滑，可对具体控件使用 `.animateChange(.feedback, for: selected)`、`.animateChange(.layout, for: visibleItems)` 或 `.animateChange(.sample, for: value)`。动画曲线、持续时间和辅助功能策略都在底座里。为列表保留稳定标识，让输入、拖动和计时逻辑独立于过渡完成的时间。
+实现 `ModuleActionProviding`，从 `moduleActions` 返回当前可执行的操作。读取属性时不应产生副作用。每项操作使用模块内稳定、唯一的 `id`，加上简短的动词标题、图标和主执行器闭包。宿主可反复获取列表，闭包建议弱引用模块。
 
-## 文件拖入与拖出
+```swift
+var moduleActions: [ModuleAction] {
+    [ModuleAction(id: "show", title: "显示统计", icon: "eye") { [weak self] in
+        self?.host?.reveal(for: .seconds(3))
+    }]
+}
+```
 
-接收文件的模块实现 `FileDropReceiving`。入口为 `func receiveFiles(_ urls: [URL]) -> Bool`，成功返回 `true`。接收时模块可能尚未显示。按用户的模块顺序优先选择当前页已启用的接收者，若当前页没有则选其他页的首个接收者。投放只交给所提示的目标，禁用后不转发给其他模块。
+需要控制展示的模块再实现 `HostedModule`。通过 `connect(to:)` 获取与当前模块绑定的 `ModuleHost`，保存在 `private weak var host: (any ModuleHost)?` 中。每次请求都应允许宿主拒绝。
 
-底座统一处理接收区、拖动期间的收起保护和成功后的页面定位。用 [FileDragHandle](../Sources/NotchBase/UI/FileDragHandle.swift) 覆盖可拖出区域，传入 URL、完成回调及失效文件回调。只有接收方返回复制成功，才按模块偏好清理对应引用。取消或失败时保留条目。面板注入 `PanelSession`，单独预览拖出控件时也要提供该环境对象。
+| 请求 | 交互约定 |
+| --- | --- |
+| `reveal(for:)` | 短暂展示当前模块所在页面，最多 10 秒。停用、拖放或与固定页面冲突时可能返回 `false`。 |
+| `presentEditor(title:content:)` | 仅在用户触发快捷操作的同步调用内请求。编辑内容由独立窗口承载，可获取键盘焦点。已有同一模块的编辑器时会置前原窗口，返回 `false`，不替换草稿。其他模块正在编辑时会拒绝申请。 |
+| `dismissEditor()` | 提交或取消后关闭此模块的编辑窗口。 |
 
-模块自行决定是否保留引用，底座不会移动、移除原件或写入文件历史。测试接收回调用 `./scripts/test_file_drop.sh`，另需在访达实测跨窗口命中、取消、批量导出、原件移位与禁用后行为。
+普通卡片不获取键盘焦点。不要在悬停、自动刷新、拖放回调或延时任务中请求输入焦点。[字符统计](../Examples/SelectionCard/Sources/SelectionCard/SelectionCard.swift) 展示了如何让用户明确触发编辑，并在提交后短暂显示结果。
 
-## 布局边界
+## 文件和文本投放
 
-- 展开面板宽 380 pt，卡片左右各留 13 pt。建议单张卡片的主体高度控制在 200 pt 内。内容过高由面板统一纵向滚动。提供明确的理想高度，避免直接用无尺寸的 `GeometryReader` 占满主轴。
-- 面板使用深色外观。状态变化需要文字、图标或勾选等提示，给纯图标按钮加 `accessibilityLabel`。输入内容过长时设置截断和悬停提示。
-- 每侧紧凑指示占 16 × 16 pt。自动模式按用户排序取本侧首个可用指示。手动指定模块时允许借用另一侧的指示。若另一侧已经手动指定同一模块，自动模式会跳过它。模块关闭后回退到默认标记，再启用可恢复选择。
-- 面板不获取键盘焦点。需要输入文字时先设计独立编辑窗口或可撤销的焦点切换方案。横向手势用于翻页，卡片内部优先用按钮。
-- 若要兼容纯 Command Line Tools 构建，避免依赖只有完整 Xcode 才有的 SwiftUI 宏插件。
+接收者只在用户松手、系统完成交付时取得内容。成功接收时返回 `true`，拒绝时返回 `false`，不要部分修改状态。宿主先按类型匹配已启用的模块，优先选当前页，再按用户顺序查找其他页。一次投放只交给提示中展示的目标。目标停用后取消交付。
+
+| 协议 | 交付内容 |
+| --- | --- |
+| `FileDropReceiving.receiveFiles(_:)` | 本机文件或文件夹的 `[URL]`，同一路径只保留一次。遇到同时提供文件和文本的拖动时，优先按照文件处理，不会把路径降级转交文字模块。 |
+| `TextDropReceiving.receiveText(_:)` | 单个纯文本条目，按 UTF-8 编码上限为 64 KiB。空白内容被拒绝，其余文本保留原来的首尾空白。 |
+
+无对应接收者时不唤起投放区。请只处理用户明确投放的内容，避免读取通用剪贴板、记录原文或自行将文字解释为文件路径。文件可能在投放后移动、改名或失效，实际使用时需再次检查。
+
+## 界面与兼容边界
+
+- 卡片提供自然尺寸。面板宽 380 pt，卡片左右各留 13 pt。单张卡片主体建议低于 200 pt，内容过高由面板统一滚动。避免无尺寸的 `GeometryReader` 占满主轴。
+- 每侧紧凑指示占 16 × 16 pt。自动模式按用户排序取本侧首个可用指示。模块停用后回退到默认标记。状态变化应有文字、图标或勾选等提示，纯图标按钮添加 `accessibilityLabel`。
+- 宿主统一负责开合、翻页和卡片高度变化。外部模块可用 SwiftUI 提供局部反馈并尊重系统减弱动态效果。用稳定标识维护列表，不依赖动画完成时机处理业务。
+- [FileDragHandle](../Sources/NotchBase/UI/FileDragHandle.swift)、`PanelSession`、`ModuleRegistry`、`.animateChange` 等属于应用内部实现。编入应用目标的卡片可参考[文件中转视图](../Sources/NotchBase/BuiltIn/FileShelfView.swift) 的拖出处理。独立 SDK 消费者只应依赖公开接口。
+- 1.x 的兼容目标是上述公开 Swift 源码接口。升级时用匹配的 SDK 与应用重新编译。宿主内部类型和编译后的二进制不在兼容范围内。0.3.2 的个人模块可保留原标识、配置键与注册方式，命令行构建会自动编译并链接 SDK。
 
 ## 提交前检查
 
-1. 执行 `./scripts/test.sh` 和 `./scripts/build_app.sh --local`，涉及投放或窗口行为时补做[窗口与拖放测试](RELEASING.md)。对接系统接口时通过协议注入模拟服务，测试中隔离 `UserDefaults` 与通知中心。
-2. 在设置里移动、换页、禁用再启用，确认重开后保留选择。检查空页、长内容及左右指示互换。
-3. 从紧凑态展开、翻页、固定再收起，确认没有重复计时器或遗留监听。用 `--verbose` 查看启停日志，避免打印个人输入内容。
-4. 涉及系统修改的操作提供动作说明、确认、失败提示和必要的恢复路径。
+1. 运行 `./scripts/test_sdk.sh`、`./scripts/test.sh` 和 `./scripts/build_app.sh --local`。涉及窗口和投放时补做[集成测试](RELEASING.md)。
+2. 调整开关、页面与顺序，确认重开后保留选择。检查紧凑预览、空页、长内容和各显示器上的表现。
+3. 检查快速开合、翻页与停用后没有遗留监听或重复计时。模拟宿主拒绝展示或编辑，验证原有内容不会丢失。
+4. 在访达实测单项、多项、取消和拖出。对接系统服务时使用模拟对象与隔离偏好，避免测试修改其他应用或用户设置。

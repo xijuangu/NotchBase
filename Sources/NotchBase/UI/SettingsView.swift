@@ -22,6 +22,8 @@ struct SettingsView: View {
     @ObservedObject var launchAtLogin: LaunchAtLogin
     let version: String
     let onPreview: () -> Void
+    let onPreviewPage: (Int) -> Void
+    let onActions: () -> Void
     let onQuit: () -> Void
 
     @State private var page = PreferencesPage.modules
@@ -43,6 +45,12 @@ struct SettingsView: View {
                         .contentTransition(.opacity)
                         .animation(motion.feedback, value: page)
                     Spacer()
+                    Button(action: onActions) {
+                        Label("快捷操作", systemImage: "bolt")
+                    }
+                    .disabled(registry.enabledIDs.isEmpty)
+                    .keyboardShortcut("k", modifiers: .command)
+                    .help("查看已启用模块的快捷操作（⌘K）")
                     Button(action: onPreview) {
                         Label(session.isPinned ? "收起面板" : "预览面板",
                               systemImage: session.isPinned ? "chevron.up" : "rectangle.on.rectangle")
@@ -59,7 +67,9 @@ struct SettingsView: View {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 20) {
                             switch page {
-                            case .modules: LayoutSettings(registry: registry, layout: pageLayout)
+                            case .modules:
+                                LayoutSettings(registry: registry, layout: pageLayout,
+                                               pinned: session.isPinned, onPreviewPage: onPreviewPage)
                             case .notch: NotchSettings(settings: settings, registry: registry)
                             case .general: general
                             }
@@ -118,6 +128,7 @@ struct SettingsView: View {
                 }
                 .buttonStyle(IslandPressStyle())
                 .accessibilityAddTraits(selected ? .isSelected : [])
+                .keyboardShortcut(section == .modules ? "1" : section == .notch ? "2" : "3", modifiers: .command)
             }
 
             Spacer()
@@ -140,6 +151,14 @@ struct SettingsView: View {
         .frame(width: 180)
         .animation(motion.page, value: page)
         .background(.regularMaterial)
+    }
+
+    private var buildLabel: String {
+        #if NOTCHBASE_LOCAL
+        return "个人版"
+        #else
+        return "标准版"
+        #endif
     }
 
     @ViewBuilder private var general: some View {
@@ -174,12 +193,19 @@ struct SettingsView: View {
             PreferenceRow {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("NotchBase").fontWeight(.semibold)
-                    Text("版本 \(version) · macOS 14 及以上").font(.caption).foregroundStyle(.secondary)
+                    Text("版本 \(version) · \(buildLabel) · macOS 14 及以上").font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
                 Button("在访达中显示") {
                     NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
                 }
+            }
+            Divider()
+            PreferenceRow {
+                Label("使用与扩展", systemImage: "book")
+                Spacer()
+                Link("使用指南", destination: URL(string: "https://github.com/xijuangu/NotchBase/blob/main/docs/USAGE.md")!)
+                Link("开发模块", destination: URL(string: "https://github.com/xijuangu/NotchBase/blob/main/docs/MODULES.md")!)
             }
             Divider()
             PreferenceRow {

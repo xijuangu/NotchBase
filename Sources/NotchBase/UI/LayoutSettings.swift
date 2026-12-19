@@ -3,6 +3,8 @@ import SwiftUI
 struct LayoutSettings: View {
     @ObservedObject var registry: ModuleRegistry
     @ObservedObject var layout: PageLayout
+    let pinned: Bool
+    let onPreviewPage: (Int) -> Void
 
     var body: some View {
         PreferenceGroup("模块 · \(registry.enabledModules.count) 个已启用") {
@@ -39,6 +41,11 @@ struct LayoutSettings: View {
                         in: PageLayout.minPageCount...PageLayout.maxPageCount)
                     .labelsHidden()
             }
+            if layout.pageCount > 1 {
+                pageOverview
+                    .padding(.horizontal, 14)
+                    .padding(.bottom, 12)
+            }
             Divider()
             PreferenceRow {
                 PreferenceToggle("记住上次浏览的页面", isOn: $layout.rememberPage)
@@ -47,8 +54,42 @@ struct LayoutSettings: View {
         }
         Text(registry.modules.isEmpty
              ? "先设置页面和唤起方式。接入模块后，即可在这里调整顺序、分配页面并配置每张卡片。"
-             : "点调节按钮设置单个模块，用上下箭头调整顺序。展开后可轻扫或点圆点翻页。")
+             : (layout.pageCount > 1 ? "点上方页码预览对应页面。轻扫面板或点击圆点也能翻页。" : "点调节按钮设置单个模块，用上下箭头调整顺序。增加页数后，可为卡片指定页面。"))
             .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var pageOverview: some View {
+        HStack(spacing: 6) {
+            ForEach(0..<layout.pageCount, id: \.self) { index in
+                let cards = registry.enabledModules.filter { layout.pageIndex(forModuleID: $0.id) == index }
+                let selected = pinned && layout.currentPage == index
+                let names = cards.isEmpty ? "空白页" : cards.map(\.title).joined(separator: "、")
+                Button { onPreviewPage(index) } label: {
+                    VStack(spacing: 6) {
+                        Text("第 \(index + 1) 页").font(.caption.weight(.medium))
+                        HStack(spacing: 3) {
+                            ForEach(cards.prefix(2), id: \.id) { card in
+                                Image(systemName: card.icon)
+                            }
+                            if cards.count > 2 { Text("+\(cards.count - 2)").monospacedDigit() }
+                            if cards.isEmpty { Image(systemName: "minus").foregroundStyle(.tertiary) }
+                        }
+                        .font(.system(size: 10)).frame(height: 13)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 51)
+                    .foregroundStyle(selected ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                    .background(RoundedRectangle(cornerRadius: 9).fill(
+                        selected ? AnyShapeStyle(.tint.opacity(0.14)) : AnyShapeStyle(.primary.opacity(0.045))))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(IslandPressStyle())
+                .accessibilityLabel("预览第 \(index + 1) 页")
+                .accessibilityValue(names)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+                .help("预览第 \(index + 1) 页 · \(names)")
+            }
+        }
+        .animateChange(.feedback, for: layout.currentPage)
     }
 
     private func moduleRow(_ module: any NotchModule, index: Int) -> some View {

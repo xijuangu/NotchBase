@@ -14,6 +14,16 @@ private final class Receiver: FileDropReceiving {
     func makeExpandedView() -> AnyView { AnyView(EmptyView()) }
 }
 
+@MainActor
+private final class TextReceiver: TextDropReceiving {
+    let id = "text"
+    let title = "选中文本"
+    let icon = "text.alignleft"
+    var received: [String] = []
+    func receiveText(_ text: String) -> Bool { received.append(text); return true }
+    func makeExpandedView() -> AnyView { AnyView(EmptyView()) }
+}
+
 @main
 struct FileDropChecks {
     @MainActor
@@ -103,7 +113,51 @@ struct FileDropChecks {
         precondition(receiver.deliveries.count == 2 && results == [receiver.id, nil, nil, receiver.id])
         handler.attach(to: nil, rect: nil)
         precondition(expanded.delegate == nil)
+        let text = TextReceiver()
+        var textEnabled = true
+        var preferred = text
+        let other = TextReceiver()
+        let routed = FileDropController(session: session, resolve: { receiver },
+                                        resolveText: { textEnabled ? preferred : nil },
+                                        onEnd: { results.append($0) })
+        routed.attach(to: expanded, rect: rect)
+        func offer(_ value: String) {
+            sender.draggingSequenceNumber += 1
+            board.clearContents()
+            precondition(board.setString(value, forType: .string))
+            precondition(routed.draggingEntered(sender) == .copy)
+            precondition(session.dropPrompt?.title == text.title)
+            precondition(routed.prepareForDragOperation(sender))
+        }
+        offer("  NotchBase 内容  ")
+        precondition(text.received.isEmpty && routed.performDragOperation(sender))
+        precondition(text.received == ["  NotchBase 内容  "] && results.last == text.id)
+        precondition(!routed.performDragOperation(sender))
+        offer("  ")
+        precondition(!routed.performDragOperation(sender))
+        offer(String(repeating: "x", count: DropKind.maxTextBytes + 1))
+        precondition(!routed.performDragOperation(sender))
+        offer("不会转交")
+        textEnabled = false
+        routed.refreshTargets()
+        precondition(!routed.performDragOperation(sender) && session.dropPrompt == nil)
+        textEnabled = true
+        routed.refreshTargets()
+        offer("目标已变")
+        preferred = other
+        routed.refreshTargets()
+        precondition(routed.draggingUpdated(sender).isEmpty)
+        precondition(!routed.prepareForDragOperation(sender) && !routed.performDragOperation(sender))
+        precondition(other.received.isEmpty)
+        preferred = text
+        offer("类型已变")
+        board.clearContents()
+        precondition(board.writeObjects(files as [NSURL]))
+        precondition(!routed.performDragOperation(sender))
+        precondition(receiver.deliveries.count == 2 && text.received.count == 1)
+        precondition(DropKind(types: [.string, .fileURL]) == .files)
+        routed.attach(to: nil, rect: nil)
         expanded.close()
-        print("AppKit 投放通过 · 系统拖放层级、窗口回调、延迟松手、文件和文件夹、退出重入、拒绝移动与自投、仅交付一次")
+        print("AppKit 投放通过 · 系统拖放层级、窗口回调、延迟松手、文件和文件夹、文本限额及类型变化、退出重入、拒绝移动与自投、仅交付一次")
     }
 }

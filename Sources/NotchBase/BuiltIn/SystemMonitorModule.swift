@@ -9,7 +9,7 @@ import SwiftUI
 /// - 内存：`host_statistics64` 的页计数，已用 = 匿名页 + 联动页 + 压缩页，
 ///   口径接近“活动监视器 › 内存 › 已用内存”。
 @MainActor
-final class SystemMonitorModule: ConfigurableModule, ObservableObject {
+final class SystemMonitorModule: ConfigurableModule, ModuleActionProviding, ObservableObject {
     let id = "system-monitor"
     let title = "CPU 与内存"
     let icon = "cpu"
@@ -44,28 +44,25 @@ final class SystemMonitorModule: ConfigurableModule, ObservableObject {
     func makeSettingsView() -> AnyView { AnyView(SystemMonitorSettings(model: self)) }
     func restoreDefaults() { options = store.initial }
 
-    /// 整体 CPU 占用，0...1。
-    @Published private(set) var cpuUsage: Double = 0
-    /// 每个核心的占用，0...1。
-    @Published private(set) var coreUsage: [Double] = []
-    /// 已用内存，字节。
-    @Published private(set) var memoryUsed: UInt64 = 0
-    /// 物理内存总量，字节。
-    let memoryTotal: UInt64 = ProcessInfo.processInfo.physicalMemory
-    /// 应用内存（匿名页），字节。
-    @Published private(set) var memoryApp: UInt64 = 0
-    /// 联动内存，字节。
-    @Published private(set) var memoryWired: UInt64 = 0
-    /// 压缩内存，字节。
-    @Published private(set) var memoryCompressed: UInt64 = 0
-
-    private var samplingTask: Task<Void, Never>?
-    private var previousTicks: [CPUTicks] = []
-
-    /// 已用内存占总量的比例，0...1。
-    var memoryFraction: Double {
-        memoryTotal > 0 ? Double(memoryUsed) / Double(memoryTotal) : 0
+    var moduleActions: [ModuleAction] {
+        [ModuleAction(id: "toggle-cores",
+                      title: options.showsCores ? "仅显示 CPU 总占用" : "分开显示每个 CPU 核心",
+                      icon: "chart.bar") { [weak self] in self?.options.showsCores.toggle() }]
     }
+
+    @Published private(set) var sample = SystemSample()
+    let memoryTotal = ProcessInfo.processInfo.physicalMemory
+    private var samplingTask: Task<Void, Never>?
+    var isSampling: Bool { samplingTask != nil }
+    var cpuUsage: Double { sample.cpu?.total ?? 0 }
+    var cpuLabel: String { sample.cpu?.total.formatted(.percent.precision(.fractionLength(0))) ?? "—" }
+    var coreUsage: [Double] { sample.cpu?.cores ?? [] }
+    var memoryUsed: UInt64 { sample.memory?.used ?? 0 }
+    var memoryFraction: Double {
+        memoryTotal > 0 ? min(1, Double(memoryUsed) / Double(memoryTotal)) : 0
+    }
+
+    deinit { samplingTask?.cancel() }
 
     func makeExpandedView() -> AnyView {
         AnyView(SystemMonitorView(model: self))
@@ -85,121 +82,38 @@ final class SystemMonitorModule: ConfigurableModule, ObservableObject {
     }
 
     private func startSampling() {
-        guard samplingTask == nil else { return }
+        guard !isSampling else { return }
         Log.debug("system monitor sampling started")
-        samplingTask = Task { @MainActor [weak self] in
-            guard let self else { return }
-            var isFirstSample = true
+        let interval = options.interval.rawValue
+        samplingTask = Task.detached(priority: .utility) { [weak self] in
+            var sampler = SystemSampler()
+            var first = true
             while !Task.isCancelled {
-                sample()
-                // 第一次采样没有差值，隔一小会儿再采一次，尽快出第一个读数。
-                try? await Task.sleep(for: .milliseconds(isFirstSample ? 250 : options.interval.rawValue))
-                isFirstSample = false
+                let snapshot = sampler.read()
+                guard await self?.publish(snapshot) == true else { return }
+                // 第一轮只有基线，尽早取到第二个读数。后续唤醒允许系统合并。
+                do {
+                    try await Task.sleep(for: .milliseconds(first ? 250 : interval),
+                                         tolerance: .milliseconds(first ? 10 : min(100, interval / 10)))
+                } catch { return }
+                first = false
             }
         }
+    }
+
+    /// 任务在主线程等待期间可能已被取消。一次只通知观察者一个一致的读数。
+    private func publish(_ snapshot: SystemSample) -> Bool {
+        guard !Task.isCancelled else { return false }
+        if sample != snapshot { sample = snapshot }
+        return true
     }
 
     private func stopSampling() {
-        guard samplingTask != nil else { return }
+        guard isSampling else { return }
         samplingTask?.cancel()
         samplingTask = nil
-        previousTicks = []
         Log.debug("system monitor sampling stopped")
     }
-
-    private func sample() {
-        if let ticks = Self.readCPUTicks() {
-            if !previousTicks.isEmpty, previousTicks.count == ticks.count {
-                var cores: [Double] = []
-                cores.reserveCapacity(ticks.count)
-                var busyTotal: UInt64 = 0
-                var tickTotal: UInt64 = 0
-                for (previous, current) in zip(previousTicks, ticks) {
-                    let busy = current.busy &- previous.busy
-                    let total = current.total &- previous.total
-                    cores.append(total > 0 ? Double(busy) / Double(total) : 0)
-                    busyTotal += UInt64(busy)
-                    tickTotal += UInt64(total)
-                }
-                coreUsage = cores
-                cpuUsage = tickTotal > 0 ? Double(busyTotal) / Double(tickTotal) : 0
-            }
-            previousTicks = ticks
-        }
-
-        if let memory = Self.readMemory() {
-            memoryApp = memory.app
-            memoryWired = memory.wired
-            memoryCompressed = memory.compressed
-            memoryUsed = memory.app + memory.wired + memory.compressed
-        }
-    }
-
-    private static func readCPUTicks() -> [CPUTicks]? {
-        var info: processor_info_array_t?
-        var infoCount: mach_msg_type_number_t = 0
-        var coreCount: natural_t = 0
-        let result = host_processor_info(
-            mach_host_self(),
-            processor_flavor_t(PROCESSOR_CPU_LOAD_INFO),
-            &coreCount,
-            &info,
-            &infoCount
-        )
-        guard result == KERN_SUCCESS, let info else { return nil }
-        defer {
-            let size = vm_size_t(infoCount) * vm_size_t(MemoryLayout<natural_t>.stride)
-            vm_deallocate(mach_task_self_, vm_address_t(UInt(bitPattern: info)), size)
-        }
-
-        var ticks: [CPUTicks] = []
-        ticks.reserveCapacity(Int(coreCount))
-        for core in 0..<Int(coreCount) {
-            let base = core * Int(CPU_STATE_MAX)
-            ticks.append(
-                CPUTicks(
-                    user: UInt32(bitPattern: info[base + Int(CPU_STATE_USER)]),
-                    system: UInt32(bitPattern: info[base + Int(CPU_STATE_SYSTEM)]),
-                    idle: UInt32(bitPattern: info[base + Int(CPU_STATE_IDLE)]),
-                    nice: UInt32(bitPattern: info[base + Int(CPU_STATE_NICE)])
-                )
-            )
-        }
-        return ticks
-    }
-
-    private static func readMemory() -> (app: UInt64, wired: UInt64, compressed: UInt64)? {
-        var stats = vm_statistics64()
-        var count = mach_msg_type_number_t(MemoryLayout<vm_statistics64>.stride / MemoryLayout<natural_t>.stride)
-        let result = withUnsafeMutablePointer(to: &stats) { pointer in
-            pointer.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
-                host_statistics64(mach_host_self(), host_flavor_t(HOST_VM_INFO64), $0, &count)
-            }
-        }
-        guard result == KERN_SUCCESS else { return nil }
-
-        // 页计数以虚拟内存页为单位，页大小用 host_page_size 取（Apple Silicon 上是 16384）。
-        var pageSize: vm_size_t = 0
-        guard host_page_size(mach_host_self(), &pageSize) == KERN_SUCCESS else { return nil }
-
-        let bytesPerPage = UInt64(pageSize)
-        return (
-            app: UInt64(stats.internal_page_count) * bytesPerPage,
-            wired: UInt64(stats.wire_count) * bytesPerPage,
-            compressed: UInt64(stats.compressor_page_count) * bytesPerPage
-        )
-    }
-}
-
-/// 一个核心的累计 tick。计数会回绕，差值用 `&-`。
-private struct CPUTicks {
-    var user: UInt32
-    var system: UInt32
-    var idle: UInt32
-    var nice: UInt32
-
-    var busy: UInt32 { user &+ system &+ nice }
-    var total: UInt32 { busy &+ idle }
 }
 
 private struct SystemMonitorSettings: View {
@@ -245,18 +159,21 @@ private struct SystemMonitorView: View {
             HStack(alignment: .center, spacing: 14) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("CPU").font(.caption).foregroundStyle(.secondary)
-                    Text(model.coreUsage.isEmpty ? "—" : model.cpuUsage.formatted(.percent.precision(.fractionLength(0))))
+                    Text(model.cpuLabel)
                         .font(.system(size: 24, weight: .semibold, design: .rounded))
                         .monospacedDigit()
                         .contentTransition(.opacity)
                         .animateChange(.sample, for: (model.cpuUsage * 100).rounded())
                 }
                 .frame(width: 84, alignment: .leading)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("CPU 总占用")
+                .accessibilityValue(model.sample.cpu == nil ? "等待读数" : model.cpuLabel)
                 if model.options.showsCores {
                     coreBars
                 } else {
                     ProgressView(value: min(1, model.cpuUsage))
-                        .tint(.mint).accessibilityLabel("CPU 总占用")
+                        .tint(.mint).accessibilityHidden(true)
                         .animateChange(.sample, for: model.cpuUsage)
                 }
             }
@@ -265,19 +182,19 @@ private struct SystemMonitorView: View {
                 HStack(alignment: .firstTextBaseline) {
                     Text("已用内存").font(.caption).foregroundStyle(.secondary)
                     Spacer()
-                    Text(Self.gb(model.memoryUsed) + " / " + Self.gb(model.memoryTotal) + " GB")
+                    Text(memoryLabel + " / " + Self.gb(model.memoryTotal) + " GB")
                         .font(.system(size: 13, weight: .semibold, design: .rounded))
                         .monospacedDigit()
                         .contentTransition(.opacity)
-                        .animateChange(.sample, for: Self.gb(model.memoryUsed))
+                        .animateChange(.sample, for: memoryLabel)
                 }
                 GeometryReader { proxy in
-                    let scale = proxy.size.width / CGFloat(max(1, model.memoryTotal))
+                    let scale = proxy.size.width / CGFloat(max(1, model.memoryTotal, model.memoryUsed))
                     HStack(spacing: 0) {
-                        if model.options.showsMemoryBreakdown {
-                            Color.mint.frame(width: scale * CGFloat(model.memoryApp))
-                            Color.cyan.frame(width: scale * CGFloat(model.memoryWired))
-                            Color.indigo.frame(width: scale * CGFloat(model.memoryCompressed))
+                        if model.options.showsMemoryBreakdown, let memory = model.sample.memory {
+                            Color.mint.frame(width: scale * CGFloat(memory.app))
+                            Color.cyan.frame(width: scale * CGFloat(memory.wired))
+                            Color.indigo.frame(width: scale * CGFloat(memory.compressed))
                         } else {
                             Color.mint.frame(width: min(proxy.size.width, scale * CGFloat(model.memoryUsed)))
                         }
@@ -285,17 +202,17 @@ private struct SystemMonitorView: View {
                     }
                 }
                 .frame(height: 7)
-                .animateChange(.sample, for: [model.memoryUsed, model.memoryApp, model.memoryWired, model.memoryCompressed])
+                .animateChange(.sample, for: model.sample.memory)
                 .background(.white.opacity(0.1))
                 .clipShape(Capsule())
                 .accessibilityHidden(true)
                 if model.options.showsMemoryBreakdown {
                     HStack {
-                        legend("应用", model.memoryApp, .mint)
+                        legend("应用", model.sample.memory?.app, .mint)
                         Spacer()
-                        legend("联动", model.memoryWired, .cyan)
+                        legend("联动", model.sample.memory?.wired, .cyan)
                         Spacer()
-                        legend("压缩", model.memoryCompressed, .indigo)
+                        legend("压缩", model.sample.memory?.compressed, .indigo)
                     }
                 }
             }
@@ -304,19 +221,21 @@ private struct SystemMonitorView: View {
         .animateChange(.layout, for: model.options.showsMemoryBreakdown)
     }
 
-    private func legend(_ label: String, _ bytes: UInt64, _ color: Color) -> some View {
+    private var memoryLabel: String { model.sample.memory.map { Self.gb($0.used) } ?? "—" }
+
+    private func legend(_ label: String, _ bytes: UInt64?, _ color: Color) -> some View {
         HStack(spacing: 4) {
             Circle().fill(color).frame(width: 6, height: 6)
-            Text(label + " " + Self.gb(bytes) + " GB").monospacedDigit().foregroundStyle(.white.opacity(0.66))
+            Text(label + " " + (bytes.map { Self.gb($0) + " GB" } ?? "—")).monospacedDigit().foregroundStyle(.white.opacity(0.66))
         }
         .font(.system(size: 10))
     }
 
     private var coreBars: some View {
-        HStack(alignment: .bottom, spacing: 4) {
-            let values = model.coreUsage.isEmpty
-                ? Array(repeating: 0.0, count: ProcessInfo.processInfo.activeProcessorCount)
-                : model.coreUsage
+        let values = model.coreUsage.isEmpty
+            ? Array(repeating: 0.0, count: ProcessInfo.processInfo.activeProcessorCount)
+            : model.coreUsage
+        return HStack(alignment: .bottom, spacing: min(4, 108 / CGFloat(max(values.count, 1)))) {
             ForEach(Array(values.enumerated()), id: \.offset) { i, value in
                 ZStack(alignment: .bottom) {
                     RoundedRectangle(cornerRadius: 3).fill(.white.opacity(0.085))
@@ -326,7 +245,7 @@ private struct SystemMonitorView: View {
                 }
                 .accessibilityElement()
                 .accessibilityLabel("核心 \(i + 1)")
-                .accessibilityValue(value.formatted(.percent))
+                .accessibilityValue(model.sample.cpu == nil ? "等待读数" : value.formatted(.percent.precision(.fractionLength(0))))
             }
         }
         .frame(height: 36)
@@ -345,6 +264,13 @@ private struct CompactMeter: View {
             bar(model.memoryFraction)
         }
         .frame(width: 10, height: 12)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("CPU 与内存")
+        .accessibilityValue("CPU \(model.cpuLabel)，内存 \(memoryLabel)")
+    }
+
+    private var memoryLabel: String {
+        model.sample.memory == nil ? "—" : model.memoryFraction.formatted(.percent.precision(.fractionLength(0)))
     }
 
     private func bar(_ fraction: Double) -> some View {

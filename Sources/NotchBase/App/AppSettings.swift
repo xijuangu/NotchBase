@@ -20,10 +20,32 @@ enum HoverMode: String, CaseIterable, Identifiable {
     }
 }
 
+/// 固定屏幕按系统显示 UUID 持久化，避免依赖会随插拔变化的屏幕序号。
+enum DisplayPreference: Hashable {
+    case automatic
+    case followPointer
+    case fixed(UUID)
+
+    init(stored: String?) {
+        if stored == "pointer" { self = .followPointer }
+        else if let stored, let id = UUID(uuidString: stored) { self = .fixed(id) }
+        else { self = .automatic }
+    }
+
+    var stored: String? {
+        switch self {
+        case .automatic: nil
+        case .followPointer: "pointer"
+        case .fixed(let id): id.uuidString
+        }
+    }
+}
+
 /// 用户偏好，直接存在 UserDefaults 里。
 @MainActor
 final class AppSettings: ObservableObject {
     private enum Key {
+        static let display = "settings.display"
         static let hideDelay = "settings.hideDelay"
         static let hoverDelay = "settings.hoverDelay"
         static let leading = "settings.leading"
@@ -34,6 +56,10 @@ final class AppSettings: ObservableObject {
 
     static let hideDelays = [250, 500, 1000, 2000]
     static let hoverDelays = [0, 150, 300, 500]
+
+    @Published var display: DisplayPreference {
+        didSet { defaults.set(display.stored, forKey: Key.display) }
+    }
 
     @Published var hideDelay: Int { didSet { defaults.set(hideDelay, forKey: Key.hideDelay) } }
     @Published var hoverDelay: Int { didSet { defaults.set(hoverDelay, forKey: Key.hoverDelay) } }
@@ -58,6 +84,7 @@ final class AppSettings: ObservableObject {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        display = DisplayPreference(stored: defaults.string(forKey: Key.display))
         let hide = defaults.integer(forKey: Key.hideDelay)
         let hover = defaults.integer(forKey: Key.hoverDelay)
         hideDelay = Self.hideDelays.contains(hide) ? hide : 500

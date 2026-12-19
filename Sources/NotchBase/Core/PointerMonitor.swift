@@ -28,6 +28,16 @@ final class PointerMonitor {
         self.onScroll = onScroll
     }
 
+    func stop() {
+        let tokens = [globalMoveMonitor, localMoveMonitor, localClickMonitor, localScrollMonitor, globalScrollMonitor]
+        for token in tokens.compactMap({ $0 }) { NSEvent.removeMonitor(token) }
+        globalMoveMonitor = nil
+        localMoveMonitor = nil
+        localClickMonitor = nil
+        localScrollMonitor = nil
+        globalScrollMonitor = nil
+    }
+
     func start() {
         guard globalMoveMonitor == nil else { return }
 
