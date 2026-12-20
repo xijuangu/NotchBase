@@ -46,6 +46,89 @@ enum TerminalWorkflowChecks {
         return tab.navigation.entries[0].id
     }
 
+    private static func field(in window: NSWindow) async throws -> TerminalSearchField.Field {
+        func locate(_ view: NSView?) -> TerminalSearchField.Field? {
+            if let field = view as? TerminalSearchField.Field, field.currentEditor() != nil { return field }
+            for child in view?.subviews ?? [] { if let match = locate(child) { return match } }
+            return nil
+        }
+        try await wait("搜索框未获焦") { locate(window.contentView) != nil }
+        return locate(window.contentView)!
+    }
+
+    private static func submit(_ text: String, to field: TerminalSearchField.Field, down: Bool = false) async throws {
+        let editor = field.currentEditor() as! NSTextView
+        editor.string = text
+        field.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
+        if down {
+            precondition(field.control(field, textView: editor, doCommandBy: #selector(NSResponder.moveDown(_:))))
+        }
+        precondition(field.control(field, textView: editor, doCommandBy: #selector(NSResponder.insertNewline(_:))))
+    }
+
+    private static func commandChecks(_ model: TerminalModule, _ tab: TerminalSession, _ window: NSWindow,
+                                      _ defaults: UserDefaults) async throws {
+        let view = tab.view
+        func key(_ key: String) -> Bool {
+            let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 1,
+                windowNumber: window.windowNumber, context: nil, characters: key, charactersIgnoringModifiers: key,
+                isARepeat: false, keyCode: 40)!
+            return model.handleWorkspaceKey(event)
+        }
+        for text in [" echo private", "echo\nexit", "export MY_TOKEN=demo", "curl -H 'Authorization: a'",
+                     "echo https://id:pw@host", "passWord=demo", "docker login -p demo", "curl -u a:b site", String(repeating: "x", count: 1025)] {
+            precondition(!TerminalCommands.allowed(text), text)
+        }
+        precondition(!TerminalCommands.allowed("curl example", excluding: "ssh， CURL"))
+        precondition(!TerminalCommands.under("/project2", "/project") && TerminalCommands.under("/project/swift", "/project"))
+        _ = try await run("printf '\\u5f69\\u8679\\n'", on: tab)
+        precondition(tab.block(tab.navigation.entries[0].id)?.output == "彩虹\n")
+        _ = try await run("echo hidden-token-123", on: tab)
+        _ = try await run(" echo nonpublic", on: tab)
+        _ = try await run("echo 中文构建", on: tab)
+        let last = try await run("echo 中文构建", on: tab)
+        var snapshot = TerminalCommands(model: model, tab: tab)
+        func matches(_ query: String, _ scope: TerminalCommands.Scope) -> [TerminalCommands.Row] {
+            snapshot.results(query, scope: scope, options: model.options)
+        }
+        precondition(matches("中建", .all).map(\.id) == [.command(last)])
+        precondition(matches("建中", .all).isEmpty && matches("中中", .all).isEmpty)
+        precondition(matches("中建", .history).count == 2 && matches("中建", .project).count == 2)
+        precondition(matches("hidden-token", .history).isEmpty && matches("nonpublic", .history).isEmpty)
+        precondition(matches("false", .failed).count == 1 && matches("查输", .all).first?.id == .find)
+        precondition(matches("彩虹", .history).isEmpty)
+        let plain = String(decoding: try JSONEncoder().encode(model.options), as: UTF8.self)
+        precondition(!plain.contains("中文构建") && !plain.contains("hidden-token") && !plain.contains("nonpublic"))
+        model.options.favorites = ["echo saved-one", "echo saved-two"]
+        precondition(TerminalModule(defaults: defaults).options.favorites == model.options.favorites)
+        precondition(matches("", .stars).count == 2)
+        model.options.excludedPrefixes = "echo"
+        snapshot = TerminalCommands(model: model, tab: tab)
+        precondition(matches("echo", .history).isEmpty && matches("", .stars).isEmpty)
+        model.options.excludedPrefixes = ""
+        view.setMarkedText("拼", selectedRange: NSRange(location: 1, length: 0),
+                           replacementRange: NSRange(location: NSNotFound, length: 0))
+        precondition(view.hasMarkedText() && !key("k") && !key("d") && !key("t") && !key("f"))
+        view.unmarkText()
+        precondition(!view.hasMarkedText())
+        precondition(key("k") && model.deck == .quick)
+        let input = try await field(in: window)
+        try await submit("saved", to: input, down: true)
+        try await wait("快速命令未回填") { model.deck == nil && !tab.hasEmptyPrompt }
+        precondition(tab.navigation.entries.first?.id == last && !tab.isBusy)
+        view.send(txt: "\r")
+        try await wait("回车确认后未执行") { tab.navigation.entries.first?.id != last && tab.hasEmptyPrompt }
+        precondition(tab.block(tab.navigation.entries[0].id)?.command == "echo saved-two")
+        precondition(key("y") && model.deck == .blocks)
+        model.options.commandTitles = false
+        precondition(model.deck == nil)
+        snapshot = TerminalCommands(model: model, tab: tab)
+        precondition(matches("saved", .all).isEmpty && matches("false", .history).isEmpty)
+        model.options.commandTitles = true
+        model.options.favorites = []
+        print("快速命令通过 · 键盘焦点、组字保护、模糊匹配、目录边界、去重、隐私过滤、显式收藏与填入不执行")
+    }
+
     private static func exercise() async throws {
         let name = "dev.notchbase.workflow." + UUID().uuidString
         let defaults = UserDefaults(suiteName: name)!
@@ -110,6 +193,9 @@ enum TerminalWorkflowChecks {
         view.send(txt: "\r")
         try await wait("回车后未执行原命令") { first.navigation.entries.first?.id != next && first.hasEmptyPrompt }
         precondition(first.block(first.navigation.entries[0].id)?.command == command)
+        precondition(first.copyBlock(id, part: .output, expected: "过时输出", to: board).contains("变化"))
+        precondition(board.string(forType: .string) == block.output)
+        try await commandChecks(model, first, window, defaults)
         let file = child.appendingPathComponent("文件.swift")
         try Data().write(to: file)
         first.navigation.resolve(file.path + ":42:9:", at: nil, row: nil)
@@ -157,6 +243,14 @@ enum TerminalWorkflowChecks {
         let data = try JSONEncoder().encode(model.options)
         let json = String(decoding: data, as: UTF8.self)
         precondition(!json.contains("printf") && !json.contains("输出 14") && !json.contains("false-report"))
+        let switcher = TerminalCommands(model: model, tab: second)
+        precondition(switcher.results("nb", scope: .all, options: model.options).first?.id == .workspace(project.id))
+        precondition(switcher.results("编译", scope: .all, options: model.options).first?.id == .tab(first.id))
+        model.show(.quick)
+        let commandField = try await field(in: window)
+        try await submit("nb", to: commandField)
+        try await wait("未预览工作区") { model.deck == .projects && model.projectPreview == project.id }
+        precondition(first.isLive && second.isLive && model.restoring == nil)
         model.restore(project.id)
         precondition(model.restoring == nil && first.isLive)
         model.show(nil)
@@ -186,6 +280,19 @@ enum TerminalWorkflowChecks {
         precondition(model.tabs.map(\.nickname) == ["编译", "测试"] && model.selection == model.tabs[1].id)
         precondition(model.split?.fraction == 0.42 && model.activeSplit?.first == model.tabs[0].id)
         precondition(model.tabs[0].projectDirectory?.path == child.path && model.tabs.allSatisfy { $0.navigation.entries.isEmpty })
+        let tail = model.selected!
+        tail.view.send(txt: "for i in {1..3200}; do print 进度-$i; done\r")
+        try await wait("长日志未返回提示符") { tail.result?.code == 0 && tail.hasEmptyPrompt }
+        precondition(tail.view.terminal.getTopVisibleRow() == 2500 && tail.navigation.entries.isEmpty)
+        model.openFind()
+        model.find.query = "进度-3189"
+        model.find.advance()
+        precondition(model.find.summary == "已定位" && tail.view.getSelection() == "进度-3189")
+        model.find.close()
+        tail.view.selectAll()
+        tail.navigation.inspectSelection()
+        precondition(tail.navigation.notice == "请只选中一条路径")
+        tail.view.selectNone()
         model.activationDidChange(isActive: false)
         let coldHost = WorkflowHost()
         coldHost.allowed = false

@@ -68,8 +68,6 @@ final class TerminalSession: Identifiable, ObservableObject, @preconcurrency Ter
         onUpdate?()
     }
 
-    @Published private(set) var grid = ""
-    private var gridPending = false
     var isLive: Bool { process != nil }
     var directoryName: String { (directory as NSString).lastPathComponent }
     private(set) var nickname = ""
@@ -98,10 +96,12 @@ final class TerminalSession: Identifiable, ObservableObject, @preconcurrency Ter
         options.cursorStyle = .steadyBar
         view = TerminalSurface(frame: NSRect(x: 0, y: 0, width: 720, height: 334),
                                font: Self.font(size), options: options)
+        // 路径由用户按住 ⌘ 点按时解析，无需悬停时再猜测链接。
+        view.linkReporting = .none
+        view.linkHighlightMode = .always
         view.fontSmoothing = false
         view.lineSpacing = 1.17
         theme.palette.apply(to: view)
-        grid = "\(view.terminal.cols) × \(view.terminal.rows)"
         navigation.session = self
         view.session = self
         view.terminalDelegate = self
@@ -200,17 +200,7 @@ final class TerminalSession: Identifiable, ObservableObject, @preconcurrency Ter
 
     func sizeChanged(source: TerminalView, newCols: Int, newRows: Int) {
         navigation.marks.resized(in: view.terminal)
-        // AppKit 可能正在布局。合并本轮调整，仅在下一轮刷新状态栏。
-        if !gridPending {
-            gridPending = true
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                gridPending = false
-                let value = "\(view.terminal.cols) × \(view.terminal.rows)"
-                if grid != value { grid = value }
-                navigation.refreshPosition()
-            }
-        }
+        navigation.refreshPosition()
         guard let child = process, child.running, child.childfd >= 0 else { return }
         var size = getWindowSize()
         _ = PseudoTerminalHelpers.setWinSize(masterPtyDescriptor: child.childfd, windowSize: &size)

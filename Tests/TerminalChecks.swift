@@ -74,7 +74,7 @@ enum TerminalChecks {
         let old = nav.entries[0]
         try await run("printf '错误 \"示例 文件.swift\":12:7: 找不到声明\\n'; (exit 9)", 9)
         let failure = nav.entries[0]
-        precondition(nav.title(for: old) == "false" && failure.directory == dir.path)
+        precondition(tab.block(old.id)?.command == "false" && failure.directory == dir.path)
         try await run("cd ..", 0)
         try await wait("新目录的提示符没有就绪") { tab.directory == base.path && view.terminal.activeSemanticPromptOrigin != nil }
         nav.resolve(dir.lastPathComponent, at: nil, row: view.terminal.activeSemanticPromptOrigin?.row)
@@ -174,13 +174,19 @@ enum TerminalChecks {
         precondition(terminal.options.theme == .midnight && terminal.options.fontSize == 16 && terminal.folder == folder)
         precondition(!terminal.workspaceDropsFromTop && !terminal.options.alertLongCommands && terminal.options.profiles.isEmpty)
         precondition(terminal.options.commandMarks && terminal.options.commandTitles && terminal.options.fileDrops)
-        precondition(terminal.saveProfile(named: " 项目 A  ") && !terminal.saveProfile(named: "项目 a"))
-        precondition(!terminal.saveProfile(named: " ") && !terminal.saveProfile(named: "换\n行"))
-        precondition(!terminal.saveProfile(named: String(repeating: "名", count: 21)))
+        // 旧版档案仍可读取、应用和删除。无效记录不占用六个名额。
+        func legacy(_ name: String, size: Int = 16, id: UUID = UUID()) -> TerminalProfile {
+            TerminalProfile(id: id, name: name, folder: folder, theme: .midnight, fontSize: size)
+        }
+        let legacyFirst = legacy(" 项目 A  ")
+        let records = [legacyFirst, legacy("项目 a"), legacy(" "), legacy("换\n行"),
+                       legacy(String(repeating: "名", count: 21)), legacy("字号越界", size: 20),
+                       legacy("重复", id: legacyFirst.id)] + (2...7).map { legacy("项目 \($0)") }
+        let data = try JSONEncoder().encode(["profiles": records])
+        terminal.options.profiles = try JSONDecoder().decode(TerminalModule.Options.self, from: data).profiles
+        precondition(terminal.options.profiles.map(\.name) == ["项目 A", "项目 2", "项目 3", "项目 4", "项目 5", "项目 6"])
         let profile = terminal.options.profiles.first!
-        precondition(profile.name == "项目 A")
-        for index in 2...6 { precondition(terminal.saveProfile(named: "项目 \(index)")) }
-        precondition(!terminal.saveProfile(named: "超出限制"))
+        precondition(profile.id == legacyFirst.id)
         terminal.restoreDefaults()
         precondition(terminal.options.profiles.count == 6)
         precondition(terminal.applyProfile(profile.id))

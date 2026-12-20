@@ -84,9 +84,7 @@ final class TerminalMarks {
 
     /// 到真正读取命令块时才解析行号。重排、回滚或清屏导致边界失效时，宁可放弃读取。
     func blockBounds(id: Int, in terminal: Terminal) -> (input: Position, output: Int, end: Position, finished: Bool)? {
-        guard terminal === source, !terminal.isCurrentBufferAlternate else { return nil }
-        reconcile(in: terminal)
-        guard let index = anchors.firstIndex(where: { $0.entry.id == id }) else { return nil }
+        guard let index = reconcile(in: terminal, id: id) else { return nil }
         let anchor = anchors[index]
         let finished = anchor.entry.status != nil
         let (last, column) = finished ? (anchor.end, anchor.endColumn) : Self.cursor(in: terminal)
@@ -122,7 +120,7 @@ final class TerminalMarks {
 
     /// 返回最新在前的快照。替代屏幕不会改变正常屏幕的历史。
     func entries(in terminal: Terminal) -> [Entry] {
-        guard !terminal.isCurrentBufferAlternate else { return [] }
+        guard terminal === source, !terminal.isCurrentBufferAlternate else { return [] }
         reconcile(in: terminal)
         return anchors.reversed().map(\.entry)
     }
@@ -158,7 +156,15 @@ final class TerminalMarks {
         return chosen
     }
 
-    private func reconcile(in terminal: Terminal) {
+    /// 视口滚动和 PTY 输出只需校验当前定位，无需制作整份历史快照。
+    func entry(id: Int, in terminal: Terminal) -> Entry? {
+        guard let index = reconcile(in: terminal, id: id) else { return nil }
+        return anchors[index].entry
+    }
+
+    @discardableResult
+    private func reconcile(in terminal: Terminal, id: Int? = nil) -> Int? {
+        guard terminal === source, !terminal.isCurrentBufferAlternate else { return nil }
         let trimmed = terminal.buffer.totalLinesTrimmed
         var moved: [ObjectIdentifier: Int]?
 
@@ -177,10 +183,10 @@ final class TerminalMarks {
             return moved?[ObjectIdentifier(line)]
         }
 
-        anchors = anchors.compactMap { anchor in
-            guard let line = anchor.line else { return nil }
+        func refresh(_ anchor: inout Anchor) -> Bool {
+            guard let line = anchor.line else { return false }
             let hint = anchor.entry.row + anchor.trimmed - trimmed
-            guard hint >= 0, let row = locate(line, hint: hint) else { return nil }
+            guard hint >= 0, let row = locate(line, hint: hint) else { return false }
 
             // SwiftTerm 可复用 BufferLine。相同宽度下被覆盖的行不能靠对象身份重新认领。
             // 字号调整时 SwiftTerm 的 softReset 会抹掉屏幕标记，但保留提示符的单元格角色。
@@ -188,15 +194,31 @@ final class TerminalMarks {
                 let position = Position(col: anchor.column, row: row)
                 guard terminal.semanticContent(at: position) == .prompt(.initial),
                       anchor.width != line.count || terminal.semanticPromptMarks(at: row).isEmpty
-                else { return nil }
+                else { return false }
+                anchor.generation = line.generation
             }
-            var updated = anchor
-            updated.entry.row = row
-            updated.trimmed = trimmed
-            updated.generation = line.generation
-            updated.width = line.count
-            return updated
+            anchor.width = line.count
+            anchor.entry.row = row
+            anchor.trimmed = trimmed
+            return true
         }
+
+        // 命令块还需下一条提示符作为边界。只有目标或边界失效时才整理全部标记。
+        if let id {
+            guard let first = anchors.first?.entry.id, id >= first else { return nil }
+            let hint = id - first
+            let exact = hint < anchors.count && anchors[hint].entry.id == id
+            guard let index = exact ? hint : anchors.lastIndex(where: { $0.entry.id == id }) else { return nil }
+            if refresh(&anchors[index]), index + 1 == anchors.count || refresh(&anchors[index + 1]) { return index }
+        }
+        var kept = 0
+        for index in anchors.indices where refresh(&anchors[index]) {
+            if index != kept { anchors[kept] = anchors[index] }
+            kept += 1
+        }
+        anchors.removeLast(anchors.count - kept)
         if let selectedID, !anchors.contains(where: { $0.entry.id == selectedID }) { resume() }
+        guard let id else { return nil }
+        return anchors.firstIndex { $0.entry.id == id }
     }
 }

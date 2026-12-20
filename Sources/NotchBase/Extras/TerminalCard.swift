@@ -23,14 +23,6 @@ struct TerminalCard: View {
                         Text(model.launchProject.map { "工作区 · \($0.tabs.count) 个标签" } ??
                              (model.options.dropsFromTop ? "zsh · 下拉窗口" : "本地 zsh")).font(.caption).foregroundStyle(.secondary)
                     }.frame(maxWidth: .infinity, alignment: .leading).lineLimit(1)
-                    Button { _ = perform("alternate") } label: {
-                        Image(systemName: model.options.dropsFromTop ? "macwindow" : "rectangle.topthird.inset.filled")
-                            .font(.system(size: 13)).foregroundStyle(.secondary)
-                            .frame(width: 24, height: 28).contentShape(Rectangle())
-                    }
-                    .buttonStyle(IslandPressStyle())
-                    .help(model.options.dropsFromTop ? "用独立窗口打开" : "从刘海下拉")
-                    .accessibilityLabel(model.options.dropsFromTop ? "用独立窗口打开" : "从刘海下拉")
                     if !model.options.projects.isEmpty {
                         Menu {
                             ForEach(model.options.projects) { project in
@@ -95,48 +87,41 @@ struct TerminalCard: View {
 
 struct TerminalPreferences: View {
     @ObservedObject var model: TerminalModule
-    private enum Section { case general, profiles, interaction, projects }
+    private enum Section { case general, interaction }
     @State private var section = Section.general
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Picker("终端设置", selection: $section) {
                 Text("常规").tag(Section.general)
-                Text("配置档案").tag(Section.profiles)
-                Text("工作区").tag(Section.projects)
-                Text("导航与文件").tag(Section.interaction)
+                Text("命令与文件").tag(Section.interaction)
             }
             .labelsHidden().pickerStyle(.segmented)
-            if section == .projects {
-                TerminalProjectPreferences(model: model)
-            } else if section == .interaction {
-                TerminalInteractionPreferences(model: model)
-            } else if section == .profiles {
-                PreferenceGroup("当前设置") {
-                    PreferenceRow {
-                        Image(systemName: "folder").foregroundStyle(.tint)
-                        Text(TerminalSession.abbreviate(model.folder.path))
-                            .lineLimit(1).truncationMode(.middle).help(model.folder.path)
-                        Spacer()
-                        Text("\(model.options.theme.title) · \(model.options.fontSize) pt")
-                            .font(.callout).foregroundStyle(.secondary).fixedSize()
-                    }
-                }
-                TerminalProfilePreferences(model: model)
-                Text("在「常规」调整启动目录与外观后，回来保存为档案。终端窗口的文件夹菜单可直接应用档案。恢复默认设置会保留档案。")
-                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            } else {
+            if section == .general {
                 general
+            } else {
+                TerminalInteractionPreferences(model: model)
             }
         }
     }
 
     @ViewBuilder private var general: some View {
-        PreferenceGroup("启动目录与外观") {
+        PreferenceGroup("启动与外观") {
+            if !model.options.projects.isEmpty {
+                PreferenceRow {
+                    Picker("没有会话时", selection: $model.options.launchProject) {
+                        Text("打开单个标签").tag(UUID?.none)
+                        ForEach(model.options.projects) { item in Text(item.name).tag(Optional(item.id)) }
+                    }
+                    .help("在终端按 ⇧⌘P 管理工作区")
+                }
+                Divider()
+            }
             PreferenceRow {
                 Text(TerminalSession.abbreviate(model.folder.path)).lineLimit(1).truncationMode(.middle).help(model.folder.path)
                 Spacer()
                 Button("选择目录…", action: model.choose)
+                    .help(model.tabs.isEmpty && model.launchProject != nil ? "选择目录并改为单标签启动" : "为新标签选择启动目录")
             }
             Divider()
             PreferenceRow {
@@ -159,9 +144,10 @@ struct TerminalPreferences: View {
         PreferenceGroup("窗口与提醒") {
             PreferenceRow { PreferenceToggle("从刘海下拉，切换应用时收起", isOn: $model.options.dropsFromTop) }
             Divider()
-            PreferenceRow { PreferenceToggle("离开终端后，耗时满 5 秒的命令完成时提醒", isOn: $model.options.alertLongCommands) }
+            PreferenceRow { PreferenceToggle("后台命令耗时满 5 秒，完成时提醒", isOn: $model.options.alertLongCommands) }
         }
-        Text("窗口样式在下次开窗时生效。⌘W 关窗保留会话。本机 zsh 跳过个人启动脚本。停用模块或退出应用将结束会话。")
+        if !model.options.profiles.isEmpty { TerminalProfilePreferences(model: model) }
+        Text("下次开窗应用窗口样式。zsh 跳过个人启动脚本。⌘W 保留会话，停用模块或退出应用会结束会话。")
             .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     }
 }

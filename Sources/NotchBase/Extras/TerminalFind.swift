@@ -47,8 +47,8 @@ final class TerminalFind: ObservableObject {
         pending = nil
         guard isVisible, let surface else { return }
         summary = ""
-        surface.clearSearch()
-        guard !query.isEmpty else { return }
+        guard !query.isEmpty else { surface.clearSearch(); return }
+        surface.selectNone()
         pending = Task { [weak self] in
             do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
             guard !Task.isCancelled else { return }
@@ -68,6 +68,8 @@ final class TerminalFind: ObservableObject {
             found = surface.findPrevious(query)
         }
         guard found else { summary = "无结果"; return }
+        // 长日志只定位，避免每次 ⌘G 都从首行重新扫描和统计。
+        if surface.terminal.bufferLine(atRow: 512) != nil { summary = "已定位"; return }
         let match = surface.searchMatchSummary(query, limit: 1001)
         if match.total > 1000 {
             summary = match.index > 0 && match.index <= 1000 ? "\(match.index)/1000+" : "1000+"
@@ -84,7 +86,9 @@ struct TerminalFindBar: View {
         HStack(spacing: 6) {
             Image(systemName: "magnifyingglass")
                 .foregroundStyle(.secondary).accessibilityHidden(true)
-            TerminalFindField(find: find, focusRequest: find.focusRequest)
+            TerminalSearchField(query: $find.query, prompt: "查找终端输出", request: find.focusRequest,
+                                submit: { find.advance(backwards: NSApp.currentEvent?.modifierFlags.contains(.shift) == true) },
+                                cancel: { find.close() })
                 .frame(maxWidth: .infinity, minHeight: 18)
             Text(find.summary)
                 .monospacedDigit().font(.caption).foregroundStyle(.secondary)
@@ -112,9 +116,13 @@ struct TerminalFindBar: View {
 }
 
 /// 只在输入框中接收 Return 和 Esc，候选词还在组合时交还给输入法。
-private struct TerminalFindField: NSViewRepresentable {
-    let find: TerminalFind
-    let focusRequest: UUID
+struct TerminalSearchField: NSViewRepresentable {
+    @Binding var query: String
+    let prompt: String
+    var request: UUID?
+    var step: ((Int) -> Void)?
+    let submit: () -> Void
+    let cancel: () -> Void
 
     func makeNSView(context: Context) -> Field {
         let field = Field(frame: .zero)
@@ -124,8 +132,6 @@ private struct TerminalFindField: NSViewRepresentable {
         field.usesSingleLineMode = true
         field.lineBreakMode = .byTruncatingTail
         field.font = .systemFont(ofSize: 12)
-        field.placeholderString = "查找终端输出"
-        field.setAccessibilityLabel("查找终端输出")
         field.setContentHuggingPriority(.defaultLow, for: .horizontal)
         field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         field.delegate = field
@@ -133,19 +139,20 @@ private struct TerminalFindField: NSViewRepresentable {
     }
 
     func updateNSView(_ field: Field, context: Context) {
-        field.find = find
-        if !field.isComposing && field.stringValue != find.query {
-            field.stringValue = find.query
+        let refocus = field.input?.request != request
+        field.input = self
+        if field.placeholderString != prompt {
+            field.placeholderString = prompt
+            field.setAccessibilityLabel(prompt)
         }
-        if field.request != focusRequest {
-            field.request = focusRequest
-            field.focusWhenReady()
-        }
+        if !field.isComposing && field.stringValue != query { field.stringValue = query }
+        if refocus { field.focusWhenReady() }
     }
 
+    static func dismantleNSView(_ field: Field, coordinator: ()) { field.input = nil }
+
     final class Field: NSTextField, NSTextFieldDelegate {
-        weak var find: TerminalFind?
-        var request: UUID?
+        var input: TerminalSearchField?
         var isComposing: Bool { (currentEditor() as? NSTextView)?.hasMarkedText() == true }
 
         override func viewDidMoveToWindow() {
@@ -154,8 +161,8 @@ private struct TerminalFindField: NSViewRepresentable {
         }
 
         func focusWhenReady() {
-            DispatchQueue.main.async { [weak self, request] in
-                guard let self, let find, find.isVisible, request == find.focusRequest,
+            DispatchQueue.main.async { [weak self] in
+                guard let self, input != nil,
                       let window, window.attachedSheet == nil else { return }
                 if !isComposing && window.makeFirstResponder(self) { selectText(nil) }
             }
@@ -163,16 +170,19 @@ private struct TerminalFindField: NSViewRepresentable {
 
         func controlTextDidChange(_ notification: Notification) {
             guard !isComposing else { return }
-            find?.query = stringValue
+            input?.query = stringValue
         }
 
         func control(_ control: NSControl, textView: NSTextView, doCommandBy command: Selector) -> Bool {
-            guard !textView.hasMarkedText(), let find else { return false }
+            guard !textView.hasMarkedText(), let input else { return false }
             switch command {
             case #selector(NSResponder.cancelOperation(_:)):
-                find.close()
+                input.cancel()
             case #selector(NSResponder.insertNewline(_:)):
-                find.advance(backwards: NSApp.currentEvent?.modifierFlags.contains(.shift) == true)
+                input.submit()
+            case #selector(NSResponder.moveUp(_:)), #selector(NSResponder.moveDown(_:)):
+                guard let step = input.step else { return false }
+                step(command == #selector(NSResponder.moveUp(_:)) ? -1 : 1)
             default:
                 return false
             }

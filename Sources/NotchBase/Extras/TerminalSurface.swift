@@ -5,6 +5,19 @@ import SwiftUI
 final class TerminalSurface: TerminalView {
     weak var session: TerminalSession?
     private let drop = TerminalDrop()
+    private var pendingScroll = false
+
+    // SwiftTerm 每滚动一行都会通知 AppKit。只合并滚动条刷新，字节解析和用户滚动保持同步。
+    override func scrolled(source: Terminal, yDisp: Int) {
+        guard !pendingScroll else { return }
+        pendingScroll = true
+        DispatchQueue.main.async { [weak self] in self?.flushScroll() }
+    }
+
+    private func flushScroll() {
+        pendingScroll = false
+        super.scrolled(source: terminal, yDisp: terminal.getTopVisibleRow())
+    }
     var interactionsSuspended = false {
         didSet {
             isHidden = interactionsSuspended

@@ -19,7 +19,7 @@ struct TerminalBlock: Equatable {
 }
 
 extension TerminalMarks {
-    func block(id: Int, in terminal: Terminal) -> TerminalBlock? {
+    func block(id: Int, in terminal: Terminal, includeOutput: Bool = true) -> TerminalBlock? {
         guard let bounds = blockBounds(id: id, in: terminal) else { return nil }
         var command = BlockText(limit: TerminalBlock.commandLimit)
         var output = BlockText(limit: TerminalBlock.outputLimit)
@@ -42,6 +42,12 @@ extension TerminalMarks {
         }
         guard !command.text.isEmpty else { return nil }
 
+        let canInsert = bounds.finished && !command.truncated && TerminalBlock.allowsInsertion(command.text)
+        if !includeOutput {
+            return TerminalBlock(command: command.text, output: "", canInsert: canInsert,
+                                 commandTruncated: command.truncated, outputTruncated: true)
+        }
+
         // zsh 在没有尾换行的输出后画出一个反色 %。它和后面的填充格属于提示符。
         for row in bounds.output...bounds.end.row {
             guard let line = terminal.bufferLine(atRow: row) else { return nil }
@@ -63,7 +69,6 @@ extension TerminalMarks {
             }
         }
 
-        let canInsert = bounds.finished && !command.truncated && TerminalBlock.allowsInsertion(command.text)
         return TerminalBlock(command: command.text, output: output.text, canInsert: canInsert,
                              commandTruncated: command.truncated, outputTruncated: output.truncated)
     }

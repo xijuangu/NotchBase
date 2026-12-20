@@ -2,7 +2,7 @@ import SwiftUI
 
 struct TerminalProjectBrowser: View {
     @ObservedObject var model: TerminalModule
-    @State private var selection: UUID?
+    @State var selection: UUID? = nil
     @State private var draft = ""
     @State private var feedback: String?
     @State private var confirm: Confirmation?
@@ -222,24 +222,5 @@ struct TerminalProjectBrowser: View {
         .background(colors.background, in: RoundedRectangle(cornerRadius: 6))
         .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(active ? colors.tint : colors.muted.opacity(0.25)))
         .clipped()
-    }
-}
-
-struct TerminalProjectPreferences: View {
-    @ObservedObject var model: TerminalModule
-
-    var body: some View {
-        PreferenceGroup("启动工作区") {
-            PreferenceRow {
-                Picker("没有会话时", selection: $model.options.launchProject) {
-                    Text("打开单个标签").tag(UUID?.none)
-                    ForEach(model.options.projects) { item in Text(item.name).tag(Optional(item.id)) }
-                }
-            }
-        }
-        Text("在终端按 ⇧⌘P 保存或管理最多 8 个工作区。保存当前目录、标签名、分屏与外观，恢复时重新启动 zsh，不执行历史命令。")
-            .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-        Text("只有主动打开终端且没有现存会话时，才加载启动工作区。恢复默认设置会保留已保存的工作区。")
-            .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     }
 }

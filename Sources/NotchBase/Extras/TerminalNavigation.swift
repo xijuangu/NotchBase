@@ -84,7 +84,7 @@ final class TerminalNavigation: ObservableObject {
             guard let self else { return }
             refreshing = false
             guard let focus else { return }
-            guard let entry = entries.first(where: { $0.id == focus.id }) else {
+            guard let terminal = session?.view.terminal, let entry = marks.entry(id: focus.id, in: terminal) else {
                 clearFocus()
                 return
             }
@@ -164,11 +164,17 @@ final class TerminalNavigation: ObservableObject {
     }
 
     func inspectSelection() {
-        guard let view = session?.view, let text = view.getSelection(), !text.isEmpty else {
+        guard let view = session?.view, view.selectionActive else {
             message("请先选中路径，或按住 ⌘ 点按路径")
             return
         }
-        resolve(text, at: nil, row: min(view.selection.start.row, view.selection.end.row))
+        // 避免全选长日志时为一条路径拼接整份回滚。
+        let first = min(view.selection.start.row, view.selection.end.row)
+        let last = max(view.selection.start.row, view.selection.end.row)
+        guard last - first <= 64, (first..<last).allSatisfy({ view.terminal.bufferLine(atRow: $0 + 1)?.isWrapped == true })
+        else { message("请只选中一条路径"); return }
+        guard let text = view.getSelection(), !text.isEmpty else { message("选区为空"); return }
+        resolve(text, at: nil, row: first)
     }
 
     /// 只在用户主动点按后读取文件元数据。检查旧输出时使用该条命令启动时的目录。
@@ -199,22 +205,6 @@ final class TerminalNavigation: ObservableObject {
         }
     }
 
-    /// 只提取标注为输入的首行，屏幕上的命令输出和密码提示都不作为标题。
-    func title(for entry: Entry) -> String {
-        guard let terminal = session?.view.terminal, let line = terminal.bufferLine(atRow: entry.row) else { return "" }
-        var title = ""
-        for index in 0..<min(line.count, 512) {
-            let cell = line[index]
-            guard cell.semanticContent == .input else {
-                if !title.isEmpty { break }
-                continue
-            }
-            let ch = terminal.getCharacter(for: cell)
-            if ch != "\0" && !ch.isNewline { title.append(ch) }
-            if title.utf8.count >= 256 { break }
-        }
-        return title.trimmingCharacters(in: .whitespaces)
-    }
 }
 
 extension TerminalSurface {

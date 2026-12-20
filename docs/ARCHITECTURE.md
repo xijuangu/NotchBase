@@ -53,15 +53,17 @@ main.swift → AppDelegate → AppEnvironment
 
 [独立编辑窗口](../Sources/NotchBase/App/ModuleEditor.swift)按请求模块选择表单或工作区。实现内部 `WorkspaceModule` 的模块提供最小尺寸、初始尺寸、窗口按键和关闭回调。标题栏下方延伸的区域由工作区布局，系统窗口按钮保留在原位。普通编辑器沿用表单边距与退出键行为。工作区可按需声明 `workspaceDropsFromTop`，宿主只在新建时计算显示器、安全区域、Dock 和图钉占用，按最终尺寸布局。短动效只改变透明度和内容层位移，减弱动态效果时取消位移。应用失活后释放下拉窗口。公开 SDK 保持原有接口。
 
-[终端工作区](../Sources/NotchBase/Extras/TerminalWorkspace.swift)使用固定高度的状态栏。搜索、导航和路径操作在同一行切换，避免重排终端。OSC 7 目录只供显示和用户发起的路径识别，不参与进程启动或偏好写入。[分屏](../Sources/NotchBase/Extras/TerminalPanes.swift)只保存两个会话标识、排列方向、比例和临时放大状态。稳定的会话标识决定视图挂载，焦点变化保留两个窗格的位置。主窗口只把快捷键转交当前工作区。[配置档案](../Sources/NotchBase/Extras/TerminalProfiles.swift)先校验启动目录，再一次更新终端的独立偏好。已有会话不接收切换目录的命令。
+[终端工作区](../Sources/NotchBase/Extras/TerminalWorkspace.swift)使用固定高度的状态栏。搜索、导航和路径操作在同一行切换，避免重排终端。OSC 7 目录只供显示和用户发起的路径识别，不参与进程启动或偏好写入。[分屏](../Sources/NotchBase/Extras/TerminalPanes.swift)只保存两个会话标识、排列方向、比例和临时放大状态。稳定的会话标识决定视图挂载，焦点变化保留两个窗格的位置。主窗口只把快捷键转交当前工作区。[旧版配置档案](../Sources/NotchBase/Extras/TerminalProfiles.swift)先校验启动目录，再一次更新终端的独立偏好。已有会话不接收切换目录的命令。
 
-[命令活动](../Sources/NotchBase/Extras/TerminalActivity.swift)由本地 zsh 的 preexec 与 precmd 钩子报告。私有启动目录权限为 0700，文件为 0600。每个会话独立匹配 OSC 6973 的随机通道、事件顺序和短载荷。标记驱动状态显示、导航和提醒，执行期间暂停接收文件。时间来自单调时钟，状态在命令边界更新。后台标签只在首次出现未读输出时设置标记。没有轮询、常驻计时器或持久化的命令记录。
+[命令活动](../Sources/NotchBase/Extras/TerminalActivity.swift)由本地 zsh 的 preexec 与 precmd 钩子报告。私有启动目录权限为 0700，文件为 0600。每个会话独立匹配 OSC 6973 的随机通道、事件顺序和短载荷。标记驱动状态显示、导航和提醒，执行期间暂停接收文件。时间来自单调时钟，状态在命令边界更新。后台标签只在首次出现未读输出时设置标记。没有轮询或常驻计时器，命令标记不写入偏好。
 
-[命令标记](../Sources/NotchBase/Extras/TerminalMarks.swift)借助 OSC 133 区分提示符、输入和输出。在命令开始时弱引用提示符行，记录位置、时间与目录，结束时补上状态。每个会话最多保留 128 个标记。正常滚动使用累计淘汰行数校准位置，遇到重排再按行对象查找。缓冲行被复用后丢弃无效位置。[导航](../Sources/NotchBase/Extras/TerminalNavigation.swift)合并高亮刷新。[命令列表](../Sources/NotchBase/Extras/TerminalHistory.swift)按需读取首行的输入单元格，索引不保存文本。
+[命令标记](../Sources/NotchBase/Extras/TerminalMarks.swift)借助 OSC 133 区分提示符、输入和输出。在命令开始时弱引用提示符行，记录位置、时间与目录，结束时补上状态。每个会话最多保留 128 个标记。正常滚动使用累计淘汰行数校准位置，遇到重排再按行对象查找。缓冲行被复用后丢弃无效位置。[导航](../Sources/NotchBase/Extras/TerminalNavigation.swift)合并高亮刷新。滚动时根据编号校验目标与相邻边界。无效时才重新整理标记。滚动条更新合并到下一轮主线程，PTY 字节仍按原顺序交给 SwiftTerm。输出查找复用上游的行缓存，超过 512 行时跳过全量统计。
 
 [终端视图](../Sources/NotchBase/Extras/TerminalSurface.swift)把宽字符列和软换行还原成逻辑行。用户明确请求时才在后台[识别路径](../Sources/NotchBase/Extras/TerminalPaths.swift)，每次最多尝试四个候选。切换标签、发起新检查或开始输入时取消旧结果。[文件拖入](../Sources/NotchBase/Extras/TerminalDrop.swift)按窗格接收本地文件 URL，悬停期间仅检查类型与几何位置。松手时固定落点并复查窗口、序号、拖放板和提示符状态。通过后沿用终端的括号粘贴模式发送逐项引用的绝对路径，不合成回车。与刘海的文件中转分别接收，不改变底座或 SDK。
 
-[命令块](../Sources/NotchBase/Extras/TerminalBlocks.swift)按提示符、输入、输出角色和开始结束行恢复可见文本。只有展开、复制和填回会请求正文。输入与输出分别限长。折叠采用[独立阅读视图](../Sources/NotchBase/Extras/TerminalReader.swift)，终端保持原尺寸并继续收取 PTY 数据。阅读与布局管理期间撤销底层视图的拖放注册，退出时恢复键盘焦点。
+[命令块](../Sources/NotchBase/Extras/TerminalBlocks.swift)按提示符、输入、输出角色和开始结束行恢复可见文本。[快速命令](../Sources/NotchBase/Extras/TerminalCommands.swift)打开时取当前会话的输入快照，不解析输出。匹配、简写和去重在临时列表内完成。普通历史不持久化，主动收藏最多 12 条。历史筛选用提示符报告的目录，不能用它启动进程。
+
+[面板](../Sources/NotchBase/Extras/TerminalReader.swift)复用终端的查找输入控件。展开才读取对应输出，布局上限为 8,192 个字符。复制前复核内容，回填前复核命令和空提示符。面板与工作区管理期间撤销底层视图的拖放注册，终端保持原尺寸并继续接收数据。关闭时恢复键盘焦点。
 
 [编辑器](../Sources/NotchBase/Extras/TerminalEditor.swift)把文件位置转换为指定应用的打开请求，目标解析与实际启动分离。执行前复查本地文件类型和可读性。通过 NSWorkspace 指定应用，或向 xed 传独立参数。目录显示、文件检查和外部启动分别由不同的用户操作触发。
 

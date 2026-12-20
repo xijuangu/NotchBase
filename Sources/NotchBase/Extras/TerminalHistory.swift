@@ -3,14 +3,35 @@ import SwiftUI
 struct TerminalInteractionPreferences: View {
     @ObservedObject var model: TerminalModule
 
+    @State private var clearing = false
+
     var body: some View {
-        PreferenceGroup("命令导航") {
+        PreferenceGroup("命令历史") {
             PreferenceRow { PreferenceToggle("在当前会话标记命令位置", isOn: $model.options.commandMarks) }
             Divider()
-            PreferenceRow { PreferenceToggle("在列表中显示命令首行", isOn: $model.options.commandTitles) }
+            PreferenceRow { PreferenceToggle("显示并搜索命令文本", isOn: $model.options.commandTitles) }
                 .disabled(!model.options.commandMarks)
+            if model.options.commandMarks && model.options.commandTitles {
+                Divider()
+                PreferenceRow {
+                    Text("隐藏前缀").fixedSize()
+                    TextField("例如 ssh, curl", text: Binding(get: { model.options.excludedPrefixes },
+                        set: { model.options.excludedPrefixes = String($0.prefix(256)) }))
+                }
+            }
+            if !model.options.favorites.isEmpty {
+                Divider()
+                PreferenceRow {
+                    Text("本机收藏 · \(model.options.favorites.count) 条")
+                    Spacer()
+                    Button("清空…") { clearing = true }
+                        .confirmationDialog("清空所有已收藏的命令？", isPresented: $clearing) {
+                            Button("清空收藏", role: .destructive) { model.options.favorites = [] }
+                        }
+                }
+            }
         }
-        Text("⌘Y 打开列表，⌘B 查看命令块，⇧⌘J 定位最近失败。每个标签最多保留 128 个位置。关闭标记会清空索引，终端输出保留。")
+        Text("⌘K 搜索，⌘Y 查看当前标签。前导空格、常见凭据和自定前缀会隐藏命令文本。前缀用逗号分隔。只有主动收藏的命令会以明文保存在本机。")
             .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         PreferenceGroup("文件与编辑器") {
             PreferenceRow {
@@ -23,124 +44,8 @@ struct TerminalInteractionPreferences: View {
             Divider()
             PreferenceRow { PreferenceToggle("允许把文件和文件夹拖入提示符", isOn: $model.options.fileDrops) }
         }
-        Text("⌘ 点按路径后按 ⇧⌘O 打开文件。VS Code 和 Cursor 支持行列，Xcode 定位到行。自动选择优先使用这三款中关联该文件的编辑器。拖入只插入路径。")
+        Text("⌘ 点按路径后按 ⇧⌘O 打开。拖入只插入路径。")
             .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-    }
-}
-
-/// 仅在弹出列表时解析仍然存在的标记，关闭后不保留列表内容。
-struct TerminalCommandList: View {
-    @ObservedObject var model: TerminalModule
-    let tab: TerminalSession
-    @State private var failuresOnly = false
-    private var palette: TerminalPalette { model.options.theme.palette }
-
-    var body: some View {
-        let entries = tab.navigation.entries
-        let failures = entries.filter(\.failed)
-        let shown = failuresOnly ? failures : entries
-        VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                Image(systemName: "clock.arrow.circlepath").foregroundStyle(palette.tint)
-                Text("命令导航").font(.system(size: 13, weight: .semibold))
-                Spacer()
-                filter("全部", count: entries.count, failed: false)
-                filter("失败", count: failures.count, failed: true)
-            }
-            .padding(.horizontal, 14).frame(height: 44)
-            separator
-            if shown.isEmpty {
-                VStack(spacing: 8) {
-                    Image(systemName: failuresOnly ? "checkmark.circle" : "terminal")
-                        .font(.system(size: 22)).foregroundStyle(palette.tint)
-                    Text(failuresOnly ? "没有失败的命令" : "运行命令后可在这里定位")
-                        .font(.system(size: 12, weight: .medium))
-                }
-                .frame(height: 95)
-            } else {
-                ScrollView {
-                    LazyVStack(spacing: 2) {
-                        ForEach(shown) { entry in
-                            let text = model.options.commandTitles ? tab.navigation.title(for: entry) : ""
-                            CommandRow(entry: entry, title: text, palette: palette,
-                                       selected: entry.id == tab.navigation.focus?.id) {
-                                model.navigate(.entry(entry.id))
-                            }
-                        }
-                    }
-                    .padding(6)
-                }
-                .frame(height: min(312, CGFloat(shown.count) * 50 + 10))
-            }
-            separator
-            HStack {
-                Button("最近失败   ⇧⌘J") { model.navigate(.lastFailure) }
-                    .disabled(failures.isEmpty).opacity(failures.isEmpty ? 0.4 : 1)
-                Spacer()
-                Button("查看命令块   ⌘B") { model.show(.blocks) }.foregroundStyle(palette.tint)
-            }
-            .buttonStyle(.plain)
-            .font(.system(size: 11, weight: .medium))
-            .foregroundStyle(palette.muted)
-            .padding(.horizontal, 14).frame(height: 34)
-        }
-        .frame(width: 370)
-        .foregroundStyle(palette.text)
-        .background(palette.background)
-        .onExitCommand { model.historyVisible = false }
-    }
-
-    private var separator: some View { Rectangle().fill(palette.muted.opacity(0.15)).frame(height: 1) }
-
-    private func filter(_ title: String, count: Int, failed: Bool) -> some View {
-        let active = failuresOnly == failed
-        return Button { failuresOnly = failed } label: {
-            Text("\(title)  \(count)").font(.system(size: 11, weight: .medium)).monospacedDigit()
-                .foregroundStyle(active ? palette.text : palette.muted)
-                .padding(.horizontal, 8).frame(height: 23)
-                .background(palette.muted.opacity(active ? 0.18 : 0), in: Capsule())
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(active ? .isSelected : [])
-    }
-}
-
-private struct CommandRow: View {
-    let entry: TerminalMarks.Entry
-    let title: String
-    let palette: TerminalPalette
-    let selected: Bool
-    let action: () -> Void
-    @State private var hovered = false
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 10) {
-                Image(systemName: entry.failed ? "exclamationmark.circle" : (entry.status == nil ? "hourglass" : "checkmark"))
-                    .font(.system(size: 12, weight: .semibold)).frame(width: 16)
-                    .foregroundStyle(entry.failed ? palette.failure : palette.tint)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(title.isEmpty ? "命令 #\(entry.id)" : title)
-                        .font(.system(size: 12, weight: .medium, design: .monospaced))
-                    Text(TerminalSession.abbreviate(entry.directory))
-                        .foregroundStyle(palette.muted).truncationMode(.middle)
-                }.frame(maxWidth: .infinity, alignment: .leading)
-                VStack(alignment: .trailing, spacing: 3) {
-                    Text(entry.startedAt, format: .dateTime.hour().minute().second()).monospacedDigit()
-                    Text(entry.status.map { $0 == 0 ? "完成" : "退出码 \($0)" } ?? "运行中")
-                        .foregroundStyle(entry.failed ? palette.failure : palette.muted)
-                }
-                .foregroundStyle(palette.muted).fixedSize()
-            }
-            .lineLimit(1).font(.system(size: 11)).privacySensitive()
-            .padding(.horizontal, 10).frame(height: 48)
-            .background(selected ? (entry.failed ? palette.failure : palette.tint).opacity(0.11) : palette.text.opacity(hovered ? 0.07 : 0),
-                        in: RoundedRectangle(cornerRadius: 7))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain).onHover { hovered = $0 }
-        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 

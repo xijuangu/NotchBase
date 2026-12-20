@@ -17,6 +17,8 @@ final class TerminalModule: WorkspaceModule, ModuleWithTemporaryWork, Configurab
         var alertLongCommands = false
         var commandMarks = true
         var commandTitles = true
+        var favorites: [String] = []
+        var excludedPrefixes = ""
         var fileDrops = true
         var editor: TerminalEditor = .automatic
         var projects: [TerminalProject] = []
@@ -33,6 +35,11 @@ final class TerminalModule: WorkspaceModule, ModuleWithTemporaryWork, Configurab
             alertLongCommands = try values.decodeIfPresent(Bool.self, forKey: .alertLongCommands) ?? false
             commandMarks = try values.decodeIfPresent(Bool.self, forKey: .commandMarks) ?? true
             commandTitles = try values.decodeIfPresent(Bool.self, forKey: .commandTitles) ?? true
+            excludedPrefixes = String(((try? values.decode(String.self, forKey: .excludedPrefixes)) ?? "").prefix(256))
+            for line in (try? values.decode([String].self, forKey: .favorites)) ?? [] {
+                if favorites.count == TerminalCommands.limit { break }
+                if TerminalCommands.allowed(line), !favorites.contains(line) { favorites.append(line) }
+            }
             fileDrops = try values.decodeIfPresent(Bool.self, forKey: .fileDrops) ?? true
             editor = (try? values.decode(TerminalEditor.self, forKey: .editor)) ?? .automatic
             projects = TerminalProject.validated((try? values.decode([TerminalProject].self, forKey: .projects)) ?? [])
@@ -53,12 +60,12 @@ final class TerminalModule: WorkspaceModule, ModuleWithTemporaryWork, Configurab
     let find = TerminalFind()
     let workspaceMinimumSize = NSSize(width: 550, height: 290)
     let workspaceInitialSize = NSSize(width: 850, height: 500)
-    enum Deck { case blocks, projects }
+    enum Deck { case quick, blocks, projects }
+    private(set) var projectPreview: UUID?
     @Published private(set) var deck: Deck?
     @Published private(set) var restoring: UUID?
     private var pendingSessions: [TerminalSession] = []
     private var restoreTask: Task<Void, Never>?
-    @Published var historyVisible = false
     @Published var pendingClose: TerminalSession?
     @Published var pendingRename: TerminalSession?
     var draftName = ""
@@ -72,11 +79,10 @@ final class TerminalModule: WorkspaceModule, ModuleWithTemporaryWork, Configurab
                 for tab in tabs { options.theme.palette.apply(to: tab.view) }
             }
             if oldValue.folder != options.folder { problem = nil }
+            if deck == .quick || deck == .blocks,
+               oldValue.commandMarks != options.commandMarks || oldValue.commandTitles != options.commandTitles ||
+               oldValue.excludedPrefixes != options.excludedPrefixes { show(nil) }
             if oldValue.commandMarks != options.commandMarks || oldValue.fileDrops != options.fileDrops {
-                if !options.commandMarks {
-                    historyVisible = false
-                    if deck == .blocks { show(nil) }
-                }
                 for tab in tabs { configureInteraction(tab) }
             }
         }
@@ -146,6 +152,8 @@ final class TerminalModule: WorkspaceModule, ModuleWithTemporaryWork, Configurab
     func restoreDefaults() {
         var initial = store.initial
         initial.profiles = options.profiles
+        initial.favorites = options.favorites
+        initial.excludedPrefixes = options.excludedPrefixes
         initial.projects = options.projects
         options = initial
     }
@@ -238,7 +246,6 @@ final class TerminalModule: WorkspaceModule, ModuleWithTemporaryWork, Configurab
         guard restoring == nil, tabs.contains(where: { $0 === tab }) else { return }
         if deck != nil { show(nil) }
         if selected !== tab {
-            historyVisible = false
             selected?.navigation.dismissFile()
         }
         if find.isVisible { find.close(restoreFocus: false) }
@@ -274,7 +281,6 @@ final class TerminalModule: WorkspaceModule, ModuleWithTemporaryWork, Configurab
         cancelRestore()
         show(nil)
         workspaceOpen = false
-        historyVisible = false
         for tab in tabs { tab.navigation.dismissFile() }
         pendingRename = nil
         draftName = ""
@@ -286,18 +292,16 @@ final class TerminalModule: WorkspaceModule, ModuleWithTemporaryWork, Configurab
         guard active, pendingClose == nil, pendingRename == nil, let tab = selected else { return false }
         let flags = event.modifierFlags.intersection([.command, .control, .option, .shift])
         let key = event.charactersIgnoringModifiers?.lowercased()
-        if restoring != nil { return false }
-        if !tab.view.hasMarkedText(), (tab.view.window?.firstResponder as? NSTextInputClient)?.hasMarkedText() != true {
-            if flags == [.command, .shift], key == "p" {
-                show(deck == .projects ? nil : .projects)
-                return true
-            }
-            if flags == .command, key == "b", options.commandMarks {
-                show(deck == .blocks ? nil : .blocks)
-                return true
-            }
-            if deck != nil, flags.isEmpty, event.keyCode == 53 { show(nil); return true }
+        guard restoring == nil, !tab.view.hasMarkedText(),
+              (tab.view.window?.firstResponder as? NSTextInputClient)?.hasMarkedText() != true else { return false }
+        if flags == [.command, .shift], key == "p" { show(deck == .projects ? nil : .projects); return true }
+        if flags == .command, key == "k" { show(deck == .quick ? nil : .quick); return true }
+        if flags == .command, key == "b" || key == "y", options.commandMarks {
+            show(deck == .blocks ? nil : .blocks)
+            return true
         }
+        if flags == .command, key == "f" { openFind(); return true }
+        if deck != nil, flags.isEmpty, event.keyCode == 53 { show(nil); return true }
         if deck != nil { return false }
         if (flags == .control || flags == [.control, .shift]), event.keyCode == 48,
            let index = tabs.firstIndex(where: { $0.id == tab.id }) {
@@ -305,7 +309,7 @@ final class TerminalModule: WorkspaceModule, ModuleWithTemporaryWork, Configurab
             select(tabs[(index + delta + tabs.count) % tabs.count])
             return true
         }
-        if !find.isVisible, !tab.view.hasMarkedText(), handleNavigationKey(flags, key, event.keyCode, tab) { return true }
+        if !find.isVisible, handleNavigationKey(flags, key, event.keyCode, tab) { return true }
         if handlePaneKey(flags: flags, key: key, code: event.keyCode) { return true }
         if flags == [.command, .option], key == "a", tab.canTrack {
             tab.toggleAlert()
@@ -323,7 +327,6 @@ final class TerminalModule: WorkspaceModule, ModuleWithTemporaryWork, Configurab
         switch key {
         case "t": newSession()
         case "i": requestRename(tab)
-        case "f": openFind()
         case "g" where find.isVisible: find.advance()
         case "1", "2", "3":
             guard let key, let slot = Int(key), slot <= tabs.count else { return false }
@@ -339,7 +342,6 @@ final class TerminalModule: WorkspaceModule, ModuleWithTemporaryWork, Configurab
     func openFind() {
         if deck != nil { show(nil) }
         guard let tab = selected else { return }
-        historyVisible = false
         tab.navigation.didType()
         find.open(tab.view)
     }
@@ -348,7 +350,6 @@ final class TerminalModule: WorkspaceModule, ModuleWithTemporaryWork, Configurab
         guard options.commandMarks, let tab = selected else { return }
         if deck != nil { show(nil) }
         if find.isVisible { find.close() }
-        historyVisible = false
         tab.navigation.jump(destination)
     }
 
@@ -371,7 +372,6 @@ final class TerminalModule: WorkspaceModule, ModuleWithTemporaryWork, Configurab
         case (.command, 119): tab.navigation.resume()
         default:
             if flags == [.command, .shift], key == "j" { navigate(.lastFailure) }
-            else if flags == .command, key == "y" { historyVisible.toggle() }
             else { return false }
         }
         return true
@@ -406,17 +406,17 @@ final class TerminalModule: WorkspaceModule, ModuleWithTemporaryWork, Configurab
 }
 
 extension TerminalModule {
-    func show(_ next: Deck?) {
+    func show(_ next: Deck?, project: UUID? = nil) {
         guard restoring == nil, deck != next else { return }
         if let next {
             guard let tab = selected, !tab.view.hasMarkedText(),
                   (tab.view.window?.firstResponder as? NSTextInputClient)?.hasMarkedText() != true else { return }
             if next == .blocks && !options.commandMarks { return }
             if find.isVisible { find.close(restoreFocus: false) }
-            historyVisible = false
             tab.navigation.dismissFile()
             tab.view.window?.makeFirstResponder(nil)
         }
+        projectPreview = project
         deck = next
         for tab in tabs { tab.view.interactionsSuspended = next != nil }
         if next == nil, let view = selected?.view { view.window?.makeFirstResponder(view) }
@@ -479,6 +479,7 @@ extension TerminalModule {
         pendingSessions = []
         restoreTask = nil
         restoring = nil
+        projectPreview = nil
         deck = nil
         tabs = ready
         for tab in ready { attach(tab) }

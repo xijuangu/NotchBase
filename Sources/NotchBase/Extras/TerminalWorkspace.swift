@@ -18,8 +18,8 @@ struct TerminalWorkspace: View {
                 .accessibilityHidden(model.deck != nil)
                 .overlay {
                     switch model.deck {
-                    case .blocks: TerminalBlockReader(model: model, tab: tab)
-                    case .projects: TerminalProjectBrowser(model: model)
+                    case .quick, .blocks: TerminalCommandPanel(model: model, tab: tab).id(model.deck)
+                    case .projects: TerminalProjectBrowser(model: model, selection: model.projectPreview)
                     case nil: EmptyView()
                     }
                 }
@@ -59,8 +59,8 @@ struct TerminalWorkspace: View {
             if let deck = model.deck {
                 HStack(spacing: 10) {
                     Color.clear.frame(width: 85)
-                    Label(deck == .blocks ? "命令块" : "项目工作区",
-                          systemImage: deck == .blocks ? "rectangle.stack" : "square.stack.3d.up")
+                    Label(deck == .projects ? "项目工作区" : "快速命令",
+                          systemImage: deck == .projects ? "square.stack.3d.up" : "command")
                         .font(.system(size: 13, weight: .semibold)).foregroundStyle(palette.tint)
                     if let tab = model.selected {
                         Text(tab.displayName).foregroundStyle(palette.muted).font(.system(size: 12))
@@ -96,18 +96,18 @@ struct TerminalWorkspace: View {
             }
             WindowDragArea().frame(minWidth: 18, maxWidth: .infinity).layoutPriority(-1)
             HStack(spacing: 2) {
-                if model.options.commandMarks, let tab = model.selected {
-                    TerminalTool(icon: "clock.arrow.circlepath", label: "命令导航 · ⌘Y") {
-                        model.historyVisible.toggle()
+                Button { model.show(.quick) } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "magnifyingglass")
+                        Text("⌘K")
                     }
-                    .popover(isPresented: $model.historyVisible, arrowEdge: .bottom) {
-                        TerminalCommandList(model: model, tab: tab)
-                    }
+                    .font(.system(size: 12, weight: .medium))
+                    .padding(.horizontal, 9).frame(height: 24)
+                    .background(palette.muted.opacity(0.1), in: RoundedRectangle(cornerRadius: 6))
                 }
-                TerminalTool(icon: "magnifyingglass", label: "查找输出 · ⌘F", action: model.openFind)
+                .buttonStyle(.plain).accessibilityLabel("快速命令").help("搜索命令、标签或工作区 · ⌘K")
+                .padding(.trailing, 6)
                 TerminalPaneMenu(model: model, palette: palette)
-                TerminalTool(icon: "square.stack.3d.up", label: "项目工作区 · ⇧⌘P") { model.show(.projects) }
-                TerminalProfileMenu(model: model).tint(palette.muted)
                 if !compact || model.canCreate {
                     TerminalTool(icon: "plus", label: model.canCreate ? "新建标签 · ⌘T" : "最多保留三个标签",
                                  action: model.newSession)
@@ -241,43 +241,7 @@ private struct TerminalStatus: View {
                             TerminalCommandStatus(tab: tab, accent: palette.tint, detail: palette.muted)
                         }
                     }
-                    Text(tab.grid).monospacedDigit().fixedSize().help("列 × 行")
-                    Menu {
-                        if model.options.commandMarks {
-                            Button("查看命令块     ⌘B") { model.show(.blocks) }
-                            Button("上一条命令     ⇧⌘↑") { model.navigate(.previous) }
-                            Button("下一条命令     ⇧⌘↓") { model.navigate(.next) }
-                            Button("最近失败     ⇧⌘J") { model.navigate(.lastFailure) }
-                            Button("上一次失败     ⌃⌘↑") { model.navigate(.previousFailure) }
-                            Button("下一次失败     ⌃⌘↓") { model.navigate(.nextFailure) }
-                        }
-                        Button("识别选中路径     ⇧⌘L") { navigation.inspectSelection() }
-                        Divider()
-                        if tab.isLive {
-                            Button(tab.alertOnce ? "取消本次提醒     ⌥⌘A" : "本次完成时提醒     ⌥⌘A") {
-                                tab.toggleAlert()
-                            }.disabled(!tab.canTrack)
-                            Toggle("后台命令满 5 秒后完成时提醒", isOn: $model.options.alertLongCommands)
-                            Divider()
-                        }
-                        Picker("配色", selection: $model.options.theme) {
-                            ForEach(TerminalTheme.allCases, id: \.self) { theme in
-                                Text(theme.title).tag(theme)
-                            }
-                        }
-                        Divider()
-                        Button("放大文字     ⌘+") { model.zoom(1) }.disabled(model.options.fontSize >= 19)
-                        Button("缩小文字     ⌘−") { model.zoom(-1) }.disabled(model.options.fontSize <= 11)
-                        Button("默认字号     ⌘0") { model.options.fontSize = TerminalModule.Options().fontSize }
-                        Divider()
-                        Button("重命名标签…     ⌘I") { model.requestRename(tab) }
-                        Button("关窗并保留会话     ⌘W") { tab.view.window?.performClose(nil) }
-                        Button(tab.isLive ? "结束会话…" : "关闭标签") { model.requestClose(tab) }
-                    } label: {
-                        Image(systemName: "ellipsis").frame(width: 24, height: 24)
-                    }
-                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                    .accessibilityLabel("终端选项").help("配色、字号与会话")
+                    TerminalTool(icon: "text.magnifyingglass", label: "查找输出 · ⌘F", action: model.openFind)
                 }
                 .font(.system(size: 11, weight: .medium, design: .monospaced))
                 .foregroundStyle(palette.muted).lineLimit(1)
