@@ -176,6 +176,15 @@ final class NotchCoordinator: ObservableObject {
         mode = .hidden
     }
 
+    /// 用户主动唤出下拉工作区时，只有同屏固定面板或正在拖动的内容需要保留空间。
+    func prepareForWorkspace(on screen: NSScreen) -> Bool {
+        if session.isPinned || session.isExporting || fileDrop.isActive {
+            return targetScreen?.frame == screen.frame
+        }
+        hide()
+        return false
+    }
+
     /// 展开面板。
     func expand() {
         show(.expanded)

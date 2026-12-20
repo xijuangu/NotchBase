@@ -4,7 +4,7 @@
 
 把指针移到屏幕顶部，就能看到你选的状态和卡片。小到刘海两侧各显示什么，大到跨屏唤起、分页和模块的独立偏好，都可以自己决定。开发者用 SwiftUI 写卡片，窗口、动画、布局、拖放和生命周期由 NotchBase 统一管理。
 
-**1.1.1** · macOS 14+ · Swift 6 · SwiftUI + AppKit · [Apache-2.0](LICENSE)
+**1.2.0** · macOS 14+ · Swift 6 · SwiftUI + AppKit · [Apache-2.0](LICENSE)
 
 [上手与升级](docs/USAGE.md) · [可选模块](docs/EXTRAS.md) · [多显示器](docs/DISPLAYS.md) · [模块开发](docs/MODULES.md) · [架构](docs/ARCHITECTURE.md) · [测试与分发](docs/RELEASING.md) · [路线图](docs/ROADMAP.md)
 
@@ -32,7 +32,7 @@
   <img src="docs/notchbase-modules.png" width="800" alt="七张可选卡片的外观示例，使用演示数据">
 </p>
 
-上图将卡片并排展示，使用演示数据。实际面板按你的排序和分页显示。[查看项目终端的配色、查找和快捷键](docs/EXTRAS.md#项目终端)。
+上图将卡片并排展示，使用演示数据。实际面板按你的排序和分页显示。[查看项目终端的分屏、下拉窗口、配置档案和命令提醒](docs/EXTRAS.md#项目终端)。
 
 ## 按自己的习惯配置
 

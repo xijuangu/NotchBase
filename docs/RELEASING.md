@@ -8,6 +8,7 @@
 
 ```bash
 ./scripts/test.sh
+./scripts/test_workspace.sh
 ./scripts/build_app.sh
 ./scripts/test_extras.sh --terminal
 ./scripts/test_file_drop.sh
@@ -20,7 +21,8 @@
 | `test.sh` | 在独立偏好域检查布局、显示器策略、手势、窗口队列、旧配置、宿主授权、模块启停与批量文件处理。包含 `test_sdk.sh` 和六个非终端可选模块的独立测试。 |
 | `test_sdk.sh` | 用三个独立编译单元验证 SDK、字符统计示例及调用方。补充检查个人版导入和单目标测试的兼容性。 |
 | `build_app.sh` | 标准版输出到 `build/`。完整 Xcode 优先 SwiftPM，只有命令行工具时用 `swiftc`。可通过 `NOTCHBASE_BUILD=swiftpm` 或 `NOTCHBASE_BUILD=swiftc` 指定。`build/build-method` 记录实际成功路径。 |
-| `test_extras.sh` | 将七个可选模块与两个基础模块一起编译，验证默认开关、路由、排序、编辑冲突、重启和停用。加 `--terminal` 会在测试目录启动真实 zsh，使用两个离屏窗口验证关窗重连、进程退出和回收。 |
+| `test_workspace.sh` | 合成屏幕验证下拉窗口的初始位置、侧边与底部 Dock、安全区、图钉避让、默认窗口样式和选屏。 |
+| `test_extras.sh` | 将七个可选模块与两个基础模块一起编译，验证默认开关、路由、排序、编辑冲突、重启和停用。加 `--terminal` 会在测试目录启动真实 zsh，通过独立 PTY 和离屏窗口验证命令状态、分屏与焦点、配置档案、下拉窗口、关窗重连和进程回收。 |
 | `test_file_drop.sh` | 用独立拖动粘贴板与模拟拖动信息测试窗口层级、延迟松手、拒绝移动、自投、重复回调、类型变化和文本上限。 |
 | `test_panel.sh` | 复用标准构建的窗口库。显示短暂的非激活窗口，检查换屏后的层级恢复、模拟交付、单项与批量命中、拖出穿透、翻页高度、快速开合和收起中重开。 |
 | `benchmark.sh` | 在无界面进程中运行性能探针。使用内存偏好和合成路径，不写入中转记录。 |
@@ -34,10 +36,10 @@
 ```bash
 ./scripts/package_release.sh
 python3 Tests/ReleaseChecks.py
-(cd build/release && shasum -a 256 -c NotchBase-v1.1.1-macOS-arm64-adhoc.zip.sha256)
+(cd build/release && shasum -a 256 -c NotchBase-v1.2.0-macOS-arm64-adhoc.zip.sha256)
 ```
 
-以上校验命令使用 1.1.1 Apple Silicon 文件名。脚本从应用读取架构，只接受与源码、版本、图标、资源和许可匹配的标准构建。`Contents/Resources/Source.sha256` 是构建输入摘要，覆盖标准应用与 SDK 的 Swift 源码、根清单、应用元数据、图标及构建脚本。改动这些输入后必须重新构建。
+以上校验命令使用 1.2.0 Apple Silicon 文件名。脚本从应用读取架构，只接受与源码、版本、图标、资源和许可匹配的标准构建。`Contents/Resources/Source.sha256` 是构建输入摘要，覆盖标准应用与 SDK 的 Swift 源码、根清单、应用元数据、图标及构建脚本。改动这些输入后必须重新构建。
 
 发布 ZIP 含标准应用、`LICENSE`、`NOTICE` 和 `THIRD_PARTY_NOTICES.txt`。同名 `.sha256` 对应这一次生成的 ZIP。重新封装、重签和公证后应以最终文件的校验值为准。`build/NotchBase.zip` 是构建副本，正式交付选用 `build/release/` 中的文件。
 
@@ -53,7 +55,7 @@ python3 Tests/ReleaseChecks.py
 export NOTCHBASE_SIGN_IDENTITY='Developer ID Application: Example Name (TEAMID)'
 export NOTCHBASE_NOTARY_PROFILE='existing-notary-profile'
 ./scripts/package_release.sh --notarize
-(cd build/release && shasum -a 256 -c NotchBase-v1.1.1-macOS-arm64-notarized.zip.sha256)
+(cd build/release && shasum -a 256 -c NotchBase-v1.2.0-macOS-arm64-notarized.zip.sha256)
 ```
 
 1. 脚本核对标准构建，复制到项目内的临时目录。仅对副本开启强化运行时，使用 [App/NotchBase.entitlements](../App/NotchBase.entitlements) 声明日历与 Apple Events 能力，使用时间戳正式签名，运行 `codesign --verify --deep --strict`。
@@ -75,6 +77,13 @@ export NOTCHBASE_NOTARY_PROFILE='existing-notary-profile'
 预热一次后取 7 轮中位数。选择投放目标 10,000 次耗时 10.521 ms。2,000 个合成文件地址去重为 1,000 条并清空耗时 7.204 ms。两项均为内存操作，不读取文件内容。
 
 探针的回归条件是隐藏和停用阶段无采样发布，可见时有更新，最后采样任务已停止。短时数据不能推算整机应用的内存、长期能耗、动画帧率或访达拖动延迟。检查这些指标需在目标机器上记录完整应用。
+
+## 1.2.0 验证范围
+
+- 构建号 9。Swift 6 的 `swiftc` 路径生成 arm64 标准版与个人版。标准版 ZIP 使用本机临时签名，检查构建输入、许可、签名、权限、归档内容和 SHA-256。个人扩展仍单独构建。
+- 真实 zsh 和 SwiftTerm 通过命令标记、逐字节解析、退出码、取消、多行、等待输入、重定向和清理测试。在隔离偏好和离屏 AppKit 窗口中验证会话重连、完整回滚、鼠标选择、键盘焦点、横竖分屏、分隔线命中与拖动、双击均分、临时放大、重命名、档案、单次提醒和 5 秒长命令。另测 720 pt 高屏幕固定刘海并保留底部 Dock 时的 264 pt 下拉窗口。
+- 两张基础卡片、七个可选模块、SDK 和兼容测试通过。面板窗口检查覆盖层级、翻页、快速开合与模拟投放。无界面探针的四个阶段依次发布 0、0、3、0 次采样。该数据只覆盖两张默认卡片。
+- 实际多显示器拖窗、跨应用失活和唤回、输入法候选、多行粘贴弹窗及辅助功能仍需人工体验。正式签名、公证、完整 Xcode 与 Intel 构建不在本轮验证范围内。
 
 ## 1.1.1 验证范围
 

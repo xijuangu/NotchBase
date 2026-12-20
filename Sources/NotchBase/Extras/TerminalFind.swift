@@ -154,8 +154,9 @@ private struct TerminalFindField: NSViewRepresentable {
         }
 
         func focusWhenReady() {
-            DispatchQueue.main.async { [weak self] in
-                guard let self, find?.isVisible == true, let window else { return }
+            DispatchQueue.main.async { [weak self, request] in
+                guard let self, let find, find.isVisible, request == find.focusRequest,
+                      let window, window.attachedSheet == nil else { return }
                 if !isComposing && window.makeFirstResponder(self) { selectText(nil) }
             }
         }

@@ -51,9 +51,11 @@ main.swift → AppDelegate → AppEnvironment
 
 [模块卡片](../Sources/NotchBase/UI/ModuleCardView.swift)将自身的标识绑定到操作入口。设置与菜单使用相同的运行时。呈现编辑器之前重新检查启用状态、操作标识和当前请求者。独立 SDK 的协议保持兼容。应用内部的 `ModuleWithTemporaryWork` 提供停用和退出前的提示文案。
 
-[独立编辑窗口](../Sources/NotchBase/App/ModuleEditor.swift)按请求模块选择表单或工作区。实现内部 `WorkspaceModule` 的模块提供最小尺寸、初始尺寸、窗口按键和关闭回调。标题栏下方延伸的区域由工作区布局，系统窗口按钮保留在原位。普通编辑器沿用表单边距与退出键行为。公开 SDK 保持原有接口。
+[独立编辑窗口](../Sources/NotchBase/App/ModuleEditor.swift)按请求模块选择表单或工作区。实现内部 `WorkspaceModule` 的模块提供最小尺寸、初始尺寸、窗口按键和关闭回调。标题栏下方延伸的区域由工作区布局，系统窗口按钮保留在原位。普通编辑器沿用表单边距与退出键行为。工作区可按需声明 `workspaceDropsFromTop`，宿主只在新建时计算显示器、安全区域、Dock 和图钉占用，按最终尺寸布局。短动效只改变透明度和内容层位移，减弱动态效果时取消位移。应用失活后释放下拉窗口。公开 SDK 保持原有接口。
 
-[终端工作区](../Sources/NotchBase/Extras/TerminalWorkspace.swift)使用固定高度的状态栏。搜索控件替换状态内容，避免查找时重排终端。OSC 7 目录只作显示，不参与进程启动或偏好写入。后台标签只在首次产生未读输出时刷新卡片。
+[终端工作区](../Sources/NotchBase/Extras/TerminalWorkspace.swift)使用固定高度的状态栏。搜索控件替换状态内容，避免查找时重排终端。OSC 7 目录只作显示，不参与进程启动或偏好写入。[分屏](../Sources/NotchBase/Extras/TerminalPanes.swift)只保存两个会话标识、排列方向、比例和临时放大状态。稳定的会话标识决定视图挂载，焦点变化保留两个窗格的位置。主窗口只把快捷键转交当前工作区。[配置档案](../Sources/NotchBase/Extras/TerminalProfiles.swift)先校验启动目录，再一次更新终端的独立偏好。已有会话不接收切换目录的命令。
+
+[命令活动](../Sources/NotchBase/Extras/TerminalActivity.swift)由本地 zsh 的 preexec 与 precmd 钩子报告。私有启动目录权限为 0700，文件为 0600。每个会话独立匹配 OSC 6973 的随机通道、事件顺序和短载荷。标记只供显示和提醒，不作为授权或执行依据。时间来自单调时钟，状态在命令边界更新。后台标签只在首次出现未读输出时设置标记。无轮询、常驻计时器或命令记录。
 
 [终端会话](../Sources/NotchBase/Extras/TerminalSession.swift)持有 SwiftTerm 视图和子进程。视图离开窗口时仍可处理输出，挂回时继续使用原有的 PTY。新建会话才启动 shell。关窗、停用和结束标签各有不同的生命周期。用户粘贴时才读取通用剪贴板，终端转义序列无法借此访问剪贴板。
 

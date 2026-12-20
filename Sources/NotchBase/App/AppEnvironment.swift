@@ -11,7 +11,14 @@ final class AppEnvironment {
 
     private lazy var coordinator = NotchCoordinator(settings: settings, registry: registry, pageLayout: pageLayout)
 
-    private lazy var runtime = ModuleRuntime(registry: registry, editor: ModuleEditor { [weak registry] id in
+    private lazy var runtime = ModuleRuntime(registry: registry, editor: ModuleEditor(workspacePlacement: { [weak self] in
+        guard let self else { return nil }
+        let screens = NSScreen.screens
+        let catalog = DisplayCatalog(displays: screens.map { DisplayInfo($0) })
+        guard let index = catalog.resolve(settings.display, at: NSEvent.mouseLocation) else { return nil }
+        let pinned = coordinator.prepareForWorkspace(on: screens[index])
+        return WorkspacePlacement(screen: screens[index], pinned: pinned)
+    }) { [weak registry] id in
         registry?.modules.first { $0.id == id } as? any WorkspaceModule
     }) {
         [weak self] id, duration, selected in
@@ -32,7 +39,7 @@ final class AppEnvironment {
         pageLayout: pageLayout,
         session: coordinator.session,
         launchAtLogin: launchAtLogin,
-        version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.1.1",
+        version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.2.0",
         onPreview: { [weak self] in self?.coordinator.togglePreview() },
         onPreviewPage: { [weak self] page in
             self?.coordinator.showPinned()

@@ -29,6 +29,12 @@ extension ModuleWithTemporaryWork {
 protocol WorkspaceModule: NotchModule {
     var workspaceMinimumSize: NSSize { get }
     var workspaceInitialSize: NSSize { get }
+    /// 在用户主动打开工作区时读取。已显示的窗口不会跟随偏好移动。
+    var workspaceDropsFromTop: Bool { get }
     func handleWorkspaceKey(_ event: NSEvent) -> Bool
     func workspaceDidClose()
+}
+
+extension WorkspaceModule {
+    var workspaceDropsFromTop: Bool { false }
 }

@@ -15,11 +15,69 @@ final class TerminalSession: Identifiable, ObservableObject, @preconcurrency Ter
     private var receivedPrompt = false
     var isSelected = false
     var onUpdate: (() -> Void)?
+    var onFinish: ((Result) -> Void)?
+    private let activity = TerminalActivity()
+    private var began: ContinuousClock.Instant?
+    private(set) var result: Result?
+    var isBusy: Bool { began != nil }
+    private(set) var alertOnce = false
+    var canTrack: Bool { activity.available && isLive }
+
+    struct Result {
+        let code: Int32
+        let duration: Duration
+        var time: String {
+            let seconds = duration.components.seconds
+            if seconds >= 60 { return "\(seconds / 60)m \(seconds % 60)s" }
+            if seconds > 0 { return "\(seconds)s" }
+            let ms = duration.components.attoseconds / 1_000_000_000_000_000
+            return ms < 1 ? "<1 ms" : "\(ms) ms"
+        }
+        var label: String { (code == 0 ? "完成" : "退出码 \(code)") + " · " + time }
+    }
+
+    func toggleAlert() {
+        guard canTrack else { return }
+        alertOnce.toggle()
+        onUpdate?()
+    }
+
+    private func track(_ bytes: ArraySlice<UInt8>) {
+        guard isLive else { return }
+        let ready = activity.available
+        guard let event = activity.receive(bytes) else {
+            if ready != activity.available { onUpdate?() }
+            return
+        }
+        switch event {
+        case .started:
+            began = .now
+            result = nil
+        case .finished(let code):
+            guard let began else { return }
+            let completed = Result(code: code, duration: began.duration(to: .now))
+            self.began = nil
+            result = completed
+            onFinish?(completed)
+            alertOnce = false
+        }
+        onUpdate?()
+    }
+
     @Published private(set) var grid = ""
     private var gridPending = false
     var isLive: Bool { process != nil }
     var directoryName: String { (directory as NSString).lastPathComponent }
-    var abbreviatedPath: String {
+    private(set) var nickname = ""
+    var displayName: String { nickname.isEmpty ? directoryName : nickname }
+    func rename(_ value: String) {
+        let pieces = value.components(separatedBy: CharacterSet.controlCharacters.union(.newlines))
+        nickname = String(pieces.joined(separator: " ").trimmingCharacters(in: .whitespaces).prefix(24))
+        onUpdate?()
+    }
+
+    var abbreviatedPath: String { Self.abbreviate(directory) }
+    static func abbreviate(_ directory: String) -> String {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         if directory == home { return "~" }
         return directory.hasPrefix(home + "/") ? "~" + directory.dropFirst(home.count) : directory
@@ -44,7 +102,8 @@ final class TerminalSession: Identifiable, ObservableObject, @preconcurrency Ter
         let child = LocalProcess(delegate: self)
         process = child
         let env = Self.environment(ProcessInfo.processInfo.environment)
-        child.startProcess(executable: "/bin/zsh", args: ["-f", "-i"], environment: env,
+        view.terminal.registerOscHandler(code: TerminalActivity.oscCode) { [weak self] in self?.track($0) }
+        child.startProcess(executable: "/bin/zsh", args: activity.arguments, environment: activity.environment(env),
                            currentDirectory: folder.path)
         guard child.running, child.shellPid > 0 else { process = nil; return nil }
     }
@@ -71,7 +130,18 @@ final class TerminalSession: Identifiable, ObservableObject, @preconcurrency Ter
         return env
     }
 
+    private func stopTracking() {
+        activity.close()
+        began = nil
+        alertOnce = false
+    }
+
     func close() {
+        stopTracking()
+        view.onActivate = nil
+        view.wantsFocus = nil
+        onUpdate = nil
+        onFinish = nil
         guard let child = process else { return }
         process = nil
         view.terminalDelegate = nil
@@ -91,6 +161,7 @@ final class TerminalSession: Identifiable, ObservableObject, @preconcurrency Ter
 
     func processTerminated(_ source: LocalProcess, exitCode: Int32?) {
         guard source === process else { return }
+        stopTracking()
         status = exitCode.map { $0 & 0x7f == 0 ? ($0 >> 8) & 0xff : 128 + ($0 & 0x7f) }
         process = nil
         onUpdate?()
@@ -151,10 +222,22 @@ final class TerminalSession: Identifiable, ObservableObject, @preconcurrency Ter
 }
 
 final class TerminalSurface: TerminalView {
+    var wantsFocus: (() -> Bool)?
+    var onActivate: (() -> Void)?
+
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         window?.appearance = appearance
-        window?.makeFirstResponder(self)
+        if let window, window.attachedSheet == nil, wantsFocus?() == true {
+            window.makeFirstResponder(self)
+        }
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        if let window, window.attachedSheet == nil, window.makeFirstResponder(self) {
+            onActivate?()
+        }
+        super.mouseDown(with: event)
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
@@ -165,7 +248,6 @@ final class TerminalSurface: TerminalView {
             case "c": if selectionActive { copy(self) }
             case "v": paste(self)
             case "a": selectAll(self)
-            case "w": window?.performClose(nil)
             default: return super.performKeyEquivalent(with: event)
             }
             return true
@@ -174,7 +256,8 @@ final class TerminalSurface: TerminalView {
     }
 
     override func paste(_ sender: Any) {
-        guard let text = NSPasteboard.general.string(forType: .string), !text.isEmpty else { return }
+        guard let target = window, wantsFocus?() == true,
+              let text = NSPasteboard.general.string(forType: .string), !text.isEmpty else { return }
         let clean = Self.plainPaste(text)
         if clean.contains(where: \.isNewline) {
             let alert = NSAlert()
@@ -182,7 +265,9 @@ final class TerminalSurface: TerminalView {
             alert.informativeText = "换行可能立即执行命令。只粘贴你信任的内容。"
             alert.addButton(withTitle: "取消")
             alert.addButton(withTitle: "粘贴")
-            guard alert.runModal() == .alertSecondButtonReturn else { return }
+            // 确认时切换应用可能已经收起下拉窗口，拒绝向隐藏或已换焦点的会话发送文本。
+            guard alert.runModal() == .alertSecondButtonReturn,
+                  window === target, target.isVisible, !target.ignoresMouseEvents, wantsFocus?() == true else { return }
         }
         if terminal.bracketedPasteMode {
             send(txt: "\u{1b}[200~" + clean + "\u{1b}[201~")

@@ -12,6 +12,9 @@ final class TerminalModule: WorkspaceModule, ModuleWithTemporaryWork, Configurab
         var folder: URL?
         var fontSize = 14
         var theme: TerminalTheme = .midnight
+        var profiles: [TerminalProfile] = []
+        var dropsFromTop = false
+        var alertLongCommands = false
 
         init() {}
         init(from decoder: Decoder) throws {
@@ -19,6 +22,9 @@ final class TerminalModule: WorkspaceModule, ModuleWithTemporaryWork, Configurab
             folder = try values.decodeIfPresent(URL.self, forKey: .folder)
             fontSize = try values.decodeIfPresent(Int.self, forKey: .fontSize) ?? fontSize
             theme = try values.decodeIfPresent(TerminalTheme.self, forKey: .theme) ?? .midnight
+            profiles = TerminalProfile.validated((try? values.decode([TerminalProfile].self, forKey: .profiles)) ?? [])
+            dropsFromTop = try values.decodeIfPresent(Bool.self, forKey: .dropsFromTop) ?? false
+            alertLongCommands = try values.decodeIfPresent(Bool.self, forKey: .alertLongCommands) ?? false
         }
     }
 
@@ -26,10 +32,16 @@ final class TerminalModule: WorkspaceModule, ModuleWithTemporaryWork, Configurab
     private weak var host: (any ModuleHost)?
     private var chooser: NSOpenPanel?
     private var active = false
+    private var openingStyle: Bool?
+    @Published private(set) var workspaceOpen = false
+    var workspaceDropsFromTop: Bool { openingStyle ?? options.dropsFromTop }
+    @Published var split: TerminalSplit?
     let find = TerminalFind()
     let workspaceMinimumSize = NSSize(width: 550, height: 290)
     let workspaceInitialSize = NSSize(width: 850, height: 500)
     @Published var pendingClose: TerminalSession?
+    @Published var pendingRename: TerminalSession?
+    var draftName = ""
     @Published var options: Options {
         didSet {
             store.save(options)
@@ -69,9 +81,16 @@ final class TerminalModule: WorkspaceModule, ModuleWithTemporaryWork, Configurab
         }, ModuleAction(id: "choose", title: "选择启动目录…", icon: "folder") { [weak self] in
             self?.choose()
         }]
+        if !workspaceOpen {
+            actions.append(ModuleAction(id: "alternate", title: options.dropsFromTop ? "用独立窗口打开" : "从刘海下拉",
+                                        icon: options.dropsFromTop ? "macwindow" : "rectangle.topthird.inset.filled") { [weak self] in
+                guard let self else { return }
+                open(drop: !options.dropsFromTop)
+            })
+        }
         if tabs.count > 1 {
             for (index, tab) in tabs.enumerated() {
-                actions.append(ModuleAction(id: tab.id.uuidString, title: "切到 \(index + 1) · \(tab.directoryName)",
+                actions.append(ModuleAction(id: tab.id.uuidString, title: "切到 \(index + 1) · \(tab.displayName)",
                                             icon: "rectangle.on.rectangle") { [weak self, weak tab] in
                     guard let self, let tab else { return }
                     select(tab)
@@ -84,7 +103,11 @@ final class TerminalModule: WorkspaceModule, ModuleWithTemporaryWork, Configurab
     func connect(to host: any ModuleHost) { self.host = host }
     func makeExpandedView() -> AnyView { AnyView(TerminalCard(model: self)) }
     func makeSettingsView() -> AnyView { AnyView(TerminalPreferences(model: self)) }
-    func restoreDefaults() { options = store.initial }
+    func restoreDefaults() {
+        var initial = store.initial
+        initial.profiles = options.profiles
+        options = initial
+    }
 
     func activationDidChange(isActive: Bool) {
         active = isActive
@@ -95,14 +118,18 @@ final class TerminalModule: WorkspaceModule, ModuleWithTemporaryWork, Configurab
         panel?.cancel(nil)
         for tab in tabs { tab.close() }
         tabs = []
+        split = nil
         selection = nil
         problem = nil
     }
 
-    private func open() {
+    private func open(drop: Bool? = nil) {
         guard active, let host else { return }
+        openingStyle = drop
+        defer { openingStyle = nil }
         problem = nil
         let opened = host.presentEditor(title: "zsh", content: AnyView(TerminalWorkspace(model: self)))
+        if opened { workspaceOpen = true }
         if opened && tabs.isEmpty {
             newSession()
             if tabs.isEmpty {
@@ -110,22 +137,40 @@ final class TerminalModule: WorkspaceModule, ModuleWithTemporaryWork, Configurab
                 host.reveal(for: .seconds(4))
             }
         }
-        if !opened && selected?.view.window == nil {
+        if !opened && !workspaceOpen {
             problem = "请先完成已打开的编辑窗口"
             host.reveal(for: .seconds(3))
         }
     }
 
-    func newSession() {
-        guard active, canCreate else { return }
+    func newSession() { _ = createSession(in: folder) }
+
+    @discardableResult
+    func createSession(in folder: URL) -> TerminalSession? {
+        guard active, canCreate else { return nil }
         guard let tab = TerminalSession(folder: folder, size: options.fontSize, theme: options.theme) else {
             problem = "启动失败，请重新选择可访问的目录"
-            return
+            return nil
         }
         tab.onUpdate = { [weak self] in self?.objectWillChange.send() }
+        tab.view.wantsFocus = { [weak self, weak tab] in
+            guard let self, let tab else { return false }
+            return tab.isSelected && !find.isVisible && pendingClose == nil && pendingRename == nil
+        }
+        tab.view.onActivate = { [weak self, weak tab] in
+            guard let self, let tab, !tab.isSelected || find.isVisible else { return }
+            select(tab)
+        }
+        tab.onFinish = { [weak self, weak tab] result in
+            guard let self, active, let tab,
+                  tab.alertOnce || (options.alertLongCommands && result.duration >= .seconds(5)),
+                  tab.view.window?.isKeyWindow != true else { return }
+            host?.reveal(for: .seconds(4))
+        }
         problem = nil
         tabs.append(tab)
         select(tab)
+        return tab
     }
 
     func select(_ tab: TerminalSession) {
@@ -139,10 +184,12 @@ final class TerminalModule: WorkspaceModule, ModuleWithTemporaryWork, Configurab
 
     func end(_ tab: TerminalSession) {
         guard let index = tabs.firstIndex(where: { $0 === tab }) else { return }
+        let survivor = partner(of: tab)
+        if survivor != nil { split = nil }
         tab.close()
         tabs.remove(at: index)
         if selection == tab.id {
-            if let next = tabs.last { select(next) } else { selection = nil }
+            if let next = survivor ?? tabs.last { select(next) } else { selection = nil }
         }
         if tabs.isEmpty { host?.dismissEditor() }
     }
@@ -151,19 +198,33 @@ final class TerminalModule: WorkspaceModule, ModuleWithTemporaryWork, Configurab
         if tab.isLive { pendingClose = tab } else { end(tab) }
     }
 
+    func requestRename(_ tab: TerminalSession) {
+        guard tabs.contains(where: { $0 === tab }) else { return }
+        draftName = tab.nickname
+        pendingRename = tab
+    }
+
     func workspaceDidClose() {
+        workspaceOpen = false
+        pendingRename = nil
+        draftName = ""
         if find.isVisible { find.close(restoreFocus: false) }
         pendingClose = nil
     }
 
     func handleWorkspaceKey(_ event: NSEvent) -> Bool {
-        guard active, pendingClose == nil, let tab = selected else { return false }
+        guard active, pendingClose == nil, pendingRename == nil, let tab = selected else { return false }
         let flags = event.modifierFlags.intersection([.command, .control, .option, .shift])
         let key = event.charactersIgnoringModifiers?.lowercased()
         if (flags == .control || flags == [.control, .shift]), event.keyCode == 48,
            let index = tabs.firstIndex(where: { $0.id == tab.id }) {
             let delta = flags.contains(.shift) ? -1 : 1
             select(tabs[(index + delta + tabs.count) % tabs.count])
+            return true
+        }
+        if handlePaneKey(flags: flags, key: key, code: event.keyCode) { return true }
+        if flags == [.command, .option], key == "a", tab.canTrack {
+            tab.toggleAlert()
             return true
         }
         if flags == [.command, .shift], key == "g", find.isVisible {
@@ -177,6 +238,7 @@ final class TerminalModule: WorkspaceModule, ModuleWithTemporaryWork, Configurab
         guard flags == .command else { return false }
         switch key {
         case "t": newSession()
+        case "i": requestRename(tab)
         case "f": find.open(tab.view)
         case "g" where find.isVisible: find.advance()
         case "1", "2", "3":
@@ -234,8 +296,16 @@ private struct TerminalCard: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(model.folderTitle).font(.system(size: 13, weight: .semibold))
                             .truncationMode(.middle)
-                        Text("本地 zsh").font(.caption).foregroundStyle(.secondary)
+                        Text(model.options.dropsFromTop ? "zsh · 下拉窗口" : "本地 zsh").font(.caption).foregroundStyle(.secondary)
                     }.frame(maxWidth: .infinity, alignment: .leading).lineLimit(1)
+                    Button { _ = perform("alternate") } label: {
+                        Image(systemName: model.options.dropsFromTop ? "macwindow" : "rectangle.topthird.inset.filled")
+                            .font(.system(size: 13)).foregroundStyle(.secondary)
+                            .frame(width: 24, height: 28).contentShape(Rectangle())
+                    }
+                    .buttonStyle(IslandPressStyle())
+                    .help(model.options.dropsFromTop ? "用独立窗口打开" : "从刘海下拉")
+                    .accessibilityLabel(model.options.dropsFromTop ? "用独立窗口打开" : "从刘海下拉")
                     NotchButton(title: "打开终端") { _ = perform("open") }
                 }
                 .padding(.vertical, 3)
@@ -247,12 +317,16 @@ private struct TerminalCard: View {
                             Image(systemName: tab.isLive ? "chevron.right" : "stop.circle")
                                 .font(.system(size: 11, weight: .bold))
                                 .foregroundStyle(selected ? Color.mint : Color.white.opacity(0.65))
-                            Text(tab.directoryName)
+                            Text(tab.displayName)
                                 .font(.system(size: 12, weight: .medium, design: .monospaced))
                                 .lineLimit(1).truncationMode(.middle)
                             Spacer(minLength: 2)
-                            Text(tab.isLive ? (tab.hasOutput ? "有新输出" : "继续") : "已退出")
-                                .font(.caption).foregroundStyle(tab.hasOutput ? Color.mint : Color.white.opacity(0.65))
+                            if tab.isLive && (tab.isBusy || tab.result != nil || tab.alertOnce) {
+                                TerminalCommandStatus(tab: tab, accent: .mint, detail: .white.opacity(0.75))
+                            } else {
+                                Text(tab.isLive ? (tab.hasOutput ? "有新输出" : "继续") : "已退出")
+                                    .font(.caption).foregroundStyle(tab.hasOutput ? Color.mint : Color.white.opacity(0.65))
+                            }
                             Image(systemName: "arrow.up.forward").font(.caption)
                         }
                         .padding(.horizontal, 10).frame(height: 34)
@@ -261,7 +335,15 @@ private struct TerminalCard: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(IslandPressStyle())
-                    .help("打开标签 \(index + 1) · \(tab.directoryName)")
+                    .contextMenu {
+                        if !model.workspaceOpen {
+                            Button(model.options.dropsFromTop ? "用独立窗口打开" : "从刘海下拉") {
+                                model.select(tab)
+                                _ = perform("alternate")
+                            }
+                        }
+                    }
+                    .help("打开标签 \(index + 1) · \(tab.displayName)")
                 }
             }
             if let problem = model.problem { Text(problem).foregroundStyle(.orange).font(.caption) }
@@ -272,10 +354,39 @@ private struct TerminalCard: View {
 
 private struct TerminalPreferences: View {
     @ObservedObject var model: TerminalModule
+    @State private var showProfiles = false
+
     var body: some View {
-        PreferenceGroup("终端") {
+        VStack(alignment: .leading, spacing: 14) {
+            Picker("终端设置", selection: $showProfiles) {
+                Text("常规").tag(false)
+                Text("配置档案").tag(true)
+            }
+            .labelsHidden().pickerStyle(.segmented)
+            if showProfiles {
+                PreferenceGroup("当前设置") {
+                    PreferenceRow {
+                        Image(systemName: "folder").foregroundStyle(.tint)
+                        Text(TerminalSession.abbreviate(model.folder.path))
+                            .lineLimit(1).truncationMode(.middle).help(model.folder.path)
+                        Spacer()
+                        Text("\(model.options.theme.title) · \(model.options.fontSize) pt")
+                            .font(.callout).foregroundStyle(.secondary).fixedSize()
+                    }
+                }
+                TerminalProfilePreferences(model: model)
+                Text("在「常规」调整启动目录与外观后，回来保存为档案。终端窗口的文件夹菜单可直接应用档案。恢复默认设置会保留档案。")
+                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            } else {
+                general
+            }
+        }
+    }
+
+    @ViewBuilder private var general: some View {
+        PreferenceGroup("启动目录与外观") {
             PreferenceRow {
-                Text(model.folder.path).lineLimit(1).truncationMode(.middle).help(model.folder.path)
+                Text(TerminalSession.abbreviate(model.folder.path)).lineLimit(1).truncationMode(.middle).help(model.folder.path)
                 Spacer()
                 Button("选择目录…", action: model.choose)
             }
@@ -297,7 +408,12 @@ private struct TerminalPreferences: View {
                     .monospacedDigit()
             }
         }
-        Text("⌘T 新标签，⌘1–3 切换，⌘F 查找，⌘W 关窗保留会话。使用本机权限运行 zsh，跳过个人启动脚本。停用模块或退出应用将结束会话。")
+        PreferenceGroup("窗口与提醒") {
+            PreferenceRow { PreferenceToggle("从刘海下拉，切换应用时收起", isOn: $model.options.dropsFromTop) }
+            Divider()
+            PreferenceRow { PreferenceToggle("离开终端后，耗时满 5 秒的命令完成时提醒", isOn: $model.options.alertLongCommands) }
+        }
+        Text("窗口样式在下次开窗时生效。⌘W 关窗保留会话。本机 zsh 跳过个人启动脚本。停用模块或退出应用将结束会话。")
             .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     }
 }
