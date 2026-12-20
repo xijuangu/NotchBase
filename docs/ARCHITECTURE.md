@@ -53,9 +53,13 @@ main.swift → AppDelegate → AppEnvironment
 
 [独立编辑窗口](../Sources/NotchBase/App/ModuleEditor.swift)按请求模块选择表单或工作区。实现内部 `WorkspaceModule` 的模块提供最小尺寸、初始尺寸、窗口按键和关闭回调。标题栏下方延伸的区域由工作区布局，系统窗口按钮保留在原位。普通编辑器沿用表单边距与退出键行为。工作区可按需声明 `workspaceDropsFromTop`，宿主只在新建时计算显示器、安全区域、Dock 和图钉占用，按最终尺寸布局。短动效只改变透明度和内容层位移，减弱动态效果时取消位移。应用失活后释放下拉窗口。公开 SDK 保持原有接口。
 
-[终端工作区](../Sources/NotchBase/Extras/TerminalWorkspace.swift)使用固定高度的状态栏。搜索控件替换状态内容，避免查找时重排终端。OSC 7 目录只作显示，不参与进程启动或偏好写入。[分屏](../Sources/NotchBase/Extras/TerminalPanes.swift)只保存两个会话标识、排列方向、比例和临时放大状态。稳定的会话标识决定视图挂载，焦点变化保留两个窗格的位置。主窗口只把快捷键转交当前工作区。[配置档案](../Sources/NotchBase/Extras/TerminalProfiles.swift)先校验启动目录，再一次更新终端的独立偏好。已有会话不接收切换目录的命令。
+[终端工作区](../Sources/NotchBase/Extras/TerminalWorkspace.swift)使用固定高度的状态栏。搜索、导航和路径操作在同一行切换，避免重排终端。OSC 7 目录只供显示和用户发起的路径识别，不参与进程启动或偏好写入。[分屏](../Sources/NotchBase/Extras/TerminalPanes.swift)只保存两个会话标识、排列方向、比例和临时放大状态。稳定的会话标识决定视图挂载，焦点变化保留两个窗格的位置。主窗口只把快捷键转交当前工作区。[配置档案](../Sources/NotchBase/Extras/TerminalProfiles.swift)先校验启动目录，再一次更新终端的独立偏好。已有会话不接收切换目录的命令。
 
-[命令活动](../Sources/NotchBase/Extras/TerminalActivity.swift)由本地 zsh 的 preexec 与 precmd 钩子报告。私有启动目录权限为 0700，文件为 0600。每个会话独立匹配 OSC 6973 的随机通道、事件顺序和短载荷。标记只供显示和提醒，不作为授权或执行依据。时间来自单调时钟，状态在命令边界更新。后台标签只在首次出现未读输出时设置标记。无轮询、常驻计时器或命令记录。
+[命令活动](../Sources/NotchBase/Extras/TerminalActivity.swift)由本地 zsh 的 preexec 与 precmd 钩子报告。私有启动目录权限为 0700，文件为 0600。每个会话独立匹配 OSC 6973 的随机通道、事件顺序和短载荷。标记驱动状态显示、导航和提醒，执行期间暂停接收文件。时间来自单调时钟，状态在命令边界更新。后台标签只在首次出现未读输出时设置标记。没有轮询、常驻计时器或持久化的命令记录。
+
+[命令标记](../Sources/NotchBase/Extras/TerminalMarks.swift)借助 OSC 133 区分提示符、输入和输出。在命令开始时弱引用提示符行，记录位置、时间与目录，结束时补上状态。每个会话最多保留 128 个标记。正常滚动使用累计淘汰行数校准位置，遇到重排再按行对象查找。缓冲行被复用后丢弃无效位置。[导航](../Sources/NotchBase/Extras/TerminalNavigation.swift)合并高亮刷新。[命令列表](../Sources/NotchBase/Extras/TerminalHistory.swift)按需读取首行的输入单元格，索引不保存文本。
+
+[终端视图](../Sources/NotchBase/Extras/TerminalSurface.swift)把宽字符列和软换行还原成逻辑行。用户明确请求时才在后台[识别路径](../Sources/NotchBase/Extras/TerminalPaths.swift)，每次最多尝试四个候选。切换标签、发起新检查或开始输入时取消旧结果。[文件拖入](../Sources/NotchBase/Extras/TerminalDrop.swift)按窗格接收本地文件 URL，悬停期间仅检查类型与几何位置。松手时固定落点并复查窗口、序号、拖放板和提示符状态。通过后沿用终端的括号粘贴模式发送逐项引用的绝对路径，不合成回车。与刘海的文件中转分别接收，不改变底座或 SDK。
 
 [终端会话](../Sources/NotchBase/Extras/TerminalSession.swift)持有 SwiftTerm 视图和子进程。视图离开窗口时仍可处理输出，挂回时继续使用原有的 PTY。新建会话才启动 shell。关窗、停用和结束标签各有不同的生命周期。用户粘贴时才读取通用剪贴板，终端转义序列无法借此访问剪贴板。
 

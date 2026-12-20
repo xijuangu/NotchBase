@@ -15,6 +15,9 @@ final class TerminalModule: WorkspaceModule, ModuleWithTemporaryWork, Configurab
         var profiles: [TerminalProfile] = []
         var dropsFromTop = false
         var alertLongCommands = false
+        var commandMarks = true
+        var commandTitles = true
+        var fileDrops = true
 
         init() {}
         init(from decoder: Decoder) throws {
@@ -25,6 +28,9 @@ final class TerminalModule: WorkspaceModule, ModuleWithTemporaryWork, Configurab
             profiles = TerminalProfile.validated((try? values.decode([TerminalProfile].self, forKey: .profiles)) ?? [])
             dropsFromTop = try values.decodeIfPresent(Bool.self, forKey: .dropsFromTop) ?? false
             alertLongCommands = try values.decodeIfPresent(Bool.self, forKey: .alertLongCommands) ?? false
+            commandMarks = try values.decodeIfPresent(Bool.self, forKey: .commandMarks) ?? true
+            commandTitles = try values.decodeIfPresent(Bool.self, forKey: .commandTitles) ?? true
+            fileDrops = try values.decodeIfPresent(Bool.self, forKey: .fileDrops) ?? true
         }
     }
 
@@ -39,6 +45,7 @@ final class TerminalModule: WorkspaceModule, ModuleWithTemporaryWork, Configurab
     let find = TerminalFind()
     let workspaceMinimumSize = NSSize(width: 550, height: 290)
     let workspaceInitialSize = NSSize(width: 850, height: 500)
+    @Published var historyVisible = false
     @Published var pendingClose: TerminalSession?
     @Published var pendingRename: TerminalSession?
     var draftName = ""
@@ -52,6 +59,10 @@ final class TerminalModule: WorkspaceModule, ModuleWithTemporaryWork, Configurab
                 for tab in tabs { options.theme.palette.apply(to: tab.view) }
             }
             if oldValue.folder != options.folder { problem = nil }
+            if oldValue.commandMarks != options.commandMarks || oldValue.fileDrops != options.fileDrops {
+                if !options.commandMarks { historyVisible = false }
+                for tab in tabs { configureInteraction(tab) }
+            }
         }
     }
     @Published private(set) var tabs: [TerminalSession] = []
@@ -143,6 +154,11 @@ final class TerminalModule: WorkspaceModule, ModuleWithTemporaryWork, Configurab
         }
     }
 
+    private func configureInteraction(_ tab: TerminalSession) {
+        tab.navigation.enabled = options.commandMarks
+        tab.view.allowsFileDrops = options.fileDrops
+    }
+
     func newSession() { _ = createSession(in: folder) }
 
     @discardableResult
@@ -152,6 +168,7 @@ final class TerminalModule: WorkspaceModule, ModuleWithTemporaryWork, Configurab
             problem = "启动失败，请重新选择可访问的目录"
             return nil
         }
+        configureInteraction(tab)
         tab.onUpdate = { [weak self] in self?.objectWillChange.send() }
         tab.view.wantsFocus = { [weak self, weak tab] in
             guard let self, let tab else { return false }
@@ -175,6 +192,10 @@ final class TerminalModule: WorkspaceModule, ModuleWithTemporaryWork, Configurab
 
     func select(_ tab: TerminalSession) {
         guard tabs.contains(where: { $0 === tab }) else { return }
+        if selected !== tab {
+            historyVisible = false
+            selected?.navigation.dismissFile()
+        }
         if find.isVisible { find.close(restoreFocus: false) }
         for item in tabs { item.isSelected = item === tab }
         tab.markRead()
@@ -206,6 +227,8 @@ final class TerminalModule: WorkspaceModule, ModuleWithTemporaryWork, Configurab
 
     func workspaceDidClose() {
         workspaceOpen = false
+        historyVisible = false
+        for tab in tabs { tab.navigation.dismissFile() }
         pendingRename = nil
         draftName = ""
         if find.isVisible { find.close(restoreFocus: false) }
@@ -222,6 +245,7 @@ final class TerminalModule: WorkspaceModule, ModuleWithTemporaryWork, Configurab
             select(tabs[(index + delta + tabs.count) % tabs.count])
             return true
         }
+        if !find.isVisible, !tab.view.hasMarkedText(), handleNavigationKey(flags, key, event.keyCode, tab) { return true }
         if handlePaneKey(flags: flags, key: key, code: event.keyCode) { return true }
         if flags == [.command, .option], key == "a", tab.canTrack {
             tab.toggleAlert()
@@ -239,7 +263,7 @@ final class TerminalModule: WorkspaceModule, ModuleWithTemporaryWork, Configurab
         switch key {
         case "t": newSession()
         case "i": requestRename(tab)
-        case "f": find.open(tab.view)
+        case "f": openFind()
         case "g" where find.isVisible: find.advance()
         case "1", "2", "3":
             guard let key, let slot = Int(key), slot <= tabs.count else { return false }
@@ -248,6 +272,41 @@ final class TerminalModule: WorkspaceModule, ModuleWithTemporaryWork, Configurab
         case "-": zoom(-1)
         case "0": options.fontSize = Options().fontSize
         default: return false
+        }
+        return true
+    }
+
+    func openFind() {
+        guard let tab = selected else { return }
+        historyVisible = false
+        tab.navigation.didType()
+        find.open(tab.view)
+    }
+
+    func navigate(_ destination: TerminalMarks.Destination) {
+        guard options.commandMarks, let tab = selected else { return }
+        if find.isVisible { find.close() }
+        historyVisible = false
+        tab.navigation.jump(destination)
+    }
+
+    private func handleNavigationKey(_ flags: NSEvent.ModifierFlags, _ key: String?,
+                                     _ code: UInt16, _ tab: TerminalSession) -> Bool {
+        if flags == [.command, .shift], key == "l" {
+            tab.navigation.inspectSelection()
+            return true
+        }
+        guard options.commandMarks else { return false }
+        switch (flags, code) {
+        case ([.command, .shift], 126): navigate(.previous)
+        case ([.command, .shift], 125): navigate(.next)
+        case ([.command, .control], 126): navigate(.previousFailure)
+        case ([.command, .control], 125): navigate(.nextFailure)
+        case (.command, 119): tab.navigation.resume()
+        default:
+            if flags == [.command, .shift], key == "j" { navigate(.lastFailure) }
+            else if flags == .command, key == "y" { historyVisible.toggle() }
+            else { return false }
         }
         return true
     }
@@ -354,16 +413,20 @@ private struct TerminalCard: View {
 
 private struct TerminalPreferences: View {
     @ObservedObject var model: TerminalModule
-    @State private var showProfiles = false
+    private enum Section { case general, profiles, interaction }
+    @State private var section = Section.general
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Picker("终端设置", selection: $showProfiles) {
-                Text("常规").tag(false)
-                Text("配置档案").tag(true)
+            Picker("终端设置", selection: $section) {
+                Text("常规").tag(Section.general)
+                Text("配置档案").tag(Section.profiles)
+                Text("导航与文件").tag(Section.interaction)
             }
             .labelsHidden().pickerStyle(.segmented)
-            if showProfiles {
+            if section == .interaction {
+                TerminalInteractionPreferences(model: model)
+            } else if section == .profiles {
                 PreferenceGroup("当前设置") {
                     PreferenceRow {
                         Image(systemName: "folder").foregroundStyle(.tint)

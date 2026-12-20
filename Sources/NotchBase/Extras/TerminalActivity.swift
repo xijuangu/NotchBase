@@ -36,7 +36,14 @@ final class TerminalActivity {
                 builtin printf '\\033]\(Self.oscCode);\(channel)%s\\a' "$1"
             fi
         }
-        _notchbase_begin() { _notchbase_emit C }
+        _notchbase_begin() {
+            _notchbase_emit C
+            if [[ -t 2 ]]; then
+                builtin printf '\\033]133;C\\a' >&2
+            elif [[ -t 1 ]]; then
+                builtin printf '\\033]133;C\\a'
+            fi
+        }
         _notchbase_end() { _notchbase_emit "D:$?" }
         preexec_functions+=(_notchbase_begin)
         precmd_functions+=(_notchbase_end)

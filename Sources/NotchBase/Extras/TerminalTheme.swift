@@ -50,6 +50,7 @@ struct TerminalPalette {
     var bar: SwiftUI.Color { .init(nsColor: native(chrome)) }
     var text: SwiftUI.Color { .init(nsColor: native(foreground)) }
     var muted: SwiftUI.Color { .init(nsColor: native(secondary)) }
+    var failure: SwiftUI.Color { .init(nsColor: native(ansi[1])) }
     var tint: SwiftUI.Color { .init(nsColor: native(accent)) }
 
     @MainActor func apply(to view: TerminalSurface) {

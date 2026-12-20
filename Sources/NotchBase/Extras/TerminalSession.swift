@@ -8,6 +8,7 @@ final class TerminalSession: Identifiable, ObservableObject, @preconcurrency Ter
     let id = UUID()
     let folder: URL
     let view: TerminalSurface
+    let navigation = TerminalNavigation()
     private(set) var status: Int32?
     private var process: LocalProcess?
     private(set) var directory: String
@@ -51,12 +52,14 @@ final class TerminalSession: Identifiable, ObservableObject, @preconcurrency Ter
         }
         switch event {
         case .started:
+            navigation.start(directory: directory)
             began = .now
             result = nil
         case .finished(let code):
             guard let began else { return }
             let completed = Result(code: code, duration: began.duration(to: .now))
             self.began = nil
+            navigation.finish(code)
             result = completed
             onFinish?(completed)
             alertOnce = false
@@ -98,7 +101,10 @@ final class TerminalSession: Identifiable, ObservableObject, @preconcurrency Ter
         view.lineSpacing = 1.17
         theme.palette.apply(to: view)
         grid = "\(view.terminal.cols) × \(view.terminal.rows)"
+        navigation.session = self
+        view.session = self
         view.terminalDelegate = self
+        view.terminal.semanticPromptClickBehavior = .disabled
         let child = LocalProcess(delegate: self)
         process = child
         let env = Self.environment(ProcessInfo.processInfo.environment)
@@ -122,7 +128,7 @@ final class TerminalSession: Identifiable, ObservableObject, @preconcurrency Ter
     /// 仅传递交互式 shell 需要的变量，避免继承宿主进程中的发布凭据。
     static func environment(_ input: [String: String]) -> [String] {
         var env = ["TERM=xterm-256color", "COLORTERM=truecolor", "LANG=en_US.UTF-8",
-                   "SHELL=/bin/zsh", "TERM_PROGRAM=NotchBase", "PROMPT=%{\u{1b}]7;file://localhost%/\u{7}%}%F{blue}%1~%f %(?.%F{cyan}.%F{red})❯%f ",
+                   "SHELL=/bin/zsh", "TERM_PROGRAM=NotchBase", "PROMPT=%{\u{1b}]133;P;k=i\u{7}%}%{\u{1b}]7;file://localhost%/\u{7}%}%F{blue}%1~%f %(?.%F{cyan}.%F{red})❯%f %{\u{1b}]133;B\u{7}%}",
                    "PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"]
         for key in ["HOME", "USER", "LOGNAME", "TMPDIR"] {
             if let value = input[key] { env.append(key + "=" + value) }
@@ -138,6 +144,8 @@ final class TerminalSession: Identifiable, ObservableObject, @preconcurrency Ter
 
     func close() {
         stopTracking()
+        navigation.clear()
+        view.session = nil
         view.onActivate = nil
         view.wantsFocus = nil
         onUpdate = nil
@@ -161,8 +169,10 @@ final class TerminalSession: Identifiable, ObservableObject, @preconcurrency Ter
 
     func processTerminated(_ source: LocalProcess, exitCode: Int32?) {
         guard source === process else { return }
-        stopTracking()
         status = exitCode.map { $0 & 0x7f == 0 ? ($0 >> 8) & 0xff : 128 + ($0 & 0x7f) }
+        // exit 和 exec 不会再回到提示符。用进程的退出状态结束最后一个标记。
+        if isBusy, let status { navigation.finish(status) }
+        stopTracking()
         process = nil
         onUpdate?()
     }
@@ -173,6 +183,7 @@ final class TerminalSession: Identifiable, ObservableObject, @preconcurrency Ter
     }
 
     func sizeChanged(source: TerminalView, newCols: Int, newRows: Int) {
+        navigation.marks.resized(in: view.terminal)
         // AppKit 可能正在布局。合并本轮调整，仅在下一轮刷新状态栏。
         if !gridPending {
             gridPending = true
@@ -181,6 +192,7 @@ final class TerminalSession: Identifiable, ObservableObject, @preconcurrency Ter
                 gridPending = false
                 let value = "\(view.terminal.cols) × \(view.terminal.rows)"
                 if grid != value { grid = value }
+                navigation.refreshPosition()
             }
         }
         guard let child = process, child.running, child.childfd >= 0 else { return }
@@ -190,6 +202,7 @@ final class TerminalSession: Identifiable, ObservableObject, @preconcurrency Ter
 
     func send(source: TerminalView, data: ArraySlice<UInt8>) {
         guard let child = process, child.running else { return }
+        navigation.didType()
         child.send(data: data)
     }
 
@@ -199,9 +212,10 @@ final class TerminalSession: Identifiable, ObservableObject, @preconcurrency Ter
             onUpdate?()
         }
         view.feed(byteArray: slice)
+        navigation.refreshPosition()
     }
     func setTerminalTitle(source: TerminalView, title: String) {}
-    // zsh 提示符直接报告本地路径，保留空格、# 和 %。这里只用于显示，不用于启动进程。
+    // zsh 提示符直接报告本地路径，保留空格、# 和 %。供显示和手动路径识别使用，不用于启动进程。
     func hostCurrentDirectoryUpdate(source: TerminalView, directory: String?) {
         guard let value = directory, let prefix = ["file://localhost", "file://"].first(where: {
             value.hasPrefix($0 + "/")
@@ -213,80 +227,12 @@ final class TerminalSession: Identifiable, ObservableObject, @preconcurrency Ter
         self.directory = path
         onUpdate?()
     }
-    func scrolled(source: TerminalView, position: Double) {}
+    func scrolled(source: TerminalView, position: Double) {
+        navigation.refreshPosition()
+    }
     func rangeChanged(source: TerminalView, startY: Int, endY: Int) {}
     func requestOpenLink(source: TerminalView, link: String, params: [String: String]) {}
     // OSC 52 只涉及终端程序发来的请求。用户按下 ⌘C、⌘V 仍然可用。
     func clipboardRead(source: TerminalView) -> Data? { nil }
     func clipboardCopy(source: TerminalView, content: Data) {}
-}
-
-final class TerminalSurface: TerminalView {
-    var wantsFocus: (() -> Bool)?
-    var onActivate: (() -> Void)?
-
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        window?.appearance = appearance
-        if let window, window.attachedSheet == nil, wantsFocus?() == true {
-            window.makeFirstResponder(self)
-        }
-    }
-
-    override func mouseDown(with event: NSEvent) {
-        if let window, window.attachedSheet == nil, window.makeFirstResponder(self) {
-            onActivate?()
-        }
-        super.mouseDown(with: event)
-    }
-
-    override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
-        guard window?.firstResponder === self else { return false }
-        if flags == .command {
-            switch event.charactersIgnoringModifiers {
-            case "c": if selectionActive { copy(self) }
-            case "v": paste(self)
-            case "a": selectAll(self)
-            default: return super.performKeyEquivalent(with: event)
-            }
-            return true
-        }
-        return super.performKeyEquivalent(with: event)
-    }
-
-    override func paste(_ sender: Any) {
-        guard let target = window, wantsFocus?() == true,
-              let text = NSPasteboard.general.string(forType: .string), !text.isEmpty else { return }
-        let clean = Self.plainPaste(text)
-        if clean.contains(where: \.isNewline) {
-            let alert = NSAlert()
-            alert.messageText = "粘贴多行内容？"
-            alert.informativeText = "换行可能立即执行命令。只粘贴你信任的内容。"
-            alert.addButton(withTitle: "取消")
-            alert.addButton(withTitle: "粘贴")
-            // 确认时切换应用可能已经收起下拉窗口，拒绝向隐藏或已换焦点的会话发送文本。
-            guard alert.runModal() == .alertSecondButtonReturn,
-                  window === target, target.isVisible, !target.ignoresMouseEvents, wantsFocus?() == true else { return }
-        }
-        if terminal.bracketedPasteMode {
-            send(txt: "\u{1b}[200~" + clean + "\u{1b}[201~")
-        } else {
-            send(txt: clean)
-        }
-    }
-
-    static func plainPaste(_ text: String) -> String {
-        String(text.unicodeScalars.filter {
-            !CharacterSet.controlCharacters.contains($0) || $0 == "\t" || $0 == "\n" || $0 == "\r"
-        })
-    }
-}
-
-struct EmbeddedTerminal: NSViewRepresentable {
-    let session: TerminalSession
-    func makeNSView(context: Context) -> TerminalSurface {
-        session.view
-    }
-    func updateNSView(_ nsView: TerminalSurface, context: Context) {}
 }

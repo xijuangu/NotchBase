@@ -10,7 +10,7 @@ struct TerminalWorkspace: View {
             header
             if let tab = model.selected {
                 TerminalPanes(model: model, palette: palette)
-                TerminalStatus(model: model, tab: tab, find: model.find, palette: palette)
+                TerminalStatus(model: model, tab: tab, find: model.find, navigation: tab.navigation, palette: palette)
             } else {
                 Spacer()
             }
@@ -58,9 +58,15 @@ struct TerminalWorkspace: View {
             }
             WindowDragArea().frame(minWidth: 18, maxWidth: .infinity).layoutPriority(-1)
             HStack(spacing: 2) {
-                TerminalTool(icon: "magnifyingglass", label: "查找输出 · ⌘F") {
-                    if let tab = model.selected { model.find.open(tab.view) }
+                if model.options.commandMarks, let tab = model.selected {
+                    TerminalTool(icon: "clock.arrow.circlepath", label: "命令导航 · ⌘Y") {
+                        model.historyVisible.toggle()
+                    }
+                    .popover(isPresented: $model.historyVisible, arrowEdge: .bottom) {
+                        TerminalCommandList(model: model, tab: tab)
+                    }
                 }
+                TerminalTool(icon: "magnifyingglass", label: "查找输出 · ⌘F", action: model.openFind)
                 TerminalPaneMenu(model: model, palette: palette)
                 TerminalProfileMenu(model: model).tint(palette.muted)
                 TerminalTool(icon: "plus", label: model.canCreate ? "新建标签 · ⌘T" : "最多保留三个标签",
@@ -159,12 +165,15 @@ private struct TerminalStatus: View {
     @ObservedObject var model: TerminalModule
     @ObservedObject var tab: TerminalSession
     @ObservedObject var find: TerminalFind
+    @ObservedObject var navigation: TerminalNavigation
     let palette: TerminalPalette
 
     var body: some View {
         Group {
             if find.isVisible {
                 TerminalFindBar(find: find)
+            } else if navigation.isPresenting {
+                TerminalInspectionBar(navigation: navigation, palette: palette, tab: tab)
             } else {
                 HStack(spacing: 10) {
                     HStack(spacing: 6) {
@@ -182,10 +191,26 @@ private struct TerminalStatus: View {
                     }
                     Spacer(minLength: 6)
                     if tab.isLive {
-                        TerminalCommandStatus(tab: tab, accent: palette.tint, detail: palette.muted)
+                        if model.options.commandMarks, let result = tab.result, result.code != 0 {
+                            Button { model.navigate(.lastFailure) } label: {
+                                TerminalCommandStatus(tab: tab, accent: palette.tint, detail: palette.failure)
+                            }
+                            .buttonStyle(.plain).help("定位最近失败的命令 · ⇧⌘J")
+                        } else {
+                            TerminalCommandStatus(tab: tab, accent: palette.tint, detail: palette.muted)
+                        }
                     }
                     Text(tab.grid).monospacedDigit().fixedSize().help("列 × 行")
                     Menu {
+                        if model.options.commandMarks {
+                            Button("上一条命令     ⇧⌘↑") { model.navigate(.previous) }
+                            Button("下一条命令     ⇧⌘↓") { model.navigate(.next) }
+                            Button("最近失败     ⇧⌘J") { model.navigate(.lastFailure) }
+                            Button("上一次失败     ⌃⌘↑") { model.navigate(.previousFailure) }
+                            Button("下一次失败     ⌃⌘↓") { model.navigate(.nextFailure) }
+                        }
+                        Button("识别选中路径     ⇧⌘L") { navigation.inspectSelection() }
+                        Divider()
                         if tab.isLive {
                             Button(tab.alertOnce ? "取消本次提醒     ⌥⌘A" : "本次完成时提醒     ⌥⌘A") {
                                 tab.toggleAlert()

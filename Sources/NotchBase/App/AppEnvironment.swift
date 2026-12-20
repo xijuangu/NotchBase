@@ -39,7 +39,7 @@ final class AppEnvironment {
         pageLayout: pageLayout,
         session: coordinator.session,
         launchAtLogin: launchAtLogin,
-        version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.2.0",
+        version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.3.0",
         onPreview: { [weak self] in self?.coordinator.togglePreview() },
         onPreviewPage: { [weak self] page in
             self?.coordinator.showPinned()

@@ -38,6 +38,126 @@ enum TerminalChecks {
     }
 
     @MainActor
+    private static func navigationChecks(_ module: TerminalModule, _ tab: TerminalSession,
+                                         _ window: EditorPanel, _ base: URL) async throws {
+        func wait(_ why: String, until condition: () -> Bool) async throws {
+            for _ in 0..<150 {
+                if condition() { return }
+                try await Task.sleep(for: .milliseconds(30))
+            }
+            fatalError(why)
+        }
+        func shortcut(_ code: UInt16, _ key: String, _ modifiers: NSEvent.ModifierFlags = [.command, .shift]) -> Bool {
+            let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 1,
+                                        windowNumber: window.windowNumber, context: nil, characters: key,
+                                        charactersIgnoringModifiers: key, isARepeat: false, keyCode: code)!
+            return window.performKeyEquivalent(with: event)
+        }
+
+        let nav = tab.navigation
+        let view = tab.view
+        let dir = base.appendingPathComponent("src-" + UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appendingPathComponent("示例 文件.swift")
+        try Data().write(to: file)
+        func run(_ command: String, _ status: Int32) async throws {
+            let last = nav.entries.first?.id
+            view.send(txt: command + "\r")
+            try await wait("未记录完整命令 " + command) {
+                let current = nav.entries.first
+                return current?.id != last && current?.status == status && !tab.isBusy
+            }
+        }
+        try await run("cd " + dir.lastPathComponent, 0)
+        try await run("false", 1)
+        let old = nav.entries[0]
+        try await run("printf '错误 \"示例 文件.swift\":12:7: 找不到声明\\n'; (exit 9)", 9)
+        let failure = nav.entries[0]
+        precondition(nav.title(for: old) == "false" && failure.directory == dir.path)
+        try await run("cd ..", 0)
+        try await wait("新目录的提示符没有就绪") { tab.directory == base.path && view.terminal.activeSemanticPromptOrigin != nil }
+        nav.resolve(dir.lastPathComponent, at: nil, row: view.terminal.activeSemanticPromptOrigin?.row)
+        try await wait("新提示符错误地使用了 cd 之前的目录") { nav.file?.path == dir.path }
+        nav.dismissFile()
+        try await run("for i in {1..45}; do echo $i; done", 0)
+        try await wait("输出没滚动") { view.terminal.getTopVisibleRow() > failure.row }
+        precondition(shortcut(38, "j") && nav.focus?.id == failure.id && nav.highlight != nil)
+        precondition(view.terminal.getTopVisibleRow() == failure.row)
+        precondition(shortcut(126, "\u{f700}", [.control, .command]) && nav.focus?.id == old.id)
+        precondition(shortcut(125, "\u{f701}", [.control, .command]) && nav.focus?.id == failure.id)
+        precondition(shortcut(126, "\u{f700}") && nav.focus?.id == old.id)
+        precondition(shortcut(125, "\u{f701}") && nav.focus?.id == failure.id)
+
+        // 上一条命令输出中包含中文、引号、空格、行列号。用户已 cd 到其他目录。
+        var output = failure.row + 1
+        while view.terminal.bufferLine(atRow: output)?.isWrapped == true { output += 1 }
+        let relative = output - view.terminal.getTopVisibleRow()
+        let point = NSPoint(x: view.cell.width * 8.5, y: view.bounds.height - view.cell.height * (CGFloat(relative) + 0.5))
+        let hit = view.textAtPoint(point)
+        precondition(hit?.line.contains("示例 文件.swift") == true && hit?.offset == 5, "未能定位宽字符 \(String(describing: hit))")
+        func mouse(_ type: NSEvent.EventType) -> NSEvent {
+            NSEvent.mouseEvent(with: type, location: view.convert(point, to: nil), modifierFlags: .command,
+                timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 1,
+                clickCount: 1, pressure: 1)!
+        }
+        view.mouseDown(with: mouse(.leftMouseDown))
+        view.mouseUp(with: mouse(.leftMouseUp))
+        try await wait("⌘ 点按没有按历史目录定位") { nav.file?.path == file.path }
+        precondition(!tab.isBusy && nav.focus?.id == failure.id && tab.directory == base.path)
+        nav.dismissFile()
+        precondition(nav.focus?.id == failure.id)
+        guard let menu = view.menu(for: mouse(.rightMouseDown)), let item = menu.items.last,
+              let action = item.action, view.validateUserInterfaceItem(item) else { fatalError("右键识别不可用") }
+        precondition(NSApp.sendAction(action, to: item.target, from: item))
+        try await wait("右键没有定位到文件") { nav.file?.path == file.path }
+        nav.dismissFile()
+        // 使用真实选区，起点是两个汉字、一个空格和引号之后。
+        view.selection.setSelection(start: Position(col: 6, row: output), end: Position(col: 21, row: output))
+        precondition(shortcut(37, "l"))
+        try await wait("没有按选区起点识别相对路径") { nav.file?.path == file.path }
+        view.selection.selectNone()
+        nav.dismissFile()
+        nav.resolve("不存在.txt", at: nil, row: nil)
+        try await wait("未告知文件失效") { nav.notice?.contains("未找到") == true }
+        precondition(nav.file == nil)
+        nav.resolve(file.path, at: nil, row: nil)
+        module.openFind()
+        try await Task.sleep(for: .milliseconds(120))
+        precondition(module.find.isVisible && !nav.isPresenting)
+        module.find.close()
+        nav.jump(.lastFailure)
+        precondition(shortcut(119, "\u{f72b}", .command) && nav.focus == nil)
+        precondition(view.terminal.getTopVisibleRow() > failure.row)
+        let wrapped = String(repeating: "./", count: view.terminal.cols) + dir.lastPathComponent + "/示例 文件.swift"
+        try await run("printf '\"%s\"\\n' '" + wrapped + "'", 0)
+        let terminal = view.terminal!
+        let row = (0..<terminal.rows).first { n in
+            terminal.getLine(row: n)?.translateToString(trimRight: true, skipNullCellsFollowingWide: true).hasSuffix("文件.swift\"") == true
+        }
+        guard let row else { fatalError("没有多行输出") }
+        let wrappedPoint = NSPoint(x: 4, y: view.bounds.height - view.cell.height * (CGFloat(row) + 0.5))
+        guard let wrappedHit = view.textAtPoint(wrappedPoint) else { fatalError("读取软换行失败") }
+        precondition(wrappedHit.line == "\"" + wrapped + "\"")
+        nav.inspect(at: wrappedPoint)
+        try await wait("跨行路径识别失败") { nav.file?.lastPathComponent == file.lastPathComponent }
+        nav.dismissFile()
+        nav.jump(.lastFailure)
+        view.send(txt: " ")
+        precondition(!nav.isPresenting)
+        module.options.commandMarks = false
+        module.options.fileDrops = false
+        precondition(nav.entries.isEmpty && !view.allowsFileDrops && !nav.enabled)
+        precondition(!module.handleWorkspaceKey(NSEvent.keyEvent(with: .keyDown, location: .zero,
+            modifierFlags: [.command, .shift], timestamp: 1, windowNumber: window.windowNumber, context: nil,
+            characters: "j", charactersIgnoringModifiers: "j", isARepeat: false, keyCode: 38)!))
+        module.options.commandMarks = true
+        module.options.fileDrops = true
+        precondition(view.allowsFileDrops && nav.entries.isEmpty)
+        print("终端导航通过 · 真实失败命令、前后定位、跳回底部、旧目录、中文宽字符、软换行、取消与开关")
+    }
+
+    @MainActor
     private static func exercise() async throws {
         let name = "dev.notchbase.test.term." + UUID().uuidString
         let prefs = UserDefaults(suiteName: name)!
@@ -51,6 +171,7 @@ enum TerminalChecks {
         let terminal = TerminalModule(defaults: prefs)
         precondition(terminal.options.theme == .midnight && terminal.options.fontSize == 16 && terminal.folder == folder)
         precondition(!terminal.workspaceDropsFromTop && !terminal.options.alertLongCommands && terminal.options.profiles.isEmpty)
+        precondition(terminal.options.commandMarks && terminal.options.commandTitles && terminal.options.fileDrops)
         precondition(terminal.saveProfile(named: " 项目 A  ") && !terminal.saveProfile(named: "项目 a"))
         precondition(!terminal.saveProfile(named: " ") && !terminal.saveProfile(named: "换\n行"))
         precondition(!terminal.saveProfile(named: String(repeating: "名", count: 21)))
@@ -299,7 +420,7 @@ enum TerminalChecks {
         terminal.pendingClose = nil
         first.view.send(txt: "exit 7\r")
         try await waitFor({ !first.isLive }, "会话未退出")
-        precondition(first.status == 7)
+        precondition(first.status == 7 && first.navigation.entries.first?.status == 7, "会话退出后最后一条命令仍显示运行中")
         terminal.end(first)
         precondition(terminal.tabs.count == 2 && terminal.selected === third)
         third.view.send(txt: "printf 'tabpid=%d;\\n' $$\r")
@@ -319,6 +440,8 @@ enum TerminalChecks {
         terminal.end(third)
         precondition(!third.isLive && second.isLive)
         try await waitFor(childReaped, "关闭标签后仍有子进程未回收")
+        try await waitFor({ second.view.window === restoredWindow && second.isSelected }, "末尾会话未挂载")
+        try await navigationChecks(terminal, second, restoredWindow, workspace)
         terminal.activationDidChange(isActive: false)
         precondition(!second.isLive && terminal.tabs.isEmpty && terminal.quitWarning == nil)
         terminal.restoreDefaults()

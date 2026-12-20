@@ -97,6 +97,7 @@ struct TerminalPanes: View {
                     let y = divided && !columns && !first ? cut : 0
                     EmbeddedTerminal(session: session)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .overlay { TerminalFeedback(navigation: session.navigation, palette: palette) }
                         .padding(.leading, 17).padding(.trailing, 10)
                         .padding(.top, 13).padding(.bottom, divided && !columns && first ? 9 : 4)
                         .frame(width: divided && columns ? length : geo.size.width,

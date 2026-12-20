@@ -25,6 +25,15 @@ swiftc "${common[@]}" Sources/NotchBase/Modules/{ModuleRegistry,ModuleRuntime,Pa
     Tests/ExtraChecks.swift -o "$stage/extras"
 "$stage/extras"
 if [[ "${1:-}" == --terminal ]]; then
+    swiftc "${common[@]}" Sources/NotchBase/Extras/TerminalPaths.swift \
+        Tests/TerminalPathChecks.swift -o "$stage/paths"
+    "$stage/paths"
+    swiftc "${common[@]}" Sources/NotchBase/Extras/TerminalMarks.swift \
+        Tests/TerminalMarkChecks.swift -o "$stage/marks"
+    "$stage/marks"
+    swiftc "${common[@]}" Sources/NotchBase/Extras/TerminalDrop.swift \
+        Tests/{TestDrag,TerminalDropChecks}.swift -o "$stage/drop"
+    "$stage/drop"
     swiftc "${common[@]}" Sources/NotchBase/Extras/TerminalActivity.swift \
         Tests/TerminalActivityChecks.swift -o "$stage/activity"
     "$stage/activity"
@@ -32,4 +41,8 @@ if [[ "${1:-}" == --terminal ]]; then
         Sources/NotchBase/{Modules/ModuleRuntime,Modules/ModuleRegistry,App/ModuleEditor}.swift \
         Tests/TerminalChecks.swift -o "$stage/terminal"
     "$stage/terminal"
+    swiftc "${common[@]}" Sources/NotchBase/Extras/Terminal*.swift \
+        Sources/NotchBase/{Modules/ModuleRuntime,Modules/ModuleRegistry,App/ModuleEditor}.swift \
+        Tests/{TestDrag,TerminalFileIntegration}.swift -o "$stage/terminal-files"
+    "$stage/terminal-files"
 fi
