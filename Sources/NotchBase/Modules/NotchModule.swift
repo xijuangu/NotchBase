@@ -1,3 +1,5 @@
+import AppKit
+
 // 应用链接独立 SDK。单目标测试直接编译相同的 SDK 源码。
 #if canImport(NotchBaseSDK)
 import NotchBaseSDK
@@ -20,4 +22,13 @@ protocol ModuleWithTemporaryWork: NotchModule {
 
 extension ModuleWithTemporaryWork {
     var quitWarning: String? { nil }
+}
+
+/// 工作区自行绘制完整窗口内容。只有用户主动打开的编辑窗口会分发按键。
+@MainActor
+protocol WorkspaceModule: NotchModule {
+    var workspaceMinimumSize: NSSize { get }
+    var workspaceInitialSize: NSSize { get }
+    func handleWorkspaceKey(_ event: NSEvent) -> Bool
+    func workspaceDidClose()
 }

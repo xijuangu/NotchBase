@@ -4,10 +4,10 @@
 
 ## 安装与升级
 
-先核对版本、架构和签名状态。把 ZIP 和同名 `.sha256` 放进同一个文件夹，在该目录打开终端。以下命令适用于 1.1.0 的 Apple Silicon 本地包，输出应为 `OK`。从 [Releases](https://github.com/xijuangu/NotchBase/releases) 下载其他版本时，请使用相应的文件名。
+先核对版本、架构和签名状态。把 ZIP 和同名 `.sha256` 放进同一个文件夹，在该目录打开终端。以下命令适用于 1.1.1 的 Apple Silicon 本地包，输出应为 `OK`。从 [Releases](https://github.com/xijuangu/NotchBase/releases) 下载其他版本时，请使用相应的文件名。
 
 ```bash
-shasum -a 256 -c NotchBase-v1.1.0-macOS-arm64-adhoc.zip.sha256
+shasum -a 256 -c NotchBase-v1.1.1-macOS-arm64-adhoc.zip.sha256
 ```
 
 应用要求 macOS 14 及以上。文件名中的 `arm64` 表示 Apple Silicon，`adhoc` 表示本机临时签名，未经过 Apple 公证。校验值用于确认文件是否一致。macOS 可能拦截从网络下载的临时签名包，可使用可信的[源码在本机编译](../README.md#安装与构建)。
@@ -44,7 +44,7 @@ shasum -a 256 -c NotchBase-v1.1.0-macOS-arm64-adhoc.zip.sha256
 ## 添加模块
 
 1. 点齿轮进入「模块与页面」，选「可添加」。点调节按钮可先查看独立设置。点「启用」后切回「已启用」调整顺序和所在页。
-2. 以[项目终端](EXTRAS.md#项目终端)为例，点文件夹图标选择项目目录，再点「打开终端」。用 ⌘W 暂时关窗，回到卡片点「继续会话」。要停止命令并释放标签，点「结束会话…」。
+2. 以[项目终端](EXTRAS.md#项目终端)为例，点文件夹图标选择项目目录，再点「打开终端」。用 ⌘W 暂时关窗，回到卡片点对应会话。用 ⌘F 查找输出，点右下角的「…」调整配色和字号。结束标签时，把鼠标移到标签上点叉号。
 3. 在「已启用」关闭模块即可让它回到「可添加」。保存的开关和偏好独立于业务内容。请在停用前保存临时文字并检查终端命令。[七个模块的设置和保留规则](EXTRAS.md)
 
 ## 快捷操作

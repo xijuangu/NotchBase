@@ -51,6 +51,10 @@ main.swift → AppDelegate → AppEnvironment
 
 [模块卡片](../Sources/NotchBase/UI/ModuleCardView.swift)将自身的标识绑定到操作入口。设置与菜单使用相同的运行时。呈现编辑器之前重新检查启用状态、操作标识和当前请求者。独立 SDK 的协议保持兼容。应用内部的 `ModuleWithTemporaryWork` 提供停用和退出前的提示文案。
 
+[独立编辑窗口](../Sources/NotchBase/App/ModuleEditor.swift)按请求模块选择表单或工作区。实现内部 `WorkspaceModule` 的模块提供最小尺寸、初始尺寸、窗口按键和关闭回调。标题栏下方延伸的区域由工作区布局，系统窗口按钮保留在原位。普通编辑器沿用表单边距与退出键行为。公开 SDK 保持原有接口。
+
+[终端工作区](../Sources/NotchBase/Extras/TerminalWorkspace.swift)使用固定高度的状态栏。搜索控件替换状态内容，避免查找时重排终端。OSC 7 目录只作显示，不参与进程启动或偏好写入。后台标签只在首次产生未读输出时刷新卡片。
+
 [终端会话](../Sources/NotchBase/Extras/TerminalSession.swift)持有 SwiftTerm 视图和子进程。视图离开窗口时仍可处理输出，挂回时继续使用原有的 PTY。新建会话才启动 shell。关窗、停用和结束标签各有不同的生命周期。用户粘贴时才读取通用剪贴板，终端转义序列无法借此访问剪贴板。
 
 [可选模块设计](EXTRAS.md)列出各自的数据寿命。电池仅在可见时监听变化。日历和音乐需要显式连接，隐藏后停止刷新并清除详情。计时使用单调时钟，隐藏后只在到期时唤醒。停用会结束会话并取消任务。

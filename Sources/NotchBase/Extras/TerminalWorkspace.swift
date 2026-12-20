@@ -1,0 +1,216 @@
+import SwiftUI
+
+/// 终端保持固定的内容区。查找和普通状态使用同一行，切换时不触发 PTY 重排。
+struct TerminalWorkspace: View {
+    @ObservedObject var model: TerminalModule
+    private var palette: TerminalPalette { model.options.theme.palette }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            header
+            if let tab = model.selected {
+                EmbeddedTerminal(session: tab).id(tab.id)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .padding(.leading, 17).padding(.trailing, 10)
+                    .padding(.top, 13).padding(.bottom, 4)
+                TerminalStatus(model: model, tab: tab, find: model.find, palette: palette)
+            } else {
+                Spacer()
+            }
+        }
+        .frame(minWidth: model.workspaceMinimumSize.width, idealWidth: model.workspaceInitialSize.width,
+               maxWidth: .infinity, minHeight: model.workspaceMinimumSize.height,
+               idealHeight: model.workspaceInitialSize.height, maxHeight: .infinity)
+        .background(palette.background)
+        .foregroundStyle(palette.text)
+        .tint(palette.tint)
+        .environment(\.colorScheme, model.options.theme == .paper ? .light : .dark)
+        .alert("结束这个会话？", isPresented: Binding(get: { model.pendingClose != nil },
+            set: { if !$0 { model.pendingClose = nil } }), presenting: model.pendingClose) { tab in
+            Button("取消", role: .cancel) {}
+            Button("结束会话", role: .destructive) { model.end(tab) }
+        } message: { tab in
+            Text("在「\(tab.directoryName)」中运行的命令可能中断。按 ⌘W 可关窗并保留全部会话。")
+        }
+    }
+
+    private var header: some View {
+        GeometryReader { geometry in
+            titleBar(compact: model.tabs.count == 3 && geometry.size.width < 670)
+        }
+        .frame(height: 40)
+        .background(palette.bar)
+    }
+
+    private func titleBar(compact: Bool) -> some View {
+        HStack(spacing: 0) {
+            // 为系统窗口按钮保留位置，空白区域可以拖动窗口。
+            Color.clear.frame(width: 86)
+            ForEach(Array(model.tabs.enumerated()), id: \.element.id) { index, tab in
+                TerminalTab(model: model, tab: tab, slot: index + 1, palette: palette, compact: compact)
+                    .frame(minWidth: 94, maxWidth: 191)
+            }
+            WindowDragArea().frame(minWidth: 18, maxWidth: .infinity).layoutPriority(-1)
+            HStack(spacing: 2) {
+                TerminalTool(icon: "magnifyingglass", label: "查找输出 · ⌘F") {
+                    if let tab = model.selected { model.find.open(tab.view) }
+                }
+                TerminalTool(icon: "folder", label: "设置新标签启动目录 · " + model.folderTitle, action: model.choose)
+                TerminalTool(icon: "plus", label: model.canCreate ? "新建标签 · ⌘T" : "最多保留三个标签",
+                             action: model.newSession)
+                    .disabled(!model.canCreate).opacity(model.canCreate ? 1 : 0.38)
+            }
+            .foregroundStyle(palette.muted)
+            .padding(.trailing, 12)
+        }
+        .frame(height: 40)
+    }
+}
+
+private struct TerminalTab: View {
+    @ObservedObject var model: TerminalModule
+    let tab: TerminalSession
+    let slot: Int
+    let palette: TerminalPalette
+    let compact: Bool
+    @State private var hover = false
+    private var selected: Bool { model.selection == tab.id }
+
+    var body: some View {
+        HStack(spacing: 3) {
+            Button { model.select(tab) } label: {
+                HStack(spacing: compact ? 4 : 8) {
+                    Image(systemName: tab.isLive ? "chevron.right" : "stop.circle")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(selected ? palette.tint : palette.muted)
+                    Text(tab.directoryName).font(.system(size: 12, weight: selected ? .semibold : .medium))
+                        .truncationMode(.middle).lineLimit(1)
+                    Spacer(minLength: 0)
+                    if tab.hasOutput {
+                        Circle().fill(palette.tint).frame(width: 6, height: 6)
+                    }
+                }
+                .foregroundStyle(selected ? palette.text : palette.muted)
+                .padding(.leading, compact ? 8 : 14)
+                .frame(maxHeight: .infinity)
+                .contentShape(Rectangle())
+            }
+            .accessibilityValue(tab.hasOutput ? "有新输出" : (tab.isLive ? "运行中" : "已退出"))
+            .accessibilityAddTraits(selected ? .isSelected : [])
+            .help(tab.directory + " · ⌘\(slot)")
+            if !compact || hover || !tab.isLive {
+                Button { model.requestClose(tab) } label: {
+                    ZStack {
+                        if hover || !tab.isLive {
+                            Image(systemName: "xmark").font(.system(size: 10, weight: .semibold))
+                        } else {
+                            Text("⌘\(slot)").font(.system(size: 10, weight: .medium))
+                        }
+                    }
+                    .foregroundStyle(palette.muted)
+                    .frame(width: 25, height: 26)
+                    .contentShape(Rectangle())
+                }
+                .accessibilityLabel(tab.isLive ? "结束会话 \(tab.directoryName)" : "关闭标签 \(tab.directoryName)")
+                .help(tab.isLive ? "结束会话…" : "关闭标签")
+                .padding(.trailing, compact ? 1 : 7)
+            }
+        }
+        .buttonStyle(.plain)
+        .background(selected ? palette.background : palette.text.opacity(hover ? 0.06 : 0))
+        .overlay(alignment: .bottom) {
+            if selected { Rectangle().fill(palette.tint).frame(height: 2) }
+        }
+        .overlay(alignment: .trailing) {
+            if !selected { Rectangle().fill(palette.muted.opacity(0.18)).frame(width: 1, height: 16) }
+        }
+        .onHover { hover = $0 }
+        .animateChange(.feedback, for: hover)
+        .animateChange(.feedback, for: selected)
+    }
+}
+
+private struct TerminalStatus: View {
+    @ObservedObject var model: TerminalModule
+    @ObservedObject var tab: TerminalSession
+    @ObservedObject var find: TerminalFind
+    let palette: TerminalPalette
+
+    var body: some View {
+        Group {
+            if find.isVisible {
+                TerminalFindBar(find: find)
+            } else {
+                HStack(spacing: 10) {
+                    HStack(spacing: 6) {
+                        Image(systemName: tab.isLive ? "terminal" : "stop.circle")
+                        Text(tab.isLive ? "zsh" : "已退出 · \(tab.status.map(String.init) ?? "—")")
+                    }
+                    .foregroundStyle(tab.isLive ? palette.tint : palette.muted)
+                    .fixedSize()
+                    Rectangle().fill(palette.muted.opacity(0.35)).frame(width: 1, height: 11)
+                    if let problem = model.problem {
+                        Text(problem).foregroundStyle(.orange)
+                    } else {
+                        Text(tab.abbreviatedPath).truncationMode(.middle)
+                            .help(tab.directory).privacySensitive()
+                    }
+                    Spacer(minLength: 6)
+                    Text(tab.grid).monospacedDigit().fixedSize().help("列 × 行")
+                    Menu {
+                        Picker("配色", selection: $model.options.theme) {
+                            ForEach(TerminalTheme.allCases, id: \.self) { theme in
+                                Text(theme.title).tag(theme)
+                            }
+                        }
+                        Divider()
+                        Button("放大文字     ⌘+") { model.zoom(1) }.disabled(model.options.fontSize >= 19)
+                        Button("缩小文字     ⌘−") { model.zoom(-1) }.disabled(model.options.fontSize <= 11)
+                        Button("默认字号     ⌘0") { model.options.fontSize = TerminalModule.Options().fontSize }
+                        Divider()
+                        Button("关窗并保留会话     ⌘W") { tab.view.window?.performClose(nil) }
+                        Button(tab.isLive ? "结束会话…" : "关闭标签") { model.requestClose(tab) }
+                    } label: {
+                        Image(systemName: "ellipsis").frame(width: 24, height: 24)
+                    }
+                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                    .accessibilityLabel("终端选项").help("配色、字号与会话")
+                }
+                .font(.system(size: 11, weight: .medium, design: .monospaced))
+                .foregroundStyle(palette.muted).lineLimit(1)
+            }
+        }
+        .padding(.leading, 17).padding(.trailing, 12)
+        .frame(height: 32)
+        .background(palette.bar)
+        .overlay(alignment: .top) { Rectangle().fill(palette.muted.opacity(0.12)).frame(height: 1) }
+    }
+}
+
+private struct TerminalTool: View {
+    let icon: String
+    let label: String
+    let action: () -> Void
+    @State private var hover = false
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: 13, weight: .medium))
+                .frame(width: 29, height: 28)
+                .background(.primary.opacity(hover ? 0.1 : 0), in: RoundedRectangle(cornerRadius: 6))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hover = $0 }.animateChange(.feedback, for: hover)
+        .help(label).accessibilityLabel(label)
+    }
+}
+
+private struct WindowDragArea: NSViewRepresentable {
+    final class Handle: NSView {
+        override func mouseDown(with event: NSEvent) { window?.performDrag(with: event) }
+    }
+
+    func makeNSView(context: Context) -> Handle { Handle() }
+    func updateNSView(_ view: Handle, context: Context) {}
+}

@@ -34,10 +34,10 @@
 ```bash
 ./scripts/package_release.sh
 python3 Tests/ReleaseChecks.py
-(cd build/release && shasum -a 256 -c NotchBase-v1.1.0-macOS-arm64-adhoc.zip.sha256)
+(cd build/release && shasum -a 256 -c NotchBase-v1.1.1-macOS-arm64-adhoc.zip.sha256)
 ```
 
-以上校验命令使用 1.1.0 Apple Silicon 文件名。脚本从应用读取架构，只接受与源码、版本、图标、资源和许可匹配的标准构建。`Contents/Resources/Source.sha256` 是构建输入摘要，覆盖标准应用与 SDK 的 Swift 源码、根清单、应用元数据、图标及构建脚本。改动这些输入后必须重新构建。
+以上校验命令使用 1.1.1 Apple Silicon 文件名。脚本从应用读取架构，只接受与源码、版本、图标、资源和许可匹配的标准构建。`Contents/Resources/Source.sha256` 是构建输入摘要，覆盖标准应用与 SDK 的 Swift 源码、根清单、应用元数据、图标及构建脚本。改动这些输入后必须重新构建。
 
 发布 ZIP 含标准应用、`LICENSE`、`NOTICE` 和 `THIRD_PARTY_NOTICES.txt`。同名 `.sha256` 对应这一次生成的 ZIP。重新封装、重签和公证后应以最终文件的校验值为准。`build/NotchBase.zip` 是构建副本，正式交付选用 `build/release/` 中的文件。
 
@@ -53,7 +53,7 @@ python3 Tests/ReleaseChecks.py
 export NOTCHBASE_SIGN_IDENTITY='Developer ID Application: Example Name (TEAMID)'
 export NOTCHBASE_NOTARY_PROFILE='existing-notary-profile'
 ./scripts/package_release.sh --notarize
-(cd build/release && shasum -a 256 -c NotchBase-v1.1.0-macOS-arm64-notarized.zip.sha256)
+(cd build/release && shasum -a 256 -c NotchBase-v1.1.1-macOS-arm64-notarized.zip.sha256)
 ```
 
 1. 脚本核对标准构建，复制到项目内的临时目录。仅对副本开启强化运行时，使用 [App/NotchBase.entitlements](../App/NotchBase.entitlements) 声明日历与 Apple Events 能力，使用时间戳正式签名，运行 `codesign --verify --deep --strict`。
@@ -75,6 +75,12 @@ export NOTCHBASE_NOTARY_PROFILE='existing-notary-profile'
 预热一次后取 7 轮中位数。选择投放目标 10,000 次耗时 10.521 ms。2,000 个合成文件地址去重为 1,000 条并清空耗时 7.204 ms。两项均为内存操作，不读取文件内容。
 
 探针的回归条件是隐藏和停用阶段无采样发布，可见时有更新，最后采样任务已停止。短时数据不能推算整机应用的内存、长期能耗、动画帧率或访达拖动延迟。检查这些指标需在目标机器上记录完整应用。
+
+## 1.1.1 验证范围
+
+- 构建号 8。使用 Swift 6 和 `swiftc` 生成 arm64 标准版、个人版及临时签名 ZIP。验证标准版不含个人模块，核对许可、权限回读、签名、解压清单及 SHA-256。
+- 在离屏原生窗口中运行 zsh，检查旧偏好迁移、三套配色、字号调整、目录切换、后台输出、按键切换、查找及焦点恢复。常规表单与工作区分别创建验证。原有模块、SDK、模拟投放和面板窗口测试通过。
+- 离屏检查不覆盖真实桌面窗口拖动、系统输入法候选或 VoiceOver 朗读。正式签名、公证和硬件兼容性的限制与 1.1.0 相同。
 
 ## 1.1.0 验证范围
 

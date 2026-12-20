@@ -11,7 +11,9 @@ final class AppEnvironment {
 
     private lazy var coordinator = NotchCoordinator(settings: settings, registry: registry, pageLayout: pageLayout)
 
-    private lazy var runtime = ModuleRuntime(registry: registry, editor: ModuleEditor()) {
+    private lazy var runtime = ModuleRuntime(registry: registry, editor: ModuleEditor { [weak registry] id in
+        registry?.modules.first { $0.id == id } as? any WorkspaceModule
+    }) {
         [weak self] id, duration, selected in
         self?.coordinator.reveal(moduleID: id, duration: duration, userSelected: selected) ?? false
     }
@@ -30,7 +32,7 @@ final class AppEnvironment {
         pageLayout: pageLayout,
         session: coordinator.session,
         launchAtLogin: launchAtLogin,
-        version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.1.0",
+        version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.1.1",
         onPreview: { [weak self] in self?.coordinator.togglePreview() },
         onPreviewPage: { [weak self] page in
             self?.coordinator.showPinned()

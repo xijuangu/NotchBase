@@ -1,0 +1,181 @@
+import AppKit
+import SwiftUI
+@preconcurrency import SwiftTerm
+
+/// 查找只关联当前视图。使用 SwiftTerm 的缓冲区搜索，不接触系统查找粘贴板。
+@MainActor
+final class TerminalFind: ObservableObject {
+    @Published private(set) var isVisible = false
+    @Published private(set) var summary = ""
+    @Published fileprivate var focusRequest = UUID()
+    @Published var query = "" {
+        didSet {
+            guard query != oldValue else { return }
+            scheduleSearch()
+        }
+    }
+
+    private weak var surface: TerminalSurface?
+    private var pending: Task<Void, Never>?
+
+    deinit { pending?.cancel() }
+
+    func open(_ surface: TerminalSurface) {
+        if self.surface !== surface {
+            close(restoreFocus: false)
+            self.surface = surface
+        }
+        isVisible = true
+        focusRequest = UUID()
+    }
+
+    func close(restoreFocus: Bool = true) {
+        pending?.cancel()
+        pending = nil
+        guard isVisible else { return }
+        let target = surface
+        surface = nil
+        isVisible = false
+        query = ""
+        summary = ""
+        target?.clearSearch()
+        if restoreFocus, let target { target.window?.makeFirstResponder(target) }
+    }
+
+    private func scheduleSearch() {
+        pending?.cancel()
+        pending = nil
+        guard isVisible, let surface else { return }
+        summary = ""
+        surface.clearSearch()
+        guard !query.isEmpty else { return }
+        pending = Task { [weak self] in
+            do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+            guard !Task.isCancelled else { return }
+            self?.pending = nil
+            self?.advance()
+        }
+    }
+
+    func advance(backwards: Bool = false) {
+        pending?.cancel()
+        pending = nil
+        guard isVisible, let surface, !query.isEmpty else { return }
+        var found = backwards ? surface.findPrevious(query) : surface.findNext(query)
+        // 首个匹配恰在缓冲区末行时，上游的反向查找可能要从末尾重新开始。
+        if backwards && !found {
+            surface.clearSearch()
+            found = surface.findPrevious(query)
+        }
+        guard found else { summary = "无结果"; return }
+        let match = surface.searchMatchSummary(query, limit: 1001)
+        if match.total > 1000 {
+            summary = match.index > 0 && match.index <= 1000 ? "\(match.index)/1000+" : "1000+"
+        } else {
+            summary = "\(match.index)/\(match.total)"
+        }
+    }
+}
+
+struct TerminalFindBar: View {
+    @ObservedObject var find: TerminalFind
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass")
+                .foregroundStyle(.secondary).accessibilityHidden(true)
+            TerminalFindField(find: find, focusRequest: find.focusRequest)
+                .frame(maxWidth: .infinity, minHeight: 18)
+            Text(find.summary)
+                .monospacedDigit().font(.caption).foregroundStyle(.secondary)
+                .lineLimit(1).fixedSize()
+            Divider().frame(height: 14)
+            control("chevron.up", "上一项 · ⇧⌘G") { find.advance(backwards: true) }
+                .disabled(find.query.isEmpty)
+            control("chevron.down", "下一项 · ⌘G") { find.advance() }
+                .disabled(find.query.isEmpty)
+            control("xmark", "关闭查找 · Esc") { find.close() }
+        }
+        .font(.system(size: 12))
+        .frame(height: 32)
+    }
+
+    private func control(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 11, weight: .medium))
+                .frame(width: 22, height: 22).contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .help(label).accessibilityLabel(label)
+    }
+}
+
+/// 只在输入框中接收 Return 和 Esc，候选词还在组合时交还给输入法。
+private struct TerminalFindField: NSViewRepresentable {
+    let find: TerminalFind
+    let focusRequest: UUID
+
+    func makeNSView(context: Context) -> Field {
+        let field = Field(frame: .zero)
+        field.isBezeled = false
+        field.drawsBackground = false
+        field.focusRingType = .none
+        field.usesSingleLineMode = true
+        field.lineBreakMode = .byTruncatingTail
+        field.font = .systemFont(ofSize: 12)
+        field.placeholderString = "查找终端输出"
+        field.setAccessibilityLabel("查找终端输出")
+        field.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        field.delegate = field
+        return field
+    }
+
+    func updateNSView(_ field: Field, context: Context) {
+        field.find = find
+        if !field.isComposing && field.stringValue != find.query {
+            field.stringValue = find.query
+        }
+        if field.request != focusRequest {
+            field.request = focusRequest
+            field.focusWhenReady()
+        }
+    }
+
+    final class Field: NSTextField, NSTextFieldDelegate {
+        weak var find: TerminalFind?
+        var request: UUID?
+        var isComposing: Bool { (currentEditor() as? NSTextView)?.hasMarkedText() == true }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if window != nil { focusWhenReady() }
+        }
+
+        func focusWhenReady() {
+            DispatchQueue.main.async { [weak self] in
+                guard let self, find?.isVisible == true, let window else { return }
+                if !isComposing && window.makeFirstResponder(self) { selectText(nil) }
+            }
+        }
+
+        func controlTextDidChange(_ notification: Notification) {
+            guard !isComposing else { return }
+            find?.query = stringValue
+        }
+
+        func control(_ control: NSControl, textView: NSTextView, doCommandBy command: Selector) -> Bool {
+            guard !textView.hasMarkedText(), let find else { return false }
+            switch command {
+            case #selector(NSResponder.cancelOperation(_:)):
+                find.close()
+            case #selector(NSResponder.insertNewline(_:)):
+                find.advance(backwards: NSApp.currentEvent?.modifierFlags.contains(.shift) == true)
+            default:
+                return false
+            }
+            return true
+        }
+    }
+}

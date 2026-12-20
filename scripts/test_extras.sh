@@ -26,6 +26,7 @@ swiftc "${common[@]}" Sources/NotchBase/Modules/{ModuleRegistry,ModuleRuntime,Pa
 "$stage/extras"
 if [[ "${1:-}" == --terminal ]]; then
     swiftc "${common[@]}" Sources/NotchBase/Extras/Terminal*.swift \
+        Sources/NotchBase/{Modules/ModuleRuntime,Modules/ModuleRegistry,App/ModuleEditor}.swift \
         Tests/TerminalChecks.swift -o "$stage/terminal"
     "$stage/terminal"
 fi

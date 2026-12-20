@@ -4,29 +4,42 @@ import SwiftUI
 
 /// 一个标签保存一个原生终端和一个子进程。临时拆下视图不会结束会话。
 @MainActor
-final class TerminalSession: Identifiable, @preconcurrency TerminalViewDelegate, @preconcurrency LocalProcessDelegate {
+final class TerminalSession: Identifiable, ObservableObject, @preconcurrency TerminalViewDelegate, @preconcurrency LocalProcessDelegate {
     let id = UUID()
-    let number: Int
     let folder: URL
     let view: TerminalSurface
     private(set) var status: Int32?
     private var process: LocalProcess?
-    var onExit: (() -> Void)?
+    private(set) var directory: String
+    private(set) var hasOutput = false
+    private var receivedPrompt = false
+    var isSelected = false
+    var onUpdate: (() -> Void)?
+    @Published private(set) var grid = ""
+    private var gridPending = false
     var isLive: Bool { process != nil }
-    var directoryName: String { folder.lastPathComponent.isEmpty ? "/" : folder.lastPathComponent }
+    var directoryName: String { (directory as NSString).lastPathComponent }
+    var abbreviatedPath: String {
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        if directory == home { return "~" }
+        return directory.hasPrefix(home + "/") ? "~" + directory.dropFirst(home.count) : directory
+    }
 
-    init?(number: Int, folder: URL, size: Int) {
+    func markRead() { hasOutput = false }
+
+    init?(folder: URL, size: Int, theme: TerminalTheme) {
         guard Self.accepts(folder) else { return nil }
-        self.number = number
         self.folder = folder
+        directory = folder.path
         var options = TerminalOptions.default
         options.scrollback = 2500
+        options.cursorStyle = .steadyBar
         view = TerminalSurface(frame: NSRect(x: 0, y: 0, width: 720, height: 334),
                                font: Self.font(size), options: options)
-        view.nativeBackgroundColor = NSColor(white: 0.062, alpha: 1)
-        view.nativeForegroundColor = NSColor(white: 0.93, alpha: 1)
-        view.caretColor = .systemMint
-        view.selectedTextBackgroundColor = NSColor.systemTeal.withAlphaComponent(0.4)
+        view.fontSmoothing = false
+        view.lineSpacing = 1.17
+        theme.palette.apply(to: view)
+        grid = "\(view.terminal.cols) × \(view.terminal.rows)"
         view.terminalDelegate = self
         let child = LocalProcess(delegate: self)
         process = child
@@ -50,7 +63,7 @@ final class TerminalSession: Identifiable, @preconcurrency TerminalViewDelegate,
     /// 仅传递交互式 shell 需要的变量，避免继承宿主进程中的发布凭据。
     static func environment(_ input: [String: String]) -> [String] {
         var env = ["TERM=xterm-256color", "COLORTERM=truecolor", "LANG=en_US.UTF-8",
-                   "SHELL=/bin/zsh", "TERM_PROGRAM=NotchBase", "PROMPT=%F{cyan}%1~%f %F{green}❯%f ",
+                   "SHELL=/bin/zsh", "TERM_PROGRAM=NotchBase", "PROMPT=%{\u{1b}]7;file://localhost%/\u{7}%}%F{blue}%1~%f %(?.%F{cyan}.%F{red})❯%f ",
                    "PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"]
         for key in ["HOME", "USER", "LOGNAME", "TMPDIR"] {
             if let value = input[key] { env.append(key + "=" + value) }
@@ -80,7 +93,7 @@ final class TerminalSession: Identifiable, @preconcurrency TerminalViewDelegate,
         guard source === process else { return }
         status = exitCode.map { $0 & 0x7f == 0 ? ($0 >> 8) & 0xff : 128 + ($0 & 0x7f) }
         process = nil
-        onExit?()
+        onUpdate?()
     }
 
     func getWindowSize() -> winsize {
@@ -89,6 +102,16 @@ final class TerminalSession: Identifiable, @preconcurrency TerminalViewDelegate,
     }
 
     func sizeChanged(source: TerminalView, newCols: Int, newRows: Int) {
+        // AppKit 可能正在布局。合并本轮调整，仅在下一轮刷新状态栏。
+        if !gridPending {
+            gridPending = true
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                gridPending = false
+                let value = "\(view.terminal.cols) × \(view.terminal.rows)"
+                if grid != value { grid = value }
+            }
+        }
         guard let child = process, child.running, child.childfd >= 0 else { return }
         var size = getWindowSize()
         _ = PseudoTerminalHelpers.setWinSize(masterPtyDescriptor: child.childfd, windowSize: &size)
@@ -99,9 +122,26 @@ final class TerminalSession: Identifiable, @preconcurrency TerminalViewDelegate,
         child.send(data: data)
     }
 
-    func dataReceived(slice: ArraySlice<UInt8>) { view.feed(byteArray: slice) }
+    func dataReceived(slice: ArraySlice<UInt8>) {
+        if receivedPrompt && !isSelected && !hasOutput && !slice.isEmpty {
+            hasOutput = true
+            onUpdate?()
+        }
+        view.feed(byteArray: slice)
+    }
     func setTerminalTitle(source: TerminalView, title: String) {}
-    func hostCurrentDirectoryUpdate(source: TerminalView, directory: String?) {}
+    // zsh 提示符直接报告本地路径，保留空格、# 和 %。这里只用于显示，不用于启动进程。
+    func hostCurrentDirectoryUpdate(source: TerminalView, directory: String?) {
+        guard let value = directory, let prefix = ["file://localhost", "file://"].first(where: {
+            value.hasPrefix($0 + "/")
+        }) else { return }
+        let path = String(value.dropFirst(prefix.count))
+        guard path.utf8.count <= 4096, path.rangeOfCharacter(from: .controlCharacters) == nil else { return }
+        receivedPrompt = true
+        guard self.directory != path else { return }
+        self.directory = path
+        onUpdate?()
+    }
     func scrolled(source: TerminalView, position: Double) {}
     func rangeChanged(source: TerminalView, startY: Int, endY: Int) {}
     func requestOpenLink(source: TerminalView, link: String, params: [String: String]) {}
@@ -113,11 +153,13 @@ final class TerminalSession: Identifiable, @preconcurrency TerminalViewDelegate,
 final class TerminalSurface: TerminalView {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        window?.appearance = appearance
         window?.makeFirstResponder(self)
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
+        guard window?.firstResponder === self else { return false }
         if flags == .command {
             switch event.charactersIgnoringModifiers {
             case "c": if selectionActive { copy(self) }
