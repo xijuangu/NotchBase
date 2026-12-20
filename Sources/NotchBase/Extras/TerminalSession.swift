@@ -22,6 +22,7 @@ final class TerminalSession: Identifiable, ObservableObject, @preconcurrency Ter
     private(set) var result: Result?
     var isBusy: Bool { began != nil }
     private(set) var alertOnce = false
+    var promptReady: Bool { receivedPrompt && isLive }
     var canTrack: Bool { activity.available && isLive }
 
     struct Result {
@@ -118,6 +119,19 @@ final class TerminalSession: Identifiable, ObservableObject, @preconcurrency Ter
         .monospacedSystemFont(ofSize: CGFloat(max(11, min(19, size))), weight: .regular)
     }
 
+    /// 仅在用户保存或恢复项目时查询我们创建的本地 shell，不信任 OSC 7 报告的目录。
+    var projectDirectory: URL? {
+        guard let process, process.running, process.shellPid > 0 else { return nil }
+        var info = proc_vnodepathinfo()
+        let size = Int32(MemoryLayout.size(ofValue: info))
+        guard proc_pidinfo(process.shellPid, PROC_PIDVNODEPATHINFO, 0, &info, size) == size else { return nil }
+        let path = withUnsafeBytes(of: info.pvi_cdir.vip_path) {
+            String(bytes: $0.prefix { $0 != 0 }, encoding: .utf8)
+        }
+        guard let path, path.hasPrefix("/") else { return nil }
+        return URL(fileURLWithPath: path, isDirectory: true)
+    }
+
     static func accepts(_ url: URL) -> Bool {
         guard url.isFileURL, url.host == nil || url.host == "" || url.host == "localhost" else { return false }
         var directory: ObjCBool = false
@@ -129,6 +143,8 @@ final class TerminalSession: Identifiable, ObservableObject, @preconcurrency Ter
     static func environment(_ input: [String: String]) -> [String] {
         var env = ["TERM=xterm-256color", "COLORTERM=truecolor", "LANG=en_US.UTF-8",
                    "SHELL=/bin/zsh", "TERM_PROGRAM=NotchBase", "PROMPT=%{\u{1b}]133;P;k=i\u{7}%}%{\u{1b}]7;file://localhost%/\u{7}%}%F{blue}%1~%f %(?.%F{cyan}.%F{red})❯%f %{\u{1b}]133;B\u{7}%}",
+                   "PROMPT_EOL_MARK=%{\u{1b}]133;P;k=r\u{7}%}%B%S%%%s%b",
+                   "PROMPT2=%{\u{1b}]133;P;k=s\u{7}%}%_> %{\u{1b}]133;B\u{7}%}",
                    "PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"]
         for key in ["HOME", "USER", "LOGNAME", "TMPDIR"] {
             if let value = input[key] { env.append(key + "=" + value) }

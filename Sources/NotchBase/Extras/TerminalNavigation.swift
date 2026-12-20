@@ -12,11 +12,13 @@ final class TerminalNavigation: ObservableObject {
     }
     @Published private(set) var focus: Entry?
     @Published private(set) var highlight: CGRect?
-    @Published private(set) var file: URL?
+    @Published private(set) var location: TerminalLocation?
+    var file: URL? { location?.url }
     @Published private(set) var notice: String?
     @Published private(set) var isTarget = false
     private var lookup: Task<Void, Never>?
     private var dismissal: Task<Void, Never>?
+    private var editorRequest: Task<Void, Never>?
     private var refreshing = false
 
     var isPresenting: Bool { focus != nil || file != nil || notice != nil }
@@ -33,7 +35,7 @@ final class TerminalNavigation: ObservableObject {
     }
 
     func finish(_ code: Int32) {
-        marks.finish(code)
+        marks.finish(code, in: session?.view.terminal)
         refreshPosition()
     }
 
@@ -115,12 +117,14 @@ final class TerminalNavigation: ObservableObject {
     }
 
     func dismissFile() {
+        editorRequest?.cancel()
+        editorRequest = nil
         lookup?.cancel()
         lookup = nil
         dismissal?.cancel()
         dismissal = nil
         if notice != nil { notice = nil }
-        if file != nil { file = nil }
+        if location != nil { location = nil }
     }
 
     func message(_ text: String) {
@@ -129,6 +133,25 @@ final class TerminalNavigation: ObservableObject {
         dismissal = Task { @MainActor [weak self] in
             do { try await Task.sleep(for: .seconds(2)) } catch { return }
             self?.notice = nil
+        }
+    }
+
+    func openEditor(_ editor: TerminalEditor,
+                    launch: @escaping @MainActor (TerminalEditor, TerminalLocation) async throws -> Void = {
+                        try await $0.open($1)
+                    }) {
+        guard let location, !location.url.hasDirectoryPath, editorRequest == nil,
+              session?.view.wantsFocus?() == true else { return }
+        editorRequest = Task { @MainActor [weak self] in
+            guard !Task.isCancelled else { return }
+            do {
+                try await launch(editor, location)
+                if !Task.isCancelled { self?.editorRequest = nil }
+            } catch {
+                guard !Task.isCancelled else { return }
+                self?.editorRequest = nil
+                self?.message(error.localizedDescription)
+            }
         }
     }
 
@@ -163,8 +186,8 @@ final class TerminalNavigation: ObservableObject {
         notice = "正在检查路径…"
         lookup = Task { @MainActor [weak self, weak session, weak window] in
             let candidate = await Task.detached(priority: .userInitiated) {
-                if let index { return TerminalPaths.resolve(line: text, at: index, directory: base) }
-                return TerminalPaths.resolve(selection: text, directory: base)
+                if let index { return TerminalPaths.locate(line: text, at: index, directory: base) }
+                return TerminalPaths.locate(selection: text, directory: base)
             }.value
             guard !Task.isCancelled, let self else { return }
             self.lookup = nil
@@ -172,7 +195,7 @@ final class TerminalNavigation: ObservableObject {
                   session.view.wantsFocus?() == true else { self.dismissFile(); return }
             guard let candidate else { self.message("未找到对应的本地文件或文件夹"); return }
             self.notice = nil
-            self.file = candidate
+            self.location = candidate
         }
     }
 

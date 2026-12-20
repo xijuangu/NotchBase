@@ -39,6 +39,38 @@ enum TerminalPathChecks {
             guard result?.path == expected?.path else { print("点选解析错误，行号 \(line)，得到 \(String(describing: result))"); exit(1) }
         }
 
+        func located(_ text: String, _ file: URL, _ row: Int?, _ column: Int?, line: UInt = #line) {
+            let result = TerminalPaths.locate(selection: text, directory: directory.path)
+            precondition(result == TerminalLocation(url: file, line: row, column: column),
+                         "位置解析错误，行号 \(line)，得到 \(String(describing: result))")
+        }
+
+        located("Sources/a.swift:203:19:", plain, 203, 19)
+        located("(Sources/a.swift:203:19),", plain, 203, 19)
+        located("Sources/a.swift(103,8):", plain, 103, 8)
+        located("Sources/a.swift(1)", plain, 1, nil)
+        located(#""Sources/示例 文件.swift":12:7:"#, space, 12, 7)
+        located("「Sources/示例 文件.swift:12:3」", space, 12, 3)
+        located("Sources/示例 文件.swift:42", space, 42, nil)
+        located("Sources/示例 文件.swift", space, nil, nil)
+        located(awkward.absoluteString + ":52:2", awkward, 52, 2)
+        located("Sources:5", source, nil, nil)
+        located("Sources/a.swift:0:4", plain, nil, nil)
+        located("Sources/a.swift:5:0", plain, 5, nil)
+        located("Sources/a.swift:9999999999:1", plain, nil, nil)
+        let realSuffix = source.appendingPathComponent("a.swift:2:6")
+        try Data().write(to: realSuffix)
+        located("Sources/a.swift:2:6:", realSuffix, nil, nil)
+        let bareSuffix = directory.appendingPathComponent("README:3")
+        try Data().write(to: bareSuffix)
+        located("README:3:", bareSuffix, nil, nil)
+        let error = #"错误 "Sources/示例 文件.swift":09:07: test"#
+        for point in ["文件", ":09", "07:"] {
+            let hit = error.distance(from: error.startIndex, to: error.range(of: point)!.lowerBound)
+            precondition(TerminalPaths.locate(line: error, at: hit, directory: directory.path)
+                         == TerminalLocation(url: space, line: 9, column: 7))
+        }
+
         selected(plain.path, plain)
         selected(plain.path, plain, cwd: "")
         selected("Sources", source)

@@ -61,6 +61,12 @@ main.swift → AppDelegate → AppEnvironment
 
 [终端视图](../Sources/NotchBase/Extras/TerminalSurface.swift)把宽字符列和软换行还原成逻辑行。用户明确请求时才在后台[识别路径](../Sources/NotchBase/Extras/TerminalPaths.swift)，每次最多尝试四个候选。切换标签、发起新检查或开始输入时取消旧结果。[文件拖入](../Sources/NotchBase/Extras/TerminalDrop.swift)按窗格接收本地文件 URL，悬停期间仅检查类型与几何位置。松手时固定落点并复查窗口、序号、拖放板和提示符状态。通过后沿用终端的括号粘贴模式发送逐项引用的绝对路径，不合成回车。与刘海的文件中转分别接收，不改变底座或 SDK。
 
+[命令块](../Sources/NotchBase/Extras/TerminalBlocks.swift)按提示符、输入、输出角色和开始结束行恢复可见文本。只有展开、复制和填回会请求正文。输入与输出分别限长。折叠采用[独立阅读视图](../Sources/NotchBase/Extras/TerminalReader.swift)，终端保持原尺寸并继续收取 PTY 数据。阅读与布局管理期间撤销底层视图的拖放注册，退出时恢复键盘焦点。
+
+[编辑器](../Sources/NotchBase/Extras/TerminalEditor.swift)把文件位置转换为指定应用的打开请求，目标解析与实际启动分离。执行前复查本地文件类型和可读性。通过 NSWorkspace 指定应用，或向 xed 传独立参数。目录显示、文件检查和外部启动分别由不同的用户操作触发。
+
+[项目布局](../Sources/NotchBase/Extras/TerminalProjects.swift)只在显式保存时从受管 zsh 进程查询工作目录。偏好只记标签序号与布局，不持有进程或运行时 UUID。[工作区视图](../Sources/NotchBase/Extras/TerminalProjectBrowser.swift)对更新、删除和切换固定原有目标。恢复时校验索引与目录，独立准备新标签，确认各自提示符及真实目录后才以新标识重建配对。失败、超时或关窗撤销时清理未接管的进程。冷启动必须先经宿主同步授权。
+
 [终端会话](../Sources/NotchBase/Extras/TerminalSession.swift)持有 SwiftTerm 视图和子进程。视图离开窗口时仍可处理输出，挂回时继续使用原有的 PTY。新建会话才启动 shell。关窗、停用和结束标签各有不同的生命周期。用户粘贴时才读取通用剪贴板，终端转义序列无法借此访问剪贴板。
 
 [可选模块设计](EXTRAS.md)列出各自的数据寿命。电池仅在可见时监听变化。日历和音乐需要显式连接，隐藏后停止刷新并清除详情。计时使用单调时钟，隐藏后只在到期时唤醒。停用会结束会话并取消任务。

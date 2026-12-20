@@ -5,6 +5,13 @@ import SwiftUI
 final class TerminalSurface: TerminalView {
     weak var session: TerminalSession?
     private let drop = TerminalDrop()
+    var interactionsSuspended = false {
+        didSet {
+            isHidden = interactionsSuspended
+            if interactionsSuspended { resetDrop() }
+            registerFilesIfNeeded()
+        }
+    }
     var allowsFileDrops = true {
         didSet {
             if !allowsFileDrops { resetDrop() }
@@ -13,7 +20,7 @@ final class TerminalSurface: TerminalView {
     }
 
     private func registerFilesIfNeeded() {
-        if allowsFileDrops && window != nil { registerForDraggedTypes([.fileURL]) }
+        if allowsFileDrops && !interactionsSuspended && window != nil { registerForDraggedTypes([.fileURL]) }
         else { unregisterDraggedTypes() }
     }
     private var pathClick: NSPoint?
@@ -32,13 +39,14 @@ final class TerminalSurface: TerminalView {
     }
 
     private func activatePane() -> Bool {
-        guard let window, !window.ignoresMouseEvents, window.attachedSheet == nil,
+        guard !interactionsSuspended, let window, !window.ignoresMouseEvents, window.attachedSheet == nil,
               window.makeFirstResponder(self) else { return false }
         onActivate?()
         return wantsFocus?() == true
     }
 
     override func mouseDown(with event: NSEvent) {
+        guard !interactionsSuspended else { return }
         let point = convert(event.locationInWindow, from: nil)
         let focused = activatePane()
         pathClick = nil
@@ -74,16 +82,46 @@ final class TerminalSurface: TerminalView {
             menu.addItem(withTitle: "全选", action: #selector(selectAll(_:)), keyEquivalent: "a").target = self
         }
         menu.addItem(.separator())
+        let point = convert(event.locationInWindow, from: nil)
+        if let tab = session, let id = commandID(at: point, in: tab) {
+            for (title, action) in [("复制这条命令", #selector(copyCommand(_:))), ("仅复制这条命令的输出", #selector(copyOutput(_:)))] {
+                let button = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
+                button.target = self
+                button.tag = id
+            }
+            menu.addItem(.separator())
+        }
         let item = NSMenuItem(title: selectionActive ? "识别选中路径" : "识别此处路径",
                               action: #selector(checkPath(_:)), keyEquivalent: "")
         item.target = self
-        item.representedObject = NSValue(point: convert(event.locationInWindow, from: nil))
+        item.representedObject = NSValue(point: point)
         menu.addItem(item)
         return menu
     }
 
+    /// 菜单仅持有稳定的命令编号。等用户点击操作时才重新核验边界并读取内容。
+    private func commandID(at point: NSPoint, in tab: TerminalSession) -> Int? {
+        guard tab.navigation.enabled, bounds.contains(point) else { return nil }
+        let row = terminal.getTopVisibleRow() + Int((bounds.height - point.y) / cell.height)
+        guard let entry = tab.navigation.entries.first(where: { $0.row <= row }),
+              let range = tab.navigation.marks.blockBounds(id: entry.id, in: terminal),
+              row < range.end.row || (row == range.end.row && range.end.col > 0) else { return nil }
+        return entry.id
+    }
+
+    @objc private func copyCommand(_ item: NSMenuItem) {
+        guard validateUserInterfaceItem(item), let session else { return }
+        session.navigation.message(session.copyBlock(item.tag, part: .command))
+    }
+
+    @objc private func copyOutput(_ item: NSMenuItem) {
+        guard validateUserInterfaceItem(item), let session else { return }
+        session.navigation.message(session.copyBlock(item.tag, part: .output))
+    }
+
     override func validateUserInterfaceItem(_ item: NSValidatedUserInterfaceItem) -> Bool {
-        if item.action == #selector(checkPath(_:)) {
+        if item.action == #selector(checkPath(_:)) || item.action == #selector(copyCommand(_:)) ||
+            item.action == #selector(copyOutput(_:)) {
             return wantsFocus?() == true && !hasMarkedText() && !terminal.isCurrentBufferAlternate && terminal.mouseMode == .off
         }
         return super.validateUserInterfaceItem(item)
@@ -100,14 +138,14 @@ final class TerminalSurface: TerminalView {
 
     /// 文件插入仅限本地 zsh 提示符，不能把路径交给密码框、交互程序或输入法组合区。
     var acceptsPaths: Bool {
-        guard let session, session.canTrack, !session.isBusy, let window,
+        guard !interactionsSuspended, let session, session.canTrack, !session.isBusy, let window,
               !window.ignoresMouseEvents, window.attachedSheet == nil,
               !terminal.isCurrentBufferAlternate, terminal.mouseMode == .off, !hasMarkedText() else { return false }
         if let editor = window.firstResponder as? NSTextInputClient, editor.hasMarkedText() { return false }
         return true
     }
 
-    func insertPaths(_ text: String) -> Bool {
+    func insertAtPrompt(_ text: String) -> Bool {
         guard acceptsPaths, activatePane(), acceptsPaths else { return false }
         sendPaste(text)
         return true
@@ -137,7 +175,7 @@ final class TerminalSurface: TerminalView {
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
         defer { resetDrop() }
         guard allowsFileDrops, acceptsPaths else { return false }
-        return drop.perform(sender, in: self, insert: insertPaths)
+        return drop.perform(sender, in: self, insert: insertAtPrompt)
     }
 
     override func draggingExited(_ sender: NSDraggingInfo?) { resetDrop() }
@@ -145,7 +183,7 @@ final class TerminalSurface: TerminalView {
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
-        guard window?.firstResponder === self else { return false }
+        guard !interactionsSuspended, window?.firstResponder === self else { return false }
         if flags == .command {
             switch event.charactersIgnoringModifiers {
             case "c": if selectionActive { copy(self) }

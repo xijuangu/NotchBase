@@ -10,12 +10,20 @@ struct TerminalInteractionPreferences: View {
             PreferenceRow { PreferenceToggle("在列表中显示命令首行", isOn: $model.options.commandTitles) }
                 .disabled(!model.options.commandMarks)
         }
-        Text("⌘Y 打开列表，⇧⌘↑ / ↓ 逐条定位，⇧⌘J 跳到最近失败。每个会话最多保留 128 个位置。关闭标记会清空索引，终端输出保留。")
+        Text("⌘Y 打开列表，⌘B 查看命令块，⇧⌘J 定位最近失败。每个标签最多保留 128 个位置。关闭标记会清空索引，终端输出保留。")
             .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-        PreferenceGroup("文件路径") {
+        PreferenceGroup("文件与编辑器") {
+            PreferenceRow {
+                Text("打开方式")
+                Spacer()
+                Picker("打开方式", selection: $model.options.editor) {
+                    ForEach(TerminalEditor.allCases) { editor in Text(editor.title).tag(editor) }
+                }.labelsHidden().fixedSize()
+            }
+            Divider()
             PreferenceRow { PreferenceToggle("允许把文件和文件夹拖入提示符", isOn: $model.options.fileDrops) }
         }
-        Text("拖入只填入带引号的路径，按回车才执行。按住 ⌘ 点按输出中的路径，或选中文字后按 ⇧⌘L，可在访达中显示、复制或插入。")
+        Text("⌘ 点按路径后按 ⇧⌘O 打开文件。VS Code 和 Cursor 支持行列，Xcode 定位到行。自动选择优先使用这三款中关联该文件的编辑器。拖入只插入路径。")
             .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     }
 }
@@ -69,7 +77,7 @@ struct TerminalCommandList: View {
                 Button("最近失败   ⇧⌘J") { model.navigate(.lastFailure) }
                     .disabled(failures.isEmpty).opacity(failures.isEmpty ? 0.4 : 1)
                 Spacer()
-                Text("逐条定位   ⇧⌘↑  ↓")
+                Button("查看命令块   ⌘B") { model.show(.blocks) }.foregroundStyle(palette.tint)
             }
             .buttonStyle(.plain)
             .font(.system(size: 11, weight: .medium))
@@ -169,6 +177,7 @@ struct TerminalFeedback: View {
 }
 
 struct TerminalInspectionBar: View {
+    @ObservedObject var model: TerminalModule
     @ObservedObject var navigation: TerminalNavigation
     let palette: TerminalPalette
     let tab: TerminalSession
@@ -179,7 +188,21 @@ struct TerminalInspectionBar: View {
                 Image(systemName: url.hasDirectoryPath ? "folder" : "doc").foregroundStyle(palette.tint)
                 Text(TerminalSession.abbreviate(url.path)).truncationMode(.middle)
                     .privacySensitive().help(url.path)
+                if let location = navigation.location, let line = location.line {
+                    Text(location.column.map { "行 \(line) · 列 \($0)" } ?? "行 \(line)")
+                        .monospacedDigit().fixedSize().foregroundStyle(palette.tint)
+                }
                 Spacer(minLength: 2)
+                if !url.hasDirectoryPath {
+                    let editor = model.options.editor
+                    Button { navigation.openEditor(editor) } label: {
+                        Label(editor == .automatic ? "编辑" : editor.title, systemImage: "chevron.left.forwardslash.chevron.right")
+                            .font(.system(size: 11, weight: .medium)).fixedSize()
+                            .padding(.horizontal, 8).frame(height: 22)
+                            .foregroundStyle(palette.tint).background(palette.tint.opacity(0.11), in: RoundedRectangle(cornerRadius: 5))
+                    }
+                    .buttonStyle(.plain).help("在编辑器中打开 · ⇧⌘O")
+                }
                 tool("folder", "在访达中显示") {
                     NSWorkspace.shared.activateFileViewerSelecting([url])
                 }
@@ -189,7 +212,7 @@ struct TerminalInspectionBar: View {
                     navigation.message(ok ? "已复制完整路径" : "无法复制路径")
                 }
                 tool("text.cursor", "插入带引号的路径") {
-                    guard let text = TerminalDrop.quotedPaths([url]), tab.view.insertPaths(text) else {
+                    guard let text = TerminalDrop.quotedPaths([url]), tab.view.insertAtPrompt(text) else {
                         navigation.message("请检查文件是否存在，并等到提示符出现")
                         return
                     }
@@ -208,6 +231,7 @@ struct TerminalInspectionBar: View {
                 Text(TerminalSession.abbreviate(command.directory)).foregroundStyle(palette.muted)
                     .truncationMode(.middle).privacySensitive()
                 Spacer(minLength: 1)
+                tool("rectangle.stack", "查看命令块 · ⌘B") { model.show(.blocks) }
                 tool("chevron.up", "上一条命令 · ⇧⌘↑") { navigation.jump(.previous) }
                 tool("chevron.down", "下一条命令 · ⇧⌘↓") { navigation.jump(.next) }
                 tool("exclamationmark.circle", "最近失败 · ⇧⌘J") { navigation.jump(.lastFailure) }

@@ -109,6 +109,8 @@ enum TerminalChecks {
         precondition(nav.focus?.id == failure.id)
         guard let menu = view.menu(for: mouse(.rightMouseDown)), let item = menu.items.last,
               let action = item.action, view.validateUserInterfaceItem(item) else { fatalError("右键识别不可用") }
+        let blockItems = menu.items.filter { $0.tag == failure.id && $0.title.contains("复制") }
+        precondition(blockItems.count == 2 && blockItems.allSatisfy { view.validateUserInterfaceItem($0) })
         precondition(NSApp.sendAction(action, to: item.target, from: item))
         try await wait("右键没有定位到文件") { nav.file?.path == file.path }
         nav.dismissFile()

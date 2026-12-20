@@ -1,7 +1,7 @@
 import Foundation
 @preconcurrency import SwiftTerm
 
-/// 每个会话各自维护，不读取命令文本。仅弱引用 SwiftTerm 仍在缓冲区里的提示符行。
+/// 每个会话各自维护，不读取命令文本。仅弱引用 SwiftTerm 仍在缓冲区里的边界行。
 @MainActor
 final class TerminalMarks {
     struct Entry: Identifiable, Equatable {
@@ -25,8 +25,12 @@ final class TerminalMarks {
         var width: Int
         var generation: UInt64
         var trimmed: Int
+        weak var output: BufferLine?
+        weak var end: BufferLine?
+        var endColumn = 0
     }
 
+    private weak var source: Terminal?
     private var anchors: [Anchor] = []
     private var nextID = 1
     private var runningID: Int?
@@ -45,14 +49,62 @@ final class TerminalMarks {
         let entry = Entry(id: nextID, startedAt: Date(), directory: directory, row: origin.row)
         nextID += 1
         runningID = entry.id
+        source = terminal
+        let cursor = Self.cursor(in: terminal)
         anchors.append(Anchor(line: line, entry: entry, column: origin.col, width: line.count,
-                              generation: line.generation, trimmed: terminal.buffer.totalLinesTrimmed))
+                              generation: line.generation, trimmed: terminal.buffer.totalLinesTrimmed,
+                              output: cursor.column == 0 ? cursor.line : nil))
     }
 
-    func finish(_ code: Int32) {
+    func finish(_ code: Int32, in terminal: Terminal? = nil) {
         defer { runningID = nil }
         guard let runningID, anchors.last?.entry.id == runningID else { return }
-        anchors[anchors.count - 1].entry.status = code
+        let index = anchors.count - 1
+        anchors[index].entry.status = code
+        guard let terminal = terminal ?? source, !terminal.isCurrentBufferAlternate else { return }
+        let cursor = Self.cursor(in: terminal)
+        anchors[index].end = cursor.line
+        anchors[index].endColumn = cursor.column
+    }
+
+    // 光标相对于最新一屏。用户上滚时不能用当前视口的首行作为光标基准。
+    static func cursor(in terminal: Terminal) -> (line: BufferLine?, column: Int) {
+        var count = terminal.getTopVisibleRow() + terminal.rows
+        if terminal.bufferLine(atRow: count) != nil {
+            var upper = max(1, count * 2)
+            while terminal.bufferLine(atRow: upper) != nil { upper *= 2 }
+            while count < upper {
+                let mid = (count + upper) / 2
+                if terminal.bufferLine(atRow: mid) == nil { upper = mid } else { count = mid + 1 }
+            }
+        }
+        let cursor = terminal.getCursorLocation()
+        return (terminal.bufferLine(atRow: count - terminal.rows + cursor.y), cursor.x)
+    }
+
+    /// 到真正读取命令块时才解析行号。重排、回滚或清屏导致边界失效时，宁可放弃读取。
+    func blockBounds(id: Int, in terminal: Terminal) -> (input: Position, output: Int, end: Position, finished: Bool)? {
+        guard terminal === source, !terminal.isCurrentBufferAlternate else { return nil }
+        reconcile(in: terminal)
+        guard let index = anchors.firstIndex(where: { $0.entry.id == id }) else { return nil }
+        let anchor = anchors[index]
+        let finished = anchor.entry.status != nil
+        let (last, column) = finished ? (anchor.end, anchor.endColumn) : Self.cursor(in: terminal)
+        guard let last, let first = anchor.output, finished || runningID == id else { return nil }
+        let start = Position(col: anchor.column, row: anchor.entry.row)
+        let next = index + 1 < anchors.count ? anchors[index + 1] : nil
+        let limit = next?.entry.row ?? Int.max
+        var row = start.row + 1
+        var output: Int?
+        while row <= limit, let line = terminal.bufferLine(atRow: row) {
+            if line === first { output = row }
+            if line === last {
+                guard let output, column <= line.count, row < limit || column <= (next?.column ?? 0) else { return nil }
+                return (start, output, Position(col: column, row: row), finished)
+            }
+            row += 1
+        }
+        return nil
     }
 
     func resume() { selectedID = nil }

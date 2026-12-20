@@ -9,9 +9,23 @@ struct TerminalWorkspace: View {
         VStack(spacing: 0) {
             header
             if let tab = model.selected {
-                TerminalPanes(model: model, palette: palette)
-                TerminalStatus(model: model, tab: tab, find: model.find, navigation: tab.navigation, palette: palette)
+                VStack(spacing: 0) {
+                    TerminalPanes(model: model, palette: palette)
+                    TerminalStatus(model: model, tab: tab, find: model.find, navigation: tab.navigation, palette: palette)
+                }
+                .opacity(model.deck == nil ? 1 : 0)
+                .allowsHitTesting(model.deck == nil)
+                .accessibilityHidden(model.deck != nil)
+                .overlay {
+                    switch model.deck {
+                    case .blocks: TerminalBlockReader(model: model, tab: tab)
+                    case .projects: TerminalProjectBrowser(model: model)
+                    case nil: EmptyView()
+                    }
+                }
             } else {
+                Spacer()
+                if model.restoring != nil { ProgressView("正在打开工作区…").controlSize(.small) }
                 Spacer()
             }
         }
@@ -42,7 +56,31 @@ struct TerminalWorkspace: View {
 
     private var header: some View {
         GeometryReader { geometry in
-            titleBar(compact: model.tabs.count == 3 && geometry.size.width < 700)
+            if let deck = model.deck {
+                HStack(spacing: 10) {
+                    Color.clear.frame(width: 85)
+                    Label(deck == .blocks ? "命令块" : "项目工作区",
+                          systemImage: deck == .blocks ? "rectangle.stack" : "square.stack.3d.up")
+                        .font(.system(size: 13, weight: .semibold)).foregroundStyle(palette.tint)
+                    if let tab = model.selected {
+                        Text(tab.displayName).foregroundStyle(palette.muted).font(.system(size: 12))
+                            .lineLimit(1).truncationMode(.middle)
+                    }
+                    WindowDragArea().frame(maxWidth: .infinity).layoutPriority(-1)
+                    Button { model.show(nil) } label: {
+                        HStack(spacing: 6) {
+                            Text("返回终端")
+                            Text("esc").font(.system(size: 10, weight: .medium)).padding(.horizontal, 4)
+                                .background(palette.muted.opacity(0.14), in: RoundedRectangle(cornerRadius: 3))
+                        }
+                        .font(.system(size: 12, weight: .medium))
+                    }.fixedSize().buttonStyle(.plain).disabled(model.restoring != nil)
+                }
+                .frame(height: 40).padding(.trailing, 17)
+            } else {
+                titleBar(compact: model.tabs.count == 3 && geometry.size.width < 700)
+                    .disabled(model.restoring != nil)
+            }
         }
         .frame(height: 40)
         .background(palette.bar)
@@ -68,10 +106,13 @@ struct TerminalWorkspace: View {
                 }
                 TerminalTool(icon: "magnifyingglass", label: "查找输出 · ⌘F", action: model.openFind)
                 TerminalPaneMenu(model: model, palette: palette)
+                TerminalTool(icon: "square.stack.3d.up", label: "项目工作区 · ⇧⌘P") { model.show(.projects) }
                 TerminalProfileMenu(model: model).tint(palette.muted)
-                TerminalTool(icon: "plus", label: model.canCreate ? "新建标签 · ⌘T" : "最多保留三个标签",
-                             action: model.newSession)
-                    .disabled(!model.canCreate).opacity(model.canCreate ? 1 : 0.38)
+                if !compact || model.canCreate {
+                    TerminalTool(icon: "plus", label: model.canCreate ? "新建标签 · ⌘T" : "最多保留三个标签",
+                                 action: model.newSession)
+                        .disabled(!model.canCreate).opacity(model.canCreate ? 1 : 0.38)
+                }
             }
             .foregroundStyle(palette.muted)
             .padding(.trailing, 12)
@@ -173,7 +214,7 @@ private struct TerminalStatus: View {
             if find.isVisible {
                 TerminalFindBar(find: find)
             } else if navigation.isPresenting {
-                TerminalInspectionBar(navigation: navigation, palette: palette, tab: tab)
+                TerminalInspectionBar(model: model, navigation: navigation, palette: palette, tab: tab)
             } else {
                 HStack(spacing: 10) {
                     HStack(spacing: 6) {
@@ -203,6 +244,7 @@ private struct TerminalStatus: View {
                     Text(tab.grid).monospacedDigit().fixedSize().help("列 × 行")
                     Menu {
                         if model.options.commandMarks {
+                            Button("查看命令块     ⌘B") { model.show(.blocks) }
                             Button("上一条命令     ⇧⌘↑") { model.navigate(.previous) }
                             Button("下一条命令     ⇧⌘↓") { model.navigate(.next) }
                             Button("最近失败     ⇧⌘J") { model.navigate(.lastFailure) }
