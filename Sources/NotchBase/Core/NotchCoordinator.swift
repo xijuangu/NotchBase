@@ -48,7 +48,9 @@ final class NotchCoordinator: ObservableObject {
         guard let self else { return nil }
         return FileTransfer.textReceiver(in: self.registry, layout: self.pageLayout)
     }, onEnd: { [weak self] id in self?.finishDrop(deliveredTo: id) })
-    private var holdsPanel: Bool { session.isPinned || session.isExporting || fileDrop.isActive || revealTask != nil }
+    private var trackingMenus: Set<ObjectIdentifier> = []
+    var isTrackingMenu: Bool { !trackingMenus.isEmpty }
+    private var holdsPanel: Bool { isTrackingMenu || session.isPinned || session.isExporting || fileDrop.isActive || revealTask != nil }
     private var revealTask: Task<Void, Never>?
     private var revealedID: String?
     private var swipeOrigin: NSPoint?
@@ -111,6 +113,25 @@ final class NotchCoordinator: ObservableObject {
         }
         if monitorPointer { pointerMonitor.start() }
 
+        // 原生菜单常常伸出面板边界。最后一个子菜单关闭后，才按指针位置重新计时。
+        let center = NotificationCenter.default
+        center.publisher(for: NSMenu.didBeginTrackingNotification)
+            .sink { [weak self] note in
+                guard let self, self.desiredMode != .hidden, let menu = note.object as? NSMenu else { return }
+                self.trackingMenus.insert(ObjectIdentifier(menu))
+                self.swipeOrigin = nil
+                self.cancelScheduledHide()
+            }.store(in: &subscriptions)
+        center.publisher(for: NSMenu.didEndTrackingNotification)
+            .sink { [weak self] note in
+                guard let self, let menu = note.object as? NSMenu,
+                      self.trackingMenus.remove(ObjectIdentifier(menu)) != nil, !self.isTrackingMenu else { return }
+                Task { @MainActor [weak self] in
+                    guard let self, self.isRunning, !self.isTrackingMenu, self.desiredMode != .hidden else { return }
+                    self.resumePointerTracking()
+                }
+            }.store(in: &subscriptions)
+
         let workspace = NSWorkspace.shared.notificationCenter
         NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)
             .merge(with: workspace.publisher(for: NSWorkspace.didWakeNotification),
@@ -162,6 +183,7 @@ final class NotchCoordinator: ObservableObject {
         hasStopped = true
         pointerMonitor.stop()
         subscriptions.removeAll()
+        trackingMenus.removeAll()
         accessibilityObserver = nil
         screenRefreshTask?.cancel()
         cancelScheduledHide()
@@ -284,6 +306,7 @@ final class NotchCoordinator: ObservableObject {
         cancelHover()
         if desiredMode == .hidden && resolved != .hidden && !preservePage { pageLayout.beginPresentation() }
         if resolved == .hidden {
+            trackingMenus.removeAll()
             cancelReveal()
             session.revealRequest = nil
             fileDrop.attach(to: nil, rect: nil)
@@ -318,7 +341,7 @@ final class NotchCoordinator: ObservableObject {
     // MARK: - 指针
 
     private func handlePointerMove(_ point: NSPoint, dragging: Bool = false) {
-        guard !session.isExporting, !fileDrop.isActive else { return }
+        guard !isTrackingMenu, !session.isExporting, !fileDrop.isActive else { return }
         if settings.display == .followPointer {
             let next = catalog.nextTarget(at: point, current: currentScreen, visible: desiredMode != .hidden,
                                           pinned: holdsPanel || settings.hoverMode == .off, dragging: dragging)

@@ -24,6 +24,7 @@ struct ModuleSettingsButton: View {
 struct ModuleSettingsSheet: View {
     let module: any ConfigurableModule
     @Environment(\.dismiss) private var dismiss
+    @State private var confirmingReset = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -39,9 +40,17 @@ struct ModuleSettingsSheet: View {
                     Text("模块设置 · 更改即时生效").font(.caption).foregroundStyle(.secondary)
                 }
             }
-            module.makeSettingsView()
+            ViewThatFits(in: .vertical) {
+                module.makeSettingsView().fixedSize(horizontal: false, vertical: true)
+                ScrollView { module.makeSettingsView() }
+            }
+            .frame(maxHeight: 410, alignment: .top)
+            .fixedSize(horizontal: false, vertical: true)
             HStack {
-                Button("恢复默认设置") { module.restoreDefaults() }
+                Button("恢复默认设置…") { confirmingReset = true }
+                    .confirmationDialog("恢复“\(module.title)”的默认设置？", isPresented: $confirmingReset, titleVisibility: .visible) {
+                        Button("恢复默认设置", role: .destructive) { module.restoreDefaults() }
+                    }
                     .help("只重置当前模块的偏好")
                 Spacer()
                 Button("完成") { dismiss() }.keyboardShortcut(.defaultAction)

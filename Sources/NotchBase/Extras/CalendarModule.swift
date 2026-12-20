@@ -143,13 +143,18 @@ final class CalendarModule: ConfigurableModule, HostedModule, ModuleActionProvid
     func connect(to host: any ModuleHost) { self.host = host }
     func makeExpandedView() -> AnyView { AnyView(CalendarCard(model: self)) }
     func makeSettingsView() -> AnyView { AnyView(CalendarSettings(model: self)) }
-    func restoreDefaults() { options = preferences.initial }
+    func restoreDefaults() {
+        // 恢复默认值会开启标题显示，须先断开，避免意外显露日程。
+        disconnectEvents()
+        options = preferences.initial
+    }
 
     func activationDidChange(isActive: Bool) {
         active = isActive
         if !isActive {
             panelVisibilityDidChange(isVisible: false)
             disconnectEvents()
+            if selection != today { select(today) }
         }
     }
 
@@ -227,6 +232,13 @@ final class CalendarModule: ConfigurableModule, HostedModule, ModuleActionProvid
         return (0..<42).compactMap { calendar.date(byAdding: .day, value: $0 - lead, to: start) }
     }
 
+    // 只显示本月实际占用的周。跨月周保留相邻日期，仍可直接选择。
+    func weekCount(in days: [Date]) -> Int {
+        guard let last = days.lastIndex(where: { calendar.isDate($0, equalTo: selection, toGranularity: .month) })
+        else { return 0 }
+        return last / 7 + 1
+    }
+
     var selectedDay: DateInterval? { calendar.dateInterval(of: .day, for: selection) }
     var pageCount: Int { (entries.count + 1) / 2 }
     var visibleEvents: ArraySlice<CalendarEntry> { entries.dropFirst(page * 2).prefix(2) }
@@ -284,9 +296,9 @@ final class CalendarModule: ConfigurableModule, HostedModule, ModuleActionProvid
 
     private func clearQuery() {
         query?.cancel()
-        query = nil
-        entries.removeAll()
-        page = 0
+        if query != nil { query = nil }
+        if !entries.isEmpty { entries.removeAll() }
+        if page != 0 { page = 0 }
     }
 
     func reload() {
@@ -301,7 +313,10 @@ final class CalendarModule: ConfigurableModule, HostedModule, ModuleActionProvid
             // 调用方可以在授权、查询过程中切日、收起或断开。即便底层不可取消也不回填旧数据。
             guard !Task.isCancelled, let self else { return }
             guard source.access == .full else { finishRequest(granted: false); return }
-            entries = CalendarEntry.ordered(events, in: day)
+            let ordered = CalendarEntry.ordered(events, in: day)
+            entries = titles ? ordered : ordered.map {
+                CalendarEntry(start: $0.start, end: $0.end, allDay: $0.allDay, title: "")
+            }
             query = nil
         }
     }
@@ -335,13 +350,13 @@ private struct CalendarCard: View {
                 HStack(spacing: 0) {
                     ForEach(weekdays, id: \.self) { name in
                         Text(name)
-                            .foregroundStyle((name == "日" || name == "六") ? Color.mint.opacity(0.8) : .white.opacity(0.55))
+                            .foregroundStyle((name == "日" || name == "六") ? Color.mint.opacity(0.8) : .white.opacity(0.64))
                             .font(.system(size: 10, weight: .medium))
                             .frame(maxWidth: .infinity, minHeight: 17)
                     }
                 }
                 .accessibilityHidden(true)
-                ForEach(0..<6, id: \.self) { row in
+                ForEach(0..<model.weekCount(in: days), id: \.self) { row in
                     HStack(spacing: 0) {
                         ForEach(days.dropFirst(row * 7).prefix(7), id: \.self) { date in
                             let selected = calendar.isDate(date, inSameDayAs: model.selection)
@@ -351,7 +366,7 @@ private struct CalendarCard: View {
                                 Text(String(calendar.component(.day, from: date)))
                                     .font(.system(size: 12, weight: selected || today ? .bold : .medium, design: .rounded))
                                     .foregroundStyle(selected ? .black : today ? .mint : Color.white.opacity(inMonth ? 0.92 : 0.34))
-                                    .frame(width: 25, height: 21)
+                                    .frame(width: 26, height: 22)
                                     .background(Capsule().fill(selected ? Color.mint : .clear))
                                     .overlay(Capsule().strokeBorder(today && !selected ? Color.mint : .clear))
                                     .frame(maxWidth: .infinity)
@@ -387,9 +402,10 @@ private struct CalendarCard: View {
         switch model.connection {
         case .offline:
             HStack {
-                Text("需完整访问 · 仅读取所选日")
+                Text("日程可选，连接需完整访问")
                 Spacer()
                 NotchButton(title: "连接日程…") { model.connectEvents() }
+                    .help("仅读取所选日期，不修改日历")
             }
         case .requesting:
             HStack {
@@ -401,7 +417,8 @@ private struct CalendarCard: View {
             HStack {
                 Text(blockedMessage(access)).fixedSize(horizontal: false, vertical: true)
                 Spacer()
-                NotchButton(title: "重试") { model.connectEvents() }
+                if access != .restricted { NotchButton(title: "重试") { model.connectEvents() } }
+                IconButton(systemName: "xmark", accessibilityLabel: "返回月历", action: model.disconnectEvents)
             }
         case .connected:
             HStack(spacing: 6) {
@@ -430,7 +447,6 @@ private struct CalendarCard: View {
                         .monospacedDigit()
                         .accessibilityLabel("下一页日程，当前第 \(model.page + 1) 页，共 \(model.pageCount) 页")
                 }
-                IconButton(systemName: "arrow.clockwise", accessibilityLabel: "刷新当天日程") { model.reload() }
                 IconButton(systemName: "xmark", accessibilityLabel: "断开系统日历") { model.disconnectEvents() }
             }
         }
@@ -455,7 +471,7 @@ private struct CalendarSettings: View {
                 Divider()
                 PreferenceRow { PreferenceToggle("显示日程标题", isOn: $model.options.showsTitles) }
             }
-            Text("月历可离线使用。只有手动连接后才会请求系统日历的完整访问权限，仅读取所选日期的日程，不修改日历。收起时清空列表，停用或退出后需重新连接。")
+            Text("月历无需授权。连接后仅读取所选日期，不修改日历。收起清空列表，停用或恢复默认设置会断开。")
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
     }

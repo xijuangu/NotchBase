@@ -62,6 +62,10 @@ final class SystemMonitorModule: ConfigurableModule, ModuleActionProviding, Obse
         memoryTotal > 0 ? min(1, Double(memoryUsed) / Double(memoryTotal)) : 0
     }
 
+    var memoryLabel: String {
+        sample.memory == nil ? "—" : memoryFraction.formatted(.percent.precision(.fractionLength(0)))
+    }
+
     deinit { samplingTask?.cancel() }
 
     func makeExpandedView() -> AnyView {
@@ -155,20 +159,9 @@ private struct SystemMonitorView: View {
     }
 
     var body: some View {
-        VStack(spacing: 11) {
-            HStack(alignment: .center, spacing: 14) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("CPU").font(.caption).foregroundStyle(.secondary)
-                    Text(model.cpuLabel)
-                        .font(.system(size: 24, weight: .semibold, design: .rounded))
-                        .monospacedDigit()
-                        .contentTransition(.opacity)
-                        .animateChange(.sample, for: (model.cpuUsage * 100).rounded())
-                }
-                .frame(width: 84, alignment: .leading)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("CPU 总占用")
-                .accessibilityValue(model.sample.cpu == nil ? "等待读数" : model.cpuLabel)
+        VStack(spacing: 8) {
+            HStack(spacing: 12) {
+                metric("CPU", value: model.cpuLabel)
                 if model.options.showsCores {
                     coreBars
                 } else {
@@ -177,58 +170,73 @@ private struct SystemMonitorView: View {
                         .animateChange(.sample, for: model.cpuUsage)
                 }
             }
-            Divider()
-            VStack(alignment: .leading, spacing: 7) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text("已用内存").font(.caption).foregroundStyle(.secondary)
-                    Spacer()
-                    Text(memoryLabel + " / " + Self.gb(model.memoryTotal) + " GB")
-                        .font(.system(size: 13, weight: .semibold, design: .rounded))
-                        .monospacedDigit()
-                        .contentTransition(.opacity)
-                        .animateChange(.sample, for: memoryLabel)
+            HStack(spacing: 12) {
+                metric("内存", value: model.memoryLabel)
+                memoryBar
+                Text(used + " / " + Self.gb(model.memoryTotal) + " GB")
+                    .font(.system(size: 12, weight: .medium, design: .rounded))
+                    .monospacedDigit().foregroundStyle(.white.opacity(0.8)).fixedSize()
+            }
+            .accessibilityElement(children: .combine)
+            if model.options.showsMemoryBreakdown {
+                HStack {
+                    legend("应用", model.sample.memory?.app, .mint)
+                    Spacer(minLength: 4)
+                    legend("联动", model.sample.memory?.wired, .cyan)
+                    Spacer(minLength: 4)
+                    legend("压缩", model.sample.memory?.compressed, .indigo)
                 }
-                GeometryReader { proxy in
-                    let scale = proxy.size.width / CGFloat(max(1, model.memoryTotal, model.memoryUsed))
-                    HStack(spacing: 0) {
-                        if model.options.showsMemoryBreakdown, let memory = model.sample.memory {
-                            Color.mint.frame(width: scale * CGFloat(memory.app))
-                            Color.cyan.frame(width: scale * CGFloat(memory.wired))
-                            Color.indigo.frame(width: scale * CGFloat(memory.compressed))
-                        } else {
-                            Color.mint.frame(width: min(proxy.size.width, scale * CGFloat(model.memoryUsed)))
-                        }
-                        Spacer(minLength: 0)
-                    }
-                }
-                .frame(height: 7)
-                .animateChange(.sample, for: model.sample.memory)
-                .background(.white.opacity(0.1))
-                .clipShape(Capsule())
-                .accessibilityHidden(true)
-                if model.options.showsMemoryBreakdown {
-                    HStack {
-                        legend("应用", model.sample.memory?.app, .mint)
-                        Spacer()
-                        legend("联动", model.sample.memory?.wired, .cyan)
-                        Spacer()
-                        legend("压缩", model.sample.memory?.compressed, .indigo)
-                    }
-                }
+                .lineLimit(1).minimumScaleFactor(0.9)
             }
         }
         .animateChange(.layout, for: model.options.showsCores)
         .animateChange(.layout, for: model.options.showsMemoryBreakdown)
     }
 
-    private var memoryLabel: String { model.sample.memory.map { Self.gb($0.used) } ?? "—" }
+    private var used: String { model.sample.memory.map { Self.gb($0.used) } ?? "—" }
+
+    private func metric(_ title: String, value: String) -> some View {
+        HStack(spacing: 4) {
+            Text(title).font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
+            Spacer(minLength: 0)
+            Text(value)
+                .font(.system(size: 18, weight: .semibold, design: .rounded))
+                .monospacedDigit().contentTransition(.opacity)
+                .animateChange(.sample, for: value)
+        }
+        .frame(width: 90)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title + " 占用")
+        .accessibilityValue(value == "—" ? "等待读数" : value)
+    }
+
+    private var memoryBar: some View {
+        GeometryReader { proxy in
+            let scale = proxy.size.width / CGFloat(max(1, model.memoryTotal, model.memoryUsed))
+            HStack(spacing: 0) {
+                if model.options.showsMemoryBreakdown, let memory = model.sample.memory {
+                    Color.mint.frame(width: scale * CGFloat(memory.app))
+                    Color.cyan.frame(width: scale * CGFloat(memory.wired))
+                    Color.indigo.frame(width: scale * CGFloat(memory.compressed))
+                } else {
+                    Color.mint.frame(width: scale * CGFloat(model.memoryUsed))
+                }
+                Spacer(minLength: 0)
+            }
+        }
+        .frame(height: 7)
+        .animateChange(.sample, for: model.sample.memory)
+        .background(.white.opacity(0.1))
+        .clipShape(Capsule())
+        .accessibilityHidden(true)
+    }
 
     private func legend(_ label: String, _ bytes: UInt64?, _ color: Color) -> some View {
         HStack(spacing: 4) {
             Circle().fill(color).frame(width: 6, height: 6)
-            Text(label + " " + (bytes.map { Self.gb($0) + " GB" } ?? "—")).monospacedDigit().foregroundStyle(.white.opacity(0.66))
+            Text(label + " " + (bytes.map { Self.gb($0) + " GB" } ?? "—")).monospacedDigit().foregroundStyle(.white.opacity(0.74))
         }
-        .font(.system(size: 10))
+        .font(.system(size: 11))
     }
 
     private var coreBars: some View {
@@ -241,14 +249,14 @@ private struct SystemMonitorView: View {
                     RoundedRectangle(cornerRadius: 3).fill(.white.opacity(0.085))
                     RoundedRectangle(cornerRadius: 3)
                         .fill(value > 0.85 ? Color.orange : Color.mint)
-                        .frame(height: max(2, 36 * min(max(value, 0), 1)))
+                        .frame(height: model.sample.cpu == nil ? 0 : max(1, 24 * value))
                 }
                 .accessibilityElement()
                 .accessibilityLabel("核心 \(i + 1)")
                 .accessibilityValue(model.sample.cpu == nil ? "等待读数" : value.formatted(.percent.precision(.fractionLength(0))))
             }
         }
-        .frame(height: 36)
+        .frame(height: 24)
         .animateChange(.sample, for: model.coreUsage)
     }
 }
@@ -266,11 +274,7 @@ private struct CompactMeter: View {
         .frame(width: 10, height: 12)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("CPU 与内存")
-        .accessibilityValue("CPU \(model.cpuLabel)，内存 \(memoryLabel)")
-    }
-
-    private var memoryLabel: String {
-        model.sample.memory == nil ? "—" : model.memoryFraction.formatted(.percent.precision(.fractionLength(0)))
+        .accessibilityValue("CPU \(model.cpuLabel)，内存 \(model.memoryLabel)")
     }
 
     private func bar(_ fraction: Double) -> some View {

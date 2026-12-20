@@ -18,10 +18,12 @@ protocol ModuleWithTemporaryWork: NotchModule {
     /// 只有停用会丢失当前工作时才提示。
     var disableWarning: String? { get }
     var quitWarning: String? { get }
+    var editorCloseWarning: String? { get }
 }
 
 extension ModuleWithTemporaryWork {
     var quitWarning: String? { nil }
+    var editorCloseWarning: String? { nil }
 }
 
 /// 工作区自行绘制完整窗口内容。只有用户主动打开的编辑窗口会分发按键。

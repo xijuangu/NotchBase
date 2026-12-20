@@ -270,6 +270,7 @@ final class MusicModule: ConfigurableModule, HostedModule, ModuleActionProviding
     }
 
     func panelVisibilityDidChange(isVisible: Bool) {
+        guard visible != (isVisible && active) else { return }
         visible = isVisible && active
         if !visible && connected { state = .connected(nil) }
         updatePolling()
@@ -336,14 +337,15 @@ final class MusicModule: ConfigurableModule, HostedModule, ModuleActionProviding
         polling = Task { [weak self, includingTrack = options.showsTrack] in
             while !Task.isCancelled {
                 do {
-                    let snapshot = try await session.read(includingTrack: includingTrack)
+                    let result = try await session.read(includingTrack: includingTrack)
                     guard !Task.isCancelled, let self else { return }
+                    let snapshot = includingTrack ? result : MusicPlayback(status: result.status)
                     if state != .connected(snapshot) { state = .connected(snapshot) }
                 } catch {
                     if !Task.isCancelled { self?.fail(error) }
                     return
                 }
-                try? await Task.sleep(for: .seconds(3))
+                try? await Task.sleep(for: .seconds(3), tolerance: .milliseconds(250))
             }
         }
     }
@@ -386,73 +388,70 @@ private struct MusicCard: View {
         return nil
     }
 
-    private var message: (String, String) {
+    private var connectionHint: String {
         switch model.state {
-        case .disconnected: return ("连接播放器", "仅控制已打开的播放器")
-        case .connecting: return ("正在连接…", "如有提示，请允许自动化")
-        case .failed(let failure): return failure.message
-        case .connected(nil): return ("已连接", "正在获取播放状态…")
-        case .connected(let value?):
-            if value.status == .stopped { return (value.status.rawValue, "在播放器中选一首歌") }
-            return (value.title ?? value.status.rawValue,
-                    value.artist ?? (value.title == nil ? model.options.player.title : value.status.rawValue))
+        case .connecting: "等待连接，如有提示请允许自动化"
+        case .failed(let failure): failure.message.0 + " · " + failure.message.1
+        default: "请先打开播放器，首次连接可能需要允许自动化"
         }
     }
 
     var body: some View {
-        VStack(spacing: 7) {
-            HStack(spacing: 6) {
-                HStack(spacing: 1) {
-                    ForEach(MusicPlayer.allCases, id: \.self) { player in
-                        let selected = model.options.player == player
-                        Button { model.options.player = player } label: {
-                            Text(player.title)
-                                .frame(width: 56, height: 21)
-                                .foregroundStyle(selected ? Color.white : .white.opacity(0.65))
-                                .background(.white.opacity(selected ? 0.15 : 0), in: Capsule())
-                                .contentShape(Capsule())
-                        }
-                        .buttonStyle(IslandPressStyle())
-                        .accessibilityAddTraits(selected ? .isSelected : [])
-                        .help(selected ? player.title : "切换到" + player.title + "，需重新连接")
+        Group {
+            if model.connected {
+                HStack(spacing: 9) {
+                    Image(systemName: playback?.status == .playing ? "waveform" : "music.note")
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(color)
+                        .frame(width: 32, height: 32)
+                        .background(color.opacity(0.14), in: RoundedRectangle(cornerRadius: 8))
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(verbatim: playback?.title ?? playback?.status.rawValue ?? "读取播放状态…")
+                            .font(.system(size: 13, weight: .semibold))
+                        Text(verbatim: [model.options.player.title, playback?.artist].compactMap { $0 }.joined(separator: " · "))
+                            .font(.system(size: 11)).foregroundStyle(.secondary)
                     }
-                }
-                .padding(2).background(.white.opacity(0.055), in: Capsule())
-                Spacer(minLength: 0)
-                if model.connected {
-                    if let playback, playback.title != nil {
-                        Text(playback.status.rawValue).foregroundStyle(color)
-                    } else {
-                        Text("已连接").foregroundStyle(color)
-                    }
-                    IconButton(systemName: "xmark", accessibilityLabel: "断开播放器", action: model.disconnect)
-                }
-            }
-            .font(.system(size: 11, weight: .medium))
-
-            HStack(spacing: 9) {
-                Image(systemName: playback?.status == .playing ? "waveform" : "music.note")
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(color)
-                    .frame(width: 32, height: 32)
-                    .background(color.opacity(0.14), in: RoundedRectangle(cornerRadius: 8))
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(verbatim: message.0).font(.system(size: 12, weight: .semibold))
-                    Text(verbatim: message.1).font(.system(size: 11)).foregroundStyle(.secondary)
-                }
-                .lineLimit(1).privacySensitive(model.connected)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                if model.connected {
+                    .lineLimit(1).privacySensitive()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityValue(playback?.title != nil ? playback?.status.rawValue ?? "" : "")
                     controls
-                } else if model.state == .connecting {
-                    NotchButton(title: "取消", action: model.disconnect)
-                } else {
-                    NotchButton(title: "连接", action: model.requestConnection)
+                    IconButton(systemName: "xmark", accessibilityLabel: "断开" + model.options.player.title, action: model.disconnect)
+                }
+                .frame(minHeight: 38)
+            } else {
+                VStack(alignment: .leading, spacing: 7) {
+                    HStack {
+                        HStack(spacing: 1) {
+                            ForEach(MusicPlayer.allCases, id: \.self) { player in
+                                let selected = model.options.player == player
+                                Button { model.options.player = player } label: {
+                                    Text(player.title).font(.system(size: 12, weight: .medium))
+                                        .frame(width: 66, height: 25)
+                                        .foregroundStyle(selected ? .white : .white.opacity(0.7))
+                                        .background(.white.opacity(selected ? 0.15 : 0), in: Capsule())
+                                        .contentShape(Capsule())
+                                }
+                                .buttonStyle(IslandPressStyle())
+                                .accessibilityAddTraits(selected ? .isSelected : [])
+                            }
+                        }
+                        .padding(2).background(.white.opacity(0.055), in: Capsule())
+                        .disabled(model.state == .connecting)
+                        Spacer()
+                        if model.state == .connecting {
+                            NotchButton(title: "取消", action: model.disconnect)
+                        } else if case .failed = model.state {
+                            NotchButton(title: "重试", action: model.requestConnection)
+                        } else {
+                            NotchButton(title: "连接", action: model.requestConnection)
+                        }
+                    }
+                    Text(connectionHint).font(.system(size: 11)).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .padding(.horizontal, 9).frame(minHeight: 52)
-            .background(color.opacity(0.055), in: RoundedRectangle(cornerRadius: 10))
         }
         .animateChange(.feedback, for: model.options.player)
         .animateChange(.feedback, for: model.state)
@@ -470,7 +469,7 @@ private struct MusicCard: View {
                 }
             }
         }
-        .disabled(model.sending)
+        .disabled(model.sending || playback == nil)
     }
 }
 
@@ -500,7 +499,7 @@ private struct MusicSettings: View {
                 }
             }
         }
-        Text("请先打开播放器，再从卡片或快捷操作连接。首次连接可能需要允许自动化。仅在卡片可见时读取播放信息，切换播放器、停用模块或退出后断开。")
+        Text("连接后仅在卡片可见时读取播放信息。切换播放器、停用或退出后需重新连接。")
             .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     }
 }

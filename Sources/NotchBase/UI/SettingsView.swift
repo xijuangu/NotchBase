@@ -61,13 +61,16 @@ struct SettingsView: View {
                     .help("展开并固定刘海面板，再点一次收起")
                 }
                 .padding(.horizontal, 28)
-                .padding(.top, 44)
-                .padding(.bottom, 22)
+                .padding(.top, 38)
+                .padding(.bottom, 14)
                 ZStack(alignment: .topLeading) {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 20) {
                             switch page {
                             case .modules:
+                                Text(openingHint)
+                                    .font(.callout).foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
                                 LayoutSettings(registry: registry, layout: pageLayout,
                                                pinned: session.isPinned, onPreviewPage: onPreviewPage)
                             case .notch: NotchSettings(settings: settings, registry: registry)
@@ -91,6 +94,14 @@ struct SettingsView: View {
         .toggleStyle(.switch)
         .frame(minWidth: 690, minHeight: 480)
         .ignoresSafeArea()
+    }
+
+    private var openingHint: String {
+        switch settings.hoverMode {
+        case .peek: "移到屏幕顶部中央。若出现紧凑提示，点按展开。用「…」排序或移除。"
+        case .expand: "鼠标移到屏幕顶部中央即可展开。用右侧的「…」排序或移除模块。"
+        case .off: "从菜单栏打开面板。用右侧的「…」排序或移除模块。"
+        }
     }
 
     private var sidebar: some View {
@@ -205,6 +216,7 @@ struct SettingsView: View {
                 Label("使用与扩展", systemImage: "book")
                 Spacer()
                 Link("使用指南", destination: URL(string: "https://github.com/xijuangu/NotchBase/blob/main/docs/USAGE.md")!)
+                Link("安装模块", destination: URL(string: "https://github.com/xijuangu/NotchBase/blob/main/docs/INSTALL-MODULES.md")!)
                 Link("开发模块", destination: URL(string: "https://github.com/xijuangu/NotchBase/blob/main/docs/MODULES.md")!)
             }
             Divider()

@@ -60,6 +60,15 @@ struct TextShelfChecks {
 
         shelf.activationDidChange(isActive: true)
         let session = shelf.sessionID!
+        precondition(shelf.disableWarning == nil && shelf.quitWarning == nil)
+        shelf.updateDraft(pending: true, in: session)
+        precondition(shelf.disableWarning != nil && shelf.quitWarning != nil)
+        precondition(shelf.editorCloseWarning != nil)
+        shelf.cancelDraft(in: UUID())
+        precondition(shelf.disableWarning != nil)
+        shelf.updateDraft(pending: false, in: session)
+        precondition(shelf.editorCloseWarning == nil)
+        precondition(shelf.disableWarning == nil)
         let snippet = "\n\tif let x = value {\r\n    print(x)\r\n}\n "
         precondition(!shelf.receiveText("") && !shelf.receiveText(" \t\r\n　"))
         let boundary = String(repeating: "é", count: TextShelfModule.maxBytes / 2)
@@ -75,9 +84,10 @@ struct TextShelfChecks {
         precondition(shelf.receiveText(snippet) && shelf.page == 0 && shelf.entries.count == 4)
         precondition(shelf.entries.first?.id == original && clipboard.writes.isEmpty)
         precondition(shelf.copy(original) && clipboard.writes[0].utf8.elementsEqual(snippet.utf8))
+        precondition(shelf.copiedID == original && shelf.quitWarning != nil)
         clipboard.writable = false
         precondition(!shelf.copy(original) && clipboard.writes.count == 1 && shelf.entries.count == 4)
-        precondition(shelf.feedback == "复制失败，请重试")
+        precondition(shelf.feedback == "复制失败，请重试" && shelf.copiedID == nil)
         shelf.panelVisibilityDidChange(isVisible: false)
         precondition(shelf.feedback == nil && shelf.entries.count == 4)
         clipboard.writable = true
@@ -87,6 +97,17 @@ struct TextShelfChecks {
         precondition(preferences.storage.isEmpty)
 
         shelf.clear()
+        precondition(shelf.receiveText(snippet))
+        let only = shelf.entries[0].id
+        shelf.remove(only)
+        precondition(shelf.entries.isEmpty && shelf.canUndo)
+        shelf.undoChange()
+        precondition(shelf.entries[0].id == only && shelf.entries[0].text.utf8.elementsEqual(snippet.utf8))
+        precondition(!shelf.canUndo && shelf.feedback == nil)
+        shelf.remove(only)
+        shelf.panelVisibilityDidChange(isVisible: false)
+        shelf.undoChange()
+        precondition(shelf.entries.isEmpty && preferences.storage.isEmpty)
         for index in 1...13 { precondition(shelf.receiveText("code \(index)")) }
         precondition(shelf.entries.count == 12 && shelf.entries.last?.text == "code 2")
         shelf.options.capacity = .small
@@ -94,8 +115,16 @@ struct TextShelfChecks {
         precondition(shelf.receiveText("code 4") && shelf.entries.count == 12)
         precondition(shelf.receiveText("code 14") && shelf.entries.count == 6)
         precondition(shelf.entries.prefix(2).map(\.text) == ["code 14", "code 4"])
+        precondition(shelf.canUndo)
+        shelf.undoChange()
+        precondition(shelf.entries.count == 12 && shelf.entries[0].text == "code 4")
+        precondition(shelf.receiveText("code 14"))
         shelf.movePage(forward: true)
         precondition(shelf.visibleEntries.count == 3 && shelf.page == 1)
+        let removed = shelf.visibleEntries.first!.id
+        shelf.remove(removed)
+        shelf.undoChange()
+        precondition(shelf.page == 1 && shelf.visibleEntries.first?.id == removed)
         for item in shelf.visibleEntries { shelf.remove(item.id) }
         precondition(shelf.entries.count == 3 && shelf.page == 0 && shelf.pageCount == 1)
         let reopened = TextShelfModule(defaults: preferences) { _ in fatalError("不能自动复制") }
@@ -139,13 +168,17 @@ struct TextShelfChecks {
         precondition(shelf.entries.first?.text == "最新文字")
         let staleActions = shelf.moduleActions
         let opens = host.titles.count
+        shelf.remove(shelf.entries[0].id)
+        precondition(shelf.canUndo)
         shelf.activationDidChange(isActive: false)
+        precondition(!shelf.canUndo && shelf.quitWarning == nil)
         precondition(shelf.entries.isEmpty && shelf.pageCount == 0 && shelf.feedback == nil)
         staleActions.forEach { $0.action() }
         precondition(host.titles.count == opens && clipboard.writes.count == 2 && !shelf.copy(latest))
         shelf.activationDidChange(isActive: true)
-        precondition(!shelf.saveDraft("过期草稿", replacing: nil, in: session))
+        shelf.updateDraft(pending: true, in: session)
+        precondition(shelf.quitWarning == nil && !shelf.saveDraft("过期草稿", replacing: nil, in: session))
         precondition(shelf.entries.isEmpty && preferences.storage.isEmpty)
-        print("文字暂存检查通过 · 缩进、字节上限、去重、分组、复制失败、编辑、偏好隔离与停用清理")
+        print("文字暂存检查通过 · 缩进、字节上限、去重、分组、复制失败、撤销、未存稿、编辑、偏好隔离与停用清理")
     }
 }

@@ -28,7 +28,8 @@ struct BuiltInChecks {
         checkTicks()
         try await checkSampling()
         checkFiles()
-        print("基础模块检查通过 · 0.3.2 配置、计数回绕、按需采样、快捷操作、批量去重、失效定位和仅保留临时引用")
+        checkShelfClear()
+        print("基础模块检查通过 · 0.3.2 配置、计数回绕、按需采样、快捷操作、批量去重、失效定位、清空确认和仅保留临时引用")
     }
 
     /// 固定 0.3.2 的偏好键与原始 JSON，避免新编码器和新解码器同时更名时漏检。
@@ -73,6 +74,7 @@ struct BuiltInChecks {
         monitor.restoreDefaults()
         precondition(defaults.entries.isEmpty)
         precondition(!monitor.isSampling && monitor.sample == SystemSample())
+        precondition(monitor.cpuLabel == "—" && monitor.memoryLabel == "—")
         let action = monitor.moduleActions[0]
         action.action()
         precondition(!monitor.options.showsCores && !monitor.isSampling)
@@ -99,11 +101,45 @@ struct BuiltInChecks {
         }
         precondition(!monitor.coreUsage.isEmpty && monitor.coreUsage.allSatisfy { (0...1).contains($0) })
         precondition((0...1).contains(monitor.cpuUsage) && (0...1).contains(monitor.memoryFraction))
-        precondition(monitor.memoryUsed > 0)
+        precondition(monitor.memoryUsed > 0 && monitor.memoryLabel != "—" && monitor.cpuLabel != "—")
         monitor.activationDidChange(isActive: false)
         let last = monitor.sample
         try await Task.sleep(for: .milliseconds(610))
         precondition(!monitor.isSampling && monitor.sample == last)
+    }
+
+    @MainActor
+    private static func checkShelfClear() {
+        let shelf = FileShelfModule(defaults: CheckDefaults())
+        let base = URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
+        let files = ["A", "B", "C", "D"].map { base.appendingPathComponent($0, isDirectory: false) }
+        precondition(shelf.receiveFiles(files))
+        shelf.requestClear()
+        precondition(shelf.confirmingClear && shelf.files == files)
+        // 新投放、翻页、失效反馈和收起会废弃此前的确认，旧按钮不能清空新列表。
+        precondition(shelf.receiveFiles([files[0]]))
+        shelf.confirmClear()
+        precondition(!shelf.confirmingClear && shelf.files == files)
+        shelf.requestClear()
+        shelf.movePage(forward: true)
+        precondition(!shelf.confirmingClear)
+        shelf.requestClear()
+        shelf.reportMissingFile(files[0])
+        precondition(!shelf.confirmingClear && shelf.page == 0)
+        shelf.requestClear()
+        shelf.panelVisibilityDidChange(isVisible: false)
+        precondition(!shelf.confirmingClear && shelf.files == files)
+        shelf.requestClear()
+        shelf.activationDidChange(isActive: false)
+        precondition(!shelf.confirmingClear && shelf.files == files)
+        shelf.activationDidChange(isActive: true)
+        shelf.requestClear()
+        shelf.cancelClear()
+        shelf.confirmClear()
+        precondition(shelf.files == files)
+        shelf.requestClear()
+        shelf.confirmClear()
+        precondition(!shelf.confirmingClear && shelf.files.isEmpty && shelf.unavailable == nil)
     }
 
     @MainActor

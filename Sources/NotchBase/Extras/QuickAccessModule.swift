@@ -175,6 +175,19 @@ final class QuickAccessModule: ConfigurableModule, ModuleActionProviding, Hosted
         }
     }
 
+    func moveToFront(_ id: UUID) {
+        guard active, let index = entries.firstIndex(where: { $0.id == id }), index > 0 else { return }
+        var reordered = entries
+        reordered.insert(reordered.remove(at: index), at: 0)
+        entries = reordered
+        page = 0
+        saveEntries()
+    }
+
+    func openHint(_ entry: Entry) -> String {
+        "打开 " + (options.showsFolder ? entry.url.path : entry.name)
+    }
+
     func remove(_ id: UUID) {
         guard active, let index = entries.firstIndex(where: { $0.id == id }) else { return }
         entries.remove(at: index)
@@ -188,7 +201,7 @@ final class QuickAccessModule: ConfigurableModule, ModuleActionProviding, Hosted
         guard active, let index = entries.firstIndex(where: { $0.id == id }) else { return }
         let url = entries[index].url
         if !workspace.exists(url) {
-            warnings[id] = "找不到原件，请重试或移除后重新添加"
+            warnings[id] = "原件暂不可用，点按重试"
         } else if inFinder {
             warnings.removeValue(forKey: id)
             workspace.reveal(url)
@@ -197,7 +210,7 @@ final class QuickAccessModule: ConfigurableModule, ModuleActionProviding, Hosted
             warnings.removeValue(forKey: id)
             return
         } else {
-            warnings[id] = "未能打开，请在访达中检查"
+            warnings[id] = "打开失败，可在访达中查看"
         }
         page = index / pageSize
         host?.reveal(for: .seconds(4))
@@ -208,24 +221,24 @@ private struct QuickAccessCard: View {
     @ObservedObject var model: QuickAccessModule
 
     var body: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: 5) {
             if model.entries.isEmpty {
                 HStack(spacing: 10) {
-                    Image(systemName: "star.square.fill").font(.system(size: 22))
+                    Image(systemName: "star.fill").font(.system(size: 16, weight: .medium))
                         .foregroundStyle(.mint).accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 3) {
                         Text("选择应用、文件或文件夹").font(.system(size: 12, weight: .medium))
-                        Text("入口仅保存在这台 Mac 上").font(.system(size: 11)).foregroundStyle(.secondary)
+                        Text("只在这台 Mac 上保留入口").font(.system(size: 11)).foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 0)
                     NotchButton(title: "添加入口", action: model.choose)
                 }
-                .padding(.horizontal, 12).frame(minHeight: 60)
-                .background(.mint.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
+                .padding(.horizontal, 12).frame(minHeight: 58)
+                .background(.mint.opacity(0.045), in: RoundedRectangle(cornerRadius: 10))
             } else {
                 ForEach(model.visible) { entry in row(entry).transition(.opacity) }
                 HStack(spacing: 7) {
-                    NotchButton(title: "添加入口", action: model.choose)
+                    IconButton(systemName: "plus", accessibilityLabel: "添加入口", action: model.choose)
                     Text("\(model.entries.count) 项").foregroundStyle(.secondary)
                     Spacer()
                     if model.pageCount > 1 {
@@ -233,13 +246,15 @@ private struct QuickAccessCard: View {
                             model.movePage(forward: false)
                         }
                         Text("\(model.page + 1) / \(model.pageCount)")
-                            .accessibilityLabel("第 \(model.page + 1) 组，共 \(model.pageCount) 组")
+                            .accessibilityLabel("入口分组")
+                            .accessibilityValue("第 \(model.page + 1) 组，共 \(model.pageCount) 组")
+                            .accessibilityAdjustableAction { model.movePage(forward: $0 == .increment) }
                         IconButton(systemName: "chevron.right", accessibilityLabel: "下一组入口") {
                             model.movePage(forward: true)
                         }
                     }
                 }
-                .font(.system(size: 11, weight: .medium)).monospacedDigit()
+                .frame(height: 24).font(.system(size: 11, weight: .medium)).monospacedDigit()
             }
         }
         .animateChange(.layout, for: model.visible)
@@ -261,9 +276,9 @@ private struct QuickAccessCard: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(entry.name).font(.system(size: 12, weight: .medium))
                         if let warning {
-                            Text(warning).font(.system(size: 10)).foregroundStyle(.orange)
+                            Text(warning).font(.system(size: 11)).foregroundStyle(.orange)
                         } else if model.options.showsFolder {
-                            Text(entry.folder).font(.system(size: 10)).foregroundStyle(.secondary)
+                            Text(entry.folder).font(.system(size: 11)).foregroundStyle(.secondary)
                         }
                     }
                     .lineLimit(1).truncationMode(.middle)
@@ -272,17 +287,23 @@ private struct QuickAccessCard: View {
                 .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading).contentShape(Rectangle())
             }
             .buttonStyle(IslandPressStyle())
-            .help("打开 " + entry.url.path)
+            .help(model.openHint(entry)).privacySensitive()
             .accessibilityLabel("打开 " + name).accessibilityValue(warning ?? "")
-            IconButton(systemName: "folder", accessibilityLabel: "在访达中显示 " + name) {
-                model.open(entry.id, inFinder: true)
+            Menu {
+                Button("在访达中显示") { model.open(entry.id, inFinder: true) }
+                if model.entries.first?.id != entry.id {
+                    Button("移到最前") { model.moveToFront(entry.id) }
+                }
+                Divider()
+                Button("移除入口，保留原件") { model.remove(entry.id) }
+            } label: {
+                Image(systemName: "ellipsis").frame(width: 24, height: 24)
             }
-            IconButton(systemName: "xmark", accessibilityLabel: "移除入口并保留原件 " + name) {
-                model.remove(entry.id)
-            }
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).frame(width: 24, height: 24)
+            .help("在访达中显示、排序或移除入口").accessibilityLabel(name + " 的更多操作")
         }
-        .padding(.horizontal, 8).padding(.vertical, 4)
-        .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
+        .padding(.horizontal, 8).padding(.vertical, 3)
+        .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 9))
     }
 }
 
@@ -299,7 +320,7 @@ private struct QuickAccessSettings: View {
                 PreferenceToggle("在快捷操作中列出前 6 个入口", isOn: $model.options.showsShortcuts)
             }
         }
-        Text("再次选择同一路径可将入口置顶。停用和恢复默认设置会保留本机列表，移除入口不会删除原件。")
+        Text("点入口旁的「…」可在访达中显示、移到最前或移除。停用和恢复默认设置会保留本机列表，移除入口会保留原件。")
             .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     }
 }

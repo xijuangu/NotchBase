@@ -38,10 +38,10 @@
 ```bash
 ./scripts/package_release.sh
 python3 Tests/ReleaseChecks.py
-(cd build/release && shasum -a 256 -c NotchBase-v1.5.0-macOS-arm64-adhoc.zip.sha256)
+(cd build/release && shasum -a 256 -c NotchBase-v1.6.0-macOS-arm64-adhoc.zip.sha256)
 ```
 
-以上校验命令使用 1.5.0 Apple Silicon 文件名。脚本从应用读取架构，只接受与源码、版本、图标、资源和许可匹配的标准构建。`Contents/Resources/Source.sha256` 是构建输入摘要，覆盖标准应用与 SDK 的 Swift 源码、根清单、应用元数据、图标及构建脚本。改动这些输入后必须重新构建。
+以上校验命令使用 1.6.0 Apple Silicon 文件名。脚本从应用读取架构，只接受与源码、版本、图标、资源和许可匹配的标准构建。`Contents/Resources/Source.sha256` 是构建输入摘要，覆盖标准应用与 SDK 的 Swift 源码、根清单、应用元数据、图标及构建脚本。改动这些输入后必须重新构建。
 
 发布 ZIP 含标准应用、`LICENSE`、`NOTICE` 和 `THIRD_PARTY_NOTICES.txt`。同名 `.sha256` 对应这一次生成的 ZIP。重新封装、重签和公证后应以最终文件的校验值为准。`build/NotchBase.zip` 是构建副本，正式交付选用 `build/release/` 中的文件。
 
@@ -57,7 +57,7 @@ python3 Tests/ReleaseChecks.py
 export NOTCHBASE_SIGN_IDENTITY='Developer ID Application: Example Name (TEAMID)'
 export NOTCHBASE_NOTARY_PROFILE='existing-notary-profile'
 ./scripts/package_release.sh --notarize
-(cd build/release && shasum -a 256 -c NotchBase-v1.5.0-macOS-arm64-notarized.zip.sha256)
+(cd build/release && shasum -a 256 -c NotchBase-v1.6.0-macOS-arm64-notarized.zip.sha256)
 ```
 
 1. 脚本核对标准构建，复制到项目内的临时目录。仅对副本开启强化运行时，使用 [App/NotchBase.entitlements](../App/NotchBase.entitlements) 声明日历与 Apple Events 能力，使用时间戳正式签名，运行 `codesign --verify --deep --strict`。
@@ -67,18 +67,27 @@ export NOTCHBASE_NOTARY_PROFILE='existing-notary-profile'
 
 ## 性能基线
 
-[探针源码](../Tests/PerformanceProbe.swift)仅覆盖两张默认卡片。以下是 1.1.0 在 Apple Silicon、macOS 26.7、Swift 6.3.3、`-O` 下的一次运行记录。CPU 时间是该进程在观察区间消耗的用户及系统时间之和。RSS 包含 Swift 运行时。计数来自监控模块实际发布的快照。
+[探针源码](../Tests/PerformanceProbe.swift)仅覆盖两张默认卡片。以下是 1.6.0 在 Apple Silicon、macOS 26.7、Swift 6.3.3、`-O` 下的一次运行记录。CPU 时间是该进程在观察区间消耗的用户及系统时间之和。RSS 包含 Swift 运行时。计数来自监控模块实际发布的快照。
 
 | 阶段 | 观察时长（秒） | CPU 时间（秒） | RSS 起止（MiB） | 发布次数 |
 | --- | ---: | ---: | ---: | ---: |
-| 全部停用 | 2.107 | 0.000445 | 8.78 → 8.95 | 0 |
-| 启用但隐藏 | 2.129 | 0.000318 | 9.00 → 9.00 | 0 |
-| 两张可见 | 2.122 | 0.001440 | 9.12 → 9.23 | 3 |
-| 收起后 | 2.134 | 0.000341 | 9.23 → 9.25 | 0 |
+| 全部停用 | 2.110 | 0.000458 | 8.80 → 8.97 | 0 |
+| 启用但隐藏 | 2.130 | 0.000232 | 9.03 → 9.03 | 0 |
+| 两张可见 | 2.133 | 0.001423 | 9.22 → 9.25 | 3 |
+| 收起后 | 2.128 | 0.000296 | 9.27 → 9.28 | 0 |
 
-预热一次后取 7 轮中位数。选择投放目标 10,000 次耗时 10.521 ms。2,000 个合成文件地址去重为 1,000 条并清空耗时 7.204 ms。两项均为内存操作，不读取文件内容。
+预热一次后取 7 轮中位数。选择投放目标 10,000 次耗时 10.962 ms。2,000 个合成文件地址去重为 1,000 条并清空耗时 7.265 ms。两项均为内存操作，不读取文件内容。
 
 探针的回归条件是隐藏和停用阶段无采样发布，可见时有更新，最后采样任务已停止。短时数据不能推算整机应用的内存、长期能耗、动画帧率或访达拖动延迟。检查这些指标需在目标机器上记录完整应用。
+
+## 1.6.0 验证范围
+
+构建号 13，使用 Swift 6 的 `swiftc` 路径构建 Apple Silicon 标准版和个人版。标准 ZIP 采用本机临时签名，未经 Apple 公证。检查源码摘要、架构、签名、权限、许可、文件清单、个人扩展隔离和 SHA-256。
+
+- 模拟升级、关闭、移除九张卡片、重建注册表、逆序添加、排序及分页恢复。检查移除后不再构造实例，旧菜单与宿主失效，重名扩展无法占用随附模块 ID。
+- 对照卡片和快捷操作检查计时、未存文字、暂存撤销、文件清空确认与隐藏路径。使用模拟日程、播放器、供电、时间和文件数据，无需授予真实权限。使用示例源码单独验证个人版接入步骤。
+- 真实 AppKit 测试窗口覆盖菜单状态、投放层级、单项和批量拖出命中、快速开合、分页和窗口回收。拖放回调与菜单跟踪通知由测试程序发送。用独立 zsh 会话回归既有终端功能。
+- 离屏视图检查浅色和深色设置、最窄布局、空列表及卡片。未覆盖访达物理鼠标跨应用操作、VoiceOver 全流程、真实授权、外接屏插拔、最低版本系统和另一台 Mac 的首次安装。
 
 ## 1.5.0 验证范围
 

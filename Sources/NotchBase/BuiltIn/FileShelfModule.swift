@@ -20,6 +20,7 @@ final class FileShelfModule: FileDropReceiving, ConfigurableModule, ModuleAction
     @Published private(set) var files: [URL] = []
     @Published private(set) var page = 0
     @Published private(set) var unavailable: URL?
+    @Published private(set) var confirmingClear = false
     private let pageSize = 3
     private weak var host: (any ModuleHost)?
     private var chooser: NSOpenPanel?
@@ -47,6 +48,7 @@ final class FileShelfModule: FileDropReceiving, ConfigurableModule, ModuleAction
     func receiveFiles(_ urls: [URL]) -> Bool {
         let incoming = FileTransfer.localURLs(urls)
         guard !incoming.isEmpty else { return false }
+        cancelClear()
         // 只规范化新地址。大批量重复投放时无需再次转换整份列表。
         let paths = Set(incoming.map(\.path))
         if !files.starts(with: incoming) {
@@ -60,24 +62,43 @@ final class FileShelfModule: FileDropReceiving, ConfigurableModule, ModuleAction
 
     func movePage(forward: Bool) {
         guard pageCount > 1 else { return }
+        cancelClear()
         page = (page + (forward ? 1 : pageCount - 1)) % pageCount
     }
 
     func remove(_ urls: [URL]) {
         let paths = Set(urls.map(\.path))
         guard !paths.isEmpty else { return }
+        cancelClear()
         files.removeAll { paths.contains($0.path) }
         if let unavailable, paths.contains(unavailable.path) { self.unavailable = nil }
         if page >= pageCount { page = max(0, pageCount - 1) }
     }
 
+    // 在卡片内确认，不让悬停面板弹出抢键盘焦点的对话框。
+    func requestClear() {
+        guard files.count > 1 else { return }
+        confirmingClear = true
+    }
+
+    func cancelClear() {
+        if confirmingClear { confirmingClear = false }
+    }
+
+    func confirmClear() {
+        guard confirmingClear else { return }
+        clear()
+    }
+
     func clear() {
+        cancelClear()
         files.removeAll()
         unavailable = nil
         page = 0
     }
 
     func finishDrag(_ urls: [URL], copied: Bool) {
+        cancelClear()
         guard copied else { return }
         if options.removeAfterDrag {
             remove(urls)
@@ -89,6 +110,7 @@ final class FileShelfModule: FileDropReceiving, ConfigurableModule, ModuleAction
     /// 批量拖出失败时定位首个不可用项，交由用户决定重新连接卷、移除或重投。
     func reportMissingFile(_ url: URL) {
         guard let index = files.firstIndex(where: { $0.path == url.path }) else { return }
+        cancelClear()
         unavailable = files[index]
         page = index / pageSize
     }
@@ -125,8 +147,13 @@ final class FileShelfModule: FileDropReceiving, ConfigurableModule, ModuleAction
         if receiveFiles(urls) { host?.reveal(for: .seconds(3)) }
     }
 
+    func panelVisibilityDidChange(isVisible: Bool) {
+        if !isVisible { cancelClear() }
+    }
+
     func activationDidChange(isActive: Bool) {
         guard !isActive else { return }
+        cancelClear()
         let panel = chooser
         chooser = nil
         panel?.cancel(nil)

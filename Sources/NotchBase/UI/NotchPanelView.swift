@@ -93,7 +93,7 @@ struct NotchPanelView: View {
     private var cards: some View {
         if modules.isEmpty {
             EmptyStateView(hasOtherPages: !registry.enabledModules.isEmpty,
-                           hasRegisteredModules: !registry.modules.isEmpty, onOpenSettings: onOpenSettings)
+                           hasRegisteredModules: !registry.modules.isEmpty || !registry.removedBundles.isEmpty, onOpenSettings: onOpenSettings)
         } else {
             VStack(spacing: 8) {
                 ForEach(modules, id: \.id) { module in ModuleCardView(module: module).id(module.id) }

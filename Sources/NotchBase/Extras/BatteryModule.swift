@@ -60,15 +60,21 @@ enum BatterySnapshot: Equatable {
 
 @MainActor
 protocol BatterySource: AnyObject {
+    var updatesAutomatically: Bool { get }
     func read() -> BatterySnapshot
     func observe(_ changed: @escaping @MainActor @Sendable () -> Void)
     func stop()
+}
+
+extension BatterySource {
+    var updatesAutomatically: Bool { true }
 }
 
 /// IOKit 提供的电源变化事件。订阅失败时仍可在卡片中手动刷新。
 @MainActor
 private final class IOKitBatterySource: BatterySource {
     private var token: Int32?
+    var updatesAutomatically: Bool { token != nil }
 
     func read() -> BatterySnapshot {
         guard let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
@@ -174,22 +180,35 @@ final class BatteryModule: ConfigurableModule, ModuleActionProviding, HostedModu
         }]
     }
 
+    var needsRefresh: Bool {
+        switch snapshot {
+        case .absent: return false
+        case .unavailable: return true
+        case .reading(let reading): return reading.percent == nil || !source.updatesAutomatically
+        }
+    }
+
     var low: Bool {
         guard case let .reading(reading) = snapshot, let percent = reading.percent else { return false }
-        return percent <= options.lowLevel.rawValue && reading.supply == .battery && reading.charge != .charging
+        return percent <= options.lowLevel.rawValue && reading.supply == .battery && reading.charge != .charging && reading.charge != .full
     }
 
     var status: String {
         switch snapshot {
         case .absent: return "未检测到内置电池"
-        case .unavailable: return "暂时无法读取电池状态"
-        case .reading(let info): return info.supply.rawValue + " · " + (low ? "电量低" : info.charge.rawValue)
+        case .unavailable: return "暂时无法读取电量"
+        case .reading(let info):
+            if info.percent == nil { return info.supply == .unknown ? "暂时无法读取电量" : info.supply.rawValue + " · 电量未知" }
+            if low { return "电量低" }
+            if info.charge == .draining || info.charge == .unknown { return info.supply.rawValue }
+            if info.supply == .unknown { return info.charge.rawValue }
+            return info.supply.rawValue + " · " + info.charge.rawValue
         }
     }
 
     var estimate: String? {
         guard options.showsEstimate, case let .reading(info) = snapshot else { return nil }
-        if info.percent == nil { return "系统未提供电量读数" }
+        guard info.percent != nil else { return nil }
         guard info.charge == .charging || info.charge == .draining else { return nil }
         guard let minutes = info.minutes else { return "暂无时间估算" }
         let hours = minutes / 60
@@ -211,30 +230,37 @@ private struct BatteryCard: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            if case let .reading(info) = model.snapshot {
-                Text(info.percent.map { "\($0)%" } ?? "—")
-                    .font(.system(size: 25, weight: .semibold, design: .rounded)).monospacedDigit()
-                    .foregroundStyle(model.tint)
-                    .frame(width: 82, alignment: .leading)
-                    .accessibilityLabel(info.percent.map { "电量 \($0)%" } ?? "电量未知")
+            if case let .reading(info) = model.snapshot, let percent = info.percent {
+                Text("\(percent)%")
+                    .font(.system(size: 24, weight: .semibold, design: .rounded)).monospacedDigit()
+                    .foregroundStyle(model.tint).fixedSize()
+                    .accessibilityLabel("电量 \(percent)%")
+                VStack(spacing: 7) {
+                    HStack(spacing: 4) {
+                        Text(model.status).font(.system(size: 12, weight: .medium))
+                        Spacer(minLength: 0)
+                        if let estimate = model.estimate {
+                            Text(estimate).font(.system(size: 11)).foregroundStyle(.secondary)
+                        }
+                    }
+                    GeometryReader { proxy in
+                        Capsule().fill(.white.opacity(0.12))
+                            .overlay(alignment: .leading) {
+                                Capsule().fill(model.tint).frame(width: proxy.size.width * CGFloat(percent) / 100)
+                            }
+                    }
+                    .frame(height: 4).accessibilityHidden(true)
+                }
             } else {
-                Image(systemName: "powerplug").font(.system(size: 20)).foregroundStyle(.secondary)
-                    .frame(width: 34).accessibilityHidden(true)
+                Text(model.status)
+                    .font(.system(size: 12)).foregroundStyle(.secondary)
+                Spacer(minLength: 0)
             }
-            VStack(alignment: .leading, spacing: 6) {
-                Text(model.status).font(.system(size: 12, weight: .medium))
-                if case let .reading(info) = model.snapshot, let percent = info.percent {
-                    ProgressView(value: Double(percent), total: 100).tint(model.tint)
-                        .controlSize(.small).accessibilityHidden(true)
-                }
-                if let estimate = model.estimate {
-                    Text(estimate).font(.system(size: 10)).foregroundStyle(.secondary)
-                }
+            if model.needsRefresh {
+                IconButton(systemName: "arrow.clockwise", accessibilityLabel: "刷新电池状态", action: model.refresh)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            IconButton(systemName: "arrow.clockwise", accessibilityLabel: "刷新电池状态", action: model.refresh)
         }
-        .frame(minHeight: 50)
+        .frame(minHeight: 34)
         .animateChange(.sample, for: model.snapshot)
         .animateChange(.layout, for: model.options.showsEstimate)
     }
@@ -283,7 +309,7 @@ private struct BatterySettings: View {
             Divider()
             PreferenceRow { PreferenceToggle("显示系统估算时间", isOn: $model.options.showsEstimate) }
         }
-        Text("只在卡片或紧凑指示可见时读取内置电池。低电量标记只改变面板显示，不发送通知。")
+        Text("仅在卡片或紧凑指示可见时更新。低电量时显示橙色，不发通知。")
             .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     }
 }

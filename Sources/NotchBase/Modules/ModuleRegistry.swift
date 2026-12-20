@@ -4,6 +4,7 @@ import Foundation
 @MainActor
 final class ModuleRegistry: ObservableObject {
     private enum Key {
+        static let removed = "modules.removed"
         static let order = "modules.order"
         static let enabledOverrides = "modules.enabledOverrides"
     }
@@ -13,6 +14,16 @@ final class ModuleRegistry: ObservableObject {
     /// 已启用模块的 id。
     @Published private(set) var enabledIDs: Set<String> = []
 
+    /// 随应用交付的模块保留构造方法，移除后只保留名称和标识，不再持有实例。
+    struct BundleEntry: Identifiable {
+        let id: String
+        let title: String
+        fileprivate let make: @MainActor () -> any NotchModule
+    }
+    private var catalog: [BundleEntry] = []
+    private var removed: Set<String>
+    var removedBundles: [BundleEntry] { catalog.filter { removed.contains($0.id) } }
+    var didChangeInstallation: (() -> Void)?
     var didDisable: ((String) -> Void)?
     private var order: [String]
     private var presentedIDs: Set<String> = []
@@ -21,6 +32,7 @@ final class ModuleRegistry: ObservableObject {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        removed = Set(defaults.stringArray(forKey: Key.removed) ?? [])
         var seen: Set<String> = []
         self.order = (defaults.stringArray(forKey: Key.order) ?? []).filter {
             !$0.isEmpty && seen.insert($0).inserted
@@ -33,8 +45,51 @@ final class ModuleRegistry: ObservableObject {
         modules.filter { enabledIDs.contains($0.id) }
     }
 
+    func bundle(_ id: String, _ title: String, make: @escaping @MainActor () -> any NotchModule) {
+        guard !catalog.contains(where: { $0.id == id }), !modules.contains(where: { $0.id == id }) else { return }
+        catalog.append(BundleEntry(id: id, title: title, make: make))
+        guard !removed.contains(id) else { return }
+        let module = make()
+        precondition(module.id == id && module.title == title)
+        _ = install(module)
+    }
+
+    func canRemove(_ module: any NotchModule) -> Bool {
+        modules.contains { $0 === module } && catalog.contains { $0.id == module.id }
+    }
+
+    @discardableResult
+    func remove(_ module: any NotchModule) -> Bool {
+        guard canRemove(module) else { return false }
+        saveOrder()
+        setEnabled(false, for: module)
+        presentedIDs.remove(module.id)
+        removed.insert(module.id)
+        defaults.set(removed.sorted(), forKey: Key.removed)
+        modules.removeAll { $0 === module }
+        didChangeInstallation?()
+        return true
+    }
+
+    @discardableResult
+    func restore(_ id: String) -> Bool {
+        guard let entry = removedBundles.first(where: { $0.id == id }) else { return false }
+        let module = entry.make()
+        guard module.id == id, !modules.contains(where: { $0.id == id }) else { return false }
+        removed.remove(id)
+        defaults.set(removed.sorted(), forKey: Key.removed)
+        enabledOverrides[id] = true
+        defaults.set(enabledOverrides, forKey: Key.enabledOverrides)
+        return install(module)
+    }
+
     @discardableResult
     func register(_ module: any NotchModule) -> Bool {
+        guard !catalog.contains(where: { $0.id == module.id }) else { return false }
+        return install(module)
+    }
+
+    private func install(_ module: any NotchModule) -> Bool {
         guard !module.id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               !modules.contains(where: { $0.id == module.id }) else { return false }
         if let rank = order.firstIndex(of: module.id) {
@@ -44,12 +99,13 @@ final class ModuleRegistry: ObservableObject {
             modules.append(module)
         }
         refreshEnabledIDs()
+        didChangeInstallation?()
         updateActivation(of: module)
         return true
     }
 
     func isEnabled(_ module: any NotchModule) -> Bool {
-        enabledOverrides[module.id] ?? module.isEnabledByDefault
+        enabledIDs.contains(module.id) && modules.contains { $0 === module }
     }
 
     func setEnabled(_ enabled: Bool, for module: any NotchModule) {
@@ -77,7 +133,11 @@ final class ModuleRegistry: ObservableObject {
         guard let i = positions.firstIndex(where: { modules[$0] === module }),
               delta == 1 || delta == -1, positions.indices.contains(i + delta) else { return }
         modules.swapAt(positions[i], positions[i + delta])
-        // 标准版看不到某些个人扩展，调整排序时保留这些扩展的原位置。
+        saveOrder()
+    }
+
+    private func saveOrder() {
+        // 为已移除的模块和暂时不可见的个人扩展保留原位置。
         let known = Set(modules.map(\.id))
         var reordered = modules.map(\.id).makeIterator()
         order = order.map { known.contains($0) ? (reordered.next() ?? $0) : $0 }
@@ -106,6 +166,6 @@ final class ModuleRegistry: ObservableObject {
     }
 
     private func refreshEnabledIDs() {
-        enabledIDs = Set(modules.filter(isEnabled).map(\.id))
+        enabledIDs = Set(modules.filter { enabledOverrides[$0.id] ?? $0.isEnabledByDefault }.map(\.id))
     }
 }

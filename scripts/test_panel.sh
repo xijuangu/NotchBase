@@ -15,8 +15,8 @@ else
     exit 1
 fi
 swiftc -swift-version 6 -target "$(uname -m)-apple-macos14.0" "${library[@]}" \
-    Sources/NotchBase/Core/*.swift Sources/NotchBase/App/AppSettings.swift \
-    Sources/NotchBase/Modules/{ModuleSettings,NotchModule,ModuleRegistry,PageLayout}.swift \
+    Sources/NotchBase/Core/*.swift Sources/NotchBase/App/{AppSettings,ModuleEditor,StatusItemController}.swift \
+    Sources/NotchBase/Modules/{ModuleSettings,NotchModule,ModuleRegistry,ModuleRuntime,PageLayout}.swift \
     Sources/NotchBase/BuiltIn/*.swift \
     Sources/NotchBase/UI/{CompactSlotView,EmptyStateView,IconButton,NotchMark,NotchButton,ModuleCardView,NotchPanelView,PanelFileDrop,PreferenceControls,FileDragHandle}.swift \
     Tests/{TestDrag,PanelChecks}.swift -o build/checks/panel-checks

@@ -1,59 +1,79 @@
 # NotchBase
 
-**高度可定制的高性能 macOS 刘海面板底座**
+**把常用工具放到 Mac 屏幕顶端，伸手就能用。**
 
-把指针移到屏幕顶部，就能看到你选的状态和卡片。小到刘海两侧各显示什么，大到跨屏唤起、分页和模块的独立偏好，都可以自己决定。开发者用 SwiftUI 写卡片，窗口、动画、布局、拖放和生命周期由 NotchBase 统一管理。
+从访达拖来几份文件，切到邮件再一起拖出去。等编译时看一眼各个核心，写完代码顺手开一轮专注。用完移开指针，面板就收起来，键盘焦点留在原来的窗口。
 
-**1.5.0** · macOS 14+ · Swift 6 · SwiftUI + AppKit · [Apache-2.0](LICENSE)
+NotchBase 是用 SwiftUI 和 AppKit 构建的**高性能、可定制的 macOS 刘海面板底座**。九个随附模块，默认只开两个。你可以全部换掉，也可以用 SwiftUI 写自己的卡片。无刘海的 Mac 和外接显示器也能用。
 
-[上手与升级](docs/USAGE.md) · [可选模块](docs/EXTRAS.md) · [多显示器](docs/DISPLAYS.md) · [模块开发](docs/MODULES.md) · [架构](docs/ARCHITECTURE.md) · [测试与分发](docs/RELEASING.md) · [路线图](docs/ROADMAP.md)
+[**下载 v1.6.0 标准版**](https://github.com/xijuangu/NotchBase/releases/download/v1.6.0/NotchBase-v1.6.0-macOS-arm64-adhoc.zip) · [SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v1.6.0/NotchBase-v1.6.0-macOS-arm64-adhoc.zip.sha256) · [上手与升级](docs/USAGE.md) · [安装别人分享的模块](docs/INSTALL-MODULES.md) · [开发模块](docs/MODULES.md)
 
-<p align="center">
-  <img src="docs/notchbase-default.png" width="412" alt="展开的默认面板，上方为 CPU 与内存，下方为文件中转">
-</p>
-
-## 从两张卡片开始
-
-首次启动默认开启两个基础模块。可以分别设置、移动或关闭，也可以全部换成自己的模块。升级时保留已保存的开关。
-
-| 基础模块 | 可以做什么 |
-| --- | --- |
-| [CPU 与内存](Sources/NotchBase/BuiltIn/SystemMonitorModule.swift) | 查看总负载、核心占用和内存构成。刷新间隔可调，卡片和紧凑指示都隐藏后暂停采样。 |
-| [文件中转](Sources/NotchBase/BuiltIn/FileShelfModule.swift) | 拖入文件或文件夹，再单独或批量拖到另一个应用。仅在内存里暂存引用，退出后清空列表，原件保留。 |
-
-## 按需添加
-
-打开「设置 → 模块与页面 → 可添加」，启用需要的卡片。七个[可选模块](docs/EXTRAS.md)都有独立设置，首次启动时全部关闭。
-
-- **项目终端、常用入口、文字暂存**　从刘海回到仍在运行的 zsh 会话，打开常用项目，或在窗口之间带走一段保留缩进的代码。
-- **专注计时、电池状态、日历日程、音乐控制**　安排下一轮专注，查看续航，浏览月历，按需连接日程或已运行的播放器。
+macOS 14+ · Apple Silicon (arm64) · 临时签名，未经 Apple 公证 · [Apache-2.0](LICENSE)
 
 <p align="center">
-  <img src="docs/notchbase-modules.png" width="800" alt="七张可选卡片的外观示例，使用演示数据">
+  <img src="docs/showcase/notchbase-files.png" width="412" alt="NotchBase 默认面板，上方查看 CPU 与内存，下方可将 3 项文件一起拖出">
 </p>
 
-上图将卡片并排展示，使用演示数据。实际面板按你的排序和分页显示。[项目终端](docs/TERMINAL.md)按 ⌘K 就能找回命令、标签和工作区。选中命令后先填到空提示符，检查后再执行。按 ⌘W 收起窗口，随时从刘海接着做。
+## 第一次使用
 
-## 按自己的习惯配置
+1. **安装**　把 ZIP 和同名校验文件放在一起，在下载目录用终端运行下面的命令。确认输出为 `OK`，解压并把 `NotchBase.app` 拖到「应用程序」后打开。macOS 可能拦截未经公证的下载件，也可以[从源码构建](#安装与构建)。
+2. **展开**　把指针移到屏幕顶部中央。有刘海时，点一下紧凑提示。无刘海时，面板直接展开。点图钉可让它保持打开。
+3. **试一次中转**　把文件或文件夹拖到屏幕顶部，看到「松开」再放手。换到目标应用，拖走文件名或按住「拖出全部」。列表只在内存中保存引用，移出或清空列表会保留原件。
+4. **换成自己的组合**　点齿轮进入「模块与页面」。在「未启用」里打开一个开关，点「预览面板」查看结果。也能从菜单栏图标进入设置。
 
-- **安排面板**　左右紧凑指示独立选择。把常用卡片放在首页，其他卡片分到后面，最多可设 6 页。点页码可以直接预览。
-- **选择屏幕**　优先有刘海的屏幕、跟随鼠标，或指定一块显示器。在另一块屏幕打开时仍能取用刚才暂存的文件。
-- **减少步骤**　右键点面板或打开菜单栏中的「快捷操作」，直接显示某张卡片、切换核心视图或添加文件。设置窗口内可按 ⌘K。
-- **控制打扰**　调整悬停方式和延时，用图钉保持展开，或只从菜单唤起。普通面板不抢键盘焦点，动效跟随系统的「减弱动态效果」。
+```bash
+shasum -a 256 -c NotchBase-v1.6.0-macOS-arm64-adhoc.zip.sha256
+```
+
+## 选择你要的工具
+
+| 用途 | 随附模块 | 试试看 |
+| --- | --- | --- |
+| 默认开启 | [CPU 与内存](docs/USAGE.md#cpu-与内存) · [文件中转](docs/USAGE.md#文件中转) | 从总负载切换到分核心视图，或跨应用拖放一组文件。 |
+| 减少来回切换 | [常用入口](docs/EXTRAS.md#常用入口) · [文字暂存](docs/EXTRAS.md#文字暂存) | 点一下打开常用目录。拖入几段文字，按需复制，保留代码缩进。 |
+| 安排一天 | [专注计时](docs/EXTRAS.md#专注计时) · [日历日程](docs/EXTRAS.md#日历日程) | 开始 25 分钟专注，或翻月历确认日期。连接系统日程才需要授权。 |
+| 随手查看 | [电池状态](docs/EXTRAS.md#电池状态) · [音乐控制](docs/EXTRAS.md#音乐控制) | 看剩余电量和预计可用时间，按需连接已运行的音乐或 Spotify。 |
+| 回到项目 | [项目终端](docs/TERMINAL.md) | 在项目目录打开 zsh，⌘W 收起窗口，稍后从刘海继续原来的会话。 |
 
 <p align="center">
-  <img src="docs/notchbase-settings.png" width="738" alt="模块与页面设置，可调整模块顺序、独立偏好和页数">
+  <img src="docs/notchbase-modules.png" width="800" alt="七张可选卡片使用演示数据并排展示，实际面板按页显示">
 </p>
 
-## 性能怎么验证
+上图将七张卡片并排展示，使用演示数据。实际面板按你的顺序和分页显示。
 
-面板隐藏时释放窗口，指针移动由系统事件驱动。只渲染当前页，切换形态时让持续可见的模块保持运行。系统采样在后台完成，一次发布一份快照。开合、翻页和内容变化统一处理，连续操作会跳过过期的等待。
+### 只保留常用的
 
-[性能探针与测量范围](docs/RELEASING.md#性能基线)记录了两张基础卡片在停用、隐藏、显示和收起后的采样次数及资源变化。可以运行 `./scripts/benchmark.sh` 在本机复测。
+- **调节按钮**打开单个模块的设置。临时不用，关掉开关即可。点「…」可以排序或移除模块。从「已移除」选回时，原有偏好与页面位置会保留。请先保存临时内容，检查运行中的终端命令和计时。
+- **页数菜单**可设置 1 到 6 页。多页时，给每张卡片分配页面，点页码预览。平时用触控板横扫即可翻页。
+- **右键面板或点菜单栏图标**，直接选一个已启用的模块。设置窗口内按 ⌘K 也能打开快捷操作。
+- **刘海与交互**里可以分别选择左右紧凑指示，调整悬停和收起时间，或让面板[跟随鼠标切换显示器](docs/DISPLAYS.md)。
+
+<details>
+<summary>查看「模块与页面」设置</summary>
+<p align="center">
+  <img src="docs/notchbase-settings.png" width="760" alt="九个随附模块的开关、独立设置和管理菜单">
+</p>
+</details>
+
+## 怎样安装别人分享的模块
+
+随附模块在设置里就能启用。**第三方模块通过 Swift 源码编入个人版**。标准版目前不支持直接拖入插件或热加载。扩展与应用共享进程和访问权限，请只使用你信任的源码。
+
+1. 准备匹配版本的 NotchBase 源码，将作者提供的模块 `.swift` 文件放入 `LocalModules/Sources/`。
+2. 在 `LocalModules/Sources/LocalModules.swift` 的 `register(in:)` 中加入作者给出的注册行，保留已有模块。
+3. 运行 `./scripts/build_app.sh --local`。保存临时内容并退出旧实例，打开 `build/local/NotchBase.app`，在「模块与页面」启用新卡片。
+
+**[按完整步骤安装、验证、更新和移除共享模块 →](docs/INSTALL-MODULES.md)**　没有现成模块也可以用仓库里的「字符统计」练习，输入「你好」就能检验安装结果。
+
+## 为什么能保持轻量
+
+面板按系统指针事件响应，隐藏后回收窗口。只呈现当前页需要的卡片，CPU 与内存卡片和紧凑指示都隐藏后停止采样。移除的随附模块在下次启动时跳过实例创建。底座不收集遥测。
+
+[性能基线与复测方法](docs/RELEASING.md#性能基线)列出了默认模块在停用、隐藏、显示和收起后的实际采样次数及资源变化。想了解窗口、动画和拖放如何共用一套实现，可读[架构说明](docs/ARCHITECTURE.md)。
 
 ## 安装与构建
 
-已公开的下载件见 [GitHub Releases](https://github.com/xijuangu/NotchBase/releases)。请按实际版本选择架构并核对校验值。[使用指南](docs/USAGE.md) 包含本地包的安装、升级和回退方法。
+[GitHub Releases](https://github.com/xijuangu/NotchBase/releases) 提供标准版与校验文件。[使用指南](docs/USAGE.md)包含版本选择、安装和回退步骤。
 
 从这份源码构建需要 Swift 6、macOS SDK、Git 和 Python 3。首次构建会获取固定版本的 DynamicNotchKit 和 SwiftTerm。进入仓库根目录后运行以下命令。
 
@@ -77,7 +97,9 @@ open build/NotchBase.app --args --settings
 
 模块随应用编译。把可信源码放在 Git 默认忽略的 `LocalModules/Sources/` 中，按[开发指南](docs/MODULES.md)注册后构建个人版。标准版不读取这个目录。
 
-### 个人配置展示
+<details>
+<summary>查看一个个人配置示例</summary>
+
 
 <p align="center">
   <img src="docs/showcase/notchbase-compact.png" width="244" alt="个人配置示例，两侧显示资源占用和输入状态">
@@ -88,8 +110,10 @@ open build/NotchBase.app --args --settings
 
 上图展示作者的自定义面板。**输入法管理仅为作者本机的扩展示例，公开源码与标准分发包均不包含它的实现。**
 
+</details>
+
 ## 项目信息
 
-[更新记录](CHANGELOG.md) · [反馈问题](https://github.com/xijuangu/NotchBase/issues) · [署名](NOTICE)
+[更新记录](CHANGELOG.md) · [路线图](docs/ROADMAP.md) · [测试与分发](docs/RELEASING.md) · [反馈问题](https://github.com/xijuangu/NotchBase/issues) · [署名](NOTICE)
 
 Copyright 2026 xijuangu。NotchBase 采用 [Apache License 2.0](LICENSE)。[DynamicNotchKit 1.1.0](https://github.com/mrkai77/DynamicNotchKit/tree/1.1.0) 和 [SwiftTerm 1.21.0](https://github.com/migueldeicaza/SwiftTerm/tree/v1.21.0) 的 MIT 许可收录在[第三方许可](THIRD_PARTY_NOTICES.txt)中。

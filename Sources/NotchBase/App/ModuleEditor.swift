@@ -36,14 +36,16 @@ extension WorkspacePlacement {
 final class ModuleEditor: NSObject, ModuleEditorPresenting, NSWindowDelegate {
     private var owner: String?
     private var window: EditorPanel?
+    private let closeWarning: (String) -> String?
     private let workspaceForID: (String) -> (any WorkspaceModule)?
     private let workspacePlacement: () -> WorkspacePlacement?
     private var closing: Task<Void, Never>?
     private weak var previousResponder: NSResponder?
 
-    init(workspacePlacement: @escaping () -> WorkspacePlacement? = {
+    init(closeWarning: @escaping (String) -> String? = { _ in nil }, workspacePlacement: @escaping () -> WorkspacePlacement? = {
         NSScreen.main.map { WorkspacePlacement(screen: $0, pinned: false) }
     }, workspaceForID: @escaping (String) -> (any WorkspaceModule)? = { _ in nil }) {
+        self.closeWarning = closeWarning
         self.workspacePlacement = workspacePlacement
         self.workspaceForID = workspaceForID
     }
@@ -81,7 +83,7 @@ final class ModuleEditor: NSObject, ModuleEditorPresenting, NSWindowDelegate {
     func makePanel(title: String, content: AnyView, workspace: (any WorkspaceModule)?) -> EditorPanel {
         let root = workspace == nil
             ? AnyView(content.padding(20).frame(minWidth: 320)
-                .onExitCommand { [weak self] in self?.window?.close() })
+                .onExitCommand { [weak self] in self?.window?.performClose(nil) })
             : content
         let host = NSHostingController(rootView: root)
         let panel = EditorPanel(contentViewController: host)
@@ -136,7 +138,20 @@ final class ModuleEditor: NSObject, ModuleEditorPresenting, NSWindowDelegate {
     }
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
-        guard let window, sender === window, window.dropsFromTop else { return true }
+        guard let window, sender === window else { return true }
+        if let owner, let warning = closeWarning(owner) {
+            guard window.attachedSheet == nil else { return false }
+            let alert = NSAlert()
+            alert.messageText = "放弃未保存的更改？"
+            alert.informativeText = warning
+            alert.addButton(withTitle: "继续编辑")
+            alert.addButton(withTitle: "放弃更改").hasDestructiveAction = true
+            alert.beginSheetModal(for: window) { [weak window] response in
+                if response == .alertSecondButtonReturn { window?.close() }
+            }
+            return false
+        }
+        guard window.dropsFromTop else { return true }
         guard closing == nil else { return false }
         // 退场期间不要继续把新输入交给终端。若同一窗口立即重开，恢复原响应者。
         previousResponder = window.firstResponder
@@ -204,12 +219,12 @@ final class EditorPanel: NSPanel {
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         let flags = event.modifierFlags.intersection([.command, .control, .option, .shift])
         if dropsFromTop && (!isKeyWindow || ignoresMouseEvents) { return false }
-        if let workspace, attachedSheet == nil {
+        if attachedSheet == nil {
             if flags == .command && event.charactersIgnoringModifiers == "w" {
                 performClose(nil)
                 return true
             }
-            if workspace.handleWorkspaceKey(event) { return true }
+            if workspace?.handleWorkspaceKey(event) == true { return true }
         }
         if flags == .command, let responder = firstResponder as? NSTextView {
             switch event.charactersIgnoringModifiers {

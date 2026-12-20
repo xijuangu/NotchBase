@@ -47,14 +47,13 @@ struct NotchSettings: View {
                 }
                 .labelsHidden()
             }
-            Divider()
-            PreferenceRow {
-                delay("停留多久后唤起", selection: $settings.hoverDelay, values: AppSettings.hoverDelays)
-                    .disabled(settings.hoverMode == .off)
+            if settings.hoverMode != .off {
+                Divider()
+                PreferenceRow { delay("悬停后唤起", selection: $settings.hoverDelay, values: AppSettings.hoverDelays) }
             }
             Divider()
             PreferenceRow {
-                delay("移开后收起展开面板", selection: $settings.hideDelay, values: AppSettings.hideDelays)
+                delay("移开后收起", selection: $settings.hideDelay, values: AppSettings.hideDelays)
             }
         }
         Text("固定面板后，移开鼠标也会保持展开。收起面板即可取消固定。")
@@ -117,7 +116,8 @@ struct NotchSettings: View {
             Text("默认提示").tag(Optional(""))
             if let id = selection.wrappedValue, !id.isEmpty,
                !registry.modules.contains(where: { $0.id == id }) {
-                Text("当前构建未载入").tag(Optional(id)).disabled(true)
+                let removed = registry.removedBundles.first { $0.id == id }
+                Text(removed.map { $0.title + "（已移除）" } ?? "当前构建未载入").tag(Optional(id)).disabled(true)
             }
             ForEach(registry.modules, id: \.id) { module in
                 if CompactContent.view(module, side: .leading, allowOpposite: true) != nil {

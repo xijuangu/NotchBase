@@ -12,6 +12,7 @@ private final class BatteryDefaults: UserDefaults {
 @MainActor
 private final class TestBattery: BatterySource {
     var value: BatterySnapshot = .absent
+    var updatesAutomatically = true
     var reads = 0
     var observer: (@MainActor @Sendable () -> Void)?
     var stops = 0
@@ -41,6 +42,7 @@ struct BatteryChecks {
         model.panelVisibilityDidChange(isVisible: true)
         model.panelVisibilityDidChange(isVisible: true)
         precondition(source.reads == 1 && model.snapshot == .absent)
+        precondition(!model.needsRefresh)
         let oldCallback = source.observer!
         let ups = [kIOPSTypeKey: kIOPSUPSType]
         let absent: [String: Any] = [kIOPSTypeKey: kIOPSInternalBatteryType, kIOPSIsPresentKey: false]
@@ -60,6 +62,10 @@ struct BatteryChecks {
         precondition(model.low && model.status.contains("电量低") && model.estimate?.contains("15 分钟") == true)
         model.options.lowLevel = .ten
         precondition(!model.low)
+        precondition(model.status == "电池供电" && !model.needsRefresh)
+        source.updatesAutomatically = false
+        precondition(model.needsRefresh)
+        source.updatesAutomatically = true
         let toggle = model.moduleActions[0]
         toggle.action()
         precondition(model.estimate == nil && BatteryModule(defaults: defaults, source: source).options == model.options)
@@ -86,9 +92,11 @@ struct BatteryChecks {
         update()
         precondition(model.snapshot == .reading(.init(percent: nil, supply: .unknown, charge: .unknown, minutes: nil)))
         precondition(!model.low)
+        precondition(model.needsRefresh)
         source.value = .unavailable
         model.refresh()
         precondition(model.snapshot == .unavailable && model.estimate == nil)
+        precondition(model.needsRefresh)
         model.panelVisibilityDidChange(isVisible: false)
         let reads = source.reads
         oldCallback()

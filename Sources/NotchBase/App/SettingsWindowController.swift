@@ -44,7 +44,7 @@ final class SettingsWindowController {
             window.isReleasedWhenClosed = false
             // 给侧边栏和控件留足宽度，在小屏上允许主列滚动。
             window.contentMinSize = NSSize(width: 690, height: 490)
-            window.setContentSize(NSSize(width: 738, height: 526))
+            window.setContentSize(NSSize(width: 760, height: 610))
             window.center()
             window.setFrameAutosaveName("NotchBase.Preferences")
             self.window = window

@@ -58,12 +58,14 @@ struct FocusTimerChecks {
         _ = model.makeExpandedView()
         _ = model.makeSettingsView()
         precondition(model.id == "focus-timer" && !model.isEnabledByDefault && model.makeCompactTrailingView() != nil)
+        precondition(model.disableWarning == nil && model.quitWarning == nil)
         model.start(.focus)
         precondition(clock.schedules == 0 && model.moduleActions.isEmpty)
         model.activationDidChange(isActive: true)
         precondition(model.timeLabel == "25:00" && model.state == .ready)
         let begin = model.moduleActions[0]
         begin.action()
+        precondition(model.disableWarning != nil && model.quitWarning != nil)
         precondition(model.state == .running && model.phase == .focus && clock.wake == .seconds(1500))
         model.start(.rest)
         precondition(clock.schedules == 1 && model.phase == .focus)
@@ -77,6 +79,7 @@ struct FocusTimerChecks {
         precondition(clock.wake == .seconds(2) && model.timeLabel == "24:59")
         model.moduleActions[0].action()
         precondition(clock.pending == nil && model.state == .paused)
+        precondition(model.disableWarning != nil)
         clock.advance(to: .milliseconds(2110))
         model.moduleActions[0].action()
         precondition(clock.wake == .milliseconds(2500) && model.state == .running)
@@ -98,6 +101,8 @@ struct FocusTimerChecks {
         model.panelVisibilityDidChange(isVisible: true)
         precondition(host.requests == [.seconds(4)] && model.state == .finished && model.timeLabel == "00:00")
         precondition(clock.pending == nil && model.progress == 1)
+        precondition(model.durationLabel == "25 分钟" && model.nextLabel == "休息 1 分钟")
+        precondition(model.disableWarning == nil && model.quitWarning == nil)
 
         // 到点后不自动开始下一轮。恢复偏好不改变正在运行的一轮。
         model.moduleActions[1].action()
@@ -105,6 +110,9 @@ struct FocusTimerChecks {
         model.restoreDefaults()
         precondition(defaults.saved.isEmpty && model.timeLabel == "01:00")
         let oldRest = clock.pending!
+        precondition(model.moduleActions.map(\.id) == ["pause"])
+        model.moduleActions[0].action()
+        precondition(model.moduleActions.map(\.id) == ["resume", "reset"])
         model.moduleActions[1].action()
         oldRest()
         precondition(model.phase == .focus && model.state == .ready && model.timeLabel == "25:00" && clock.pending == nil)
@@ -119,10 +127,11 @@ struct FocusTimerChecks {
         clock.now += .seconds(300) // 到期与暂停在同一轮事件中相遇。
         model.pause()
         precondition(model.state == .finished && host.requests.count == 2 && clock.pending == nil)
+        precondition(model.durationLabel == "5 分钟" && model.nextLabel == "专注 25 分钟")
         let invalid = FocusTimerModule.Options(focusMinutes: .max, restMinutes: -1)
         defaults.set(try JSONEncoder().encode(invalid), forKey: "modules.options.focus-timer")
         let restored = FocusTimerModule(defaults: defaults, clock: TestClock())
         precondition(restored.timeLabel == "120:00" && restored.options.restMinutes == 1)
-        print("专注计时检查通过 · 单次唤醒、暂停精度、休眠校准、到期一次、偏好边界和停用取消")
+        print("专注计时检查通过 · 单次唤醒、暂停精度、休眠校准、到期一次、下一轮时长、偏好边界和中止提醒")
     }
 }

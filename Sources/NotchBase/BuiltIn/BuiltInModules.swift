@@ -4,7 +4,7 @@ import Foundation
 @MainActor
 enum BuiltInModules {
     static func register(in registry: ModuleRegistry, defaults: UserDefaults = .standard) {
-        registry.register(SystemMonitorModule(defaults: defaults))
-        registry.register(FileShelfModule(defaults: defaults))
+        registry.bundle("system-monitor", "CPU 与内存") { SystemMonitorModule(defaults: defaults) }
+        registry.bundle("file-shelf", "文件中转") { FileShelfModule(defaults: defaults) }
     }
 }

@@ -93,6 +93,15 @@ struct QuickAccessChecks {
         let fileID = model.entries[2].id
         model.movePage(forward: false)
         precondition(model.page == 2 && model.visible.count == 1)
+        let initial = model.entries
+        model.moveToFront(initial[6].id)
+        precondition(model.page == 0 && model.entries == [initial[6]] + initial.dropLast())
+        precondition(model.moduleActions[1].id == "open-" + initial[6].id.uuidString)
+        precondition(QuickAccessModule(defaults: defaults, workspace: workspace).entries == model.entries)
+        for entry in initial.dropLast().reversed() { model.moveToFront(entry.id) }
+        precondition(model.entries == initial && workspace.checked.isEmpty)
+        model.moveToFront(UUID())
+        precondition(model.entries == initial)
         add.action()
         workspace.select([file])
         precondition(model.entries.count == 7 && model.entries.first?.id == fileID && model.page == 0)
@@ -122,6 +131,7 @@ struct QuickAccessChecks {
         model.options.showsShortcuts = false
         model.options.showsFolder = false
         precondition(model.moduleActions.count == 1)
+        precondition(!model.openHint(model.entries[0]).contains("/Fixture/"))
         let saved = model.entries
         let restored = QuickAccessModule(defaults: defaults, workspace: workspace)
         precondition(restored.entries == saved && restored.options == model.options)
@@ -133,6 +143,7 @@ struct QuickAccessChecks {
         let late = workspace.pending!
         model.activationDidChange(isActive: false)
         add.action()
+        model.moveToFront(saved[1].id)
         model.open(fileID)
         precondition(workspace.pending == nil && workspace.cancellations == 1 && workspace.checked == prior)
         model.activationDidChange(isActive: true)
@@ -150,6 +161,6 @@ struct QuickAccessChecks {
         defaults.set(Data([0xff]), forKey: key)
         precondition(QuickAccessModule(defaults: defaults, workspace: workspace).entries.isEmpty)
         precondition(workspace.checked == prior)
-        print("常用入口检查通过 · 显式选择、去重置顶、快捷操作、失效重试、停用取消、独立重置和安全恢复")
+        print("常用入口检查通过 · 显式选择、去重与移到最前、隐藏路径、快捷操作、失效重试、停用取消、独立重置和安全恢复")
     }
 }

@@ -35,12 +35,16 @@ private final class ContinuousTimerClock: FocusTimerClock {
 }
 
 @MainActor
-final class FocusTimerModule: ConfigurableModule, ModuleActionProviding, HostedModule, ObservableObject {
+final class FocusTimerModule: ModuleWithTemporaryWork, ConfigurableModule, ModuleActionProviding, HostedModule, ObservableObject {
     let id = "focus-timer"
     let title = "专注计时"
     let icon = "timer"
     let summary = "安排一段专注或休息时间，到点在面板提示"
     let isEnabledByDefault = false
+    var disableWarning: String? {
+        state == .running || state == .paused ? "当前的\(phase.rawValue)计时将被取消。" : nil
+    }
+    var quitWarning: String? { disableWarning }
 
     struct Options: Codable, Equatable {
         var focusMinutes = 25
@@ -96,6 +100,10 @@ final class FocusTimerModule: ConfigurableModule, ModuleActionProviding, HostedM
 
     var secondsLeft: Int { state == .ready ? options.validated.focusMinutes * 60 : displaySeconds }
     var timeLabel: String { String(format: "%02d:%02d", secondsLeft / 60, secondsLeft % 60) }
+    var durationLabel: String { state == .finished ? "\(length / 60) 分钟" : timeLabel }
+    var nextLabel: String {
+        phase == .focus ? "休息 \(options.validated.restMinutes) 分钟" : "专注 \(options.validated.focusMinutes) 分钟"
+    }
     var progress: Double { length > 0 ? 1 - Double(secondsLeft) / Double(length) : 0 }
     var tint: Color { phase == .focus ? .mint : .cyan }
     var status: String {
@@ -190,6 +198,7 @@ final class FocusTimerModule: ConfigurableModule, ModuleActionProviding, HostedM
             let action = state == .running
                 ? ModuleAction(id: "pause", title: "暂停计时", icon: "pause") { [weak self] in self?.pause() }
                 : ModuleAction(id: "resume", title: "继续计时", icon: "play") { [weak self] in self?.resume() }
+            if state == .running { return [action] }
             return [action, ModuleAction(id: "reset", title: "重置计时", icon: "arrow.counterclockwise") {
                 [weak self] in self?.reset()
             }]
@@ -224,7 +233,7 @@ private struct FocusTimerRing: View {
         .frame(width: size, height: size)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(model.status)
-        .accessibilityValue(model.timeLabel)
+        .accessibilityValue(model.durationLabel)
     }
 }
 
@@ -236,30 +245,28 @@ private struct FocusTimerCard: View {
             FocusTimerRing(model: model, compact: false).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(model.status).font(.system(size: 11, weight: .medium)).foregroundStyle(model.tint)
-                Text(model.timeLabel)
+                Text(model.durationLabel)
                     .font(.system(size: 26, weight: .semibold, design: .rounded)).monospacedDigit()
             }
             .accessibilityElement(children: .combine)
             Spacer(minLength: 2)
             HStack(spacing: 7) {
-                if model.state != .ready {
+                if model.state == .paused || model.state == .finished {
                     IconButton(systemName: "arrow.counterclockwise", accessibilityLabel: "重置计时", action: model.reset)
                 }
                 switch model.state {
                 case .ready:
-                    Button("休息 \(model.options.restMinutes) 分钟") { model.start(.rest) }
-                        .buttonStyle(IslandPressStyle()).foregroundStyle(.secondary).font(.system(size: 11))
+                    Button { model.start(.rest) } label: {
+                        Text(model.nextLabel).frame(minHeight: 28).contentShape(Rectangle())
+                    }
+                    .buttonStyle(IslandPressStyle()).foregroundStyle(.secondary).font(.system(size: 12))
                     NotchButton(title: "开始专注") { model.start(.focus) }
                 case .running:
-                    NotchButton(title: "暂停", action: model.pause)
+                    NotchButton(title: "暂停", action: model.pause).help("暂停后可继续或重置")
                 case .paused:
                     NotchButton(title: "继续", action: model.resume)
                 case .finished:
-                    if model.phase == .focus {
-                        NotchButton(title: "开始休息") { model.start(.rest) }
-                    } else {
-                        NotchButton(title: "开始专注") { model.start(.focus) }
-                    }
+                    NotchButton(title: model.nextLabel) { model.start(model.phase == .focus ? .rest : .focus) }
                 }
             }
         }
@@ -282,7 +289,7 @@ private struct FocusTimerSettings: View {
                 Stepper("休息 \(model.options.restMinutes) 分钟", value: $model.options.restMinutes, in: 1...60)
             }
         }
-        Text("时长从下一轮生效。结束时短暂显示面板，下一轮手动开始。关闭模块或退出应用将取消本轮计时。")
+        Text("新时长从下一轮生效。到点后在面板提示，下一轮手动开始。要提前结束，先暂停再重置。")
             .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     }
 }

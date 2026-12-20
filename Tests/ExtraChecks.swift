@@ -68,8 +68,28 @@ enum ExtraChecks {
         precondition(restarted.enabledIDs == registry.enabledIDs && restarted.modules.map(\.id) == initial)
         precondition((restarted.modules[2] as! TerminalModule).tabs.isEmpty)
         registry.shutdown()
+        layout.setPageCount(2)
+        layout.setPageIndex(1, forModuleID: shelf.id)
+        for module in restarted.modules {
+            precondition(restarted.canRemove(module) && restarted.remove(module))
+        }
+        precondition(restarted.enabledIDs.isEmpty && restarted.modules.isEmpty)
         restarted.shutdown()
+        let empty = make()
+        precondition(empty.modules.isEmpty && empty.removedBundles.map(\.id) == initial)
+        precondition(!empty.register(timer))
+        for id in initial.reversed() {
+            precondition(empty.restore(id) && !empty.restore(id))
+        }
+        precondition(empty.enabledIDs == Set(initial) && empty.modules.map(\.id) == initial)
+        precondition(PageLayout(defaults: store).pageIndex(forModuleID: shelf.id) == 1)
+        precondition((empty.modules[2] as! TerminalModule).tabs.isEmpty)
+        precondition((empty.modules[4] as! TextShelfModule).entries.isEmpty)
+        empty.shutdown()
+        let restored = make()
+        precondition(restored.enabledIDs.count == 9 && restored.removedBundles.isEmpty)
+        restored.shutdown()
         precondition(!session.performAction(terminal.id, "open"))
-        print("模块集成通过 · 默认两张、七个可选、启用持久化、跳过停用项排序、路由、编辑冲突及停用清理")
+        print("模块集成通过 · 默认两张、七个可选、九张全移除与重启逆序恢复、启用持久化、跳过停用项排序、路由、编辑冲突及停用清理")
     }
 }

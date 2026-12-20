@@ -113,6 +113,39 @@ struct RuntimeChecks {
         precondition(b.activity == a.activity && runtime.groups.isEmpty)
         precondition((store.dictionary(forKey: "modules.enabledOverrides") as? [String: Bool]) ==
                      ["local-card": false, "a": false])
+        // 内置模块被移除后，旧宿主、编辑会话、菜单和投放目标都必须失效。
+        let modules = ModuleRegistry(defaults: store)
+        var instances = 0
+        func add(_ target: ModuleRegistry) {
+            target.bundle("text", "text") { instances += 1; return Card("text") }
+        }
+        add(modules)
+        let tools = ModuleRuntime(registry: modules, editor: editor) { _, _, _ in true }
+        tools.connect()
+        let first = modules.modules[0] as! Card
+        let previousHost = first.host!
+        let snapshot = tools.groups[0].entries[1].key
+        modules.present(["text"])
+        precondition(tools.perform(snapshot) && editor.owner == "text")
+        precondition(modules.remove(first) && !modules.remove(first))
+        precondition(first.activity == ["activate", "show", "hide", "deactivate"])
+        precondition(editor.owner == nil && modules.modules.isEmpty && tools.groups.isEmpty)
+        precondition(FileTransfer.textReceiver(in: modules, layout: layout) == nil)
+        let relaunched = ModuleRegistry(defaults: store)
+        add(relaunched)
+        precondition(instances == 1 && relaunched.modules.isEmpty && relaunched.removedBundles.map(\.id) == ["text"])
+        precondition(!modules.register(first) && !modules.restore("absent"))
+        precondition(modules.restore("text") && !modules.restore("text") && instances == 2)
+        let fresh = modules.modules[0] as! Card
+        precondition(fresh !== first && fresh.connected == 1 && !modules.isEnabled(first))
+        precondition(!tools.perform(snapshot) && previousHost.reveal(for: .seconds(2)) == false)
+        precondition(tools.perform(tools.groups[0].entries[1].key))
+        previousHost.dismissEditor()
+        precondition(editor.owner == "text")
+        modules.setEnabled(false, for: fresh)
+        precondition(modules.remove(fresh) && !reg.remove(a))
+        precondition(store.stringArray(forKey: "modules.removed") == ["text"])
+        print("模块移除通过 · 冷启动跳过构造、旧宿主和菜单失效、关窗、重装接回动作、保护扩展")
         print("宿主检查通过 · 旧配置、扩展排序、文本路由、重复标识、临时展示、编辑授权与退出清理")
     }
 }

@@ -49,6 +49,16 @@ struct PanelChecks {
         precondition(!window.canBecomeKey && window.level == IslandWindowLevel.panel)
         precondition(window.level.rawValue < Int(CGWindowLevelForKey(.draggingWindow)))
 
+        let root = NSMenu()
+        let child = NSMenu()
+        for menu in [root, child] {
+            NotificationCenter.default.post(name: NSMenu.didBeginTrackingNotification, object: menu)
+        }
+        NotificationCenter.default.post(name: NSMenu.didEndTrackingNotification, object: child)
+        precondition(controller.isTrackingMenu)
+        NotificationCenter.default.post(name: NSMenu.didEndTrackingNotification, object: root)
+        precondition(!controller.isTrackingMenu)
+
         // 模拟窗口库在换屏时恢复默认层级。此通知仅在测试进程中发出。
         window.level = .screenSaver
         NotificationCenter.default.post(name: NSWindow.didChangeOcclusionStateNotification, object: window)
@@ -118,8 +128,23 @@ struct PanelChecks {
         controller.hide()
         try? await Task.sleep(for: .milliseconds(550))
         precondition(controller.mode == .hidden && !NSApp.windows.contains(where: { $0.isVisible }))
+        // 只构造本进程菜单，不创建菜单栏图标。菜单打开前须读取最新的模块状态。
+        let runtime = ModuleRuntime(registry: registry, editor: ModuleEditor()) { _, _, _ in false }
+        runtime.connect()
+        let status = StatusItemController(coordinator: controller, runtime: runtime,
+                                          settings: AppSettings(defaults: defaults), onOpenSettings: {})
+        let menu = status.menu
+        status.menuNeedsUpdate(menu)
+        precondition(menu.item(withTitle: shelf.title)?.submenu?.item(withTitle: "添加文件或文件夹…") != nil)
+        precondition(menu.item(withTitle: "快捷操作") == nil)
+        precondition(registry.remove(shelf))
+        status.menuNeedsUpdate(menu)
+        precondition(menu.item(withTitle: shelf.title) == nil && menu.item(withTitle: "设置…") != nil)
+        precondition(registry.restore(shelf.id))
+        status.menuNeedsUpdate(menu)
+        precondition(menu.items.filter { $0.title == shelf.title }.count == 1)
         controller.stop()
         precondition(!controller.reveal(moduleID: target, duration: .seconds(2)))
-        print("窗口检查通过 · 层级、换屏后层级恢复、模拟交付、单项与批量命中、拖出穿透、分页高度、快速开合与中途重开")
+        print("窗口检查通过 · 菜单跟踪与恢复、层级、换屏后层级恢复、模拟交付、单项与批量命中、拖出穿透、分页高度、快速开合与中途重开")
     }
 }

@@ -13,6 +13,7 @@ final class ModuleRuntime {
     struct ActionKey {
         let moduleID: String
         let actionID: String?
+        var revision: UUID?
     }
 
     struct Entry {
@@ -53,6 +54,7 @@ final class ModuleRuntime {
     private let editor: any ModuleEditorPresenting
     private let reveal: (String, Duration, Bool) -> Bool
     private var hosts: [String: Host] = [:]
+    private var revision = UUID()
     private var actingID: String?
 
     init(registry: ModuleRegistry, editor: any ModuleEditorPresenting,
@@ -64,6 +66,18 @@ final class ModuleRuntime {
     }
 
     func connect() {
+        registry.didChangeInstallation = { [weak self] in
+            guard let self else { return }
+            revision = UUID()
+            for id in hosts.keys where !registry.modules.contains(where: { $0.id == id }) {
+                hosts.removeValue(forKey: id)?.runtime = nil
+            }
+            connectInstalled()
+        }
+        connectInstalled()
+    }
+
+    private func connectInstalled() {
         for case let module as any HostedModule in registry.modules where hosts[module.id] == nil {
             let host = Host(module.id, runtime: self)
             hosts[module.id] = host
@@ -90,10 +104,10 @@ final class ModuleRuntime {
 
     var groups: [Group] {
         registry.enabledModules.map { module in
-            let reveal = Entry(key: .init(moduleID: module.id, actionID: nil),
+            let reveal = Entry(key: .init(moduleID: module.id, actionID: nil, revision: revision),
                                title: "在面板中显示", icon: "rectangle.topthird.inset.filled")
             let custom = actions(of: module).map {
-                Entry(key: .init(moduleID: module.id, actionID: $0.id), title: $0.title, icon: $0.icon)
+                Entry(key: .init(moduleID: module.id, actionID: $0.id, revision: revision), title: $0.title, icon: $0.icon)
             }
             return Group(title: module.title, icon: module.icon, entries: [reveal] + custom)
         }
@@ -102,7 +116,7 @@ final class ModuleRuntime {
     /// 菜单展开后模块可能已停用。执行时重新按稳定标识查找，并将焦点权限限定在这次同步调用内。
     @discardableResult
     func perform(_ key: ActionKey) -> Bool {
-        guard actingID == nil, let module = active(key.moduleID) else { return false }
+        guard actingID == nil, key.revision == nil || key.revision == revision, let module = active(key.moduleID) else { return false }
         guard let actionID = key.actionID else { return reveal(key.moduleID, .seconds(4), true) }
         guard let action = actions(of: module).first(where: { $0.id == actionID }) else { return false }
         actingID = key.moduleID

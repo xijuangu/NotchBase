@@ -11,7 +11,9 @@ final class AppEnvironment {
 
     private lazy var coordinator = NotchCoordinator(settings: settings, registry: registry, pageLayout: pageLayout)
 
-    private lazy var runtime = ModuleRuntime(registry: registry, editor: ModuleEditor(workspacePlacement: { [weak self] in
+    private lazy var runtime = ModuleRuntime(registry: registry, editor: ModuleEditor(closeWarning: { [weak registry] id in
+        (registry?.modules.first { $0.id == id } as? any ModuleWithTemporaryWork)?.editorCloseWarning
+    }, workspacePlacement: { [weak self] in
         guard let self else { return nil }
         let screens = NSScreen.screens
         let catalog = DisplayCatalog(displays: screens.map { DisplayInfo($0) })
@@ -29,7 +31,6 @@ final class AppEnvironment {
         coordinator: coordinator,
         runtime: runtime,
         settings: settings,
-        launchAtLogin: launchAtLogin,
         onOpenSettings: { [weak self] in self?.showSettings() }
     )
 
@@ -39,7 +40,7 @@ final class AppEnvironment {
         pageLayout: pageLayout,
         session: coordinator.session,
         launchAtLogin: launchAtLogin,
-        version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.5.0",
+        version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.6.0",
         onPreview: { [weak self] in self?.coordinator.togglePreview() },
         onPreviewPage: { [weak self] page in
             self?.coordinator.showPinned()
@@ -89,10 +90,10 @@ final class AppEnvironment {
 
     private static func registerModules(in registry: ModuleRegistry) {
         BuiltInModules.register(in: registry)
+        ExtraModules.register(in: registry)
         #if NOTCHBASE_LOCAL
         LocalModules.register(in: registry)
         #endif
-        ExtraModules.register(in: registry)
         if CommandLine.arguments.contains("--example-module") { registry.register(ExampleModule()) }
     }
 }

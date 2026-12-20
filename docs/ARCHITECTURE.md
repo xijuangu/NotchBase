@@ -9,7 +9,7 @@
 ```text
 main.swift → AppDelegate → AppEnvironment
   ├─ AppSettings + LaunchAtLogin
-  ├─ ModuleRegistry + PageLayout → BuiltInModules / 个人注册入口
+  ├─ ModuleRegistry + PageLayout → BuiltInModules / ExtraModules / 个人注册入口
   ├─ ModuleRuntime → ModuleHost → ModuleEditor
   ├─ NotchCoordinator
   │    ├─ PointerMonitor → DisplayCatalog / ScreenGeometry / PageSwipe
@@ -19,12 +19,20 @@ main.swift → AppDelegate → AppEnvironment
   └─ StatusItemController + SettingsWindowController
 ```
 
-- [应用入口](../Sources/NotchBase/App/AppEnvironment.swift)注册基础模块、个人构建的扩展、[可选模块](../Sources/NotchBase/Extras/ExtraModules.swift)和显式请求的开发样例。菜单栏、设置和面板共享实例。`LSUIElement` 与 `.accessory` 让应用驻留菜单栏。重复启动时由现有实例打开设置。
+- [应用入口](../Sources/NotchBase/App/AppEnvironment.swift)先登记基础模块和[可选模块](../Sources/NotchBase/Extras/ExtraModules.swift)，再注册个人构建的扩展和显式请求的开发样例。菜单栏、设置和面板共享实例。`LSUIElement` 与 `.accessory` 让应用驻留菜单栏。重复启动时由现有实例打开设置。
 - [SDK](../SDK/Sources/NotchBaseSDK/ModuleAPI.swift)只包含公开协议、类型和[偏好存储](../SDK/Sources/NotchBaseSDK/SettingsStore.swift)。宿主和个人扩展链接同一份协议。应用内保留旧类型名，原模块可以沿用原有注册方式。
 - [注册表](../Sources/NotchBase/Modules/ModuleRegistry.swift)只接受唯一且非空的标识。它管理开关、顺序和可见性。布局、模块接口及业务数据互相独立。两个基础模块都停用时仍可进入设置。
 - [运行时](../Sources/NotchBase/Modules/ModuleRuntime.swift)为每张卡片提供绑定自身标识的宿主入口。打开菜单时生成操作快照，点击时重新解析模块和操作。停用时关闭所属编辑窗口，退出时停止任务并保留开关。
 
+## 随附模块的开关与移除
+
+`bundle` 登记随附模块的标识、标题与构造方法。已停用的卡片仍有设置入口。移除时先撤销可见性、停用并关闭编辑器，再从列表移除实例。下次启动跳过构造，保留目录中的恢复入口。重新添加会创建新实例并启用，继续读取保存的偏好。旧的宿主对象和菜单动作失效，避免把旧事件交给同名新实例。
+
+个人模块通过 `register` 接入，可沿用原有开关。随附模块即使已移除也会保留其 ID，重名注册返回 `false`。共享源码的安装和移除需重新编译，见[共享模块安装指南](INSTALL-MODULES.md)。
+
 ## 面板与指针
+
+面板中的次要操作使用原生菜单。跟踪菜单和子菜单期间暂停自动收起，最后一个菜单关闭时重新按指针位置判断。菜单栏与右键菜单打开时按当前启用的模块生成操作。
 
 [选屏和状态策略](../Sources/NotchBase/Core/PanelPolicy.swift)只读屏幕快照、偏好和手势样本。指针命中另一块屏幕的触发区时才在屏间迁移。休眠、唤醒、显示器变化和切换偏好由[协调器](../Sources/NotchBase/Core/NotchCoordinator.swift)处理。硬件刘海的触发区左右扩 8 pt、上下扩 3 pt。无刘海时使用顶部中央 300 pt，至少保留 20 pt 高度。
 
@@ -92,6 +100,7 @@ main.swift → AppDelegate → AppEnvironment
 | `settings.hoverDelay`、`settings.hideDelay` | 单位为毫秒，无效值分别回退到 0 和 500。 |
 | `settings.leading`、`settings.trailing` | 缺失为自动，空串为默认提示，其他值为模块 ID。 |
 | `modules.enabledOverrides`、`modules.order` | 显式开关与用户排序。新模块排在已排序模块之后。 |
+| `modules.removed` | 已移除的随附模块 ID，下次启动跳过实例创建。 |
 | `modules.options.<模块 ID>` | 独立模块的 Codable 配置。重置时仅移除此键。业务数据由模块自行管理。 |
 | `modules.data.quick-access.entries` | 常用入口列表，只存选定的本机路径与标识，独立于显示偏好。 |
 | `pages.count`、`pages.assignments` | 1–6 页，内部索引从 0 开始。缩减页数会把被移除页面的模块并入末页。 |

@@ -94,6 +94,12 @@ struct CalendarChecks {
         model.panelVisibilityDidChange(isVisible: true)
         precondition(model.selection == date(2024, 1, 31))
         precondition(model.monthDays.first == date(2024, 1, 1) && model.monthDays.count == 42)
+        precondition(model.weekCount(in: model.monthDays) == 5)
+        model.select(date(2021, 2, 1))
+        precondition(model.weekCount(in: model.monthDays) == 4)
+        model.select(date(2024, 9, 1))
+        precondition(model.weekCount(in: model.monthDays) == 6)
+        model.selectToday()
         model.options.mondayFirst = false
         precondition(model.monthDays.first == date(2023, 12, 31))
         model.options.showsTitles = false
@@ -202,6 +208,14 @@ struct CalendarChecks {
         await model.query?.value
         precondition(source.titles.last == false && model.entries.isEmpty && model.pageCount == 0)
 
+        source.result = [visit]
+        model.reload()
+        await model.query?.value
+        precondition(model.entries.count == 1 && model.entries[0].title.isEmpty)
+        model.options.showsTitles = true
+        await model.query?.value
+        precondition(model.entries == [visit])
+
         source.suspendQuery = true
         model.reload()
         let oldDay = model.query!
@@ -245,7 +259,14 @@ struct CalendarChecks {
         model.activationDidChange(isActive: true)
         model.panelVisibilityDidChange(isVisible: true)
         precondition(model.query == nil && model.connection == .offline && source.requests == 3)
+        source.suspendQuery = false
+        model.options.showsTitles = false
+        model.connectEvents()
+        await model.query?.value
+        precondition(model.connection == .connected)
+        let reads = source.ranges.count
         model.restoreDefaults()
+        precondition(model.connection == .offline && model.entries.isEmpty && source.ranges.count == reads)
         model.activationDidChange(isActive: false)
         precondition(preferences.storage.isEmpty)
         print("Calendar checks passed")

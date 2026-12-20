@@ -40,7 +40,8 @@ private final class TestPlayer: MusicSession {
     func read(includingTrack: Bool) async throws -> MusicPlayback {
         reads.append(includingTrack)
         try await reply()
-        return includingTrack ? playback : MusicPlayback(status: playback.status)
+        // 故意不遵循隐藏偏好，验证界面层也不会缓存提供方错误返回的私人标题。
+        return playback
     }
 
     func send(_ command: MusicCommand) async throws {
@@ -109,6 +110,9 @@ struct MusicChecks {
         precondition(host.reveals == 1 && music.authorizations == 4 && requests == Array(repeating: .music, count: 4))
         precondition(model.moduleActions.map(\.id) == ["previous-music", "toggle-music", "next-music", "disconnect-music"])
         precondition(music.reads == [true] && defaults.values.isEmpty)
+        model.panelVisibilityDidChange(isVisible: true)
+        await Task.yield()
+        precondition(music.reads == [true])
         let oldSkip = model.moduleActions[2]
         music.playback = .init(status: .paused, title: "第二首")
         model.moduleActions[1].action()

@@ -6,46 +6,17 @@ import Combine
 final class StatusItemController: NSObject, NSMenuDelegate {
     private let coordinator: NotchCoordinator
     private let runtime: ModuleRuntime
-    private let actionsItem = NSMenuItem(title: "快捷操作", action: nil, keyEquivalent: "")
     private let settings: AppSettings
-    private let launchAtLogin: LaunchAtLogin
     private let onOpenSettings: () -> Void
 
     private var statusItem: NSStatusItem?
     private var cancellables: Set<AnyCancellable> = []
 
-    private let toggleItem = NSMenuItem(title: "展开刘海面板", action: nil, keyEquivalent: "")
-    private let launchItem = NSMenuItem(title: "登录时启动", action: nil, keyEquivalent: "")
-    private let statusItemVisibilityItem = NSMenuItem(title: "显示菜单栏图标", action: nil, keyEquivalent: "")
-
     private(set) lazy var menu: NSMenu = {
         let menu = NSMenu()
         menu.delegate = self
         menu.autoenablesItems = false
-
-        toggleItem.target = self
-        toggleItem.action = #selector(togglePanel)
-
-        let settingsItem = NSMenuItem(title: "设置…", action: #selector(openSettings), keyEquivalent: "")
-        settingsItem.target = self
-
-        launchItem.target = self
-        launchItem.action = #selector(toggleLaunchAtLogin)
-
-        statusItemVisibilityItem.target = self
-        statusItemVisibilityItem.action = #selector(toggleStatusItemVisibility)
-
-        let quitItem = NSMenuItem(title: "退出 NotchBase", action: #selector(quit), keyEquivalent: "")
-        quitItem.target = self
-
-        menu.addItem(toggleItem)
-        menu.addItem(actionsItem)
-        menu.addItem(settingsItem)
-        menu.addItem(.separator())
-        menu.addItem(launchItem)
-        menu.addItem(statusItemVisibilityItem)
-        menu.addItem(.separator())
-        menu.addItem(quitItem)
+        rebuild(menu)
         return menu
     }()
 
@@ -53,13 +24,11 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         coordinator: NotchCoordinator,
         runtime: ModuleRuntime,
         settings: AppSettings,
-        launchAtLogin: LaunchAtLogin,
         onOpenSettings: @escaping () -> Void
     ) {
         self.coordinator = coordinator
         self.runtime = runtime
         self.settings = settings
-        self.launchAtLogin = launchAtLogin
         self.onOpenSettings = onOpenSettings
     }
 
@@ -68,20 +37,6 @@ final class StatusItemController: NSObject, NSMenuDelegate {
             .removeDuplicates()
             .sink { [weak self] isVisible in self?.setStatusItemVisible(isVisible) }
             .store(in: &cancellables)
-
-        coordinator.$mode
-            .sink { [weak self] _ in self?.syncMenuState() }
-            .store(in: &cancellables)
-
-        launchAtLogin.$isEnabled
-            .sink { [weak self] _ in self?.syncMenuState() }
-            .store(in: &cancellables)
-
-        settings.$hoverMode
-            .sink { [weak self] _ in self?.syncMenuState() }
-            .store(in: &cancellables)
-
-        syncMenuState()
     }
 
     private func setStatusItemVisible(_ isVisible: Bool) {
@@ -98,15 +53,6 @@ final class StatusItemController: NSObject, NSMenuDelegate {
             NSStatusBar.system.removeStatusItem(item)
             statusItem = nil
         }
-    }
-
-    private func syncMenuState() {
-        toggleItem.title = coordinator.mode == .expanded ? "收起刘海面板" : "展开刘海面板"
-        launchItem.state = launchAtLogin.requiresApproval ? .mixed : (launchAtLogin.isEnabled ? .on : .off)
-        launchItem.title = launchAtLogin.requiresApproval ? "允许登录时启动…" : "登录时启动"
-        statusItemVisibilityItem.state = settings.showStatusItem ? .on : .off
-        // 关闭悬停后保留菜单入口，方便手动展开面板。
-        statusItemVisibilityItem.isEnabled = settings.hoverMode != .off
     }
 
     /// 菜单栏图标：一块屏幕，顶部中间被刘海咬掉一块。
@@ -134,21 +80,33 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         return image
     }
 
-    /// 菜单打开前再同步一次状态：菜单可能是上次同步之后才弹出来的。
+    // 打开时取当前模块及动作，避免菜单在后台持续订阅。
     nonisolated func menuNeedsUpdate(_ menu: NSMenu) {
-        MainActor.assumeIsolated {
-            syncMenuState()
-            rebuildActions()
-        }
+        MainActor.assumeIsolated { rebuild(self.menu) }
     }
 
-    private func rebuildActions() {
-        let groups = runtime.groups
-        actionsItem.isHidden = groups.isEmpty
-        let commands = NSMenu()
-        for group in groups {
+    private func rebuild(_ menu: NSMenu) {
+        menu.removeAllItems()
+        let title = coordinator.mode == .expanded ? "收起刘海面板" : "展开刘海面板"
+        menu.addItem(withTitle: title, action: #selector(togglePanel), keyEquivalent: "").target = self
+        menu.addItem(.separator())
+        appendActions(to: menu)
+        if menu.items.count > 2 { menu.addItem(.separator()) }
+        menu.addItem(withTitle: "设置…", action: #selector(openSettings), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "退出 NotchBase", action: #selector(quit), keyEquivalent: "").target = self
+    }
+
+    private func appendActions(to commands: NSMenu) {
+        for group in runtime.groups {
             let module = NSMenuItem(title: group.title, action: nil, keyEquivalent: "")
             module.image = NSImage(systemSymbolName: group.icon, accessibilityDescription: nil)
+            if group.entries.count == 1 {
+                module.action = #selector(performAction(_:))
+                module.target = self
+                module.representedObject = group.entries[0].key
+                commands.addItem(module)
+                continue
+            }
             let submenu = NSMenu()
             for (index, entry) in group.entries.enumerated() {
                 if index == 1 { submenu.addItem(.separator()) }
@@ -161,7 +119,6 @@ final class StatusItemController: NSObject, NSMenuDelegate {
             module.submenu = submenu
             commands.addItem(module)
         }
-        actionsItem.submenu = commands
     }
 
     @objc private func performAction(_ sender: NSMenuItem) {
@@ -170,8 +127,9 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     }
 
     func presentActions() {
-        rebuildActions()
-        guard let commands = actionsItem.submenu, !commands.items.isEmpty else { return }
+        let commands = NSMenu()
+        appendActions(to: commands)
+        guard !commands.items.isEmpty else { return }
         commands.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
     }
 
@@ -181,16 +139,6 @@ final class StatusItemController: NSObject, NSMenuDelegate {
 
     @objc private func openSettings() {
         onOpenSettings()
-    }
-
-    @objc private func toggleLaunchAtLogin() {
-        if launchAtLogin.requiresApproval { launchAtLogin.openSettings() }
-        else { launchAtLogin.setEnabled(!launchAtLogin.isEnabled) }
-    }
-
-    @objc private func toggleStatusItemVisibility() {
-        guard settings.hoverMode != .off else { return }
-        settings.showStatusItem.toggle()
     }
 
     @objc private func quit() {

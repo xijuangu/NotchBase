@@ -10,8 +10,11 @@ final class TextShelfModule: ModuleWithTemporaryWork, TextDropReceiving, Configu
     let summary = "拖入或手动输入文字，按需复制，停用后清空"
     let isEnabledByDefault = false
     var disableWarning: String? {
-        entries.isEmpty ? nil : "暂存的 \(entries.count) 段文字会被清空，未保存的编辑也将丢失。"
+        if !entries.isEmpty { return "暂存的 \(entries.count) 段文字和未保存的编辑将被清空。" }
+        return pendingDraft ? "尚未保存的文字将被清空。" : nil
     }
+    var quitWarning: String? { disableWarning }
+    var editorCloseWarning: String? { pendingDraft ? "关闭后，刚才编辑的文字将丢失。" : nil }
     static let maxBytes = 64 * 1024
 
     struct Options: Codable, Equatable {
@@ -40,6 +43,10 @@ final class TextShelfModule: ModuleWithTemporaryWork, TextDropReceiving, Configu
     private(set) var sessionID: UUID?
     private var requestedID: UUID?
     private var feedbackTask: Task<Void, Never>?
+    private var pendingDraft = false
+    private var previous: (entries: [Entry], page: Int)?
+    private(set) var copiedID: UUID?
+    var canUndo: Bool { previous != nil }
     private let pageSize = 3
 
     @Published var options: Options {
@@ -75,6 +82,7 @@ final class TextShelfModule: ModuleWithTemporaryWork, TextDropReceiving, Configu
             if sessionID == nil { sessionID = UUID() }
         } else {
             sessionID = nil
+            pendingDraft = false
             requestedID = nil
             clear()
             host?.dismissEditor()
@@ -105,7 +113,7 @@ final class TextShelfModule: ModuleWithTemporaryWork, TextDropReceiving, Configu
         let removed = next.count - options.capacity.rawValue
         if id == nil && identical == nil && removed > 0 {
             next.removeLast(removed)
-            showFeedback("已移除最早 \(removed) 段")
+            showFeedback("已替换最早 \(removed) 段", undoable: true)
         } else {
             clearFeedback()
         }
@@ -121,8 +129,17 @@ final class TextShelfModule: ModuleWithTemporaryWork, TextDropReceiving, Configu
     }
 
     func remove(_ id: UUID) {
-        entries.removeAll { $0.id == id }
+        guard let index = entries.firstIndex(where: { $0.id == id }) else { return }
+        showFeedback("已移除一段", undoable: true)
+        entries.remove(at: index)
         page = min(page, max(0, pageCount - 1))
+    }
+
+    /// 仅在短暂反馈期间允许撤销上次移除或容量替换。离开当前页、清空或停用即丢弃。
+    func undoChange() {
+        guard sessionID != nil, let previous else { return }
+        entries = previous.entries
+        page = previous.page
         clearFeedback()
     }
 
@@ -136,15 +153,17 @@ final class TextShelfModule: ModuleWithTemporaryWork, TextDropReceiving, Configu
     func copy(_ id: UUID) -> Bool {
         guard let entry = entries.first(where: { $0.id == id }) else { return false }
         let success = writeText(entry.text)
-        showFeedback(success ? "已复制" : "复制失败，请重试")
+        showFeedback(success ? "已复制" : "复制失败，请重试", copied: success ? id : nil)
         return success
     }
 
-    private func showFeedback(_ message: String) {
+    private func showFeedback(_ message: String, copied: UUID? = nil, undoable: Bool = false) {
         feedbackTask?.cancel()
+        previous = undoable ? (entries, page) : nil
+        copiedID = copied
         feedback = message
         feedbackTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(2))
+            try? await Task.sleep(for: .seconds(undoable ? 5 : 2))
             guard !Task.isCancelled else { return }
             self?.clearFeedback()
         }
@@ -153,6 +172,8 @@ final class TextShelfModule: ModuleWithTemporaryWork, TextDropReceiving, Configu
     private func clearFeedback() {
         feedbackTask?.cancel()
         feedbackTask = nil
+        previous = nil
+        copiedID = nil
         if feedback != nil { feedback = nil }
     }
 
@@ -194,16 +215,23 @@ final class TextShelfModule: ModuleWithTemporaryWork, TextDropReceiving, Configu
         }
     }
 
+    func updateDraft(pending: Bool, in session: UUID) {
+        if sessionID == session { pendingDraft = pending }
+    }
+
     /// 停用后重新启用，旧窗口的延迟回调也不能把已清空的内容写回。
     func saveDraft(_ text: String, replacing id: UUID?, in session: UUID) -> Bool {
         guard sessionID == session, insert(text, replacing: id) else { return false }
+        pendingDraft = false
         host?.dismissEditor()
         host?.reveal(for: .seconds(3))
         return true
     }
 
     func cancelDraft(in session: UUID) {
-        if sessionID == session { host?.dismissEditor() }
+        guard sessionID == session else { return }
+        pendingDraft = false
+        host?.dismissEditor()
     }
 }
 
@@ -213,20 +241,26 @@ private struct TextShelfCard: View {
     @State private var confirmingClear = false
 
     var body: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: 5) {
             if model.entries.isEmpty {
                 HStack(spacing: 10) {
-                    Image(systemName: "text.quote").font(.title3).foregroundStyle(.mint)
+                    Image(systemName: "text.quote").font(.system(size: 16, weight: .medium)).foregroundStyle(.mint)
                         .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: 3) {
                         Text("拖入选中的文字").font(.system(size: 12, weight: .medium))
                         Text(model.feedback ?? "停用或退出后清空").font(.system(size: 11)).foregroundStyle(.secondary)
                     }
                     Spacer()
-                    NotchButton(title: "新建") { model.requestEditor(for: nil, perform: perform) }
+                    if model.canUndo {
+                        NotchButton(title: "撤销移除", action: model.undoChange)
+                    } else {
+                        NotchButton(title: "新建") { model.requestEditor(for: nil, perform: perform) }
+                    }
                 }
-                .padding(.horizontal, 12).frame(minHeight: 62)
-                .background(.mint.opacity(0.055), in: RoundedRectangle(cornerRadius: 10))
+                .padding(.horizontal, 12).frame(minHeight: 58)
+                .background(.mint.opacity(0.045), in: RoundedRectangle(cornerRadius: 10))
+                .overlay(RoundedRectangle(cornerRadius: 10)
+                    .strokeBorder(.mint.opacity(0.32), style: StrokeStyle(dash: [5, 4])))
             } else {
                 ForEach(model.visibleEntries) { entry in
                     row(entry)
@@ -238,25 +272,40 @@ private struct TextShelfCard: View {
         .animateChange(.feedback, for: model.feedback)
         .animateChange(.feedback, for: confirmingClear)
         .onChange(of: model.visibleEntries.map(\.id)) { confirmingClear = false }
+        .onDisappear { confirmingClear = false }
     }
 
     private func row(_ entry: TextShelfModule.Entry) -> some View {
         let number = (model.entries.firstIndex { $0.id == entry.id } ?? 0) + 1
         let name = "第 \(number) 段"
+        let copied = model.copiedID == entry.id
         return HStack(spacing: 6) {
-            if model.options.showsPreview {
-                Text(verbatim: entry.preview)
-                    .font(.system(size: 11, design: .monospaced))
-                    .lineLimit(1).privacySensitive()
-            } else {
-                Text("\(name) · \(entry.characterCount) 字符").font(.system(size: 11)).foregroundStyle(.secondary)
+            Button { model.copy(entry.id) } label: {
+                HStack(spacing: 8) {
+                    if model.options.showsPreview {
+                        Text(verbatim: entry.preview).font(.system(size: 11, design: .monospaced))
+                            .lineLimit(1).privacySensitive()
+                    } else {
+                        Text("\(name) · \(entry.characterCount) 字符").font(.system(size: 11)).foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: copied ? "checkmark" : "doc.on.doc")
+                        .font(.system(size: 12, weight: .medium)).frame(width: 24, height: 24)
+                        .foregroundStyle(copied ? Color.mint : .white.opacity(0.75))
+                }
+                .frame(height: 35).contentShape(Rectangle())
             }
-            Spacer(minLength: 0)
-            IconButton(systemName: "pencil", accessibilityLabel: "编辑" + name) {
-                model.requestEditor(for: entry.id, perform: perform)
+            .buttonStyle(IslandPressStyle()).help("复制" + name)
+            .accessibilityLabel(copied ? "已复制" + name : "复制" + name)
+            .accessibilityValue(model.options.showsPreview ? entry.preview : "\(entry.characterCount) 字符")
+            Menu {
+                Button("编辑…") { model.requestEditor(for: entry.id, perform: perform) }
+                Button("移除") { model.remove(entry.id) }
+            } label: {
+                Image(systemName: "ellipsis").frame(width: 24, height: 24)
             }
-            IconButton(systemName: "doc.on.doc", accessibilityLabel: "复制" + name) { model.copy(entry.id) }
-            IconButton(systemName: "xmark", accessibilityLabel: "移除" + name) { model.remove(entry.id) }
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).frame(width: 24, height: 24)
+            .help("编辑或移除").accessibilityLabel(name + "的更多操作")
         }
         .padding(.horizontal, 8).frame(height: 35)
         .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 9))
@@ -267,24 +316,30 @@ private struct TextShelfCard: View {
             if confirmingClear {
                 Text("清空全部 \(model.entries.count) 段文字？")
                 Spacer()
-                Button("取消") { confirmingClear = false }
                 Button("确认清空") { model.clear() }.foregroundStyle(.orange)
+                Button("取消") { confirmingClear = false }.frame(minWidth: 48)
             } else {
                 IconButton(systemName: "plus", accessibilityLabel: "新建文字") {
                     model.requestEditor(for: nil, perform: perform)
                 }
                 Text(model.feedback ?? "\(model.entries.count) 段").foregroundStyle(.secondary)
+                if model.canUndo { Button("撤销", action: model.undoChange).foregroundStyle(.mint) }
                 Spacer(minLength: 0)
                 if model.pageCount > 1 {
                     IconButton(systemName: "chevron.left", accessibilityLabel: "上一组文字") {
                         model.movePage(forward: false)
                     }
                     Text("\(model.page + 1) / \(model.pageCount)").monospacedDigit()
+                        .accessibilityLabel("文字分组")
+                        .accessibilityValue("第 \(model.page + 1) 组，共 \(model.pageCount) 组")
+                        .accessibilityAdjustableAction { model.movePage(forward: $0 == .increment) }
                     IconButton(systemName: "chevron.right", accessibilityLabel: "下一组文字") {
                         model.movePage(forward: true)
                     }
                 }
-                Button("清空列表") { confirmingClear = true }.foregroundStyle(.secondary)
+                if model.entries.count > 1 {
+                    Button("清空…") { confirmingClear = true }.foregroundStyle(.secondary).help("清空暂存的文字")
+                }
             }
         }
         .frame(height: 24)
@@ -318,7 +373,7 @@ private struct TextShelfSettings: View {
             Text("现有 \(model.entries.count) 段。下次新增时仅保留最近 \(model.options.capacity.rawValue) 段。")
                 .font(.callout).foregroundStyle(.orange)
         }
-        Text("每段最多 64 KiB。超出数量时移除最早的文字。仅复制时写入剪贴板，停用模块或退出应用会清空列表。")
+        Text("点按整行复制，在「…」中编辑或移除。每段最多 64 KiB，超出数量时移除最早的文字。停用模块或退出应用会清空列表。")
             .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     }
 }
@@ -327,6 +382,8 @@ private struct TextShelfEditor: View {
     @ObservedObject var model: TextShelfModule
     let sessionID: UUID
     let originalID: UUID?
+    let originalText: String
+    @State private var confirmDiscard = false
     @State private var text: String
     @FocusState private var focused: Bool
 
@@ -334,11 +391,13 @@ private struct TextShelfEditor: View {
         self.model = model
         self.sessionID = sessionID
         originalID = source?.id
-        _text = State(initialValue: source?.text ?? "")
+        originalText = source?.text ?? ""
+        _text = State(initialValue: originalText)
     }
 
     var body: some View {
         let missing = originalID != nil && !model.entries.contains(where: { $0.id == originalID })
+        let changed = !text.utf8.elementsEqual(originalText.utf8)
         let oversized = text.utf8.count > TextShelfModule.maxBytes
         VStack(alignment: .leading, spacing: 12) {
             TextEditor(text: $text)
@@ -357,7 +416,14 @@ private struct TextShelfEditor: View {
                     Text("\(text.count) 字符").foregroundStyle(.secondary)
                 }
                 Spacer()
-                Button("取消") { model.cancelDraft(in: sessionID) }
+                Button("取消") {
+                    if changed { confirmDiscard = true }
+                    else { model.cancelDraft(in: sessionID) }
+                }
+                .alert("放弃未保存的更改？", isPresented: $confirmDiscard) {
+                    Button("继续编辑", role: .cancel) {}
+                    Button("放弃更改", role: .destructive) { model.cancelDraft(in: sessionID) }
+                }
                 Button(missing ? "另存为新段" : "保存") {
                     _ = model.saveDraft(text, replacing: missing ? nil : originalID, in: sessionID)
                 }
@@ -367,5 +433,7 @@ private struct TextShelfEditor: View {
         }
         .frame(idealWidth: 420)
         .onAppear { focused = true }
+        .onChange(of: changed, initial: true) { model.updateDraft(pending: changed, in: sessionID) }
+        .onDisappear { model.updateDraft(pending: false, in: sessionID) }
     }
 }
