@@ -8,6 +8,7 @@ final class AppEnvironment {
     private let launchAtLogin = LaunchAtLogin()
     private let registry = ModuleRegistry()
     private let pageLayout = PageLayout()
+    private lazy var sharedCards = SharedCardLibrary(registry: registry)
 
     private lazy var coordinator = NotchCoordinator(settings: settings, registry: registry, pageLayout: pageLayout)
 
@@ -37,10 +38,11 @@ final class AppEnvironment {
     private lazy var settingsWindow = SettingsWindowController(
         settings: settings,
         registry: registry,
+        sharedCards: sharedCards,
         pageLayout: pageLayout,
         session: coordinator.session,
         launchAtLogin: launchAtLogin,
-        version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.6.0",
+        version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.7.0",
         onPreview: { [weak self] in self?.coordinator.togglePreview() },
         onPreviewPage: { [weak self] page in
             self?.coordinator.showPinned()
@@ -52,6 +54,7 @@ final class AppEnvironment {
 
     func start() {
         Self.registerModules(in: registry)
+        sharedCards.restore()
 
         let statusItem = self.statusItem
         coordinator.contextMenuProvider = { [weak statusItem] in statusItem?.menu }
@@ -88,11 +91,23 @@ final class AppEnvironment {
         settingsWindow.show()
     }
 
+    func openSharedCards(_ urls: [URL]) {
+        showSettings()
+        guard !settingsWindow.hasSheet, !sharedCards.reading, sharedCards.review == nil else {
+            let alert = NSAlert()
+            alert.messageText = "未打开新文件"
+            alert.informativeText = "请先完成或取消当前操作，再重新打开要导入的模块。"
+            alert.runModal()
+            return
+        }
+        sharedCards.open(urls)
+    }
+
     private static func registerModules(in registry: ModuleRegistry) {
         BuiltInModules.register(in: registry)
         ExtraModules.register(in: registry)
         #if NOTCHBASE_LOCAL
-        LocalModules.register(in: registry)
+        LocalCardCatalog.register(in: registry)
         #endif
         if CommandLine.arguments.contains("--example-module") { registry.register(ExampleModule()) }
     }

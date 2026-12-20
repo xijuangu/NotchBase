@@ -4,6 +4,8 @@
 
 NotchBase 用一个 Swift 对象表示一张卡片。提供标题、SF Symbols 图标和一个 SwiftUI 视图就能显示内容。宿主负责窗口、卡片外观、排序、分页和启停。每个模块可以按需提供紧凑指示、独立设置、拖放接收、快捷操作和编辑界面。
 
+只想分享时钟、文本模板或网页入口？[写一张共享卡片](INSTALL-MODULES.md#自己写一张卡片)即可在标准版直接导入。以下内容适用于需要运行 Swift 代码的模块。
+
 **支持范围**　NotchBaseSDK 1.0 使用 Swift 6，最低系统为 macOS 14。模块随应用编译，在宿主进程内执行，共享应用的访问权限。只编入你信任的源码。1.0 不提供运行时加载、隔离沙箱或签名插件商店。
 
 ## 分享给其他用户
@@ -22,7 +24,11 @@ NotchBase 用一个 Swift 对象表示一张卡片。提供标题、SF Symbols �
 ./scripts/test_sdk.sh
 ```
 
-要在面板中试用，把示例源码放入默认由 Git 忽略的个人目录。下面的命令保留已有同名文件。
+推荐将示例放进 `LocalModules/Cards/SelectionCard/`，按[自动注册步骤](INSTALL-MODULES.md#安装-swift-源码)构建。文件夹名选择具有无参初始化的类型名。多个模块分别建目录，不需要编写注册行。
+
+### 使用手写入口
+
+如果需要构造参数或要保留旧入口，也可以选择下面的方式。不要同时通过两个方式放入同一份源码。
 
 ```bash
 mkdir -p LocalModules/Sources
@@ -108,7 +114,7 @@ public final class ClockModule: NotchModule {
 }
 ```
 
-现有个人版构建直接收集 `LocalModules/Sources/` 下的 Swift 文件。示例只依赖 SDK 和系统框架。带有其他依赖或资源的模块需要在自己的宿主构建中显式链接和打包。
+个人版会自动收集 `LocalModules/Cards/` 的规范子目录，手写入口仍可使用 `LocalModules/Sources/` 下的 Swift 文件。示例只依赖 SDK 和系统框架。带有其他依赖或资源的模块需要在自己的宿主构建中显式链接和打包。
 
 ## 接口和生命周期
 

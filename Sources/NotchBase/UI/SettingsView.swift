@@ -17,6 +17,7 @@ private enum PreferencesPage: String, CaseIterable {
 struct SettingsView: View {
     @ObservedObject var settings: AppSettings
     @ObservedObject var registry: ModuleRegistry
+    @ObservedObject var sharedCards: SharedCardLibrary
     @ObservedObject var pageLayout: PageLayout
     @ObservedObject var session: PanelSession
     @ObservedObject var launchAtLogin: LaunchAtLogin
@@ -64,25 +65,34 @@ struct SettingsView: View {
                 .padding(.top, 38)
                 .padding(.bottom, 14)
                 ZStack(alignment: .topLeading) {
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 20) {
-                            switch page {
-                            case .modules:
-                                Text(openingHint)
-                                    .font(.callout).foregroundStyle(.secondary)
-                                    .fixedSize(horizontal: false, vertical: true)
-                                LayoutSettings(registry: registry, layout: pageLayout,
-                                               pinned: session.isPinned, onPreviewPage: onPreviewPage)
-                            case .notch: NotchSettings(settings: settings, registry: registry)
-                            case .general: general
+                    ScrollViewReader { proxy in
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 20) {
+                                switch page {
+                                case .modules:
+                                    Text(openingHint).id("module-list")
+                                        .font(.callout).foregroundStyle(.secondary)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                    LayoutSettings(registry: registry, sharedCards: sharedCards, layout: pageLayout,
+                                                   pinned: session.isPinned, onPreviewPage: onPreviewPage,
+                                                   onPreviewModule: { module in
+                                                       onPreviewPage(pageLayout.pageIndex(forModuleID: module))
+                                                       session.revealRequest = .init(moduleID: module)
+                                                   })
+                                case .notch: NotchSettings(settings: settings, registry: registry)
+                                case .general: general
+                                }
                             }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 28)
+                            .padding(.bottom, 26)
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 28)
-                        .padding(.bottom, 26)
+                        .scrollBounceBehavior(.basedOnSize)
+                        .id(page)
+                        .onChange(of: sharedCards.installedID) {
+                            if sharedCards.installedID != nil { proxy.scrollTo("module-list", anchor: .top) }
+                        }
                     }
-                    .scrollBounceBehavior(.basedOnSize)
-                    .id(page)
                     .transition(motion.pageTransition)
                 }
                 .animation(motion.page, value: page)
@@ -94,6 +104,17 @@ struct SettingsView: View {
         .toggleStyle(.switch)
         .frame(minWidth: 690, minHeight: 480)
         .ignoresSafeArea()
+        .onChange(of: sharedCards.review?.id) {
+            if sharedCards.review != nil { page = .modules }
+        }
+        .sheet(item: $sharedCards.review) { review in
+            SharedCardReview(review: review) { sharedCards.confirm(review) }
+        }
+        .alert("无法导入共享模块", isPresented: Binding(
+            get: { sharedCards.error != nil }, set: { if !$0 { sharedCards.error = nil } }
+        )) {
+            Button("好", role: .cancel) {}
+        } message: { Text(sharedCards.error ?? "") }
     }
 
     private var openingHint: String {
@@ -216,7 +237,7 @@ struct SettingsView: View {
                 Label("使用与扩展", systemImage: "book")
                 Spacer()
                 Link("使用指南", destination: URL(string: "https://github.com/xijuangu/NotchBase/blob/main/docs/USAGE.md")!)
-                Link("安装模块", destination: URL(string: "https://github.com/xijuangu/NotchBase/blob/main/docs/INSTALL-MODULES.md")!)
+                Link("安装指南", destination: URL(string: "https://github.com/xijuangu/NotchBase/blob/main/docs/INSTALL-MODULES.md")!)
                 Link("开发模块", destination: URL(string: "https://github.com/xijuangu/NotchBase/blob/main/docs/MODULES.md")!)
             }
             Divider()

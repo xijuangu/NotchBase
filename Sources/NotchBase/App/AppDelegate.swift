@@ -3,6 +3,7 @@ import AppKit
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var environment: AppEnvironment?
+    private var pendingFiles: [URL] = []
     private let reopen = Notification.Name("dev.notchbase.app.showPreferences")
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -14,6 +15,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             DistributedNotificationCenter.default().postNotificationName(
                 reopen, object: nil, userInfo: nil, deliverImmediately: true
             )
+            if !pendingFiles.isEmpty {
+                let alert = NSAlert()
+                alert.messageText = "另一份 NotchBase 已在运行"
+                alert.informativeText = "请在运行中的应用里打开「设置 → 模块与页面 → 导入」，选择共享模块。"
+                alert.runModal()
+            }
             NSApp.terminate(nil)
             return
         }
@@ -23,6 +30,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let environment = AppEnvironment()
         self.environment = environment
         environment.start()
+        if !pendingFiles.isEmpty {
+            environment.openSharedCards(pendingFiles)
+            pendingFiles = []
+        }
+    }
+
+    // 访达可能在 didFinishLaunching 之前送达。始终先预览，不在启动阶段自动安装。
+    func application(_ application: NSApplication, open urls: [URL]) {
+        guard let environment else {
+            pendingFiles = Array((pendingFiles + urls).prefix(2))
+            return
+        }
+        environment.openSharedCards(urls)
     }
 
     /// 菜单栏图标隐藏时，也可从访达或聚焦搜索再次打开应用进入设置。

@@ -50,6 +50,9 @@ with zipfile.ZipFile(zip_path) as archive:
     expected = {f"{name}/{app.name}/{p.relative_to(app)}": p for p in app.rglob("*") if p.is_file()}
     for license_file in ("LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.txt"):
         expected[name + "/" + license_file] = root / license_file
+    for example in ("WorldClock", "Markdown", "NotchBase"):
+        path = f"SharedCards/{example}.notchmodule"
+        expected[f"{name}/{path}"] = root / "Examples" / path
     for item in archive.infolist():
         require(not stat.S_ISLNK(item.external_attr >> 16), "ZIP 含符号链接")
     require({i.filename for i in archive.infolist() if not i.is_dir()} == set(expected), "ZIP 文件清单不匹配")
@@ -66,6 +69,12 @@ with zipfile.ZipFile(zip_path) as archive:
             "缺少基础模块或宿主")
     for module in ("QuickAccess", "TextShelf", "Terminal", "FocusTimer", "Battery", "Calendar", "Music"):
         require((module + "Module").encode() in binary, "缺少可选模块 " + module)
+    require(b"SharedCardModule" in binary and b"SharedCardLibrary" in binary, "缺少共享模块导入")
+    doc = info["CFBundleDocumentTypes"][0]
+    declared = info["UTExportedTypeDeclarations"][0]
+    require(doc["LSItemContentTypes"] == [declared["UTTypeIdentifier"]] == ["dev.notchbase.shared-card"]
+            and declared["UTTypeTagSpecification"]["public.filename-extension"] == ["notchmodule"],
+            "模块文件类型声明不匹配")
     require(b"SwiftTerm" in binary and b"SwiftTerm 1.21.0" in (root / "THIRD_PARTY_NOTICES.txt").read_bytes(),
             "缺少终端库或授权声明")
     require(b"LocalModules" not in binary and b"NotchBaseLocalBuild" not in binary, "含有个人构建代码")
@@ -82,10 +91,19 @@ with tempfile.TemporaryDirectory(dir=root / "build") as scratch:
                    check=True, capture_output=True)
     subprocess.run(["codesign", "--verify", "--deep", "--strict", copy], check=True)
     subprocess.run(check_entitlements, check=True)
+    official = subprocess.run([*check_entitlements, "--developer-id"], capture_output=True, text=True)
+    require(official.returncode != 0 and "Developer ID Application" in official.stderr, "误接受了临时签名")
+    # 在副本上移除一项权限，不能因运行时已启用而漏过声明差异。
+    partial = Path(scratch) / "partial.entitlements"
+    partial.write_bytes(plistlib.dumps({"com.apple.security.automation.apple-events": True}))
+    subprocess.run(["codesign", "--force", "--options", "runtime", "--timestamp=none",
+                    "--entitlements", partial, "--sign", "-", copy], check=True, capture_output=True)
+    incomplete = subprocess.run(check_entitlements, capture_output=True, text=True)
+    require(incomplete.returncode != 0 and "权限与应用声明不一致" in incomplete.stderr, "未拦截不匹配的权限")
     plist = copy / "Contents/Info.plist"
     plist.write_bytes(plistlib.dumps(dict(info, NotchBaseLocalBuild=True)))
     require("个人构建" in validate(copy, False), "未拦截个人标识")
     shutil.copy2(app / "Contents/Info.plist", plist)
     (copy / "Contents/Resources/Source.sha256").write_text("0" * 64)
     require("源码与构建不一致" in validate(copy, False), "未拦截过期构建")
-print(f"发布检查通过 · {version} {machine} · 临时签名、权限回读、完整清单、个人标记、输入一致性、许可和 SHA-256")
+print(f"发布检查通过 · {version} {machine} · 临时签名、强化运行时、正式身份误用、权限回读、完整清单、个人标记、输入一致性、许可和 SHA-256")

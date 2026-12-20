@@ -29,6 +29,10 @@ run_check RuntimeChecks "${base[@]}" "${settings[@]}" \
 run_check ModuleChecks "${base[@]}" "${builtins[@]}"
 run_check BuiltInChecks "${base[@]}" "${builtins[@]}"
 ./scripts/test_sdk.sh
+run_check SharedCardChecks Sources/NotchBase/Modules/SharedCard.swift
+run_check SharedLibraryChecks "${base[@]}" Sources/NotchBase/Core/IslandMotion.swift \
+    Sources/NotchBase/Modules/{SharedCard,SharedCardModule,SharedCardLibrary}.swift
+python3 Tests/LocalCardChecks.py
 
 # 六张卡片使用隔离的工作区、时间、系统权限与设备替身，无需 SwiftTerm 或实际授权。
 for module in QuickAccess TextShelf Battery FocusTimer Calendar Music; do

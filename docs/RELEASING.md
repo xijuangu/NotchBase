@@ -19,7 +19,7 @@
 
 | 命令 | 验证范围 |
 | --- | --- |
-| `test.sh` | 在独立偏好域检查布局、显示器策略、手势、窗口队列、旧配置、宿主授权、模块启停与批量文件处理。包含 `test_sdk.sh` 和六个非终端可选模块的独立测试。 |
+| `test.sh` | 在独立偏好域检查布局、显示器策略、手势、窗口队列、旧配置、宿主授权、模块启停与批量文件处理。包含 `test_sdk.sh` 和六个非终端可选模块的独立测试。另测共享卡片格式、三个示例、旧版升级、过期操作、跨时区以及 Swift 自动注册。 |
 | `test_sdk.sh` | 用三个独立编译单元验证 SDK、字符统计示例及调用方。补充检查个人版导入和单目标测试的兼容性。 |
 | `build_app.sh` | 标准版输出到 `build/`。完整 Xcode 优先 SwiftPM，只有命令行工具时用 `swiftc`。可通过 `NOTCHBASE_BUILD=swiftpm` 或 `NOTCHBASE_BUILD=swiftc` 指定。`build/build-method` 记录实际成功路径。 |
 | `test_workspace.sh` | 合成屏幕验证下拉窗口的初始位置、侧边与底部 Dock、安全区、图钉避让、默认窗口样式和选屏。 |
@@ -38,30 +38,44 @@
 ```bash
 ./scripts/package_release.sh
 python3 Tests/ReleaseChecks.py
-(cd build/release && shasum -a 256 -c NotchBase-v1.6.0-macOS-arm64-adhoc.zip.sha256)
+(cd build/release && shasum -a 256 -c NotchBase-v1.7.0-macOS-arm64-adhoc.zip.sha256)
 ```
 
-以上校验命令使用 1.6.0 Apple Silicon 文件名。脚本从应用读取架构，只接受与源码、版本、图标、资源和许可匹配的标准构建。`Contents/Resources/Source.sha256` 是构建输入摘要，覆盖标准应用与 SDK 的 Swift 源码、根清单、应用元数据、图标及构建脚本。改动这些输入后必须重新构建。
+以上校验命令使用 1.7.0 Apple Silicon 文件名。脚本从应用读取架构，只接受与源码、版本、图标、资源和许可匹配的标准构建。`Contents/Resources/Source.sha256` 是构建输入摘要，覆盖标准应用与 SDK 的 Swift 源码、根清单、应用元数据、图标及构建脚本。改动这些输入后必须重新构建。
 
-发布 ZIP 含标准应用、`LICENSE`、`NOTICE` 和 `THIRD_PARTY_NOTICES.txt`。同名 `.sha256` 对应这一次生成的 ZIP。重新封装、重签和公证后应以最终文件的校验值为准。`build/NotchBase.zip` 是构建副本，正式交付选用 `build/release/` 中的文件。
+发布 ZIP 含标准应用、旁边的 `SharedCards/` 三张示例卡片、`LICENSE`、`NOTICE` 和 `THIRD_PARTY_NOTICES.txt`。同名 `.sha256` 对应这一次生成的 ZIP。重新封装、重签和公证后应以最终文件的校验值为准。`build/NotchBase.zip` 是构建副本，正式交付选用 `build/release/` 中的文件。
 
 `Tests/ReleaseChecks.py` **仅检查 ad hoc 包**。它核对签名、版本、完整文件清单和每个文件的字节，拒绝额外文件、符号链接、过期输入和个人构建标记。若有个人构建同时存在，还会验证它确实被拒绝。它还用独立副本进行无时间戳的临时签名，验证强化运行时下的权限回读，不接触发布包或证书。正式签名包由下节流程独立验证。
 
 ## Developer ID 签名与 Apple 公证
 
-**只在准备向 Apple 提交应用时执行本节。** 先准备完整的开发工具、有效的 Developer ID Application 证书与对应私钥、预先配置好的 `notarytool` 钥匙串配置。环境变量只填证书全名和配置名称。不要在仓库、脚本或日志中保存密码、私钥和令牌。
+本节供发布者操作。安装随附或共享卡片不需要 Apple 开发者会员。临时签名仅适合本地和测试分发，不能获得 Apple 公证。普通构建和无参数打包均不提交应用。
 
-先完成上面的标准构建和离线检查。将下面的占位名称换成已有的本机配置，再运行命令。
+### 第一次配置
+
+1. 登录 [Apple Developer 账户](https://developer.apple.com/account/)，查看 **Membership details** 里的会员状态与 Team ID。若已有有效团队，请先选对团队。还没有会员时，可按 [Apple Developer Program 注册说明](https://developer.apple.com/cn/help/account/membership/program-enrollment/) 申请，费用和身份验证以 Apple 页面为准。
+2. 在项目根目录执行 `./scripts/check_signing.sh`。这是只读检查，只列可用身份数量和提示。若已有有效的 Developer ID Application 证书及配套私钥，直接进入第 4 步。如果证书在另一台机器上，请先核对是否可以安全迁移已有的签名身份。只有 `.cer` 文件无法代替私钥。
+3. 要新申请本地签名证书，请由账号持有人在这台 Mac 启动「钥匙串访问」。选择「证书助理 → 从证书颁发机构请求证书」，填邮箱和常用名称，CA 邮箱留空，存储到磁盘，得到 `.certSigningRequest` 文件。进入 [Certificates](https://developer.apple.com/account/resources/certificates/list)，点加号，选 **Developer ID Application**，上传请求，下载并在同一台 Mac 双击 `.cer`。在「我的证书」检查能否展开看到私钥，再次执行预检。详见 Apple 的 [CSR 步骤](https://developer.apple.com/help/account/certificates/create-a-certificate-signing-request/)及 [Developer ID 证书说明](https://developer.apple.com/help/account/certificates/create-developer-id-certificates/)。
+4. 按 Apple 的[说明生成 App 专用密码](https://support.apple.com/zh-cn/102654)。在本机终端执行下面的交互命令，选择 Apple 账户方式，按提示输入 Apple 账户、Team ID 和 App 专用密码。已有同名配置时无需重复写入。凭据存入本机钥匙串，请勿写在终端命令、Git、聊天或日志里。[Apple 公证流程](https://developer.apple.com/documentation/security/customizing-the-notarization-workflow)
 
 ```bash
-export NOTCHBASE_SIGN_IDENTITY='Developer ID Application: Example Name (TEAMID)'
-export NOTCHBASE_NOTARY_PROFILE='existing-notary-profile'
+xcrun notarytool store-credentials NotchBase-notary
+```
+
+预检只核对工具和签名身份，不验证公证凭据。仅一个有效身份时自动选择。存在多个身份时，先用 `NOTCHBASE_SIGN_IDENTITY` 指定证书全名，重名时可用证书的 40 位 SHA-1 指纹。已有其他公证配置时可设置 `NOTCHBASE_NOTARY_PROFILE` 指向该名称。
+
+### 提交标准版
+
+先完成标准构建和离线检查，确认本次构建仅包含可分发内容。以下第二条命令会联系 Apple 并提交完整的标准应用副本。
+
+```bash
+./scripts/check_signing.sh
 ./scripts/package_release.sh --notarize
-(cd build/release && shasum -a 256 -c NotchBase-v1.6.0-macOS-arm64-notarized.zip.sha256)
+(cd build/release && shasum -a 256 -c NotchBase-v1.7.0-macOS-arm64-notarized.zip.sha256)
 ```
 
 1. 脚本核对标准构建，复制到项目内的临时目录。仅对副本开启强化运行时，使用 [App/NotchBase.entitlements](../App/NotchBase.entitlements) 声明日历与 Apple Events 能力，使用时间戳正式签名，运行 `codesign --verify --deep --strict`。
-2. 使用指定的钥匙串配置上传临时 ZIP，等待 `notarytool` 返回 `Accepted`。拒绝时保留终端中的提交编号，使用 `xcrun notarytool log <提交编号> --keychain-profile "$NOTCHBASE_NOTARY_PROFILE"` 查看原因。
+2. 使用指定的钥匙串配置上传临时 ZIP，等待 `notarytool` 返回 `Accepted`。拒绝时保留终端中的提交编号，使用 `xcrun notarytool log <提交编号> --keychain-profile "${NOTCHBASE_NOTARY_PROFILE:-NotchBase-notary}"` 查看原因。
 3. 对签名副本装订并验证票据，重新归档。解压后再次检查签名、票据、系统执行评估、文件差异及构建摘要。所有步骤通过后才把带 `-notarized` 后缀的 ZIP 和 SHA-256 放进 `build/release/`。
 4. 如果提交失败，确认这一轮的退出状态，避免误取目录内同名旧包。不要手动改名冒充公证包。该脚本不会替换原应用，也不会上传到 GitHub。
 
@@ -79,6 +93,14 @@ export NOTCHBASE_NOTARY_PROFILE='existing-notary-profile'
 预热一次后取 7 轮中位数。选择投放目标 10,000 次耗时 10.962 ms。2,000 个合成文件地址去重为 1,000 条并清空耗时 7.265 ms。两项均为内存操作，不读取文件内容。
 
 探针的回归条件是隐藏和停用阶段无采样发布，可见时有更新，最后采样任务已停止。短时数据不能推算整机应用的内存、长期能耗、动画帧率或访达拖动延迟。检查这些指标需在目标机器上记录完整应用。
+
+## 1.7.0 验证范围
+
+构建号 14。Apple Silicon 标准版、既有个人版和仅含自动注册「字符统计」的个人版分别构建。标准版使用临时签名，分发包在应用之外附带三个示例。检查签名、强化运行时临时副本、权限、文件类型声明、示例文件字节、归档清单和 SHA-256。
+
+- 隔离测试覆盖预览取消、异步读取、文件变更后的快照确认、重复导入、拒绝旧版和变更署名、停用更新、重启保持顺序、删除清理、时区跨天与夏令时。复制和网页动作用替身验证。另测超限、重复键、受限网址、符号链接、目录和具名管道。
+- 离屏检查浅色、深色及最小设置宽度，预览时间、链接、长文本和更新提示。用系统窗口测试进程及专用 zsh 重测既有功能。未通过真实访达操作验证系统文件关联、鼠标拖入、保存面板和跨应用复制。
+- 签名预检可报告本机缺少身份。正式签名、公证、装订与 Gatekeeper 需要开发者账户和证书，本次没有对 Apple 提交应用。
 
 ## 1.6.0 验证范围
 

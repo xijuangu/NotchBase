@@ -1,10 +1,15 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct LayoutSettings: View {
     @ObservedObject var registry: ModuleRegistry
+    @ObservedObject var sharedCards: SharedCardLibrary
+    @State private var importing = false
+    @State private var targeted = false
     @ObservedObject var layout: PageLayout
     let pinned: Bool
     let onPreviewPage: (Int) -> Void
+    let onPreviewModule: (String) -> Void
     @State private var pending: Confirmation?
 
     private struct Confirmation: Identifiable {
@@ -25,6 +30,12 @@ struct LayoutSettings: View {
                 Text("已启用 · \(registry.enabledIDs.count)")
                     .font(.system(size: 13, weight: .semibold))
                 Spacer()
+                Button { importing = true } label: {
+                    Label(sharedCards.reading ? "读取中" : "导入…", systemImage: "square.and.arrow.down")
+                }
+                .disabled(sharedCards.reading)
+                .help("选择 .notchmodule 文件，或直接拖到模块列表")
+                .accessibilityLabel("导入共享模块")
                 if !registry.removedBundles.isEmpty {
                     Menu {
                         Section("重新添加并启用") {
@@ -38,6 +49,25 @@ struct LayoutSettings: View {
                 }
                 if !registry.enabledIDs.isEmpty || layout.pageCount > 1 { pages }
             }
+            if let id = sharedCards.installedID,
+               let module = registry.modules.first(where: { $0.id == id }) {
+                HStack(spacing: 8) {
+                    Image(systemName: "checkmark.circle.fill").foregroundStyle(.tint)
+                    Text(module.title + (registry.isEnabled(module) ? " 已启用" : " 已更新，保持停用"))
+                        .lineLimit(1).truncationMode(.middle)
+                    Spacer()
+                    if registry.isEnabled(module) {
+                        Button("查看卡片") { onPreviewModule(id) }
+                    }
+                    Button { sharedCards.installedID = nil } label: { Image(systemName: "xmark") }
+                        .buttonStyle(.plain).accessibilityLabel("关闭提示")
+                }
+                .padding(10).background(.tint.opacity(0.08), in: RoundedRectangle(cornerRadius: 9))
+                .task(id: id) {
+                    try? await Task.sleep(for: .seconds(10))
+                    if !Task.isCancelled, sharedCards.installedID == id { sharedCards.installedID = nil }
+                }
+            }
             if layout.pageCount > 1 { overview }
             if registry.enabledIDs.isEmpty {
                 empty
@@ -48,6 +78,23 @@ struct LayoutSettings: View {
                 Text("未启用 · \(inactive.count)").font(.system(size: 13, weight: .semibold))
                     .padding(.top, 5)
                 moduleList(inactive, enabled: false)
+            }
+        }
+        .contentShape(Rectangle())
+        .dropDestination(for: URL.self) { urls, _ in
+            guard !urls.isEmpty, !sharedCards.reading else { return false }
+            return sharedCards.open(urls)
+        } isTargeted: { targeted = $0 }
+        .overlay {
+            if targeted {
+                RoundedRectangle(cornerRadius: 12).strokeBorder(.tint, style: StrokeStyle(lineWidth: 2, dash: [6]))
+                    .background(.tint.opacity(0.08)).allowsHitTesting(false)
+            }
+        }
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.notchBaseCard]) { result in
+            switch result {
+            case .success(let url): sharedCards.open([url])
+            case .failure(let error): sharedCards.error = error.localizedDescription
             }
         }
         .animateChange(.layout, for: registry.enabledIDs)
@@ -160,7 +207,7 @@ struct LayoutSettings: View {
                     Toggle(module.title, isOn: Binding(get: { registry.isEnabled(module) },
                                                        set: { change(module, to: $0) }))
                         .labelsHidden().accessibilityLabel(module.title)
-                    if registry.canRemove(module) || (enabled && modules.count > 1) {
+                    if module is SharedCardModule || registry.canRemove(module) || (enabled && modules.count > 1) {
                         more(module, enabled: enabled, index: index, count: modules.count)
                     }
                 }
@@ -179,7 +226,17 @@ struct LayoutSettings: View {
                 Button("下移", systemImage: "arrow.down") { registry.move(module, by: 1, enabledOnly: true) }
                     .disabled(index + 1 == count)
             }
-            if registry.canRemove(module) {
+            if let shared = module as? SharedCardModule {
+                if enabled && count > 1 { Divider() }
+                Button("查看与导出…", systemImage: "square.and.arrow.up") {
+                    sharedCards.inspect(shared.card)
+                }
+                Button("移除共享模块…", systemImage: "trash", role: .destructive) {
+                    pending = Confirmation(title: "移除“\(shared.title)”？",
+                        detail: "这会删除应用保存的副本，原文件会保留。以后需要从 .notchmodule 文件重新导入。",
+                        action: "移除") { sharedCards.remove(shared, from: layout) }
+                }
+            } else if registry.canRemove(module) {
                 if enabled && count > 1 { Divider() }
                 Button("移除模块…", systemImage: "trash", role: .destructive) {
                     let warning = (module as? any ModuleWithTemporaryWork)?.disableWarning

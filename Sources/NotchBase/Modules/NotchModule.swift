@@ -13,6 +13,10 @@ public typealias ModuleHost = NotchBaseSDK.ModuleHost
 public typealias HostedModule = NotchBaseSDK.HostedModule
 #endif
 
+/// 仅由宿主在运行时装入的纯数据卡片。编入应用的 Swift 模块走原来的注册路径。
+@MainActor
+protocol ImportedModule: NotchModule {}
+
 @MainActor
 protocol ModuleWithTemporaryWork: NotchModule {
     /// 只有停用会丢失当前工作时才提示。

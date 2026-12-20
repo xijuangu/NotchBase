@@ -1,0 +1,24 @@
+{
+  "format": 1,
+  "id": "dev.notchbase.markdown",
+  "title": "Markdown 速记",
+  "author": "NotchBase",
+  "version": 1,
+  "items": [
+    {
+      "kind": "copy",
+      "title": "任务清单",
+      "value": "- [ ] 规划\n- [ ] 执行\n- [ ] 复盘"
+    },
+    {
+      "kind": "copy",
+      "title": "会议纪要",
+      "value": "## 讨论\n\n## 决定\n\n## 跟进\n- [ ] "
+    },
+    {
+      "kind": "copy",
+      "title": "两列表格",
+      "value": "| 项目 | 进展 |\n| --- | --- |\n|  |  |"
+    }
+  ]
+}

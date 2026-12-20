@@ -64,6 +64,12 @@ final class PageLayout: ObservableObject {
         objectWillChange.send()
     }
 
+    func forget(_ id: String) {
+        guard assignments.removeValue(forKey: id) != nil else { return }
+        defaults.set(assignments, forKey: Key.assignments)
+        objectWillChange.send()
+    }
+
     /// 临时定位不覆盖用户记住的上次浏览页。
     func reveal(_ moduleID: String) {
         let page = pageIndex(forModuleID: moduleID)

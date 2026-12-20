@@ -10,6 +10,7 @@ final class SettingsWindowController {
     init(
         settings: AppSettings,
         registry: ModuleRegistry,
+        sharedCards: SharedCardLibrary,
         pageLayout: PageLayout,
         session: PanelSession,
         launchAtLogin: LaunchAtLogin,
@@ -22,6 +23,7 @@ final class SettingsWindowController {
         self.rootView = SettingsView(
             settings: settings,
             registry: registry,
+            sharedCards: sharedCards,
             pageLayout: pageLayout,
             session: session,
             launchAtLogin: launchAtLogin,
@@ -32,6 +34,8 @@ final class SettingsWindowController {
             onQuit: onQuit
         )
     }
+
+    var hasSheet: Bool { window?.attachedSheet != nil }
 
     func show() {
         if window == nil {

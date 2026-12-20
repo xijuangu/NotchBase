@@ -4,10 +4,10 @@
 
 ## 安装与升级
 
-先核对版本、架构和签名状态。把 ZIP 和同名 `.sha256` 放进同一个文件夹，在该目录打开终端。以下命令适用于 1.6.0 的 Apple Silicon 标准版，输出应为 `OK`。从 [Releases](https://github.com/xijuangu/NotchBase/releases) 下载其他版本时，请使用相应的文件名。
+先核对版本、架构和签名状态。把 ZIP 和同名 `.sha256` 放进同一个文件夹，在该目录打开终端。以下命令适用于 1.7.0 的 Apple Silicon 标准版，输出应为 `OK`。从 [Releases](https://github.com/xijuangu/NotchBase/releases) 下载其他版本时，请使用相应的文件名。
 
 ```bash
-shasum -a 256 -c NotchBase-v1.6.0-macOS-arm64-adhoc.zip.sha256
+shasum -a 256 -c NotchBase-v1.7.0-macOS-arm64-adhoc.zip.sha256
 ```
 
 应用要求 macOS 14 及以上。文件名中的 `arm64` 表示 Apple Silicon，`adhoc` 表示本机临时签名，未经过 Apple 公证。校验值用于确认文件是否一致。macOS 可能拦截从网络下载的临时签名包，可使用可信的[源码在本机编译](../README.md#安装与构建)。
@@ -48,7 +48,7 @@ shasum -a 256 -c NotchBase-v1.6.0-macOS-arm64-adhoc.zip.sha256
 3. 暂时不用就关掉开关，模块会回到「未启用」。想从列表移除，点「… → 移除模块…」并确认。随附模块的代码留在应用包中，移除后不再载入。要恢复，从页面上方的「已移除」里选择模块，会重新添加并启用。
 4. 模块偏好、排序、页面位置、已保存的入口和项目配置都会保留。停用、移除或退出前请保存临时文字，检查计时与运行中的终端命令。这些临时内容无法通过重新添加找回。[各模块的数据保留规则](EXTRAS.md)
 
-收到别人分享的源码时，请阅读[安装、更新与移除共享模块](INSTALL-MODULES.md)。在应用的「通用 → 关于 → 安装模块」也能打开这份指南。
+收到 `.notchmodule` 文件时，点「模块与页面 → 导入…」或拖到设置内的模块列表。核对内容并确认安装，点「查看卡片」。解压包里的 `SharedCards` 有三个可试用的示例。收到了 Swift 源码时，请阅读[安装、更新与移除共享模块](INSTALL-MODULES.md)。应用的「通用 → 关于 → 安装指南」也能打开这份说明。
 
 ## 快捷操作
 

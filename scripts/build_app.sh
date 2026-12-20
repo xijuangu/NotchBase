@@ -24,10 +24,6 @@ OUT_DIR="$ROOT/build"
 LOCAL_BUILD=0
 if [[ "$#" -eq 1 && "$1" == "--local" ]]; then
     LOCAL_BUILD=1
-    if [[ ! -f "$ROOT/LocalModules/Sources/LocalModules.swift" ]]; then
-        echo "缺少 LocalModules/Sources/LocalModules.swift，接入步骤见 docs/MODULES.md。" >&2
-        exit 1
-    fi
     OUT_DIR="$OUT_DIR/local"
 elif [[ "$#" -ne 0 ]]; then
     echo "用法：./scripts/build_app.sh [--local]" >&2
@@ -176,9 +172,10 @@ build_with_swiftc() {
         -emit-object -o "$WORK_DIR/NotchBaseSDK.o" "$ROOT"/SDK/Sources/NotchBaseSDK/*.swift
     collect_sources "$ROOT/Sources/$APP_NAME"
     if [[ "$LOCAL_BUILD" == 1 ]]; then
-        local -a app_sources=("${SOURCES[@]}")
-        collect_sources "$ROOT/LocalModules/Sources"
-        SOURCES=(-D NOTCHBASE_LOCAL "${app_sources[@]}" "${SOURCES[@]}")
+        SOURCES=(-D NOTCHBASE_LOCAL "${SOURCES[@]}")
+        while IFS= read -r -d '' file; do
+            SOURCES+=("$file")
+        done < "$STAGING/local-sources"
     fi
     swiftc -O -swift-version 6 -target "$TARGET" \
         -I "$ROOT/build/terminal" "$ROOT/build/terminal/SwiftTerm.o" \
@@ -198,7 +195,8 @@ printf 'APPL????' > "$APP/Contents/PkgInfo"
 
 # 仅安装 Command Line Tools 的环境中直接用 swiftc，避免运行损坏的 SwiftPM。
 if [[ "$LOCAL_BUILD" == 1 ]]; then
-    # 本机模块始终从独立目录编译，避免与 SwiftPM 的公开目标混用。
+    # 先校验目录并生成注册入口，出错时不启动编译或改动已有个人版。
+    python3 scripts/local_cards.py "$STAGING"
     plutil -insert NotchBaseLocalBuild -bool true "$APP/Contents/Info.plist"
     NOTCHBASE_BUILD=swiftc
 fi

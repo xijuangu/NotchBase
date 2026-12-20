@@ -4,9 +4,9 @@
 
 从访达拖来几份文件，切到邮件再一起拖出去。等编译时看一眼各个核心，写完代码顺手开一轮专注。用完移开指针，面板就收起来，键盘焦点留在原来的窗口。
 
-NotchBase 是用 SwiftUI 和 AppKit 构建的**高性能、可定制的 macOS 刘海面板底座**。九个随附模块，默认只开两个。你可以全部换掉，也可以用 SwiftUI 写自己的卡片。无刘海的 Mac 和外接显示器也能用。
+NotchBase 是用 SwiftUI 和 AppKit 构建的**高性能、可定制的 macOS 刘海面板底座**。九个随附模块，默认只开两个。你可以全部换掉，导入朋友分享的卡片，或用 SwiftUI 写自己的模块。无刘海的 Mac 和外接显示器也能用。
 
-[**下载 v1.6.0 标准版**](https://github.com/xijuangu/NotchBase/releases/download/v1.6.0/NotchBase-v1.6.0-macOS-arm64-adhoc.zip) · [SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v1.6.0/NotchBase-v1.6.0-macOS-arm64-adhoc.zip.sha256) · [上手与升级](docs/USAGE.md) · [安装别人分享的模块](docs/INSTALL-MODULES.md) · [开发模块](docs/MODULES.md)
+[**下载 v1.7.0 标准版**](https://github.com/xijuangu/NotchBase/releases/download/v1.7.0/NotchBase-v1.7.0-macOS-arm64-adhoc.zip) · [SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v1.7.0/NotchBase-v1.7.0-macOS-arm64-adhoc.zip.sha256) · [上手与升级](docs/USAGE.md) · [安装别人分享的模块](docs/INSTALL-MODULES.md) · [开发模块](docs/MODULES.md)
 
 macOS 14+ · Apple Silicon (arm64) · 临时签名，未经 Apple 公证 · [Apache-2.0](LICENSE)
 
@@ -22,7 +22,7 @@ macOS 14+ · Apple Silicon (arm64) · 临时签名，未经 Apple 公证 · [Apa
 4. **换成自己的组合**　点齿轮进入「模块与页面」。在「未启用」里打开一个开关，点「预览面板」查看结果。也能从菜单栏图标进入设置。
 
 ```bash
-shasum -a 256 -c NotchBase-v1.6.0-macOS-arm64-adhoc.zip.sha256
+shasum -a 256 -c NotchBase-v1.7.0-macOS-arm64-adhoc.zip.sha256
 ```
 
 ## 选择你要的工具
@@ -57,13 +57,21 @@ shasum -a 256 -c NotchBase-v1.6.0-macOS-arm64-adhoc.zip.sha256
 
 ## 怎样安装别人分享的模块
 
-随附模块在设置里就能启用。**第三方模块通过 Swift 源码编入个人版**。标准版目前不支持直接拖入插件或热加载。扩展与应用共享进程和访问权限，请只使用你信任的源码。
+**标准版可以直接安装 `.notchmodule` 文件，无需 Xcode 或终端。** 解压下载包后，打开应用旁边的 `SharedCards` 文件夹，先试试「世界时钟」。
 
-1. 准备匹配版本的 NotchBase 源码，将作者提供的模块 `.swift` 文件放入 `LocalModules/Sources/`。
-2. 在 `LocalModules/Sources/LocalModules.swift` 的 `register(in:)` 中加入作者给出的注册行，保留已有模块。
-3. 运行 `./scripts/build_app.sh --local`。保存临时内容并退出旧实例，打开 `build/local/NotchBase.app`，在「模块与页面」启用新卡片。
+1. 双击 `WorldClock.notchmodule`。也可以打开「设置 → 模块与页面 → 导入…」，或把文件拖到设置里的模块列表。
+2. 核对卡片的署名、版本和每一项内容，点「安装并启用」。点「查看卡片」即可在面板里找到它。
+3. 想分享给朋友，在卡片的「… → 查看与导出…」里导出副本。以后打开新版文件，可以保留开关和页面位置更新。
 
-**[按完整步骤安装、验证、更新和移除共享模块 →](docs/INSTALL-MODULES.md)**　没有现成模块也可以用仓库里的「字符统计」练习，输入「你好」就能检验安装结果。
+<p align="center">
+  <img src="docs/shared-cards.png" width="412" alt="三张可导入的示例卡片，分别显示世界时钟、Markdown 文本模板和项目网页">
+</p>
+
+共享卡片可组合时区、纯文本复制和 HTTPS 网页。文件中的署名未经认证，请核对复制内容和链接。预览不会执行脚本、联网或读取剪贴板。
+
+**拿到的是 Swift 源码？** 如果模块支持无参初始化，将可信源码放入 `LocalModules/Cards/类型名/`，运行 `./scripts/build_app.sh --local` 即可自动注册。Swift 代码与应用共享权限，需自行核对来源。
+
+[安装、更新与移除指南](docs/INSTALL-MODULES.md) · [自己写一张共享卡片](docs/INSTALL-MODULES.md#自己写一张卡片) · [下载示例](Examples/SharedCards)
 
 ## 为什么能保持轻量
 
@@ -95,7 +103,7 @@ open build/NotchBase.app --args --settings
 
 [NotchBaseSDK](SDK/Package.swift) 可独立引入，无需依赖窗口库。模块按需声明独立设置、文件或纯文本接收、快捷操作、临时展示和编辑窗口。运行 `./scripts/test_sdk.sh` 可单独编译 SDK、[字符统计示例](Examples/SelectionCard/Sources/SelectionCard/SelectionCard.swift) 和调用方。
 
-模块随应用编译。把可信源码放在 Git 默认忽略的 `LocalModules/Sources/` 中，按[开发指南](docs/MODULES.md)注册后构建个人版。标准版不读取这个目录。
+Swift 模块随应用编译。个人版支持按类型名自动注册，也兼容原来的 `LocalModules/Sources/` 手写入口。标准版不读取个人源码目录。
 
 <details>
 <summary>查看一个个人配置示例</summary>

@@ -6,12 +6,8 @@ cd "$(dirname "$0")/.."
 kind=adhoc
 if [[ "$#" == 1 && "$1" == --notarize ]]; then
     kind=notarized
-    : "${NOTCHBASE_SIGN_IDENTITY:?请指定 Developer ID Application 签名身份}"
-    : "${NOTCHBASE_NOTARY_PROFILE:?请指定已存在的 notarytool 凭据名称}"
-    [[ "$NOTCHBASE_SIGN_IDENTITY" == "Developer ID Application: "* ]] || {
-        echo "需要完整的 Developer ID Application 证书名称" >&2
-        exit 1
-    }
+    source ./scripts/check_signing.sh
+    notchbase_check_signing
 elif [[ "$#" != 0 ]]; then
     echo "用法：./scripts/package_release.sh [--notarize]" >&2
     exit 2
@@ -34,19 +30,31 @@ mkdir -p "$stage/$base" build/release
 copy="$stage/$base/NotchBase.app"
 ditto --norsrc --noextattr --noacl "$app" "$copy"
 cp LICENSE NOTICE THIRD_PARTY_NOTICES.txt "$stage/$base/"
+# 只分发列出的示例，放在应用旁边，供用户主动导入。
+mkdir "$stage/$base/SharedCards"
+for example in WorldClock Markdown NotchBase; do
+    file="Examples/SharedCards/$example.notchmodule"
+    [[ -f "$file" && ! -L "$file" ]] || { echo "共享卡片示例缺失或为链接" >&2; exit 1; }
+    cp "$file" "$stage/$base/SharedCards/"
+done
 if [[ "$kind" == notarized ]]; then
     codesign --force --options runtime --timestamp --entitlements App/NotchBase.entitlements \
-        --sign "$NOTCHBASE_SIGN_IDENTITY" "$copy"
-    python3 scripts/verify_entitlements.py "$copy"
+        --sign "$NOTCHBASE_SIGN_HASH" "$copy"
+    python3 scripts/verify_entitlements.py --developer-id "$copy"
     codesign --verify --deep --strict "$copy"
     ditto -c -k --keepParent "$copy" "$stage/submit.zip"
+    # 提交失败也可能返回有效的提交编号。在临时目录回收前输出编号，供查询日志。
+    submit_status=0
     xcrun notarytool submit "$stage/submit.zip" --keychain-profile "$NOTCHBASE_NOTARY_PROFILE" \
-        --wait --output-format plist > "$stage/notary.plist"
-    [[ "$(plutil -extract status raw "$stage/notary.plist")" == Accepted ]] || {
-        echo "公证未通过，请查看此次提交记录" >&2
-        plutil -p "$stage/notary.plist" >&2
+        --wait --output-format plist > "$stage/notary.plist" || submit_status=$?
+    if submission="$(plutil -extract id raw "$stage/notary.plist" 2>/dev/null)"; then
+        echo "Apple 公证提交编号 $submission"
+    fi
+    if [[ "$submit_status" != 0 ]] || ! status="$(plutil -extract status raw "$stage/notary.plist" 2>/dev/null)" ||
+        [[ "$status" != Accepted ]]; then
+        echo "未确认公证通过。请检查公证凭据和网络，已有提交编号时可用 notarytool log 查询。" >&2
         exit 1
-    }
+    fi
     xcrun stapler staple "$copy"
     xcrun stapler validate "$copy"
 else
@@ -60,13 +68,18 @@ fi
 
 (
     cd "$stage"
-    zip -q -X -r -y "$base.zip" "$base" -x '*/.DS_Store' '*/._*'
+    if [[ "$kind" == notarized ]]; then
+        ditto -c -k --sequesterRsrc --keepParent "$base" "$base.zip"
+    else
+        zip -q -X -r -y "$base.zip" "$base" -x '*/.DS_Store' '*/._*'
+    fi
     shasum -a 256 "$base.zip" > "$base.zip.sha256"
     shasum -a 256 -c "$base.zip.sha256"
     ditto -x -k "$base.zip" check
     codesign --verify --deep --strict "check/$base/NotchBase.app"
     diff -rq "$base" "check/$base"
     if [[ "$kind" == notarized ]]; then
+        python3 "$OLDPWD/scripts/verify_entitlements.py" --developer-id "check/$base/NotchBase.app"
         xcrun stapler validate "check/$base/NotchBase.app"
         spctl --assess --type execute "check/$base/NotchBase.app"
     fi

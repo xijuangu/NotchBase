@@ -71,6 +71,34 @@ final class ModuleRegistry: ObservableObject {
         return true
     }
 
+    /// 共享卡片可以彻底移除，重新导入需要原文件。更新时保留顺序、可见性和开关。
+    @discardableResult
+    func detach(_ module: any ImportedModule, replacingWith next: (any ImportedModule)? = nil) -> Bool {
+        guard let index = modules.firstIndex(where: { $0 === module }),
+              !canRemove(module), next == nil || next?.id == module.id else { return false }
+        saveOrder()
+        if let next {
+            if isEnabled(module) {
+                if presentedIDs.contains(module.id) { module.panelVisibilityDidChange(isVisible: false) }
+                module.activationDidChange(isActive: false)
+                didDisable?(module.id)
+            }
+            modules[index] = next
+            didChangeInstallation?()
+            updateActivation(of: next)
+        } else {
+            setEnabled(false, for: module)
+            presentedIDs.remove(module.id)
+            modules.remove(at: index)
+            order.removeAll { $0 == module.id }
+            enabledOverrides[module.id] = nil
+            defaults.set(order, forKey: Key.order)
+            defaults.set(enabledOverrides, forKey: Key.enabledOverrides)
+            didChangeInstallation?()
+        }
+        return true
+    }
+
     @discardableResult
     func restore(_ id: String) -> Bool {
         guard let entry = removedBundles.first(where: { $0.id == id }) else { return false }
@@ -136,7 +164,7 @@ final class ModuleRegistry: ObservableObject {
         saveOrder()
     }
 
-    private func saveOrder() {
+    func saveOrder() {
         // 为已移除的模块和暂时不可见的个人扩展保留原位置。
         let known = Set(modules.map(\.id))
         var reordered = modules.map(\.id).makeIterator()

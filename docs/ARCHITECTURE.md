@@ -30,6 +30,14 @@ main.swift → AppDelegate → AppEnvironment
 
 个人模块通过 `register` 接入，可沿用原有开关。随附模块即使已移除也会保留其 ID，重名注册返回 `false`。共享源码的安装和移除需重新编译，见[共享模块安装指南](INSTALL-MODULES.md)。
 
+## 可直接导入的共享卡片
+
+[SharedCard](../Sources/NotchBase/Modules/SharedCard.swift) 只解析有大小和字段限制的 UTF-8 数据。系统只关联专用扩展名。访达打开、设置导入及拖入共用[同一个流程](../Sources/NotchBase/Modules/SharedCardLibrary.swift)。后台读取普通本机文件后，预览持有值快照。确认时重新核对请求与现有版本，不重读文件，不保存来源路径。
+
+[共享卡片视图](../Sources/NotchBase/Modules/SharedCardModule.swift)按行使用宿主预置的时钟、纯文本复制或 HTTPS 入口。只在显示时钟时使用分钟时间线，点击动作会检查实例是否仍处于活动状态。卡片不提供脚本、回调或外部二进制代码。署名来自文件，不能证明作者身份。
+
+同 ID 更新须保持署名且提高版本号。替换旧实例时保留顺序、位置和启用状态。移除会清除本地卡片数据、排序、开关和分页分配，不修改来源文件。要再次安装需重新导入。
+
 ## 面板与指针
 
 面板中的次要操作使用原生菜单。跟踪菜单和子菜单期间暂停自动收起，最后一个菜单关闭时重新按指针位置判断。菜单栏与右键菜单打开时按当前启用的模块生成操作。
@@ -100,6 +108,7 @@ main.swift → AppDelegate → AppEnvironment
 | `settings.hoverDelay`、`settings.hideDelay` | 单位为毫秒，无效值分别回退到 0 和 500。 |
 | `settings.leading`、`settings.trailing` | 缺失为自动，空串为默认提示，其他值为模块 ID。 |
 | `modules.enabledOverrides`、`modules.order` | 显式开关与用户排序。新模块排在已排序模块之后。 |
+| `modules.sharedCards.v1` | 按共享 ID 存储已确认的卡片数据，启动时重新校验，最多 24 张。 |
 | `modules.removed` | 已移除的随附模块 ID，下次启动跳过实例创建。 |
 | `modules.options.<模块 ID>` | 独立模块的 Codable 配置。重置时仅移除此键。业务数据由模块自行管理。 |
 | `modules.data.quick-access.entries` | 常用入口列表，只存选定的本机路径与标识，独立于显示偏好。 |
@@ -117,7 +126,7 @@ main.swift → AppDelegate → AppEnvironment
 
 ## 构建边界
 
-标准构建只编译 `Sources/NotchBase/` 和 `SDK/Sources/NotchBaseSDK/` 下的宿主及 SDK 源码，链接固定版本的 DynamicNotchKit 和 SwiftTerm。只在 `--local` 构建中加入 `LocalModules/Sources/` 与 `NOTCHBASE_LOCAL`，产物单独存放在 `build/local/`，带有 `NotchBaseLocalBuild` 标记。模块在同一进程运行，请只接入可信代码。
+标准构建只编译 `Sources/NotchBase/` 和 `SDK/Sources/NotchBaseSDK/` 下的宿主及 SDK 源码，链接固定版本的 DynamicNotchKit 和 SwiftTerm。只在 `--local` 构建中收集 `LocalModules/Sources/` 与 `LocalModules/Cards/`，生成临时的 `LocalCardCatalog` 并启用 `NOTCHBASE_LOCAL`，产物单独存放在 `build/local/`，带有 `NotchBaseLocalBuild` 标记。模块在同一进程运行，请只接入可信代码。
 
 [构建脚本](../scripts/build_app.sh)优先使用完整 Xcode 的 SwiftPM。命令行兼容构建从固定提交导出临时副本，用 `EnvironmentKey` 替换 `@Entry`，移除 `#Preview` 并适配 `onChange`。[终端兼容脚本](../scripts/build_terminal.sh)导出固定提交并生成上游构建插件的版本常量，按提交、脚本、目标和工具链缓存编译结果。两条路径都校验依赖版本。标准构建输入摘要用于发现过期构建，下载件另有 SHA-256，详见[测试与发布](RELEASING.md)。
 
