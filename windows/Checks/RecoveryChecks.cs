@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 using NotchBase.Core;
 
 internal static class RecoveryChecks
@@ -11,8 +12,262 @@ internal static class RecoveryChecks
             Settings(sandbox.CreateSubdirectory("configuration").FullName, check, clock);
             Lists(sandbox.CreateSubdirectory("shelves").FullName, check);
             Failures(sandbox.CreateSubdirectory("failure").FullName, check);
+            StaleWriter(sandbox.CreateSubdirectory("writers").FullName, check);
+            PartialLists(sandbox.CreateSubdirectory("partial").FullName, check);
+            DamagedSettings(sandbox.CreateSubdirectory("privacy").FullName, check);
+            UnicodeText(sandbox.CreateSubdirectory("unicode").FullName, check);
+            foreach (string id in new[] { Workspace.Text, Workspace.Files })
+                InterruptedRemoval(sandbox.CreateSubdirectory("removal-" + id), id, check);
+            TemporaryCopies(sandbox.CreateSubdirectory("staging").FullName, check);
         }
         finally { sandbox.Delete(true); }
+    }
+
+    private static void TemporaryCopies(string folder, Action<bool, string> check)
+    {
+        string Stage(string name)
+        {
+            var path = Path.Combine(folder, $"{name}.json.{Guid.NewGuid():N}.tmp");
+            File.WriteAllText(path, "private transaction");
+            return path;
+        }
+        var disk = new StateStore(folder);
+        var prefs = disk.Load();
+        var shelf = new Shelves(prefs, disk);
+        shelf.PutText("committed");
+        shelf.AddFiles([folder]);
+        disk.Save(prefs);
+        var saved = Stage(Workspace.Text);
+        var paths = Stage(Workspace.Files);
+        var config = Stage("settings");
+        var unrelated = Stage("some-other-file");
+        var invalid = Path.Combine(folder, Workspace.Text + ".json." + new string('x', 32) + ".tmp");
+        File.WriteAllText(invalid, "unrelated");
+        var directory = Directory.CreateDirectory(Path.Combine(folder, $"settings.json.{Guid.NewGuid():N}.tmp"));
+        string? link = null;
+        if (!OperatingSystem.IsWindows())
+        {
+            link = Path.Combine(folder, $"text-shelf.json.{Guid.NewGuid():N}.tmp");
+            File.CreateSymbolicLink(link, unrelated);
+        }
+        var recovered = new StateStore(folder);
+        var after = new Shelves(recovered.Load(), recovered);
+        check(!File.Exists(saved) && !File.Exists(paths) && !File.Exists(config) &&
+            after.Texts.Single() == "committed" && after.Paths.Single() == folder,
+            "startup removes uncommitted copies and retains the last committed records");
+        check(File.Exists(unrelated) && File.Exists(invalid) && Directory.Exists(directory.FullName) &&
+            (link == null || File.Exists(link)), "leave similar names, directories and links untouched");
+
+        saved = Stage(Workspace.Text);
+        paths = Stage(Workspace.Files);
+        after.SetRestoration(Workspace.Text, false);
+        check(!File.Exists(saved) && File.Exists(paths) && after.Texts.Single() == "committed",
+            "turning off text recovery clears only the text transactions");
+        after.Clear(Workspace.Files);
+        check(!File.Exists(paths) && File.Exists(invalid), "clear also removes pending file entries");
+        saved = Stage(Workspace.Text);
+        using (File.Open(Path.Combine(folder, "profile.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
+        {
+            var reader = new StateStore(folder);
+            reader.Load();
+            check(File.Exists(saved) && reader.RecoveryNotices.Count > 0, "busy profile keeps live transactions");
+        }
+        new StateStore(folder).Load();
+        check(!File.Exists(saved), "an interrupted writer is cleaned up once the profile becomes available");
+    }
+
+    private static void InterruptedRemoval(DirectoryInfo directory, string id, Action<bool, string> check)
+    {
+        var disk = new StateStore(directory.FullName);
+        var model = new Workspace(disk.Load());
+        var shelf = new Shelves(model.Settings, disk);
+        shelf.AddFiles([directory.FullName]);
+        shelf.PutText("temporary");
+        var interrupted = directory.CreateSubdirectory("restart");
+        model.Change(id, null, disk, () =>
+        {
+            // Capture the precise on-disk state between confirmation and cleanup.
+            foreach (var file in directory.GetFiles("*.json"))
+                file.CopyTo(Path.Combine(interrupted.FullName, file.Name));
+            shelf.Clear(id);
+        });
+        string pending = Path.Combine(interrupted.FullName, id + ".json");
+        check(File.Exists(pending), "the interrupted profile reproduces an unfinished removal");
+        var resumed = new StateStore(interrupted.FullName);
+        var profile = new Workspace(resumed.Load());
+        var restored = new Shelves(profile.Settings, resumed);
+        check(profile.Find(id)?.Removed == true && !File.Exists(pending) &&
+            (id == Workspace.Files ? restored.Paths : restored.Texts).Count == 0,
+            "startup finishes a confirmed removal before a shelf can be added back");
+        profile.Change(id, true, resumed);
+        var after = new Shelves(resumed.Load(), resumed);
+        check((id == Workspace.Files ? after.Paths : after.Texts).Count == 0 &&
+            (id == Workspace.Files ? after.Texts : after.Paths).Count == 1,
+            "re-adding an interrupted removal keeps only the other list");
+    }
+
+    private static void UnicodeText(string folder, Action<bool, string> check)
+    {
+        var disk = new StateStore(folder);
+        var shelf = new Shelves(disk.Load(), disk);
+        const string original = "\t中文 \U0001F30F e\u0301\n";
+        shelf.PutText(original);
+        var path = Path.Combine(folder, "🌏.txt");
+        shelf.AddFiles([path]);
+        foreach (string value in new[] { "a\ud800", "\udfff", "\ud800x\udfff" })
+        {
+            var invalidPath = Path.Combine(folder, value);
+            bool refusedPath = false;
+            try { shelf.AddFiles([path, invalidPath]); }
+            catch (InvalidDataException) { refusedPath = true; }
+            check(refusedPath && !Shelves.ValidPath(invalidPath) && shelf.Paths.SequenceEqual([path]) &&
+                new Shelves(disk.Load(), disk).Paths.SequenceEqual([path]),
+                "unpaired UTF-16 in one path rejects the batch without changing the original files");
+            var refused = false;
+            try { shelf.PutText(value, original); }
+            catch (InvalidDataException) { refused = true; }
+            check(refused && !Shelves.ValidText(value) && shelf.Texts.Single() == original &&
+                new Shelves(disk.Load(), disk).Texts.Single() == original,
+                "invalid UTF-16 cannot replace a valid text on disk or in memory");
+        }
+        check(Shelves.ValidText(new string('a', 65532) + "\U0001F30F") &&
+              !Shelves.ValidText(new string('a', 65533) + "\U0001F30F"),
+              "valid surrogate pair uses four bytes at the size boundary");
+    }
+
+    private static void DamagedSettings(string folder, Action<bool, string> check)
+    {
+        var settingsPath = Path.Combine(folder, "settings.json");
+        var textPath = Path.Combine(folder, Workspace.Text + ".json");
+        var filesPath = Path.Combine(folder, Workspace.Files + ".json");
+        var fresh = new StateStore(folder);
+        var defaults = fresh.Load();
+        check(defaults.RestoreFiles && defaults.RestoreText, "both lists restore by default on a new profile");
+        var first = new Shelves(defaults, fresh);
+        first.SetRestoration(Workspace.Text, false);
+        first.SetRestoration(Workspace.Files, false);
+        const string disabled = """{"RestoreText":false,"RestoreFiles":false""";
+        foreach (var tail in new[] { "", ""","Pages":"x"}""", ""","Order":[{"Page":1}]}""" })
+        {
+            File.WriteAllText(settingsPath, disabled + tail);
+            var disk = new StateStore(folder);
+            var prefs = disk.Load();
+            var shelf = new Shelves(prefs, disk);
+            shelf.AddFiles([folder]);
+            shelf.PutText("temporary");
+            disk.Save(prefs);
+            check(!File.Exists(textPath) && !File.Exists(filesPath) &&
+                new StateStore(folder).Load() is { RestoreFiles: false, RestoreText: false } &&
+                disk.RecoveryNotices.Any(n => n.Contains("退出恢复")),
+                "unreadable preferences pause both recovery lists and explain how to resume");
+        }
+        File.WriteAllText(settingsPath, "{");
+        File.WriteAllText(textPath, """["stored"]""");
+        File.WriteAllText(filesPath, JsonSerializer.Serialize(new[] { folder }));
+        var recovery = new StateStore(folder);
+        var state = recovery.Load();
+        var live = new Shelves(state, recovery);
+        string current = Path.Combine(folder, "current");
+        live.AddFiles([current]);
+        live.PutText("memory");
+        recovery.Save(state);
+        check(File.ReadAllText(textPath) == """["stored"]""" &&
+            File.ReadAllText(filesPath) == JsonSerializer.Serialize(new[] { folder }) &&
+            live.Texts.SequenceEqual(["memory"]) && live.Paths.SequenceEqual([current]),
+            "existing lists stay private and intact after a settings recovery");
+        live.SetRestoration(Workspace.Text, true);
+        live.SetRestoration(Workspace.Files, true);
+        var reboot = new Shelves(recovery.Load(), recovery);
+        check(live.Texts.SequenceEqual(["memory", "stored"]) && live.Paths.SequenceEqual([current, folder]) &&
+            reboot.Texts.SequenceEqual(live.Texts) && reboot.Paths.SequenceEqual(live.Paths),
+            "explicit opt-in merges previously preserved lists with the session");
+    }
+
+    private static void PartialLists(string folder, Action<bool, string> check)
+    {
+        string[][] groups =
+        [
+            Enumerable.Range(1, 25).Select(n => "note " + n).ToArray(),
+            ["note 1", new string('a', Shelves.MaxText + 1)],
+            ["note 1", "incomplete\0text"],
+            [folder, "relative"]
+        ];
+        foreach (string[] items in groups)
+        {
+            var file = items[0] == folder;
+            var id = file ? Workspace.Files : Workspace.Text;
+            var path = Path.Combine(folder, id + ".json");
+            var original = JsonSerializer.SerializeToUtf8Bytes(items);
+            File.WriteAllBytes(path, original);
+            var disk = new StateStore(folder);
+            var shelf = new Shelves(disk.Load(), disk);
+            bool protectedList = false;
+            try
+            {
+                if (file) shelf.AddFiles([Path.Combine(folder, "new")]);
+                else shelf.PutText("edited", items[0]);
+            }
+            catch (InvalidDataException) { protectedList = true; }
+            check(protectedList && disk.RecoveryNotices.Any(n => n.Contains(path)) &&
+                File.ReadAllBytes(path).SequenceEqual(original) &&
+                (file ? shelf.Paths : shelf.Texts).SequenceEqual(items.Take(items.Length - 1)),
+                $"preserve partial list with {items.Length} records and explain where the original is");
+            File.Delete(path);
+        }
+        File.WriteAllText(Path.Combine(folder, Workspace.Text + ".json"), """["same","same"]""");
+        var normal = new StateStore(folder);
+        var valid = new Shelves(normal.Load(), normal);
+        valid.PutText("another");
+        check(valid.Texts.SequenceEqual(["another", "same"]) && normal.RecoveryNotices.Count == 0,
+            "ordinary deduplication is not a damaged list");
+    }
+
+    private static void StaleWriter(string folder, Action<bool, string> check)
+    {
+        static bool Refused(Action change)
+        {
+            try { change(); return false; }
+            catch (IOException) { return true; }
+        }
+
+        var a = new StateStore(folder);
+        var first = new Shelves(a.Load(), a);
+        first.PutText("old");
+        first.AddFiles([folder]);
+        var b = new StateStore(folder);
+        var snapshot = b.Load();
+        var second = new Shelves(snapshot, b);
+        first.PutText("new");
+        bool conflict = Refused(() => second.RemoveText("old"));
+        var reader = new StateStore(folder);
+        check(new Shelves(reader.Load(), reader).Texts.Contains("new"),
+            "stale writer removing an unrelated text must keep the earlier commit");
+        check(conflict && second.Texts.SequenceEqual(["old"]), "conflicting write leaves the local snapshot intact");
+
+        string added = Path.Combine(folder, "new");
+        first.AddFiles([added]);
+        check(Refused(() => second.RemoveFiles([folder])) && Refused(() => second.Clear(Workspace.Files))
+            && new Shelves(reader.Load(), reader).Paths.SequenceEqual([added, folder]),
+            "stale delete and clear preserve both stored paths");
+        var other = b.Load();
+        var updated = new Shelves(other, b);
+        first.SetRestoration(Workspace.Text, false);
+        check(Refused(() => updated.PutText("unexpected")) &&
+              Refused(() => updated.SetRestoration(Workspace.Files, false)) &&
+              !File.Exists(Path.Combine(folder, Workspace.Text + ".json")) &&
+              reader.Load() is { RestoreText: false, RestoreFiles: true },
+            "a stale preference cannot restart persistence or undo another session's privacy choice");
+        check(Refused(() => b.Save(snapshot)), "reload on one store keeps earlier settings snapshots independent");
+
+        var c = new StateStore(folder);
+        var current = new Shelves(c.Load(), c);
+        bool savedA = false, savedB = false;
+        var left = Path.Combine(folder, "left");
+        var right = Path.Combine(folder, "right");
+        Parallel.Invoke(() => savedA = !Refused(() => first.AddFiles([left])),
+                        () => savedB = !Refused(() => current.AddFiles([right])));
+        check(savedA != savedB && new Shelves(reader.Load(), reader).Paths.SequenceEqual(
+            [savedA ? left : right, added, folder]), "concurrent additions preserve the acknowledged commit");
     }
 
     private static void Settings(string folder, Action<bool, string> check, SharedCard clock)

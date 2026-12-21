@@ -5,8 +5,11 @@ namespace NotchBase.Core;
 public sealed class Shelves
 {
     public const int MaxText = 65536;
+    private static readonly UTF8Encoding StrictUtf8 = new(false, true);
     private readonly StateStore store;
     private readonly Preferences settings;
+    private readonly StoredFile fileList = new(Workspace.Files);
+    private readonly StoredFile textList = new(Workspace.Text);
     private List<string> paths, texts;
     private List<string>? previous;
     private long undoUntil;
@@ -20,26 +23,70 @@ public sealed class Shelves
     {
         this.store = store;
         this.settings = settings;
-        paths = settings.RestoreFiles
-            ? store.ReadShelf(Workspace.Files).Where(ValidPath).Distinct(PathComparer).ToList() : [];
-        texts = settings.RestoreText
-            ? store.ReadShelf(Workspace.Text).Where(ValidText).Distinct().Take(24).ToList() : [];
+        bool Removed(string id) => settings.Order.Any(p => p.Id == id && p.Removed);
+        paths = settings.RestoreFiles && !Removed(Workspace.Files) ? store.ReadShelf(fileList) : [];
+        texts = settings.RestoreText && !Removed(Workspace.Text) ? store.ReadShelf(textList) : [];
+    }
+
+    // Reject malformed UTF-16 before either JSON or file APIs can replace it with U+FFFD.
+    private static bool ValidUnicode(string value, int limit)
+    {
+        if (value.Length > limit || value.Contains('\0')) return false;
+        try { return StrictUtf8.GetByteCount(value) <= limit; }
+        catch (EncoderFallbackException) { return false; }
     }
 
     public static bool ValidPath(string? path) => !string.IsNullOrEmpty(path) &&
-        !path.Contains('\0') && Path.IsPathFullyQualified(path) &&
+        ValidUnicode(path, int.MaxValue) && Path.IsPathFullyQualified(path) &&
         (!OperatingSystem.IsWindows() || (path.Length >= 3 && char.IsAsciiLetter(path[0]) && path[1] == ':' &&
           path[2] is '\\' or '/' && !path.AsSpan(2).Contains(':')));
 
     public static bool ValidText(string? text) => !string.IsNullOrWhiteSpace(text) &&
-        !text.Contains('\0') && Encoding.UTF8.GetByteCount(text) <= MaxText;
+        ValidUnicode(text, MaxText);
+
+    // 2.0.0 could store a 260-unit prefix. Existence alone cannot distinguish it
+    // from the intended item. Only a fresh selection can confirm such a name.
+    private readonly HashSet<string> selected = new(PathComparer);
+    public bool NeedsReselection(string path) =>
+        !settings.FullFilePaths && path.Length == 260 && !selected.Contains(path);
+
+    public void MoveFileFirst(string path)
+    {
+        if (paths.Contains(path, PathComparer))
+            ReplaceFiles(paths.Prepend(path).Distinct(PathComparer).ToList());
+    }
 
     public void AddFiles(IEnumerable<string> incoming)
     {
         var files = incoming.ToList();
         if (files.Count == 0 || !files.All(ValidPath)) throw new InvalidDataException("请拖入本机的文件或文件夹。");
-        var updated = files.Select(Path.GetFullPath).Concat(paths).Distinct(PathComparer).ToList();
-        ReplaceFiles(updated);
+        var added = files.Select(Path.GetFullPath).ToArray();
+        var updated = added.Concat(paths).Distinct(PathComparer).ToList();
+        if (settings.FullFilePaths || !added.Any(p => p.Length == 260))
+        {
+            ReplaceFiles(updated);
+            return;
+        }
+
+        var confirmed = added.Where(p => p.Length == 260).ToHashSet(PathComparer);
+        if (settings.RestoreFiles && paths.All(p => !NeedsReselection(p) || confirmed.Contains(p)))
+        {
+            store.Update(() =>
+            {
+                // Both the existing list and the new snapshot are now unambiguous.
+                store.CheckRevision(fileList);
+                settings.FullFilePaths = true;
+                try { store.Save(settings); }
+                catch { settings.FullFilePaths = false; throw; }
+                ReplaceFiles(updated);
+            });
+            selected.Clear();
+        }
+        else
+        {
+            ReplaceFiles(updated);
+            selected.UnionWith(confirmed);
+        }
     }
 
     public void RemoveFiles(IEnumerable<string> selection) => ReplaceFiles(paths.Except(selection, PathComparer).ToList());
@@ -51,8 +98,9 @@ public sealed class Shelves
 
     private void ReplaceFiles(List<string> next)
     {
-        if (settings.RestoreFiles) store.SaveShelf(Workspace.Files, next);
+        if (settings.RestoreFiles) store.SaveShelf(settings, fileList, next);
         paths = next;
+        if (selected.Count > 0) selected.IntersectWith(next);
     }
 
     public void PutText(string text, string? replacing = null)
@@ -77,7 +125,7 @@ public sealed class Shelves
 
     private void ReplaceText(List<string> next, bool undoable)
     {
-        if (settings.RestoreText) store.SaveShelf(Workspace.Text, next);
+        if (settings.RestoreText) store.SaveShelf(settings, textList, next);
         previous = undoable ? texts : null;
         undoUntil = Environment.TickCount64 + 5000;
         texts = next;
@@ -86,12 +134,14 @@ public sealed class Shelves
     public void Clear(string id)
     {
         if (id is not (Workspace.Text or Workspace.Files)) return;
-        store.DeleteShelf(id);
+        store.DeleteShelf(settings, id == Workspace.Text ? textList : fileList);
         if (id == Workspace.Text) { texts = []; ForgetUndo(); }
-        else paths = [];
+        else { paths = []; selected.Clear(); }
     }
 
-    public void SetRestoration(string id, bool enabled)
+    public void SetRestoration(string id, bool enabled) => store.Update(() => ChangeRestoration(id, enabled));
+
+    private void ChangeRestoration(string id, bool enabled)
     {
         bool file = id == Workspace.Files;
         if (!file && id != Workspace.Text) throw new ArgumentOutOfRangeException(nameof(id));
@@ -103,29 +153,44 @@ public sealed class Shelves
             else settings.RestoreText = value;
         }
 
-        // Enabling needs a snapshot first. Disabling must leave it intact until the preference
-        // is durable, so failed saves still restore the previous list after a restart.
-        if (enabled) store.SaveShelf(id, file ? paths : texts);
+        var source = file ? fileList : textList;
+        var next = file ? paths : texts;
+        if (enabled)
+        {
+            // A settings recovery can leave a private list in place. Only read it after
+            // explicit opt-in. Merging may exceed the cap, but cannot silently trim it.
+            var preserved = store.ReadShelf(source);
+            if (source.Protected)
+                throw new InvalidDataException($"暂存记录未能完整载入。请先取回并移走原文件，再开启退出恢复。\n{Path.Combine(store.DirectoryPath, id + ".json")}");
+            if (preserved.Count > 0)
+            {
+                next = next.Concat(preserved).Distinct(file ? PathComparer : StringComparer.Ordinal).ToList();
+                if (!file && next.Count > 24)
+                    throw new InvalidDataException("原有文字和当前内容合计超过 24 段，请先整理当前列表再开启退出恢复。");
+            }
+        }
+        // Persist the user's choice first. If writing or deleting the list fails the
+        // original snapshot is still present, and we can restore the old choice.
         Select(enabled);
         try { store.Save(settings); }
-        catch
+        catch { Select(old); throw; }
+        try
         {
-            Select(old);
-            if (enabled) store.DeleteShelf(id);
-            throw;
+            if (enabled) store.SaveShelf(settings, source, next);
+            else store.DeleteShelf(settings, source);
         }
-        if (enabled) return;
-        try { store.DeleteShelf(id); }
         catch
         {
             Select(old);
             try { store.Save(settings); }
             catch (Exception ex)
             {
-                Select(false);
-                throw new InvalidDataException("退出恢复已关闭，清理本机记录失败。请检查数据目录权限。", ex);
+                Select(enabled);
+                throw new InvalidDataException("退出恢复设置已保存，暂存列表更新失败。请检查数据目录权限。", ex);
             }
             throw;
         }
+        if (file) paths = next;
+        else if (next != texts) { texts = next; ForgetUndo(); }
     }
 }

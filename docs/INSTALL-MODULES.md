@@ -82,14 +82,18 @@
 | 字段 | 填写规则 |
 | --- | --- |
 | `format` | 整数 `1`。 |
-| `id` | 独有的反向域名，最多 80 个 ASCII 字节。至少两段，每段以小写英文字母开头，可用小写字母、数字和段内连字符。 |
-| `version` | 递增的正整数。 |
+| `id` | 独有的反向域名，最多 80 个 ASCII 字节。至少两段，每段 1 至 63 字节，以小写英文字母开头，可用小写字母、数字和段内连字符。请避开 `xn--` 前缀，例如把 `org.xn--foo` 改成 `org.foo`。 |
+| `version` | 取值为 1 到 `9223372036854775807` 之间的整数。更新时请使用更高的版本号。 |
 | `title`、`author` | 卡片名称和作者各限 32 个 Unicode 标量，行标题限 24 个。请去掉首尾空格、隐藏字符和控制符。 |
-| `clock` | `value` 填本机可识别的时区，如 `Asia/Shanghai`、`UTC` 或 `GMT`。 |
+| `clock` | `value` 填设备支持的时区，如 `Asia/Shanghai`、`UTC` 或 `GMT`。名称区分大小写，最多 64 个 ASCII 字节。 |
 | `copy` | `value` 填有实际内容的纯文本，最多 512 个 UTF-8 字节。换行和制表符可写为 `\n` 和 `\t`。 |
 | `link` | `value` 填完整的 `https://` 网址，最多 1024 字节。例如 `https://example.org/guide`。使用普通 ASCII 域名，省略账号和端口，中文路径先做 URL 编码。 |
 
-跨平台分享时，时钟请使用大小写准确的 IANA 名称，例如 `Europe/London`。旧别名的支持范围因系统不同而异，例如 `SystemV/EST5`。
+跨平台分享时，时钟请使用 `Europe/London` 等通用的 IANA 名称。遇到时区错误，先检查大小写，例如把 `Asia/SHANGHAI` 改成 `Asia/Shanghai`。部分旧别名（如 `SystemV/EST5`）的支持范围因系统而异。
+
+链接请使用至少两段的域名，总长最多 253 字节，每段 1 至 63 字节。最后一段由两个或更多英文字母组成。每段请避开 `xn--` 前缀，首段另需避开 `localhost` 和 `localhost6`。
+
+卡片链接会排除 `.local`、`.localhost`、`.localdomain`、`.internal`、`.home`、`.lan`、`.corp`、`.arpa`、`.invalid` 和 `.test` 后缀。填写 `https://example.test/guide` 这类测试地址时，请换成实际的公开网址。
 
 应用在本机校验网址格式。浏览器负责域名解析和后续跳转。可对照 [Swift 读取器](../Sources/NotchBase/Modules/SharedCard.swift)、[C# 读取器](../windows/Core/CardFile.cs) 和[两端共用的格式用例](../Tests/Contracts/cards.json)。
 

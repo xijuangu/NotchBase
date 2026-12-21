@@ -1,8 +1,18 @@
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using System.Security.Cryptography;
 
 namespace NotchBase.Core;
+
+// Each loaded model keeps its own revision, including when the same store loads twice.
+// Revisions stay in memory so existing settings and shelf formats remain compatible.
+internal sealed class StoredFile(string name)
+{
+    internal string Name { get; } = name;
+    internal string? Revision { get; set; }
+    internal bool Protected { get; set; }
+}
 
 /// A profile and its two independent recovery lists live outside the installation folder.
 public sealed class StateStore(string folder)
@@ -14,17 +24,27 @@ public sealed class StateStore(string folder)
         MaxDepth = 16
     };
     private readonly List<string> notices = [];
-    private readonly HashSet<string> unreadable = [];
+    private readonly object gate = new();
+    private bool writing;
     public IReadOnlyList<string> RecoveryNotices => notices;
     public string DirectoryPath { get; } = Path.GetFullPath(folder);
 
     public Preferences Load()
     {
         Preferences value;
+        var source = new StoredFile("settings");
         bool repaired = false;
-        try { value = Read("settings", new Preferences()); }
-        catch (JsonException) { value = new(); repaired = true; }
+        try { value = Read(source, new Preferences()); }
+        catch (JsonException)
+        {
+            // A new profile opts in by default. A damaged one may have explicitly opted out.
+            value = new() { RestoreFiles = false, RestoreText = false };
+            repaired = true;
+            notices.Add("文件中转和文字暂存已暂停退出恢复，原有列表保留。你可以在各自的模块设置中重新开启。");
+        }
+        value.Source = source;
         repaired |= value.Normalize();
+        RecoverTransactions();
         int count = 0;
         foreach (var (id, card) in value.Cards.ToArray())
         {
@@ -45,68 +65,205 @@ public sealed class StateStore(string folder)
         {
             // Preserve the exact original before a later settings write can replace it.
             var backup = Path.Combine(DirectoryPath, "settings.recovered.json");
-            File.Copy(Path.Combine(DirectoryPath, "settings.json"), backup, true);
+            Update(() =>
+            {
+                CheckRevision(source);
+                File.Copy(Path.Combine(DirectoryPath, "settings.json"), backup, true);
+            });
             notices.Add($"已跳过损坏的设置。你可以在这里查看原始记录。\n{backup}");
+        }
+        // Removed is the durable confirmation of a clear. A process exit can occur
+        // between the settings commit and its cleanup callback.
+        foreach (var item in value.Order.Where(p => p.Removed && p.Id is Workspace.Text or Workspace.Files))
+        {
+            if (!File.Exists(Path.Combine(DirectoryPath, item.Id + ".json"))) continue;
+            try { FinishRemoval(value, item.Id); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                var title = item.Id == Workspace.Text ? "文字暂存" : "文件中转";
+                notices.Add($"已移除的「{title}」仍有本机记录。请检查数据目录权限，重新添加时会再次尝试清理。");
+            }
         }
         return value;
     }
 
-    public void Save(Preferences value) => Write("settings", value);
-    internal List<string> ReadShelf(string id)
+    internal void FinishRemoval(Preferences settings, string id)
     {
-        var title = id == Workspace.Text ? "文字暂存" : "文件中转";
+        if (id is not (Workspace.Text or Workspace.Files)) return;
+        Update(() =>
+        {
+            CheckRevision(settings.Source);
+            DeleteList(id);
+        });
+    }
+
+    // Keep the revision check, replacement and any dependent cleanup in one short
+    // transaction. The file lease also covers other desktop sessions of this user.
+    internal void Update(Action changes)
+    {
+        lock (gate)
+        {
+            if (writing) { changes(); return; }
+            Directory.CreateDirectory(DirectoryPath);
+            var guard = Path.Combine(DirectoryPath, "profile.lock");
+            if (IsLink(DirectoryPath) || IsLink(guard)) throw new IOException("请检查 NotchBase 本机数据目录的链接。");
+            using var lease = File.Open(guard,
+                FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            writing = true;
+            try { changes(); }
+            finally { writing = false; }
+        }
+    }
+
+    public void Save(Preferences value) => Update(() =>
+    {
+        CheckRevision(value.Source);
+        Write(value.Source, value);
+    });
+
+    internal List<string> ReadShelf(StoredFile source)
+    {
+        bool files = source.Name == Workspace.Files;
+        var title = files ? "文件中转" : "文字暂存";
+        var path = Path.Combine(DirectoryPath, source.Name + ".json");
         try
         {
-            var rows = Read(id, new List<string>());
-            unreadable.Remove(id);
-            if (rows.RemoveAll(s => s == null) > 0)
-                notices.Add($"已跳过「{title}」中的空记录，其他内容已恢复。");
-            return rows;
+            var rows = Read(source, new List<string>());
+            int skipped = rows.RemoveAll(row => files ? !Shelves.ValidPath(row) : !Shelves.ValidText(row));
+            var valid = rows.Distinct(files ? Shelves.PathComparer : StringComparer.Ordinal).ToList();
+            if (!files && valid.Count > 24)
+            {
+                skipped += valid.Count - 24;
+                valid.RemoveRange(24, valid.Count - 24);
+            }
+            source.Protected = skipped != 0;
+            if (source.Protected)
+                notices.Add($"「{title}」有 {skipped} 项未能载入，暂时只可查看。请先取回原记录，再到模块设置关闭并重新开启退出恢复。\n{path}");
+            return valid;
         }
         catch (Exception e) when (e is JsonException or InvalidDataException or IOException or UnauthorizedAccessException)
         {
             // Never duplicate a private shelf. Leave the original in place until explicit opt-out.
-            unreadable.Add(id);
-            var path = Path.Combine(DirectoryPath, id + ".json");
+            source.Protected = true;
             notices.Add($"「{title}」读取失败。原记录仍在以下位置。\n{path}\n请检查文件后重启。取回内容后，可在模块设置关闭再开启退出恢复，重新开始暂存。");
             return [];
         }
     }
 
-    internal void SaveShelf(string id, IReadOnlyList<string> list)
+    internal void SaveShelf(Preferences settings, StoredFile source, IReadOnlyList<string> list)
     {
-        if (unreadable.Contains(id))
-            throw new InvalidDataException("原暂存记录读取失败。请先取回原记录，再到模块设置关闭并重新开启退出恢复。");
-        if (list.Count > 0) Write(id, list);
-        else DeleteShelf(id);
+        if (source.Protected)
+            throw new InvalidDataException("暂存记录未能完整载入。请先取回原记录，再到模块设置关闭并重新开启退出恢复。");
+        if (list.Count == 0) { DeleteShelf(settings, source); return; }
+        Update(() =>
+        {
+            CheckRevision(settings.Source);
+            CheckRevision(source);
+            Write(source, list);
+        });
     }
 
-    internal void DeleteShelf(string id)
+    internal void DeleteShelf(Preferences settings, StoredFile source) => Update(() =>
     {
-        try { File.Delete(Path.Combine(DirectoryPath, id + ".json")); }
-        catch (DirectoryNotFoundException) { /* No stored list. */ }
-        unreadable.Remove(id);
+        CheckRevision(settings.Source);
+        CheckRevision(source);
+        DeleteList(source.Name);
+        source.Revision = null;
+        source.Protected = false;
+    });
+
+    private static bool IsLink(string path)
+    {
+        try { return (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0; }
+        catch (FileNotFoundException) { return false; }
     }
 
-    private T Read<T>(string name, T empty)
+    private void DeleteList(string id)
     {
-        var path = Path.Combine(DirectoryPath, name + ".json");
+        var path = Path.Combine(DirectoryPath, id + ".json");
+        if (IsLink(path)) throw new IOException($"请先移走指向其他位置的链接。\n{path}");
+        // Cleanup failure must leave the last committed list in place for a retry.
+        DiscardTransactions(id);
+        File.Delete(path);
+    }
+
+    private void RecoverTransactions()
+    {
+        try
+        {
+            if (!Directory.Exists(DirectoryPath) || IsLink(DirectoryPath) ||
+                !Directory.EnumerateFiles(DirectoryPath, "*.tmp").Any()) return;
+            Update(() =>
+            {
+                DiscardTransactions("settings");
+                DiscardTransactions(Workspace.Text);
+                DiscardTransactions(Workspace.Files);
+            });
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            notices.Add("本机暂存的临时文件仍在使用或清理失败。请检查目录权限，重新打开 NotchBase 后会再次尝试。");
+        }
+    }
+
+    // Called only under the profile lock. A matching prefix alone never authorizes deletion.
+    private void DiscardTransactions(string name)
+    {
+        string prefix = name + ".json.";
+        foreach (string path in Directory.EnumerateFiles(DirectoryPath, prefix + "*.tmp"))
+        {
+            var file = Path.GetFileName(path);
+            if (file.Length != prefix.Length + 36 || !file.StartsWith(prefix, StringComparison.Ordinal) ||
+                !file.EndsWith(".tmp", StringComparison.Ordinal) ||
+                !Guid.TryParseExact(file.AsSpan(prefix.Length, 32), "N", out _) || IsLink(path)) continue;
+            using var unused = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.Delete);
+            File.Delete(path);
+        }
+    }
+
+    private static string Revision(FileStream stream)
+    {
+        // Never stream an unbounded file just to reject it. Oversize records can only
+        // be cleared by an explicit user action.
+        if (stream.Length > MaxSize)
+            return $"large:{stream.Length}:{File.GetLastWriteTimeUtc(stream.SafeFileHandle).Ticks}";
+        return Convert.ToHexString(SHA256.HashData(stream));
+    }
+
+    internal void CheckRevision(StoredFile source)
+    {
+        string? current = null;
+        try
+        {
+            using var stream = File.OpenRead(Path.Combine(DirectoryPath, source.Name + ".json"));
+            current = Revision(stream);
+        }
+        catch (FileNotFoundException) { }
+        if (current != source.Revision)
+            throw new IOException("本机记录已在其他窗口或会话中更改。请保留当前内容，重新打开 NotchBase 后再试。");
+    }
+
+    private T Read<T>(StoredFile source, T empty)
+    {
+        var path = Path.Combine(DirectoryPath, source.Name + ".json");
+        source.Revision = null;
         try
         {
             using var stream = File.OpenRead(path);
+            source.Revision = Revision(stream);
             if (stream.Length > MaxSize) throw new InvalidDataException("本地记录较大，请检查数据目录。");
+            stream.Position = 0;
             return JsonSerializer.Deserialize<T>(stream, Json) ?? throw new JsonException("本地记录为空。");
         }
         catch (FileNotFoundException) { return empty; }
         catch (DirectoryNotFoundException) { return empty; }
     }
 
-    private void Write<T>(string name, T data)
+    private void Write<T>(StoredFile source, T data)
     {
         var bytes = JsonSerializer.SerializeToUtf8Bytes(data, Json);
         if (bytes.Length > MaxSize) throw new InvalidDataException("记录过大，请减少列表内容后重试。");
-        Directory.CreateDirectory(DirectoryPath);
-        var target = Path.Combine(DirectoryPath, name + ".json");
+        var target = Path.Combine(DirectoryPath, source.Name + ".json");
         string temp = target + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
@@ -116,6 +273,7 @@ public sealed class StateStore(string folder)
                 stream.Flush();
             }
             File.Move(temp, target, true);
+            source.Revision = Convert.ToHexString(SHA256.HashData(bytes));
         }
         finally { if (File.Exists(temp)) File.Delete(temp); }
     }

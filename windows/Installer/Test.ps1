@@ -106,6 +106,19 @@ $records = @{
 foreach ($record in $records.GetEnumerator()) {
     Set-Content -LiteralPath "$profileDir/$($record.Key)" -Value $record.Value -NoNewline -Encoding utf8
 }
+$transactions = foreach ($name in 'settings', 'file-shelf', 'text-shelf') {
+    $path = Join-Path $profileDir "$name.json.$([guid]::NewGuid().ToString('N')).tmp"
+    Set-Content -LiteralPath $path -Value 'unfinished write'
+    $path
+}
+$similar = @(
+    "text-shelf.json.$('x' * 32).tmp"
+    "text-shelf.json.$([guid]::NewGuid().ToString('N')).tmp.keep"
+    "other.json.$([guid]::NewGuid().ToString('N')).tmp"
+)
+foreach ($name in $similar) {
+    Set-Content -LiteralPath "$profileDir/$name" -Value 'preserve'
+}
 Set-Content -LiteralPath "$profileDir/other-user-file.txt" -Value 'preserve'
 Set-Content -LiteralPath "$app/SharedCards/Markdown.notchmodule" -Value 'stale version'
 Invoke-Installer $package 'overwrite'
@@ -119,6 +132,9 @@ foreach ($step in 'overwrite','uninstall') {
     foreach ($record in $records.GetEnumerator()) {
         Confirm-Result ((Get-Content "$profileDir/$($record.Key)" -Raw) -ceq $record.Value) "$step preserves $($record.Key)"
     }
+    foreach ($path in $transactions) {
+        Confirm-Result (Test-Path -LiteralPath $path) "$step preserves profile transactions"
+    }
 }
 Confirm-Result (!(Test-Path $program) -and !(Test-Path $shortcut) -and !(Test-Path $programId) -and !(Test-Path $uninstall)) 'remove program and registrations'
 Confirm-Result ((Get-Item $run).GetValueNames() -notcontains 'NotchBase') 'remove startup registration'
@@ -128,6 +144,15 @@ if (Test-Path "$extension\OpenWithProgids") {
 }
 
 Invoke-Installer $package 'reinstall'
+$lockPath = Join-Path $profileDir 'profile.lock'
+$lease = [IO.File]::Open($lockPath, 'OpenOrCreate', 'ReadWrite', 'None')
+try {
+    Invoke-Installer $uninstaller 'busy-profile-cleanup' '/CLEANPROFILE=1'
+    Confirm-Result ((Test-Path "$profileDir/settings.json") -and (Test-Path -LiteralPath $transactions[0])) 'preserve active profile'
+} finally {
+    $lease.Dispose()
+}
+Invoke-Installer $package 'reinstall-after-busy-profile'
 $foreign = '"%LOCALAPPDATA%\Programs\NotchBase-Other\NotchBase.exe" --startup'
 New-ItemProperty $run -Name NotchBase -Value $foreign -PropertyType ExpandString -Force | Out-Null
 Invoke-Installer $uninstaller 'explicit-profile-cleanup' '/CLEANPROFILE=1'
@@ -135,6 +160,13 @@ $unchanged = (Get-Item $run).GetValue('NotchBase', $null, [Microsoft.Win32.Regis
 Confirm-Result ($unchanged -ceq $foreign) 'preserve another installation startup command'
 foreach ($name in $records.Keys) {
     Confirm-Result (!(Test-Path "$profileDir/$name")) "explicitly delete $name"
+}
+foreach ($path in $transactions + $lockPath) {
+    Confirm-Result (!(Test-Path -LiteralPath $path)) 'explicit cleanup removes unfinished writes and lock'
+}
+foreach ($name in $similar) {
+    Confirm-Result ((Get-Content -LiteralPath "$profileDir/$name") -eq 'preserve') 'retain similarly named unrelated file'
+    Remove-Item -LiteralPath "$profileDir/$name"
 }
 Confirm-Result ((Test-Path "$profileDir/other-user-file.txt") -and (Get-Content $original) -eq 'untouched' -and (Test-Path $sharedFile)) 'preserve unrelated files, originals, and downloaded card'
 Invoke-Installer $package 'install-expandable-path'

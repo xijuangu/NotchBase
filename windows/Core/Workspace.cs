@@ -16,6 +16,7 @@ public sealed class Placement
 
 public sealed class Preferences
 {
+    internal StoredFile Source { get; set; } = new("settings");
     public int Schema { get; init; } = 1;
     public int Pages { get; set; } = 2;
     public int LastPage { get; set; }
@@ -31,6 +32,7 @@ public sealed class Preferences
     public bool FileFolders { get; set; } = true;
     public bool ConsumeFiles { get; set; }
     public bool RestoreFiles { get; set; } = true;
+    public bool FullFilePaths { get; set; }
     public bool RestoreText { get; set; } = true;
     public bool TextPreview { get; set; } = true;
     public int TextCapacity { get; set; } = 12;
@@ -195,7 +197,8 @@ public sealed partial class Workspace
         var frozen = CardFile.Parse(CardFile.Encode(card));
         if (cards.TryGetValue(frozen.ModuleId, out var old))
         {
-            if (old.Author != frozen.Author) throw new InvalidDataException("同一标识的卡片需要相同的署名。");
+            if (old.Author.Normalize() != frozen.Author.Normalize())
+                throw new InvalidDataException("同一标识的卡片需要相同的署名。");
             bool same = frozen.Version == old.Version && frozen.Title == old.Title && frozen.Items.SequenceEqual(old.Items);
             if (!same && frozen.Version <= old.Version) throw new InvalidDataException("请选用版本更高的卡片。");
             return new(frozen, Settings.Cards[frozen.ModuleId], same);

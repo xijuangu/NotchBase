@@ -10,6 +10,56 @@
     "json": "{\"format\":1,\"id\":\"org.example.meeting\",\"title\":\"协作工具\",\"author\":\"NotchBase\",\"version\":2,\"items\":[{\"kind\":\"clock\",\"title\":\"伦敦\",\"value\":\"UTC\"},{\"kind\":\"copy\",\"title\":\"议程\",\"value\":\"议题一\\n\\t- 复盘 ☕\"},{\"kind\":\"link\",\"title\":\"手册\",\"value\":\"https://docs.example.org/doc/%E6%96%87?a=1#read\"}]}"
   },
   {
+    "name": "guide",
+    "valid": true,
+    "json": "{\"format\":1,\"id\":\"org.example.time\",\"title\":\"协作时间\",\"author\":\"Example\",\"version\":1,\"items\":[{\"kind\":\"clock\",\"title\":\"上海\",\"value\":\"Asia/Shanghai\"},{\"kind\":\"clock\",\"title\":\"东京\",\"value\":\"Asia/Tokyo\"},{\"kind\":\"copy\",\"title\":\"例会提纲\",\"value\":\"进展\\n待协调\\n下一步\"}]}"
+  },
+  {
+    "name": "zone-case-after-preview",
+    "valid": false,
+    "json": "{\"format\":1,\"id\":\"org.example.time\",\"title\":\"协作时间\",\"author\":\"Example\",\"version\":1,\"items\":[{\"kind\":\"clock\",\"title\":\"示例\",\"value\":\"Asia/SHANGHAI\"}]}"
+  },
+  {
+    "name": "zone-case-london",
+    "valid": false,
+    "json": "{\"format\":1,\"id\":\"org.example.time\",\"title\":\"协作时间\",\"author\":\"Example\",\"version\":1,\"items\":[{\"kind\":\"clock\",\"title\":\"示例\",\"value\":\"Europe/LondoN\"}]}"
+  },
+  {
+    "name": "utc-offset-alias",
+    "valid": true,
+    "json": "{\"format\":1,\"id\":\"org.example.time\",\"title\":\"协作时间\",\"author\":\"Example\",\"version\":1,\"items\":[{\"kind\":\"clock\",\"title\":\"示例\",\"value\":\"Etc/GMT+4\"}]}"
+  },
+  {
+    "name": "three-part-zone",
+    "valid": true,
+    "json": "{\"format\":1,\"id\":\"org.example.time\",\"title\":\"协作时间\",\"author\":\"Example\",\"version\":1,\"items\":[{\"kind\":\"clock\",\"title\":\"示例\",\"value\":\"America/Argentina/Buenos_Aires\"}]}"
+  },
+  {
+    "name": "label-and-version-limits",
+    "valid": true,
+    "json": "{\"format\":1,\"id\":\"org.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"title\":\"协作时间\",\"author\":\"Example\",\"version\":9223372036854775807,\"items\":[{\"kind\":\"clock\",\"title\":\"示例\",\"value\":\"Asia/Shanghai\"}]}"
+  },
+  {
+    "name": "too-long-label",
+    "valid": false,
+    "json": "{\"format\":1,\"id\":\"org.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"title\":\"协作时间\",\"author\":\"Example\",\"version\":1,\"items\":[{\"kind\":\"clock\",\"title\":\"示例\",\"value\":\"Asia/Shanghai\"}]}"
+  },
+  {
+    "name": "reserved-label",
+    "valid": false,
+    "json": "{\"format\":1,\"id\":\"org.xn--foo\",\"title\":\"协作时间\",\"author\":\"Example\",\"version\":1,\"items\":[{\"kind\":\"clock\",\"title\":\"示例\",\"value\":\"Asia/Shanghai\"}]}"
+  },
+  {
+    "name": "version-overflow",
+    "valid": false,
+    "json": "{\"format\":1,\"id\":\"org.example.time\",\"title\":\"协作时间\",\"author\":\"Example\",\"version\":9223372036854775808,\"items\":[{\"kind\":\"clock\",\"title\":\"示例\",\"value\":\"Asia/Shanghai\"}]}"
+  },
+  {
+    "name": "reserved-url-suffix",
+    "valid": false,
+    "json": "{\"format\":1,\"id\":\"org.example.time\",\"title\":\"协作时间\",\"author\":\"Example\",\"version\":1,\"items\":[{\"kind\":\"link\",\"title\":\"示例\",\"value\":\"https://example.test/guide\"}]}"
+  },
+  {
     "name": "duplicate",
     "valid": false,
     "json": "{\"format\":1,\"format\":1,\"id\":\"org.example.meeting\",\"title\":\"协作工具\",\"author\":\"NotchBase\",\"version\":2,\"items\":[{\"kind\":\"clock\",\"title\":\"伦敦\",\"value\":\"Europe/London\"},{\"kind\":\"copy\",\"title\":\"议程\",\"value\":\"议题一\\n\\t- 复盘 ☕\"},{\"kind\":\"link\",\"title\":\"手册\",\"value\":\"https://docs.example.org/doc/%E6%96%87?a=1#read\"}]}"

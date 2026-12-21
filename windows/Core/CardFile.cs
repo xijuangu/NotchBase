@@ -85,7 +85,9 @@ public static class CardFile
                     "link" => IsWebLink(value),
                     _ => false
                 };
-                if (!valid) throw new InvalidDataException($"请检查第 {rows.Count + 1} 行的类型和内容。");
+                if (!valid) throw new InvalidDataException(kind == "clock"
+                    ? $"请检查第 {rows.Count + 1} 行的时区和大小写，例如 Asia/Shanghai。"
+                    : $"请检查第 {rows.Count + 1} 行的类型和内容。");
                 rows.Add(new(kind, Label(row, "title", 24), value));
             }
             return new(1, id, Label(root, "title", 32), Label(root, "author", 32), version, rows.AsReadOnly());
@@ -144,7 +146,9 @@ public static class CardFile
             value.Split('/').Any(part => part.Length == 0 || !char.IsAsciiLetterUpper(part[0])) ||
             !value.Any(char.IsAsciiLetterLower) ||
             !value.All(c => char.IsAsciiLetterOrDigit(c) || "_+-/".Contains(c))) return null;
-        return TimeZoneInfo.TryFindSystemTimeZoneById(value, out var zone) ? zone : null;
+        // The lookup cache ignores case. Require the original spelling to map on a cold Windows process too.
+        return TimeZoneInfo.TryConvertIanaIdToWindowsId(value, out _) &&
+            TimeZoneInfo.TryFindSystemTimeZoneById(value, out var zone) ? zone : null;
     }
 
     public static bool IsWebLink(string text)

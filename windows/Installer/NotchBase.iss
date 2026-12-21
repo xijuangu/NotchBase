@@ -111,18 +111,65 @@ begin
     Result := '请先从系统托盘退出 NotchBase，再继续安装。';
 end;
 
-procedure RemoveProfile;
+function OwnTransaction(Name, Base: String): Boolean;
 var
-  Folder: String;
+  I, Start: Integer;
 begin
+  Result := False;
+  Start := Length(Base) + 2;
+  if Length(Name) <> Length(Base) + 37 then exit;
+  if Copy(Name, 1, Start - 1) <> Base + '.' then exit;
+  if Copy(Name, Start + 32, 4) <> '.tmp' then exit;
+  for I := Start to Start + 31 do
+    if Pos(Copy(Name, I, 1), '0123456789abcdefABCDEF') = 0 then exit;
+  Result := True;
+end;
+
+function OwnProfileRecord(Name: String): Boolean;
+begin
+  Result := (Name = 'settings.json') or (Name = 'settings.recovered.json') or
+    (Name = 'file-shelf.json') or (Name = 'text-shelf.json') or
+    OwnTransaction(Name, 'settings.json') or OwnTransaction(Name, 'file-shelf.json') or
+    OwnTransaction(Name, 'text-shelf.json');
+end;
+
+function RemoveProfile: Boolean;
+var
+  Folder, Guard: String;
+  Lease: TFileStream;
+  Item: TFindRec;
+begin
+  Result := False;
   Folder := ExpandConstant('{localappdata}\NotchBase');
   { Preserve unrelated files and skip junctions, including redirects of the profile folder. }
   if not DirExists(Folder) then exit;
   if (FileAttributes(Folder) and $400) <> 0 then exit;
-  DeleteFile(Folder + '\settings.json');
-  DeleteFile(Folder + '\settings.recovered.json');
-  DeleteFile(Folder + '\file-shelf.json');
-  DeleteFile(Folder + '\text-shelf.json');
+  Guard := Folder + '\profile.lock';
+  if not FileExists(Guard) then
+    if not SaveStringToFile(Guard, '', True) then exit;
+  if (FileAttributes(Guard) and $400) <> 0 then exit;
+  try
+    { Same exclusive file as StateStore.Update, including across desktop sessions. }
+    Lease := TFileStream.Create(Guard, $12); { fmOpenReadWrite or fmShareExclusive }
+  except
+    exit;
+  end;
+  try
+    Result := True;
+    if FindFirst(Folder + '\*', Item) then begin
+      try
+        repeat
+          if ((Item.Attributes and $410) = 0) and OwnProfileRecord(Item.Name) then
+            if not DeleteFile(Folder + '\' + Item.Name) then Result := False;
+        until not FindNext(Item);
+      finally
+        FindClose(Item);
+      end;
+    end;
+  finally
+    Lease.Free;
+  end;
+  DeleteFile(Guard);
   RemoveDir(Folder);
 end;
 
@@ -197,8 +244,14 @@ begin
       '选择「否」可在重新安装后继续使用。原文件会保留。', mbConfirmation,
       MB_YESNO or MB_DEFBUTTON2) = IDYES;
   if Purge then begin
-    RemoveProfile;
-    Log('NotchBase profile: cleanup requested');
+    if RemoveProfile then
+      Log('NotchBase profile: cleanup complete')
+    else begin
+      Log('NotchBase profile: cleanup incomplete');
+      if not UninstallSilent then
+        MsgBox('部分本机记录仍在使用或需要访问权限。请关闭其他会话中的 NotchBase，再检查此目录。' +
+          #13#10 + ExpandConstant('{localappdata}\NotchBase'), mbInformation, MB_OK);
+    end;
   end else
     Log('NotchBase profile: retained');
 end;

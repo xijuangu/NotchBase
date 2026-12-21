@@ -8,12 +8,16 @@ public sealed partial class Workspace
     public void Change(string id, bool? enable, StateStore store, Action? afterSave = null)
     {
         if (Find(id) == null) throw new InvalidDataException("模块列表已变化，请重新选择。");
-        PersistChange(id, store, () =>
+        store.Update(() => PersistChange(id, store, () =>
         {
             if (enable == null) Remove(id);
-            else if (enable.Value) Restore(id);
+            else if (enable.Value)
+            {
+                if (Find(id)?.Removed == true) store.FinishRemoval(Settings, id);
+                Restore(id);
+            }
             else SetEnabled(id, false);
-        }, afterSave);
+        }, afterSave));
     }
 
     // Only one module changes. Keep its placement and card until the preferences and
