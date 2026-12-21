@@ -2,11 +2,12 @@
 
 [首页](README.md) · [Mac 使用指南](docs/USAGE.md) · [Windows 使用指南](docs/WINDOWS.md) · [公开下载](https://github.com/xijuangu/NotchBase/releases) · [路线图](docs/ROADMAP.md)
 
-## 开发中 · Windows
+## [2.1.0](https://github.com/xijuangu/NotchBase/releases/tag/v2.1.0) · 2026-12-21
 
-- 首次打开时，CPU 与内存、专注计时和常用入口在同一页。Windows 移除了文件中转和文字暂存，已有记录留在本机，可在[通用设置中找到](docs/WINDOWS.md#退出后保留什么)。Mac 继续提供六个模块。
-- 面板从顶部中央收起。常驻灵动岛可自动切换，也可固定显示一到两个模块。点任一项跳到对应页面。不透明度可在 20% 到 100% 之间调整，展开后恢复完整显示。
-- 关闭悬停展开时，设置会提示可从任务栏的 NotchBase 图标打开面板。
+- **Windows 常驻灵动岛可以自己搭配了。** 在「设置 → 面板与交互」开启常驻灵动岛，选择自动切换、固定一项或并排两项。点哪一项就打开它所在的页面。[查看设置方法](docs/WINDOWS.md#自定义常驻灵动岛)
+- **收起更自然。** 面板向顶部中央平滑收拢，中途移回鼠标可以重新展开。常驻岛不透明度可从 20% 调到 100%，默认 80%。展开后面板清晰显示。
+- **Windows 首次打开只需一页。** 随附 CPU 与内存、专注计时和常用入口。文件中转和文字暂存已从 Windows 版移除，原文件仍在原处，已保存的记录可以从[通用设置取回](docs/WINDOWS.md#退出后保留什么)。升级时保留自定义分页与顺序。
+- **Mac 沿用原来的六个随附模块。** 文件中转、文字暂存、日历日程和现有布局继续保留。两端可以导入同一份[共享卡片](docs/INSTALL-MODULES.md)。
 
 ## [2.0.1](https://github.com/xijuangu/NotchBase/releases/tag/v2.0.1) · 2026-12-21
 

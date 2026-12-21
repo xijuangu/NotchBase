@@ -6,12 +6,12 @@
 
 NotchBase 是一款高性能、可自定义的 macOS 和 Windows 顶部面板。你可以只留一张卡片，也可以把常用工具分成几页，导入朋友分享的卡片，或编写自己的模块。
 
-| 下载 2.0.1 标准版 | 适用设备 | 安装说明 |
+| 下载 2.1.0 标准版 | 适用设备 | 安装说明 |
 | --- | --- | --- |
-| [**macOS ZIP**](https://github.com/xijuangu/NotchBase/releases/download/v2.0.1/NotchBase-v2.0.1-macOS-arm64-adhoc.zip) · [SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.0.1/NotchBase-v2.0.1-macOS-arm64-adhoc.zip.sha256) | Apple Silicon，macOS 14 及以上 | [解压后拖入「应用程序」](docs/USAGE.md#安装与升级)。临时签名，未经 Apple 公证。 |
-| [**Windows 安装包**](https://github.com/xijuangu/NotchBase/releases/download/v2.0.1/NotchBase-v2.0.1-Windows-x64-Setup.exe) · [SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.0.1/NotchBase-v2.0.1-Windows-x64-Setup.exe.sha256) | Windows 11 x64 | [为当前账户安装](docs/WINDOWS.md#安装与升级)，已包含运行环境。安装包未签名。 |
+| [**macOS ZIP**](https://github.com/xijuangu/NotchBase/releases/download/v2.1.0/NotchBase-v2.1.0-macOS-arm64-adhoc.zip) · [SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.1.0/NotchBase-v2.1.0-macOS-arm64-adhoc.zip.sha256) | Apple Silicon，macOS 14 及以上 | [解压后拖入「应用程序」](docs/USAGE.md#安装与升级)。临时签名，未经 Apple 公证。 |
+| [**Windows 安装包**](https://github.com/xijuangu/NotchBase/releases/download/v2.1.0/NotchBase-v2.1.0-Windows-x64-Setup.exe) · [SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.1.0/NotchBase-v2.1.0-Windows-x64-Setup.exe.sha256) | Windows 11 x64 | [为当前账户安装](docs/WINDOWS.md#安装与升级)，已包含运行环境。安装包未签名。 |
 
-下文介绍本分支的 Windows 版本。上表提供已发布的 2.0.1 下载，对应操作请看 [2.0.1 使用指南](https://github.com/xijuangu/NotchBase/blob/v2.0.1/docs/WINDOWS.md)。
+**从 Windows 2.0.x 升级**　2.1.0 移除了 Windows 版的文件中转和文字暂存。升级前请先保存正在编辑的内容。[了解如何取回旧记录](docs/WINDOWS.md#安装与升级)
 
 [更新记录](CHANGELOG.md) · [Mac 使用指南](docs/USAGE.md) · [Windows 使用指南](docs/WINDOWS.md) · [安装共享模块](docs/INSTALL-MODULES.md)
 
