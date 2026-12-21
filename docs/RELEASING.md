@@ -14,7 +14,9 @@
 | `windows` | C# 规则、SDK、WPF 桌面截图、标准安装、启动转交、覆盖升级、启动项、卸载、跨应用拖放与个人模块示例 | `NotchBase-Windows` 内的安装包和校验文件。`desktop-checks` 保存测试截图与导出的样例。 |
 | `interop` | 用 macOS 的读取器打开 Windows 安装、更新后导出的文件，再导出并读回。反方向由 Swift 核对[实际导出样例](../Tests/Contracts/MacExport.notchmodule)的字节，Windows 解析这份样例并逐项比对。 | 时钟、含换行和特殊字符的文字、HTTPS 链接及身份字段一致。 |
 
-核对日志里拖入、拖出、原件完整和文字保真各项结果。若测试进程返回 `77`，表示运行器没有可交互桌面。工作流会单独标记，实机复测后再记录拖放结论。发布时只取同一个标签提交构建的两套标准包，个人版示例与桌面检查文件留在测试区。
+发布分支与版本标签会额外下载首个 Windows 正式版 2.0.0，验证固定 SHA-256 后在临时账户安装，写入合成的布局、恢复开关和同名前缀文件，覆盖升级后逐项核对。普通分支保留全新安装、同版覆盖和卸载检查。
+
+核对日志里拖入、拖出、原件完整和文字保真各项结果。长路径检查覆盖 259、260、261、275 和 300 个 UTF-16 单元、中文目录、同名前缀与重启。独立接收窗口比对原始路径和文件摘要。另用延迟取数失败的拖源验证整批拒收、原有记录和重试提示。若测试进程返回 `77`，表示运行器没有可交互桌面。工作流会单独标记，实机复测后再记录拖放结论。发布时只取同一个标签提交构建的两套标准包，个人版示例与桌面检查文件留在测试区。
 
 ## Windows 本地构建
 
@@ -64,10 +66,10 @@ dotnet publish windows/NotchBase -c Release -r win-x64 --self-contained true -o 
 ```bash
 ./scripts/package_release.sh
 python3 Tests/ReleaseChecks.py
-(cd build/release && shasum -a 256 -c NotchBase-v2.0.0-macOS-arm64-adhoc.zip.sha256)
+(cd build/release && shasum -a 256 -c NotchBase-v2.0.1-macOS-arm64-adhoc.zip.sha256)
 ```
 
-校验命令以 2.0.0 的 Apple Silicon 构建为例，执行时按实际版本与架构替换文件名。脚本检查标准构建的签名、版本、图标、资源、许可和源码摘要，读取应用架构后生成 ZIP 与同名 `.sha256` 文件。
+校验命令以 2.0.1 的 Apple Silicon 构建为例，执行时按实际版本与架构替换文件名。脚本检查标准构建的签名、版本、图标、资源、许可和源码摘要，读取应用架构后生成 ZIP 与同名 `.sha256` 文件。
 
 - **构建输入**　[build_manifest.py](../scripts/build_manifest.py) 汇总宿主和 SDK 源码、根清单、应用元数据、权限、图标及构建脚本，摘要写入 `Contents/Resources/Source.sha256`。改动这些输入后重新构建。
 - **交付文件**　选用 `build/release/` 下的 ZIP 和校验文件。ZIP 包含标准应用、`SharedCards/` 下的三张示例卡片、`LICENSE`、`NOTICE` 和 `THIRD_PARTY_NOTICES.txt`。每次重签或重新封装后都用最终 ZIP 的 SHA-256。
@@ -95,7 +97,7 @@ xcrun notarytool store-credentials NotchBase-notary
 ```bash
 ./scripts/check_signing.sh
 ./scripts/package_release.sh --notarize
-(cd build/release && shasum -a 256 -c NotchBase-v2.0.0-macOS-arm64-notarized.zip.sha256)
+(cd build/release && shasum -a 256 -c NotchBase-v2.0.1-macOS-arm64-notarized.zip.sha256)
 ```
 
 1. 脚本核对标准构建并复制到项目内的临时目录。在副本上启用强化运行时，按 [NotchBase.entitlements](../App/NotchBase.entitlements) 声明日历能力，使用时间戳正式签名，再执行 `codesign --verify --deep --strict`。
@@ -131,6 +133,8 @@ xcrun notarytool store-credentials NotchBase-notary
 3. 从浏览器拖入多行文字，在另一应用粘贴。退出后重开，核对文件路径与文字。关闭其中一份退出恢复测试两份列表相互独立。
 4. 在第二页启动短计时，锁屏或睡眠后恢复，核对完成提醒和重置。用常用入口打开项目目录，验证 Windows Terminal 和 PowerShell 的工作目录。
 5. 把共享卡片拖到设置列表，取消、重新导入、调整页码后导出，再用 Mac 打开。若有外接屏，在 100% 和 150% 缩放之间换屏，检查面板中心、点击位置、长页面和全屏应用。
+6. 创建内容不同、长路径与其前 260 个字符都指向真实文件的一对测试文件。拖入较长的一份，重启后拖到新目录，核对文件名与 SHA-256。若资源管理器无法交出路径，应能看到重试提示并通过文件选择器完成。旧版留下的可疑记录需要重新选择。
+7. 在副屏设置窗口预览长页，再点原按钮结束。检查短按与稍长按倒计时都打开计时页，同一屏幕退出全屏后常驻岛重新出现。将常用入口每页项数从 1 调到 10，逐一检查末页翻页按钮的位置。
 
 ### 页面、模块和升级
 

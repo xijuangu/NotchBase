@@ -28,9 +28,9 @@ App → LaunchBroker → DesktopHost
 
 - [App](../windows/NotchBase/App.cs) 用会话互斥锁维持单实例。第二次打开时，同账户的命名管道将设置请求或单个卡片路径交给原实例，导入仍需确认。
 - [DesktopHost](../windows/NotchBase/DesktopHost.cs) 负责托盘、菜单和独立编辑窗口。[IslandWindow](../windows/NotchBase/Panel/IslandWindow.cs) 不激活前台窗口，使用物理屏幕位置判断指针，按目标屏幕的缩放换算布局。缩短页面时立即调整可见高度，[PanelSession](../windows/Core/PanelSession.cs) 单独延后收起判断。
-- [拖放](../windows/NotchBase/Panel/DragTransfer.cs) 在拖到屏幕顶部时临时准备接收区。以 OLE 实际提供的类型选择已启用的接收方，文件优先于文字。提示保持原接收范围。向外拖动提供复制操作，按系统回报的成功结果决定是否移出列表。
+- [拖放](../windows/NotchBase/Panel/DragTransfer.cs) 在拖到屏幕顶部时临时准备接收区。以 OLE 实际提供的类型选择已启用的接收方，文件优先于文字。悬停只判断格式，松手后由 [DropFiles](../windows/NotchBase/Platform/DropFiles.cs) 读取原生 `CF_HDROP`，按实际长度逐项分配空间，整批校验完成后交给模块。向外拖动提供复制操作，按系统回报的成功结果决定是否移出列表。2.0.0 存下的 260 个 UTF-16 单元的路径可能被截短，[Shelves](../windows/Core/Shelves.cs) 在用户重新选择前会拦下相关拖出请求。
 - [CPU 与内存](../windows/NotchBase/Platform/Sampling.cs) 只在可见时读取。收起后释放卡片视图，暂停相应的采样和绘制。[计时](../windows/Core/Countdown.cs) 使用单调时间的截止值，暂停保留毫秒，隐藏时仅安排完成提醒，系统唤醒后复查。
-- [StateStore](../windows/Core/StateStore.cs) 在当前账户的数据目录分别写入设置、文件路径和原文。单个文件在同目录写入临时副本后替换。模块变更先保存配置，再清理暂存。导入或删除失败时[恢复原卡片与顺序](../windows/Core/WorkspaceChanges.cs)。损坏的设置保留一份 `settings.recovered.json`，读不到的暂存记录留在原位，等待用户处理。
+- [StateStore](../windows/Core/StateStore.cs) 在当前账户的数据目录分别写入设置、文件路径和原文。写入前持有 `profile.lock`，比对加载时的文件摘要，在同目录写入临时副本后替换。冲突时保留已提交的记录，部分读入的列表保持只读。启动时检查未完成的临时副本，并补做已确认模块移除的清理。导入或删除失败时[恢复原卡片与顺序](../windows/Core/WorkspaceChanges.cs)。遇到无法解析的配置会备份 `settings.recovered.json`，暂停两份退出恢复，待用户分别开启后合并数据。
 - [ExtensionCatalog](../windows/NotchBase/Extensions/ExtensionCatalog.cs) 按启用状态管理个人模块。卡片可见时创建 WPF 视图，停用时释放上下文。视图自己的事件和后台工作由模块在卸载时解除。
 
 以下各节说明 macOS 的具体实现。

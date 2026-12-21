@@ -11,7 +11,11 @@
 
 ## 安装与升级
 
-1. 从 [v2.0.0 发布页](https://github.com/xijuangu/NotchBase/releases/tag/v2.0.0) 下载 [Windows 11 x64 安装包](https://github.com/xijuangu/NotchBase/releases/download/v2.0.0/NotchBase-v2.0.0-Windows-x64-Setup.exe)和 [SHA-256 校验文件](https://github.com/xijuangu/NotchBase/releases/download/v2.0.0/NotchBase-v2.0.0-Windows-x64-Setup.exe.sha256)。
+**从 2.0.0 升级**　先保存正在编辑的文字，从托盘退出应用，再运行新版安装包。现有布局、开关和暂存列表会保留。
+
+2.0.0 可能截短拖入的长路径，碰巧有同名文件时会传错原件。新版会标出需要确认的旧记录。看到「旧版路径，请重新选择原件」时，请到原目录找到想传的文件，重新拖入，或点「＋」选择。核对后移出多余的旧记录，再使用「拖出全部」。移出记录会保留磁盘上的原件。
+
+1. 从 [v2.0.1 发布页](https://github.com/xijuangu/NotchBase/releases/tag/v2.0.1) 下载 [Windows 11 x64 安装包](https://github.com/xijuangu/NotchBase/releases/download/v2.0.1/NotchBase-v2.0.1-Windows-x64-Setup.exe) 和 [SHA-256 校验文件](https://github.com/xijuangu/NotchBase/releases/download/v2.0.1/NotchBase-v2.0.1-Windows-x64-Setup.exe.sha256)。
 2. 核对下载内容后运行安装包。安装范围为当前账户，默认目录是 `%LOCALAPPDATA%\Programs\NotchBase`。安装包已包含运行所需的 .NET。
 3. 点「完成」打开 NotchBase，也可以从开始菜单搜索 **NotchBase**。想登录时自动打开，请在「设置 → 通用」打开「登录时启动」。
 
@@ -23,7 +27,7 @@
 让安装包和校验文件保持原名，放在同一个文件夹。在该目录打开 PowerShell，用 [Get-FileHash](https://learn.microsoft.com/zh-cn/powershell/module/microsoft.powershell.utility/get-filehash) 比较校验值。
 
 ```powershell
-$file = 'NotchBase-v2.0.0-Windows-x64-Setup.exe'
+$file = 'NotchBase-v2.0.1-Windows-x64-Setup.exe'
 $expected = ((Get-Content -LiteralPath "$file.sha256" -Raw) -split '\s+')[0]
 (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -eq $expected
 ```
@@ -73,11 +77,14 @@ $expected = ((Get-Content -LiteralPath "$file.sha256" -Raw) -split '\s+')[0]
 
 配置和已安装的共享卡片保存在 `%LOCALAPPDATA%\NotchBase`。文件中转和文字暂存默认开启退出恢复，文件路径和保存过的文字以明文留在本机。两份列表可在各自的模块设置里单独关闭恢复，关闭时清理对应的本机副本。计时器保留两种默认时长，当前计时随退出结束。
 
-**升级**时先保存正在编辑的文字，从托盘退出应用，再运行新版安装包。**卸载**时在 Windows「设置 → 应用 → 已安装的应用」找到 NotchBase。卸载程序询问是否清理个人数据时，选择「否」可在重装后继续使用。
+**卸载**时在 Windows「设置 → 应用 → 已安装的应用」找到 NotchBase。卸载程序询问是否清理个人数据时，选择「否」可在重装后继续使用。
 
 ## 常见问题
 
-- **看到无法读取记录的提示**　先打开提示中的文件夹，取回需要的文字或路径。若配置损坏，原始设置会保留在 `settings.recovered.json` 中。暂存列表无法读取时，原文件留在原处。可恢复正确的记录后重启，或取回内容后，在对应的模块设置中关闭再开启「退出后恢复」。
+- **文件拖入时提示读取失败**　文件来源有时只能提供部分路径。这批文件会留在原处，已有列表保持原样。请在「文件中转」点「选择文件」或「＋」重新选择文件或文件夹。
+- **看到设置损坏的提示**　原设置保留在 `settings.recovered.json`，两份列表的退出恢复会暂停。可以在对应的模块设置中分别重新开启，原列表会与当前暂存的内容合并。
+- **暂存列表只可查看**　先打开提示中的文件夹，取回需要的文字或路径。可以修复记录后重启应用。想重新开始暂存，请先备份原列表，再在对应的模块设置里关闭并重新开启「退出后恢复」。
+- **提示其他会话已更新记录**　请保留当前草稿，关闭其他会话中的 NotchBase，再重新打开应用读取最新内容。
 
 - **移到顶部没有展开**　从开始菜单再次打开 NotchBase，在「面板与交互」检查「悬停展开」和所选显示器。使用全屏应用时可先退出全屏再试。
 - **中转文件找不到了**　文件移动或改名后，请从新位置重新拖入。外接磁盘上的文件需要接回磁盘后使用。
