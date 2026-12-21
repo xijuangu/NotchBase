@@ -1,7 +1,11 @@
 """Check in-repository documentation and the four public download targets offline."""
 import pathlib
 import re
+import sys
 from urllib.parse import unquote
+
+sys.stdout.reconfigure(encoding='utf-8')
+sys.stderr.reconfigure(encoding='utf-8')
 
 root = pathlib.Path(__file__).resolve().parents[1]
 version = (root / 'VERSION').read_text(encoding='utf-8').strip()
