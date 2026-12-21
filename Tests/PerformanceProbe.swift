@@ -41,13 +41,16 @@ private struct Resources {
 @main @MainActor
 struct PerformanceProbe {
     static func main() async throws {
-        print("无界面模块探针 · 进程 CPU 秒和起止 RSS 含 Swift 运行时，不测应用帧率或窗口耗时")
+        print("无界面模块探针 · 进程 CPU 秒和起止 RSS 含 Swift 运行时")
         let defaults = ProbeDefaults()
+        let shelves = URL.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: shelves) }
         let registry = ModuleRegistry(defaults: defaults)
         let layout = PageLayout(defaults: defaults)
-        BuiltInModules.register(in: registry, defaults: defaults)
+        BuiltInModules.register(in: registry, defaults: defaults, shelfDirectory: shelves)
         guard let monitor = registry.modules.first as? SystemMonitorModule,
               let shelf = registry.modules.last as? FileShelfModule else { fatalError("缺少基础模块") }
+        shelf.options.restoreOnLaunch = false // 单独测量内存中的路径去重和投放路由。
         var count = 0
         let token = monitor.$sample.dropFirst().sink { _ in count += 1 }
         defer { token.cancel(); registry.shutdown() }

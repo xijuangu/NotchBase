@@ -1,7 +1,7 @@
 import Foundation
 import Combine
 
-/// 保存已确认的值快照，从不保存原文件路径。每次重新载入都通过相同的格式检查。
+/// 保存用户确认的卡片内容。恢复时按导入规则重新校验。
 @MainActor
 final class SharedCardLibrary: ObservableObject {
     struct Review: Identifiable {
@@ -63,15 +63,15 @@ final class SharedCardLibrary: ObservableObject {
         let old = (matching as? SharedCardModule)?.card
         if let old {
             guard card.author == old.author else {
-                error = "同一标识的模块署名不同，已保留原模块。请向作者确认来源。"
+                error = "新文件与已安装卡片的署名不同。请先向分享者核对来源。"
                 return
             }
             guard card.version > old.version || card == old else {
-                error = "已安装第 \(old.version) 版。更换内容需要作者提供版本号更高的文件。"
+                error = "已安装第 \(old.version) 版。请向分享者索取更新的版本。"
                 return
             }
         } else {
-            guard matching == nil else { error = "标识已被其他模块占用。"; return }
+            guard matching == nil else { error = "已有模块使用这个标识，请联系分享者更换标识。"; return }
             guard records.count < 24 || records[card.moduleID] != nil else {
                 error = "最多安装 24 张共享卡片，请先移除暂时不用的卡片。"
                 return
@@ -80,7 +80,7 @@ final class SharedCardLibrary: ObservableObject {
         review = Review(card: card, prior: old)
     }
 
-    /// 操作绑定用户刚看过的快照，不再打开可能已被替换的来源文件。
+    /// 安装用户刚刚预览过的内容，避免预览后源文件被替换。
     @discardableResult
     func confirm(_ request: Review) -> Bool {
         guard request.id == review?.id, !request.installed else { return false }
@@ -89,7 +89,7 @@ final class SharedCardLibrary: ObservableObject {
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         guard let data = try? encoder.encode(card), (try? SharedCard.parse(data)) == card else {
             review = nil
-            error = "未能验证模块内容，未安装。"
+            error = "卡片内容校验失败，请向分享者索取新副本。"
             return false
         }
         let current = registry.modules.first { $0.id == card.moduleID }

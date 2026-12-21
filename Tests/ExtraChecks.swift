@@ -14,18 +14,55 @@ private final class TestEditor: ModuleEditorPresenting {
 @main
 enum ExtraChecks {
     @MainActor
-    static func main() {
+    static func main() async throws {
         let name = "dev.notchbase.extras." + UUID().uuidString
         let store = UserDefaults(suiteName: name)!
         defer { store.removePersistentDomain(forName: name) }
+        let shelves = URL.temporaryDirectory.appending(path: name, directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: shelves) }
         func make() -> ModuleRegistry {
+            InitialLayout.prepare(in: store)
             let registry = ModuleRegistry(defaults: store)
-            BuiltInModules.register(in: registry, defaults: store)
-            ExtraModules.register(in: registry, defaults: store)
+            BuiltInModules.register(in: registry, defaults: store, shelfDirectory: shelves)
+            ExtraModules.register(in: registry, defaults: store, shelfDirectory: shelves)
             return registry
         }
+
+        let first = make()
+        let pages = PageLayout(defaults: store)
+        let expected = [["system-monitor", "file-shelf", "text-shelf"],
+                        ["focus-timer", "quick-access"], ["calendar"]]
+        precondition(pages.modulesByPage(in: first).map { $0.map(\.id) } == expected)
+        precondition(pages.currentPage == 0 && !pages.rememberPage)
+        precondition((first.modules[1] as! FileShelfModule).options.restoreOnLaunch)
+        precondition((first.modules[2] as! TextShelfModule).options.restoreOnLaunch)
+        precondition((first.modules[5] as! CalendarModule).connection == .offline)
+        let quick = first.modules[4]
+        pages.moveWithinPage(quick, by: -1, in: first)
+        pages.setPageIndex(1, forModuleID: "text-shelf")
+        pages.setPageCount(2)
+        first.setEnabled(false, for: first.modules[0])
+        precondition(first.remove(first.modules[5]))
+        first.shutdown()
+        let again = make()
+        let groups = PageLayout(defaults: store).modulesByPage(in: again)
+        precondition(groups.map { $0.map(\.id) } == [["file-shelf"], ["text-shelf", "quick-access", "focus-timer"]])
+        precondition(again.removedBundles.map(\.id) == ["calendar"])
+        again.shutdown()
+        store.removePersistentDomain(forName: name)
+        // 旧版只有分页或开关记录时，也应保持原配置。
+        store.set(4, forKey: "pages.count")
+        InitialLayout.prepare(in: store)
+        precondition(PageLayout(defaults: store).pageCount == 4 && store.object(forKey: "modules.order") == nil)
+        store.removePersistentDomain(forName: name)
+        // 旧版本启用、移除和配置的已退役模块都不应重现。
+        store.set(["battery": true, "project-terminal": true], forKey: "modules.enabledOverrides")
+        store.set(["music"], forKey: "modules.removed")
+        let legacy = Data(#"{"destination":"builtIn","personalZsh":true}"#.utf8)
+        store.set(legacy, forKey: "modules.options.project-terminal")
         let registry = make()
-        let extras = ["project-terminal", "quick-access", "text-shelf", "focus-timer", "battery", "calendar", "music"]
+        precondition(registry.removedBundles.isEmpty && !registry.restore("music"))
+        let extras = ["quick-access", "text-shelf", "focus-timer", "calendar"]
         let layout = PageLayout(defaults: store)
         precondition(registry.enabledModules.map(\.id) == ["system-monitor", "file-shelf"])
         precondition(Array(registry.modules.dropFirst().map(\.id).dropFirst()) == extras)
@@ -45,28 +82,27 @@ enum ExtraChecks {
             _ = (module as! any ConfigurableModule).makeSettingsView()
             registry.setEnabled(true, for: module)
         }
-        precondition(runtime.groups.count == 9)
+        precondition(runtime.groups.count == 6)
         precondition(FileTransfer.receiver(in: registry, layout: layout)?.id == "file-shelf")
-        guard let shelf = FileTransfer.textReceiver(in: registry, layout: layout) as? TextShelfModule,
-              let terminal = registry.modules.first(where: { $0.id == "project-terminal" }) as? TerminalModule
-        else { fatalError("缺少工作模块") }
-        precondition(terminal.tabs.isEmpty && shelf.receiveText("    let number = 2"))
-        precondition(shelf.disableWarning != nil)
+        guard let shelf = FileTransfer.textReceiver(in: registry, layout: layout) as? TextShelfModule else { fatalError("缺少工作模块") }
+        precondition(shelf.receiveText("    let number = 2"))
+        precondition(shelf.options.restoreOnLaunch && shelf.disableWarning == nil)
         precondition(!session.performAction("quick-access", "edit"))
         precondition(session.performAction(shelf.id, "edit") && editor.opened == shelf.id)
-        precondition(session.performAction(terminal.id, "open") && terminal.tabs.isEmpty)
         registry.setEnabled(false, for: shelf)
         precondition(editor.opened == nil && shelf.entries.isEmpty)
         precondition(!session.performAction(shelf.id, "new"))
         let initial = registry.modules.map(\.id)
         let timer = registry.modules.first { $0.id == "focus-timer" }!
         registry.move(timer, by: -1, enabledOnly: true)
-        precondition(registry.modules[4].id == shelf.id && registry.modules[3].id == timer.id)
+        precondition(registry.modules[3].id == shelf.id && registry.modules[2].id == timer.id)
         registry.move(timer, by: 1, enabledOnly: true)
         precondition(registry.modules.map(\.id) == initial)
         let restarted = make()
         precondition(restarted.enabledIDs == registry.enabledIDs && restarted.modules.map(\.id) == initial)
-        precondition((restarted.modules[2] as! TerminalModule).tabs.isEmpty)
+        let resumed = restarted.modules[3] as! TextShelfModule
+        restarted.setEnabled(true, for: resumed)
+        precondition(resumed.entries.map(\.text) == ["    let number = 2"])
         registry.shutdown()
         layout.setPageCount(2)
         layout.setPageIndex(1, forModuleID: shelf.id)
@@ -83,13 +119,13 @@ enum ExtraChecks {
         }
         precondition(empty.enabledIDs == Set(initial) && empty.modules.map(\.id) == initial)
         precondition(PageLayout(defaults: store).pageIndex(forModuleID: shelf.id) == 1)
-        precondition((empty.modules[2] as! TerminalModule).tabs.isEmpty)
-        precondition((empty.modules[4] as! TextShelfModule).entries.isEmpty)
+        let reinstalled = empty.modules[3] as! TextShelfModule
+        precondition(reinstalled.options.restoreOnLaunch && reinstalled.entries.isEmpty)
         empty.shutdown()
         let restored = make()
-        precondition(restored.enabledIDs.count == 9 && restored.removedBundles.isEmpty)
+        precondition(restored.enabledIDs.count == 6 && restored.removedBundles.isEmpty)
         restored.shutdown()
-        precondition(!session.performAction(terminal.id, "open"))
-        print("模块集成通过 · 默认两张、七个可选、九张全移除与重启逆序恢复、启用持久化、跳过停用项排序、路由、编辑冲突及停用清理")
+        precondition(store.data(forKey: "modules.options.project-terminal") == legacy)
+        print("模块集成通过 · 首次六张三页、自定义布局保留、日历离线、暂存恢复、移除与重装、排序、路由和旧版升级")
     }
 }

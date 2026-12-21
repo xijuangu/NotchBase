@@ -1,7 +1,7 @@
 import Foundation
 import Darwin
 
-/// 共享文件只描述内容。读取、预览或恢复时均不执行模块代码，不访问链接或剪贴板。
+/// 共享文件描述时钟、文字和网页。读取、预览和恢复都只解析本地数据。
 struct SharedCard: Codable, Equatable, Sendable {
     enum Kind: String, Codable, Sendable { case clock, copy, link }
 
@@ -36,11 +36,11 @@ struct SharedCard: Codable, Equatable, Sendable {
             throw Invalid("请选择本机的 .notchmodule 文件。")
         }
 
-        // 不跟随末尾的符号链接，也不会因具名管道等待写入者。检查和读取使用同一描述符。
+        // 以非阻塞方式打开原件并拒绝符号链接。检查和读取使用同一描述符。
         let fd = url.withUnsafeFileSystemRepresentation { path in
             path.map { Darwin.open($0, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC | O_NOCTTY) } ?? -1
         }
-        guard fd >= 0 else { throw Invalid("无法打开文件。请检查读取权限，并选择原文件而非链接。") }
+        guard fd >= 0 else { throw Invalid("请检查读取权限，再选择 .notchmodule 原文件。") }
         defer { Darwin.close(fd) }
         var file = stat()
         var volume = statfs()
@@ -48,21 +48,21 @@ struct SharedCard: Codable, Equatable, Sendable {
               fstatfs(fd, &volume) == 0, volume.f_flags & UInt32(MNT_LOCAL) != 0 else {
             throw Invalid("请先把模块保存为本机的普通文件。")
         }
-        guard file.st_size <= maximumBytes else { throw Invalid("模块文件不能超过 16 KiB。") }
+        guard file.st_size <= maximumBytes else { throw Invalid("模块文件最大为 16 KiB。") }
         let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: false)
         guard let data = try? handle.read(upToCount: maximumBytes + 1), data.count == file.st_size else {
-            throw Invalid("文件为空、已发生变化或无法完整读取。请重新选择。")
+            throw Invalid("文件读取不完整，请重新下载后再导入。")
         }
         return try parse(data)
     }
 
     static func parse(_ data: Data) throws -> SharedCard {
-        guard data.count <= maximumBytes else { throw Invalid("模块文件不能超过 16 KiB。") }
+        guard data.count <= maximumBytes else { throw Invalid("模块文件最大为 16 KiB。") }
         guard let source = String(data: data, encoding: .utf8),
               let card = try? JSONDecoder().decode(SharedCard.self, from: data) else {
-            throw Invalid("无法识别模块。请检查 UTF-8 JSON 格式、必填字段及操作类型。")
+            throw Invalid("请向分享者确认文件完整，格式为 .notchmodule。")
         }
-        guard card.format == 1 else { throw Invalid("当前仅支持格式版本 1，请确认模块与应用版本兼容。") }
+        guard card.format == 1 else { throw Invalid("这张卡片使用了其他格式。请向分享者索取格式版本 1 的文件。") }
         // 所有字段都是必填项。解码成功后，多一个键就意味着多余字段或重名字段。
         guard fieldCount(source) == 6 + 3 * card.items.count else {
             throw Invalid("请移除额外或重复字段，检查整数格式和末尾逗号。")
@@ -81,7 +81,7 @@ struct SharedCard: Codable, Equatable, Sendable {
         for (i, item) in card.items.enumerated() {
             let row = "第 \(i + 1) 行"
             guard displayText(item.title, limit: 24) else {
-                throw Invalid(row + "标题需填 1 到 24 个字符，避免首尾空格及隐藏字符。")
+                throw Invalid(row + "的标题需填 1 到 24 个字符，请去掉首尾空格和隐藏字符。")
             }
             switch item.kind {
             case .clock:
@@ -89,23 +89,23 @@ struct SharedCard: Codable, Equatable, Sendable {
                 guard zone.utf8.count <= 64, ["UTC", "GMT"].contains(zone) || zone.contains("/"),
                       zone.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || "_+-/".contains($0)) }),
                       TimeZone(identifier: zone) != nil else {
-                    throw Invalid(row + "时区无效。请使用 Asia/Shanghai 等 IANA 时区名称。")
+                    throw Invalid(row + "的时区请填写城市标识，例如 Asia/Shanghai。")
                 }
             case .copy:
                 guard item.value.utf8.count <= 512, isPlain(item.value, multiline: true),
                       !item.value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                    throw Invalid(row + "复制内容不能为空、含隐藏字符或超过 512 个 UTF-8 字节。")
+                    throw Invalid(row + "请填写要复制的纯文本，去掉隐藏字符，最多 512 字节。")
                 }
             case .link:
                 guard validatedURL(item.value) != nil else {
-                    throw Invalid(row + "请使用标准 HTTPS 网站链接，避免账号、内网地址或特殊端口。")
+                    throw Invalid(row + "请填写带域名的 HTTPS 网址，例如 https://example.org。")
                 }
             }
         }
         return card
     }
 
-    /// 仅接受常规的 HTTPS 域名写法。不做 DNS 查询，也不推断重定向后的地址。
+    /// 静态校验 HTTPS 地址。域名解析和跳转由浏览器处理。
     static func validatedURL(_ value: String) -> URL? {
         guard value.utf8.count <= 1024, value.hasPrefix("https://"),
               let parts = URLComponents(string: value, encodingInvalidCharacters: false),

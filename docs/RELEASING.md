@@ -1,187 +1,110 @@
 # 测试与发布
 
-[首页](../README.md) · [上手与升级](USAGE.md) · [架构](ARCHITECTURE.md) · [模块指南](MODULES.md) · [路线图](ROADMAP.md)
+[首页](../README.md) · [使用指南](USAGE.md) · [架构](ARCHITECTURE.md) · [模块开发](MODULES.md) · [路线图](ROADMAP.md)
+
+本文供维护者复测、打包和发布。源码版本与构建号以 [Info.plist](../App/Info.plist) 为准，版本变更见[更新记录](../CHANGELOG.md)。下载安装请前往 [GitHub Releases](https://github.com/xijuangu/NotchBase/releases)。
 
 ## 本地构建
 
-需要 macOS 14 及以上、Swift 6、macOS SDK、Git 和 Python 3。在仓库根目录执行。首次构建需要获取 DynamicNotchKit 1.1.0，固定提交 `cd0b3e52d537db115ad3a9d89601f20e0bee8d27`。终端库 SwiftTerm 1.21.0 固定在 `222bb3b8dfeeb64ebc37873f5564e5fd241fcbb5`。单独测试 SDK 无需这两个依赖。
+准备 macOS 14 或以上、Swift 6、macOS SDK、Git 和 Python 3。首次构建会获取 DynamicNotchKit 1.1.0，固定提交为 `cd0b3e52d537db115ad3a9d89601f20e0bee8d27`。在仓库根目录依次执行以下命令。
 
 ```bash
 ./scripts/test.sh
-./scripts/test_workspace.sh
+./scripts/test_extras.sh
 ./scripts/build_app.sh
-./scripts/test_extras.sh --terminal
 ./scripts/test_file_drop.sh
 ./scripts/test_panel.sh
 ./scripts/benchmark.sh
-./scripts/benchmark_terminal.sh
 ```
 
-| 命令 | 验证范围 |
+| 脚本 | 覆盖范围 |
 | --- | --- |
-| `test.sh` | 在独立偏好域检查布局、显示器策略、手势、窗口队列、旧配置、宿主授权、模块启停与批量文件处理。包含 `test_sdk.sh` 和六个非终端可选模块的独立测试。另测共享卡片格式、三个示例、旧版升级、过期操作、跨时区以及 Swift 自动注册。 |
-| `test_sdk.sh` | 用三个独立编译单元验证 SDK、字符统计示例及调用方。补充检查个人版导入和单目标测试的兼容性。 |
-| `build_app.sh` | 标准版输出到 `build/`。完整 Xcode 优先 SwiftPM，只有命令行工具时用 `swiftc`。可通过 `NOTCHBASE_BUILD=swiftpm` 或 `NOTCHBASE_BUILD=swiftc` 指定。`build/build-method` 记录实际成功路径。 |
-| `test_workspace.sh` | 合成屏幕验证下拉窗口的初始位置、侧边与底部 Dock、安全区、图钉避让、默认窗口样式和选屏。 |
-| `test_extras.sh` | 将七个可选模块与两个基础模块一起编译，验证默认开关、路由、排序、编辑冲突、重启和停用。加 `--terminal` 会在测试目录启动真实 zsh，通过独立 PTY 和离屏窗口验证命令导航、命令块、编辑器请求、工作区恢复、失败定位、文件路径、双窗格文件拖入、命令状态、分屏与焦点、配置档案、下拉窗口、关窗重连和进程回收。 |
-| `benchmark_terminal.sh` | 测量单个终端缓冲的彩色日志吞吐、命令定位和失败导航。不创建窗口或启动交互式 shell。 |
-| `test_file_drop.sh` | 用独立拖动粘贴板与模拟拖动信息测试窗口层级、延迟松手、拒绝移动、自投、重复回调、类型变化和文本上限。 |
-| `test_panel.sh` | 复用标准构建的窗口库。显示短暂的非激活窗口，检查换屏后的层级恢复、模拟交付、单项与批量命中、拖出穿透、翻页高度、快速开合和收起中重开。 |
-| `benchmark.sh` | 在无界面进程中运行性能探针。使用内存偏好和合成路径，不写入中转记录。 |
+| `test.sh` | 分页、手势、选屏、模块生命周期、投放、暂存恢复、共享卡片和 Swift 自动注册。日历和终端测试使用系统服务替身。 |
+| `test_sdk.sh` | 已包含在 `test.sh` 中。独立编译 SDK、字符统计示例和调用方。 |
+| `test_extras.sh` | 六张随附卡片的组合测试，覆盖注册、移除、重启、重新添加、快捷操作、投放和停用清理。 |
+| `build_app.sh` | 生成标准版 `build/NotchBase.app`。完整 Xcode 优先使用 SwiftPM，命令行工具使用 `swiftc`。用 `NOTCHBASE_BUILD=swiftpm` 或 `NOTCHBASE_BUILD=swiftc` 指定构建方式，实际结果见 `build/build-method`。 |
+| `test_file_drop.sh` | 用独立拖动粘贴板和模拟拖动信息验证窗口层级、延迟松手、移动请求、自投、重复回调、类型变化和文本大小限制。 |
+| `test_panel.sh` | 验证日历切日与编辑窗口、常用入口分页、页面分组与预览、图钉、面板缩放与收起保护、换屏、拖出穿透和快速开合。 |
+| `benchmark.sh` | 在无界面进程中测量 CPU 与内存、文件中转两张卡片，见[性能基线](#性能基线)。 |
 
-终端和两个窗口测试需要已登录的图形会话。它们只驱动测试进程的窗口与代理，不合成真实的跨应用鼠标拖动。构建后再运行窗口测试，避免同时改写测试要链接的库。
+运行两个窗口测试需要已登录的图形会话。先完成标准版构建，测试期间保持链接库稳定。用[人工验收](#人工验收与发布)补充真实跨应用拖放和系统日历写入。
 
-使用个人模块时额外运行 `./scripts/build_app.sh --local`，测试 `build/local/NotchBase.app`。普通构建和个人构建的输入及输出范围见[构建边界](ARCHITECTURE.md#构建边界)。
+测试个人模块时，再执行 `./scripts/build_app.sh --local`，产物为 `build/local/NotchBase.app`。个人版与标准版共享偏好和暂存列表。切换前保存正在编辑的内容，退出旧实例。详见[构建边界](ARCHITECTURE.md#构建边界)。
 
 ## 离线打包
 
 ```bash
 ./scripts/package_release.sh
 python3 Tests/ReleaseChecks.py
-(cd build/release && shasum -a 256 -c NotchBase-v1.7.0-macOS-arm64-adhoc.zip.sha256)
+(cd build/release && shasum -a 256 -c NotchBase-v1.9.3-macOS-arm64-adhoc.zip.sha256)
 ```
 
-以上校验命令使用 1.7.0 Apple Silicon 文件名。脚本从应用读取架构，只接受与源码、版本、图标、资源和许可匹配的标准构建。`Contents/Resources/Source.sha256` 是构建输入摘要，覆盖标准应用与 SDK 的 Swift 源码、根清单、应用元数据、图标及构建脚本。改动这些输入后必须重新构建。
+校验命令以 1.9.3 的 Apple Silicon 构建为例，执行时按实际版本与架构替换文件名。脚本检查标准构建的签名、版本、图标、资源、许可和源码摘要，读取应用架构后生成 ZIP 与同名 `.sha256` 文件。
 
-发布 ZIP 含标准应用、旁边的 `SharedCards/` 三张示例卡片、`LICENSE`、`NOTICE` 和 `THIRD_PARTY_NOTICES.txt`。同名 `.sha256` 对应这一次生成的 ZIP。重新封装、重签和公证后应以最终文件的校验值为准。`build/NotchBase.zip` 是构建副本，正式交付选用 `build/release/` 中的文件。
-
-`Tests/ReleaseChecks.py` **仅检查 ad hoc 包**。它核对签名、版本、完整文件清单和每个文件的字节，拒绝额外文件、符号链接、过期输入和个人构建标记。若有个人构建同时存在，还会验证它确实被拒绝。它还用独立副本进行无时间戳的临时签名，验证强化运行时下的权限回读，不接触发布包或证书。正式签名包由下节流程独立验证。
+- **构建输入**　[build_manifest.py](../scripts/build_manifest.py) 汇总宿主和 SDK 源码、根清单、应用元数据、权限、图标及构建脚本，摘要写入 `Contents/Resources/Source.sha256`。改动这些输入后重新构建。
+- **交付文件**　选用 `build/release/` 下的 ZIP 和校验文件。ZIP 包含标准应用、`SharedCards/` 下的三张示例卡片、`LICENSE`、`NOTICE` 和 `THIRD_PARTY_NOTICES.txt`。每次重签或重新封装后都用最终 ZIP 的 SHA-256。
+- **临时签名检查**　[ReleaseChecks.py](../Tests/ReleaseChecks.py) 逐项比对归档清单和内容，检查签名、六张随附卡片、共享卡片导入、日历权限和个人构建隔离。它在临时副本上验证强化运行时与权限回读。正式签名包由下节的公证脚本验证。
 
 ## Developer ID 签名与 Apple 公证
 
-本节供发布者操作。安装随附或共享卡片不需要 Apple 开发者会员。临时签名仅适合本地和测试分发，不能获得 Apple 公证。普通构建和无参数打包均不提交应用。
+本地测试使用临时签名。准备经 Apple 公证的下载包时，先完成离线检查，再配置 Developer ID。`--notarize` 会将标准应用的副本提交给 Apple，GitHub 发布由维护者单独执行。
 
 ### 第一次配置
 
-1. 登录 [Apple Developer 账户](https://developer.apple.com/account/)，查看 **Membership details** 里的会员状态与 Team ID。若已有有效团队，请先选对团队。还没有会员时，可按 [Apple Developer Program 注册说明](https://developer.apple.com/cn/help/account/membership/program-enrollment/) 申请，费用和身份验证以 Apple 页面为准。
-2. 在项目根目录执行 `./scripts/check_signing.sh`。这是只读检查，只列可用身份数量和提示。若已有有效的 Developer ID Application 证书及配套私钥，直接进入第 4 步。如果证书在另一台机器上，请先核对是否可以安全迁移已有的签名身份。只有 `.cer` 文件无法代替私钥。
-3. 要新申请本地签名证书，请由账号持有人在这台 Mac 启动「钥匙串访问」。选择「证书助理 → 从证书颁发机构请求证书」，填邮箱和常用名称，CA 邮箱留空，存储到磁盘，得到 `.certSigningRequest` 文件。进入 [Certificates](https://developer.apple.com/account/resources/certificates/list)，点加号，选 **Developer ID Application**，上传请求，下载并在同一台 Mac 双击 `.cer`。在「我的证书」检查能否展开看到私钥，再次执行预检。详见 Apple 的 [CSR 步骤](https://developer.apple.com/help/account/certificates/create-a-certificate-signing-request/)及 [Developer ID 证书说明](https://developer.apple.com/help/account/certificates/create-developer-id-certificates/)。
-4. 按 Apple 的[说明生成 App 专用密码](https://support.apple.com/zh-cn/102654)。在本机终端执行下面的交互命令，选择 Apple 账户方式，按提示输入 Apple 账户、Team ID 和 App 专用密码。已有同名配置时无需重复写入。凭据存入本机钥匙串，请勿写在终端命令、Git、聊天或日志里。[Apple 公证流程](https://developer.apple.com/documentation/security/customizing-the-notarization-workflow)
+1. 在 [Apple Developer 账户](https://developer.apple.com/account/) 的 **Membership details** 中确认团队、会员状态和 Team ID。新团队可参考 [Apple Developer Program 注册说明](https://developer.apple.com/cn/help/account/membership/program-enrollment/)。
+2. 执行 `./scripts/check_signing.sh` 检查本机工具和有效签名身份数量。已有带私钥的 Developer ID Application 证书时，直接配置公证凭据。
+3. 申请新证书时，在「钥匙串访问 → 证书助理 → 从证书颁发机构请求证书」填写邮箱和常用名称，CA 邮箱留空，存储到磁盘。在 [Certificates](https://developer.apple.com/account/resources/certificates/list) 中选择 **Developer ID Application**，上传 `.certSigningRequest`，在生成请求的 Mac 上安装返回的 `.cer`。展开「我的证书」确认配套私钥，再次执行预检。详见 Apple 的 [CSR 步骤](https://developer.apple.com/help/account/certificates/create-a-certificate-signing-request/)和 [Developer ID 证书说明](https://developer.apple.com/help/account/certificates/create-developer-id-certificates/)。
+4. 使用 Apple 账户公证时，按 [Apple 说明](https://support.apple.com/zh-cn/102654)生成 App 专用密码。通过以下交互命令输入账户、Team ID 和 App 专用密码，将凭据保存到本机钥匙串。已有配置可直接复用，详见 [Apple 公证流程](https://developer.apple.com/documentation/security/customizing-the-notarization-workflow)。
 
 ```bash
 xcrun notarytool store-credentials NotchBase-notary
 ```
 
-预检只核对工具和签名身份，不验证公证凭据。仅一个有效身份时自动选择。存在多个身份时，先用 `NOTCHBASE_SIGN_IDENTITY` 指定证书全名，重名时可用证书的 40 位 SHA-1 指纹。已有其他公证配置时可设置 `NOTCHBASE_NOTARY_PROFILE` 指向该名称。
+只有一个有效签名身份时脚本会自动选择。多个身份时，用 `NOTCHBASE_SIGN_IDENTITY` 指定证书全名，重名时使用 40 位 SHA-1 指纹。使用其他钥匙串配置时，将 `NOTCHBASE_NOTARY_PROFILE` 设为对应名称。公证凭据会在提交时验证。
 
 ### 提交标准版
-
-先完成标准构建和离线检查，确认本次构建仅包含可分发内容。以下第二条命令会联系 Apple 并提交完整的标准应用副本。
 
 ```bash
 ./scripts/check_signing.sh
 ./scripts/package_release.sh --notarize
-(cd build/release && shasum -a 256 -c NotchBase-v1.7.0-macOS-arm64-notarized.zip.sha256)
+(cd build/release && shasum -a 256 -c NotchBase-v1.9.3-macOS-arm64-notarized.zip.sha256)
 ```
 
-1. 脚本核对标准构建，复制到项目内的临时目录。仅对副本开启强化运行时，使用 [App/NotchBase.entitlements](../App/NotchBase.entitlements) 声明日历与 Apple Events 能力，使用时间戳正式签名，运行 `codesign --verify --deep --strict`。
-2. 使用指定的钥匙串配置上传临时 ZIP，等待 `notarytool` 返回 `Accepted`。拒绝时保留终端中的提交编号，使用 `xcrun notarytool log <提交编号> --keychain-profile "${NOTCHBASE_NOTARY_PROFILE:-NotchBase-notary}"` 查看原因。
-3. 对签名副本装订并验证票据，重新归档。解压后再次检查签名、票据、系统执行评估、文件差异及构建摘要。所有步骤通过后才把带 `-notarized` 后缀的 ZIP 和 SHA-256 放进 `build/release/`。
-4. 如果提交失败，确认这一轮的退出状态，避免误取目录内同名旧包。不要手动改名冒充公证包。该脚本不会替换原应用，也不会上传到 GitHub。
+1. 脚本核对标准构建并复制到项目内的临时目录。在副本上启用强化运行时，按 [NotchBase.entitlements](../App/NotchBase.entitlements) 声明日历能力，使用时间戳正式签名，再执行 `codesign --verify --deep --strict`。
+2. 上传临时 ZIP，等待 `notarytool` 返回 `Accepted`。遇到错误时，保留提交编号，执行 `xcrun notarytool log <提交编号> --keychain-profile "${NOTCHBASE_NOTARY_PROFILE:-NotchBase-notary}"` 查询原因。
+3. 对签名副本装订并验证票据，再次归档。解压后复查签名、权限、票据、系统执行评估、文件差异和构建摘要。
+4. 确认脚本成功退出，按本次输出路径取用 `build/release/` 中的 `-notarized.zip` 和 SHA-256。若本次提交失败，目录中可能仍有上次的同名文件。
 
 ## 性能基线
 
-[探针源码](../Tests/PerformanceProbe.swift)仅覆盖两张默认卡片。以下是 1.6.0 在 Apple Silicon、macOS 26.7、Swift 6.3.3、`-O` 下的一次运行记录。CPU 时间是该进程在观察区间消耗的用户及系统时间之和。RSS 包含 Swift 运行时。计数来自监控模块实际发布的快照。
+[性能探针](../Tests/PerformanceProbe.swift) 独立运行 CPU 与内存、文件中转两张卡片，使用临时目录并关闭文件列表恢复，以测量内存中的路径去重和投放路由。下面是 1.9.3 在 Apple Silicon、macOS 26.7、Swift 6.3.3、`-O` 下的一次记录。CPU 时间为进程在观察区间消耗的用户和系统时间之和。RSS 包含 Swift 运行时，发布次数来自监控模块的采样快照。
 
 | 阶段 | 观察时长（秒） | CPU 时间（秒） | RSS 起止（MiB） | 发布次数 |
 | --- | ---: | ---: | ---: | ---: |
-| 全部停用 | 2.110 | 0.000458 | 8.80 → 8.97 | 0 |
-| 启用但隐藏 | 2.130 | 0.000232 | 9.03 → 9.03 | 0 |
-| 两张可见 | 2.133 | 0.001423 | 9.22 → 9.25 | 3 |
-| 收起后 | 2.128 | 0.000296 | 9.27 → 9.28 | 0 |
+| 全部停用 | 2.131 | 0.000423 | 9.38 → 9.50 | 0 |
+| 启用但隐藏 | 2.128 | 0.000081 | 9.55 → 9.58 | 0 |
+| 两张可见 | 2.039 | 0.000424 | 9.69 → 9.77 | 3 |
+| 收起后 | 2.004 | 0.000133 | 9.77 → 9.78 | 0 |
 
-预热一次后取 7 轮中位数。选择投放目标 10,000 次耗时 10.962 ms。2,000 个合成文件地址去重为 1,000 条并清空耗时 7.265 ms。两项均为内存操作，不读取文件内容。
+同次测试中，投放目标选择 10,000 次用时 10.483 ms，2,000 个合成文件地址去重为 1,000 条并清空用时 6.732 ms。两项均在内存中执行，预热一次后取 7 轮中位数。
 
-探针的回归条件是隐藏和停用阶段无采样发布，可见时有更新，最后采样任务已停止。短时数据不能推算整机应用的内存、长期能耗、动画帧率或访达拖动延迟。检查这些指标需在目标机器上记录完整应用。
-
-## 1.7.0 验证范围
-
-构建号 14。Apple Silicon 标准版、既有个人版和仅含自动注册「字符统计」的个人版分别构建。标准版使用临时签名，分发包在应用之外附带三个示例。检查签名、强化运行时临时副本、权限、文件类型声明、示例文件字节、归档清单和 SHA-256。
-
-- 隔离测试覆盖预览取消、异步读取、文件变更后的快照确认、重复导入、拒绝旧版和变更署名、停用更新、重启保持顺序、删除清理、时区跨天与夏令时。复制和网页动作用替身验证。另测超限、重复键、受限网址、符号链接、目录和具名管道。
-- 离屏检查浅色、深色及最小设置宽度，预览时间、链接、长文本和更新提示。用系统窗口测试进程及专用 zsh 重测既有功能。未通过真实访达操作验证系统文件关联、鼠标拖入、保存面板和跨应用复制。
-- 签名预检可报告本机缺少身份。正式签名、公证、装订与 Gatekeeper 需要开发者账户和证书，本次没有对 Apple 提交应用。
-
-## 1.6.0 验证范围
-
-构建号 13，使用 Swift 6 的 `swiftc` 路径构建 Apple Silicon 标准版和个人版。标准 ZIP 采用本机临时签名，未经 Apple 公证。检查源码摘要、架构、签名、权限、许可、文件清单、个人扩展隔离和 SHA-256。
-
-- 模拟升级、关闭、移除九张卡片、重建注册表、逆序添加、排序及分页恢复。检查移除后不再构造实例，旧菜单与宿主失效，重名扩展无法占用随附模块 ID。
-- 对照卡片和快捷操作检查计时、未存文字、暂存撤销、文件清空确认与隐藏路径。使用模拟日程、播放器、供电、时间和文件数据，无需授予真实权限。使用示例源码单独验证个人版接入步骤。
-- 真实 AppKit 测试窗口覆盖菜单状态、投放层级、单项和批量拖出命中、快速开合、分页和窗口回收。拖放回调与菜单跟踪通知由测试程序发送。用独立 zsh 会话回归既有终端功能。
-- 离屏视图检查浅色和深色设置、最窄布局、空列表及卡片。未覆盖访达物理鼠标跨应用操作、VoiceOver 全流程、真实授权、外接屏插拔、最低版本系统和另一台 Mac 的首次安装。
-
-## 1.5.0 验证范围
-
-构建号 12。Apple Silicon 标准版与个人版通过 Swift 6 命令行构建、本机临时签名核验、源码摘要和个人扩展隔离检查。标准 ZIP 含许可和第三方说明。另验证默认两张卡片、可选模块、SDK、窗口、文件中转和已有终端工作流。
-
-- 通过真实本地 zsh 和离屏 AppKit 窗口检查中文简写、结果去重、目录边界、失败筛选、收藏重载、敏感内容遮蔽、输入框焦点、方向键和回车。确认不执行回填内容、不覆盖草稿、工作区搜索只预览。以标记文本模拟中文组字。
-- 连续输出 3,200 行中文，确认只保留 2,500 行回滚，淘汰过期标记，查找可选中目标，选择全部日志时拒绝把它拼成路径。以 550 × 290 和常规窗口尺寸检查界面。
-- 未做整夜运行、真实输入法候选窗口、跨应用鼠标拖动、真实外部编辑器、完整 Xcode、Intel、正式签名或公证验证。
-
-### 终端性能对照
-
-在同一台 Apple Silicon 上复用同一份 SwiftTerm 1.21.0 和[测试输入](../Tests/TerminalPerformance.swift)。使用 Swift 6 的 `-O` 编译，预热一轮，取随后五轮中位数。旧版使用 1.4.0 的 `TerminalMarks.swift`，编译探针时加 `-D BASELINE` 复现旧的刷新路径。新版可直接运行 `./scripts/benchmark_terminal.sh`。
-
-| 场景 | 1.4.0 | 1.5.0 |
-| --- | ---: | ---: |
-| 128 个标记，滚动时刷新选中位置 1,000 次 | 30.128 ms | 0.278 ms |
-| 相邻失败命令往返 100 次 | 6.072 ms | 4.137 ms |
-| 输入 8,192 行中英文彩色日志 | 25.537 ms | 25.835 ms |
-
-收益集中在定位刷新。日志解析耗时基本持平。另在离屏 AppKit 视图用相同数据交替比较逐行和合并滚动条刷新，耗时约 26.6 ms 和 26.2 ms。这些数据不包含屏幕合成、真实滚动帧率、键入延迟或整机能耗。
-
-## 1.4.0 验证范围
-
-- 构建号 11。用 Swift 6 的 `swiftc` 路径构建 Apple Silicon 标准版和个人版。核对标准版 ZIP 的临时签名、权限、许可、归档清单、构建输入、个人扩展隔离和 SHA-256。
-- 真实本地 zsh、离屏窗口和命名测试粘贴板覆盖命令与输出分离、点击菜单目标、回填不执行、已有输入保护、焦点和视口恢复。合成缓冲另测续行、宽字符、重排、末尾换行、缓存失效和独立长度上限。
-- 工作区验证本地进程实际目录、偏好重载、数量和重名限制、宿主拒绝打开、目录失效、运行中拒绝切换、准备期间关窗、原会话回收、分屏比例与次序、启动星标及单标签入口。
-- 编辑器在模拟目录和应用映射下检查行列、编码、优先级、失效文件、缺失应用与错误提示。没有启动用户的编辑器。真实编辑器定位、访达鼠标投放、输入法候选、完整 Xcode、Intel、正式签名和公证仍待单独验证。
-
-## 1.3.0 验证范围
-
-- 构建号 10。使用 Swift 6 和 `swiftc` 生成 arm64 标准版和个人版。验证标准版 ZIP 的构建输入、临时签名、权限、许可、归档清单、个人扩展隔离与 SHA-256。
-- 真实 zsh 和离屏 AppKit 窗口覆盖失败退出、前后定位、回到底部、旧目录与新提示符解析、中文宽字符、软换行、⌘ 点按、右键菜单及选区。合成缓冲测试覆盖多行、重排、清屏、淘汰、替代屏幕和 128 项上限。
-- 以两个独立的 PTY 和模拟拖放板验证落点、跨窗格组字、重复回调、去重、忙碌与关闭开关。带空格、中文、单引号和美元符号的路径在显式回车前保持为编辑文本，执行后按原样传递给测试程序。
-- 既有两张基础卡片、七个可选模块、SDK、工作区、面板和刘海文件中转回归通过。仍需实机人工检查访达跨应用拖入、真实输入法候选、访达定位与通用剪贴板。正式签名、公证、完整 Xcode 与 Intel 构建未验证。
-
-## 1.2.0 验证范围
-
-- 构建号 9。Swift 6 的 `swiftc` 路径生成 arm64 标准版与个人版。标准版 ZIP 使用本机临时签名，检查构建输入、许可、签名、权限、归档内容和 SHA-256。个人扩展仍单独构建。
-- 真实 zsh 和 SwiftTerm 通过命令标记、逐字节解析、退出码、取消、多行、等待输入、重定向和清理测试。在隔离偏好和离屏 AppKit 窗口中验证会话重连、完整回滚、鼠标选择、键盘焦点、横竖分屏、分隔线命中与拖动、双击均分、临时放大、重命名、档案、单次提醒和 5 秒长命令。另测 720 pt 高屏幕固定刘海并保留底部 Dock 时的 264 pt 下拉窗口。
-- 两张基础卡片、七个可选模块、SDK 和兼容测试通过。面板窗口检查覆盖层级、翻页、快速开合与模拟投放。无界面探针的四个阶段依次发布 0、0、3、0 次采样。该数据只覆盖两张默认卡片。
-- 实际多显示器拖窗、跨应用失活和唤回、输入法候选、多行粘贴弹窗及辅助功能仍需人工体验。正式签名、公证、完整 Xcode 与 Intel 构建不在本轮验证范围内。
-
-## 1.1.1 验证范围
-
-- 构建号 8。使用 Swift 6 和 `swiftc` 生成 arm64 标准版、个人版及临时签名 ZIP。验证标准版不含个人模块，核对许可、权限回读、签名、解压清单及 SHA-256。
-- 在离屏原生窗口中运行 zsh，检查旧偏好迁移、三套配色、字号调整、目录切换、后台输出、按键切换、查找及焦点恢复。常规表单与工作区分别创建验证。原有模块、SDK、模拟投放和面板窗口测试通过。
-- 离屏检查不覆盖真实桌面窗口拖动、系统输入法候选或 VoiceOver 朗读。正式签名、公证和硬件兼容性的限制与 1.1.0 相同。
-
-## 1.1.0 验证范围
-
-| 项目 | 本轮结果 |
-| --- | --- |
-| 构建与分发 | 构建号 7。macOS 26.7、Apple Silicon、Swift 6.3.3 上以 `swiftc` 生成标准版和个人版，校验签名、输入摘要、许可、包清单与 SHA-256。保留旧版交付。 |
-| 默认状态与升级 | 独立偏好域中验证只有两张默认卡片、七个可选模块，原有开关和顺序保留。SDK、样例、个人模块兼容检查通过。 |
-| 终端 | 真实 PTY 交互，测试中文、空格和特殊字符目录、无效目录重试、后台输出、重开和切换标签、退出状态与进程回收。未向用户终端注入命令。 |
-| 其他模块 | 电池、计时、日历、音乐、文本和常用入口用可控数据源与模拟操作验证。测试不读取个人日历、不连接真实播放器、不覆盖通用剪贴板。 |
-| 仍需实机 | 最低系统、完整 Xcode 的 SwiftPM 路径、Intel、日程与播放器授权、真实电源变化、输入法组合输入、访达跨应用拖放和多屏。暂未正式签名及公证。 |
-
-## 1.0.0 验证范围
-
-| 项目 | 本轮结果 |
-| --- | --- |
-| 版本与构建 | 1.0.0，构建号 6。macOS 26.7、Apple Silicon 和 Swift 6.3.3 下通过 `swiftc` 路径生成 arm64 标准版与个人版。最低部署目标为 macOS 14。 |
-| 升级与隔离 | 隔离偏好域模拟 0.3.2 的开关、顺序、紧凑指示、模块设置和分页。验证个人模块暂时缺席后再注册。未替换在用的应用。 |
-| 构建与分发 | 无个人源码副本可构建标准版。独立示例可编入个人版。临时签名、解压复核、归档清单与 SHA-256 通过。未使用正式凭据，未执行 Apple 公证。 |
-| 窗口与投放 | 合成屏幕、AppKit 窗口及模拟拖放回调通过。需要实物显示器、真实鼠标和访达完成下列验收。 |
-| 工具链 | 本机 Command Line Tools 的 `swift-package` 启动时缺少 `BuildServerProtocol` 符号。完整 Xcode 的 SwiftPM 构建、macOS 14 及 Intel 运行情况仍待验证。 |
+回归检查关注三个结果。隐藏和停用时采样发布为零，可见时持续更新，收起后采样任务停止。评估六张卡片的整体资源占用、暂存写盘、长期能耗、动画帧率和访达拖动延迟时，请在目标设备上运行完整应用并单独记录。
 
 ## 人工验收与发布
 
-- 在独立测试环境检查默认两张卡片、全部关闭的空态以及[旧版升级和回退](USAGE.md#从旧版升级)。个人版和标准版使用同一偏好域，先保存中转内容再切换。
-- 在获准的测试设备上连接日历和两种播放器，核对首次许可、拒绝与撤销、标题隐藏、播放状态和切歌。检查电源切换、终端中文候选、Control-C、多行粘贴提醒与关窗后继续运行。
-- 在访达实测单项、多项、同名文件、文件夹、移出、Esc 取消、改名后再拖出及复制到另一应用。图标应始终在面板上方，松手只交付一次，取消后保留引用和原件。
-- 按[显示器清单](DISPLAYS.md)检查混合缩放、睡眠唤醒、外接屏热插拔和全屏空间。加测减弱动态效果、键盘编辑和菜单操作。
-- 确认版本、构建号、变更记录、提交身份、第三方许可和个人源码隔离。使用指向已验证提交的附注标签。决定对外发布后，在发布页注明架构、系统要求、签名、公证、校验值和测试范围。从实际下载地址取回文件再复核。
+使用独立测试环境，准备可丢弃的文件、文字和日程。
+
+| 场景 | 核对结果 |
+| --- | --- |
+| 首次启动 | 六张卡片全部启用。第 1 页为 CPU 与内存、文件中转、文字暂存，第 2 页为专注计时、常用入口，第 3 页为日历日程。 |
+| 升级 | 保留用户的分页、顺序、开关、移除记录和模块偏好。旧版项目终端、音乐控制和电池状态已退出随附目录。 |
+| 分组与预览 | 新增空页并移入模块，组内排序只影响本页。再次点同页结束预览。原先固定的面板回到原页，其余面板收起。记住的浏览页保持原样。 |
+| 暂存恢复 | 文件路径与已保存文字默认随重启恢复。分别关闭恢复并重启，核对开关仍关闭。重置默认值会保存当前列表，移除后重新添加得到空列表。检查未保存草稿的退出提示。 |
+| 文件与文字 | 从访达拖入单项、多项、文件夹，取消后再拖出。图标在面板上方，松手交付一次，取消保留条目和原件。检查文字的拖入、编辑、复制和清空。 |
+| 常用入口 | 用含中文、空格和引号的路径，分别验证文件夹和普通文件所在目录。核对 iTerm2 和 macOS 终端打开的路径、应用缺失提示与普通点击行为。 |
+| 日历日程 | 检查连接前、拒绝和撤销权限时的月历。反复切换有多条日程和空白的相邻日期，检查背景与边框。验证新建、编辑、跨日全天、放弃草稿与确认删除。另查只读、重复、邀请日程和编辑期间的外部变更。 |
+| 专注计时 | 分别设置专注和休息的时分秒，核对暂停、收起后到期及按圆圈箭头恢复上次类型与时长。 |
+| 显示与交互 | 按[显示器清单](DISPLAYS.md)检查混合缩放、唤醒、热插拔和全屏。另测长短页切换、减弱动态效果和键盘操作。 |
+| 共享卡片 | 从访达打开示例，检查预览、取消、导入、更新、导出和移除。核对原文件可以再次导入。 |
+
+发布前确认版本、构建号、更新记录、提交身份、第三方许可和个人源码隔离。对已验证的发布提交打附注标签。发布页注明架构、系统要求、签名、公证、SHA-256、实测范围和待验项。最后从下载地址取回文件，用随附的校验文件复核。

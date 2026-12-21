@@ -30,17 +30,10 @@ extension ModuleWithTemporaryWork {
     var editorCloseWarning: String? { nil }
 }
 
-/// 工作区自行绘制完整窗口内容。只有用户主动打开的编辑窗口会分发按键。
+/// 暂存模块提供重置和移除时的提示，移除时清理对应列表。
 @MainActor
-protocol WorkspaceModule: NotchModule {
-    var workspaceMinimumSize: NSSize { get }
-    var workspaceInitialSize: NSSize { get }
-    /// 在用户主动打开工作区时读取。已显示的窗口不会跟随偏好移动。
-    var workspaceDropsFromTop: Bool { get }
-    func handleWorkspaceKey(_ event: NSEvent) -> Bool
-    func workspaceDidClose()
-}
-
-extension WorkspaceModule {
-    var workspaceDropsFromTop: Bool { false }
+protocol ShelfRestoring: NotchModule {
+    var resetDescription: String { get }
+    var removalDescription: String { get }
+    @discardableResult func discardRestoredContent() -> Bool
 }

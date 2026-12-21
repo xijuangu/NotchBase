@@ -10,7 +10,7 @@ enum IslandWindowLevel {
 struct ScreenGeometry: Equatable {
     let screenFrame: NSRect
     let menubarHeight: CGFloat
-    /// 硬件刘海的矩形；屏幕没有刘海时为 nil。
+    /// 硬件刘海的矩形。无刘海的屏幕取 nil。
     let notchRect: NSRect?
 
     var hasNotch: Bool { notchRect != nil }

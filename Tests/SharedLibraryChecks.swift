@@ -106,7 +106,7 @@ enum SharedLibraryChecks {
         third.inspect(original)
         precondition(third.review == nil && third.error != nil && empty.modules[0] === reserved)
 
-        // 所有主动操作都注入替身，绝不接触系统剪贴板或打开浏览器。
+        // 用替身记录剪贴板和浏览器操作。
         var copies: [String] = [], links: [URL] = []
         let spy = SharedCardModule(card: original, copy: { copies.append($0); return true },
                                   openURL: { links.append($0); return true })
@@ -119,7 +119,7 @@ enum SharedLibraryChecks {
         precondition(!spy.perform(1) && !spy.perform(2) && !fresh.isEnabled(spy))
         precondition(copies == [original.items[1].value] && links.map(\.absoluteString) == [original.items[2].value])
 
-        // 保留安装顺序，而非下次按 ID 字母顺序排列。
+        // 重新启动后保留安装顺序。
         let appended = SharedCard(format: 1, id: "aa.example.demo", title: "后装", author: "示例", version: 1, items: original.items)
         reopened.inspect(appended)
         precondition(reopened.confirm(reopened.review!))

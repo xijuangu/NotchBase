@@ -1,7 +1,7 @@
 import Foundation
 import os
 
-/// 诊断日志。默认不输出；带 `--verbose` 启动或设置环境变量 `NOTCHBASE_LOG=1` 时输出到系统日志。
+/// 带 `--verbose` 启动或设置环境变量 `NOTCHBASE_LOG=1` 即可开启系统诊断日志。
 ///
 /// 查看：`log show --last 2m --predicate 'subsystem == "dev.notchbase.app"'`
 enum Log {

@@ -75,8 +75,31 @@ struct DisplayChecks {
         precondition(turn(-50, 1, begins: true) == 1 && turn(5, 2, precise: false) == -1)
         precondition(PageSwipe.turn(from: .zero, to: CGPoint(x: 60, y: 80)) == nil)
         precondition(PageSwipe.turn(from: .zero, to: CGPoint(x: -58, y: 2)) == 1)
+        checkPointerReturn()
         await checkQueue()
         print("屏幕与交互检查通过 · 选屏、断开回退、重连、跨屏拖动、无刘海、隐藏菜单栏、状态切换、串行清理和翻页手势")
+    }
+
+    private static func checkPointerReturn() {
+        var policy = PanelPointerReturn()
+        let tall = CGRect(x: -1100, y: 360, width: 400, height: 420)
+        let short = CGRect(x: -1100, y: 600, width: 400, height: 180)
+        let low = CGPoint(x: tall.midX, y: 376)
+        policy.resized(from: tall, to: short, at: CGPoint(x: low.x, y: 350))
+        precondition(!policy.isActive, "已经离开的鼠标不能触发保护")
+        policy.resized(from: tall, to: short, at: low)
+        for offset in 0...6 {
+            precondition(policy.holding(at: CGPoint(x: low.x, y: low.y - CGFloat(offset)), in: short))
+        }
+        precondition(!policy.holding(at: CGPoint(x: low.x, y: low.y - 7), in: short))
+        policy.resized(from: tall, to: short, at: low)
+        precondition(!policy.holding(at: CGPoint(x: low.x + 32, y: low.y), in: short))
+        policy.resized(from: tall, to: short, at: low)
+        precondition(policy.holding(at: CGPoint(x: low.x + 40, y: 450), in: short))
+        precondition(!policy.holding(at: CGPoint(x: low.x + 40, y: 430), in: short))
+        policy.resized(from: tall, to: short, at: low)
+        policy.resized(from: short, to: tall, at: low)
+        precondition(!policy.isActive, "面板重新覆盖指针后应恢复正常交互")
     }
 
     @MainActor

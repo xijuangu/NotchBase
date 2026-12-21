@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 岛的动效由外壳统一控制。模块不需要感知窗口状态、过渡时长或是否减弱动态效果。
+/// 面板统一管理窗口动效，按系统的「减弱动态效果」设置调整过渡。
 struct IslandMotion: Equatable {
     let reduced: Bool
 
@@ -42,7 +42,7 @@ extension EnvironmentValues {
     var islandMotion: IslandMotion { IslandMotion(reduced: accessibilityReduceMotion) }
 }
 
-/// 只有标记的值变化时才动画。模块选择交互类型，不依赖具体曲线、控制器和窗口。
+/// 模块声明交互类型和触发动画的值，面板选择动画曲线。
 enum MotionKind {
     case feedback, layout, sample
 }

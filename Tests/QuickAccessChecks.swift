@@ -8,7 +8,7 @@ private final class TestDefaults: UserDefaults {
     override func removeObject(forKey key: String) { values.removeValue(forKey: key) }
 }
 
-/// 合成路径和回调，只记录操作。测试不访问磁盘，不创建选择器，不启动访达或应用。
+/// 合成工作区，只记录操作。目录检查使用项目内测试文件，不创建选择器，不启动访达或应用。
 @MainActor
 private final class TestWorkspace: QuickAccessWorkspace {
     var pending: (@MainActor ([URL]) -> Void)?
@@ -18,6 +18,9 @@ private final class TestWorkspace: QuickAccessWorkspace {
     var checked: [URL] = []
     var opened: [URL] = []
     var revealed: [URL] = []
+    var installed = Set(["com.apple.Terminal", "com.googlecode.iterm2"])
+    var lookups = 0
+    var sent: [(URL, String)] = []
 
     func choose(_ completion: @escaping @MainActor ([URL]) -> Void) {
         precondition(pending == nil)
@@ -38,6 +41,14 @@ private final class TestWorkspace: QuickAccessWorkspace {
     func exists(_ url: URL) -> Bool { checked.append(url); return url != missing }
     func open(_ url: URL) -> Bool { opened.append(url); return !refuses }
     func reveal(_ url: URL) { revealed.append(url) }
+    func application(bundleID: String) -> URL? {
+        lookups += 1
+        return installed.contains(bundleID) ? URL(fileURLWithPath: "/Fixture/" + bundleID) : nil
+    }
+    func open(_ directory: URL, in application: URL) async throws {
+        if refuses { throw CocoaError(.fileNoSuchFile) }
+        sent.append((directory, application.lastPathComponent))
+    }
 }
 
 @MainActor
@@ -51,7 +62,9 @@ private final class TestHost: ModuleHost {
 @main
 struct QuickAccessChecks {
     @MainActor
-    static func main() throws {
+    static func main() async throws {
+        checkPagination()
+        try await checkTerminal()
         let defaults = TestDefaults()
         let workspace = TestWorkspace()
         let model = QuickAccessModule(defaults: defaults, workspace: workspace)
@@ -162,5 +175,139 @@ struct QuickAccessChecks {
         precondition(QuickAccessModule(defaults: defaults, workspace: workspace).entries.isEmpty)
         precondition(workspace.checked == prior)
         print("常用入口检查通过 · 显式选择、去重与移到最前、隐藏路径、快捷操作、失效重试、停用取消、独立重置和安全恢复")
+    }
+
+    @MainActor
+    private static func checkPagination() {
+        let defaults = TestDefaults()
+        let workspace = TestWorkspace()
+        let key = "modules.options.quick-access"
+        // 旧版数据和单个损坏的设置都不应影响已选终端或其他显示选项。
+        for suffix in ["", ",\"pageSize\":0", ",\"pageSize\":11", ",\"pageSize\":\(Int.min)",
+                       ",\"pageSize\":\(Int.max)", ",\"pageSize\":\"5\"", ",\"pageSize\":null"] {
+            let data = Data(#"{"showsFolder":false,"showsShortcuts":false,"terminal":"iTerm"\#(suffix)}"#.utf8)
+            defaults.set(data, forKey: key)
+            let restored = QuickAccessModule(defaults: defaults, workspace: workspace)
+            precondition(restored.pageSize == 3 && restored.preferredTerminal == .iTerm)
+            precondition(!restored.options.showsFolder && !restored.options.showsShortcuts)
+            precondition(defaults.data(forKey: key) == data)
+        }
+        let model = QuickAccessModule(defaults: defaults, workspace: workspace)
+        model.activationDidChange(isActive: true)
+        model.options.pageSize = 1
+        precondition(model.visible.isEmpty && model.pageCount == 1 && model.page == 0)
+        let urls = (0..<13).map { URL(fileURLWithPath: "/Fixture/item-\($0)", isDirectory: false) }
+        model.choose()
+        workspace.select(urls)
+        precondition(model.pageCount == 13 && model.moduleActions.map(\.id) == ["add"])
+        model.options.showsShortcuts = true
+        let actions = ["add"] + model.entries.prefix(6).map { "open-" + $0.id.uuidString }
+        model.movePage(forward: false)
+        precondition(model.page == 12 && model.visible.first?.url == urls.last)
+        for size in 1...10 {
+            let first = model.visible.first!
+            model.options.pageSize = size
+            precondition(model.pageSize == size && model.visible.contains(first))
+            precondition(model.moduleActions.map(\.id) == actions)
+            var all: [URL] = []
+            for _ in 0..<model.pageCount {
+                precondition((1...size).contains(model.visible.count))
+                all += model.visible.map(\.url)
+                model.movePage(forward: true)
+            }
+            let start = model.page * size
+            precondition(all == Array(urls[start...] + urls[..<start]))
+        }
+        let restored = QuickAccessModule(defaults: defaults, workspace: workspace)
+        precondition(restored.options == model.options && restored.pageSize == 10 && restored.entries == model.entries)
+        model.movePage(forward: false)
+        precondition(model.page == 1 && model.visible.count == 3)
+        for entry in model.visible { model.remove(entry.id) }
+        precondition(model.page == 0 && model.pageCount == 1 && model.visible.count == 10)
+        model.choose()
+        workspace.select(Array(urls.suffix(3)))
+        precondition(model.page == 0 && model.visible.first?.url == urls[10])
+        model.movePage(forward: true)
+        let first = model.visible.first!
+        model.restoreDefaults()
+        precondition(model.pageSize == 3 && model.page == 3 && model.visible.contains(first))
+        precondition(defaults.data(forKey: key) == nil && model.entries.count == 13)
+        precondition(workspace.checked.isEmpty && workspace.lookups == 0)
+        print("入口分页通过 · 旧偏好、异常值、每页 1 至 10 项、定位首项、翻页、增删、独立快捷操作和恢复默认")
+    }
+
+    @MainActor
+    private static func checkTerminal() async throws {
+        let defaults = TestDefaults()
+        let workspace = TestWorkspace()
+        let oldKey = "modules.options.project-terminal"
+        let oldSelection = Data(#"{"destination":"terminal","personalZsh":true}"#.utf8)
+        defaults.set(oldSelection, forKey: oldKey)
+        defaults.set(Data(#"{"showsFolder":false,"showsShortcuts":false}"#.utf8),
+                     forKey: "modules.options.quick-access")
+        let model = QuickAccessModule(defaults: defaults, workspace: workspace)
+        precondition(!model.options.showsFolder && !model.options.showsShortcuts)
+        precondition(model.preferredTerminal == .terminal && workspace.lookups == 0)
+        model.preferredTerminal = .iTerm
+        let restored = QuickAccessModule(defaults: defaults, workspace: workspace)
+        precondition(restored.preferredTerminal == .iTerm && defaults.data(forKey: oldKey) == oldSelection)
+
+        let fm = FileManager.default
+        let directory = URL(fileURLWithPath: fm.currentDirectoryPath)
+            .appendingPathComponent("build/项目 '入口' $test #\(UUID())", isDirectory: true)
+        let app = directory.appendingPathComponent("Example.app", isDirectory: true)
+        let script = directory.appendingPathComponent("test.command")
+        let link = directory.appendingPathComponent("Alias")
+        try fm.createDirectory(at: app, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: directory) }
+        try Data().write(to: script)
+        try fm.createSymbolicLink(at: link, withDestinationURL: app)
+        let missing = directory.appendingPathComponent("missing")
+        for url in [app, link, missing, URL(string: "file://remote/tmp")!,
+                    URL(string: "https://example.org/")!, URL(string: directory.absoluteString + "?bad")!] {
+            precondition(QuickAccessTerminal.directory(for: url) == nil)
+        }
+        restored.activationDidChange(isActive: true)
+        restored.choose()
+        workspace.select([directory, script, app, missing])
+        let ids = restored.entries.map(\.id)
+        precondition(workspace.lookups == 0)
+        restored.openInTerminal(ids[2])
+        precondition(restored.terminalRequest == nil)
+        restored.openInTerminal(ids[0])
+        await restored.terminalRequest?.value
+        restored.preferredTerminal = .terminal
+        restored.openInTerminal(ids[1])
+        await restored.terminalRequest?.value
+        precondition(workspace.sent.map { $0.1 } == ["com.googlecode.iterm2", "com.apple.Terminal"])
+        precondition(workspace.sent.allSatisfy { $0.0 == directory.resolvingSymlinksInPath() })
+        precondition(workspace.opened.isEmpty)
+        restored.open(ids[1])
+        precondition(workspace.opened == [script])
+        restored.openInTerminal(ids[3])
+        await restored.terminalRequest?.value
+        precondition(restored.warnings[ids[3]] != nil && restored.page == 1)
+        workspace.refuses = true
+        restored.openInTerminal(ids[0])
+        await restored.terminalRequest?.value
+        precondition(restored.warnings[ids[0]] != nil && restored.page == 0)
+        workspace.refuses = false
+        workspace.installed.remove("com.googlecode.iterm2")
+        restored.preferredTerminal = .iTerm
+        restored.openInTerminal(ids[0])
+        await restored.terminalRequest?.value
+        precondition(restored.warnings[ids[0]]?.contains("未找到 iTerm2") == true)
+        restored.preferredTerminal = .terminal
+        restored.openInTerminal(ids[0])
+        restored.remove(ids[0])
+        await restored.terminalRequest?.value
+        restored.openInTerminal(ids[1])
+        restored.activationDidChange(isActive: false)
+        await restored.terminalRequest?.value
+        precondition(workspace.sent.count == 2)
+        precondition(QuickAccessModule(defaults: TestDefaults(), workspace: workspace).preferredTerminal == .terminal)
+        workspace.installed.insert("com.googlecode.iterm2")
+        precondition(QuickAccessModule(defaults: TestDefaults(), workspace: workspace).preferredTerminal == .iTerm)
+        print("终端入口通过 · 旧偏好、自动选择、目录与文件、不打开应用包、取消与失效保护")
     }
 }

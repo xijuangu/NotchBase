@@ -21,14 +21,19 @@ private final class CalendarClock {
 @MainActor
 private final class CalendarHost: ModuleHost {
     var reveals = 0
+    var occupied = false
     func reveal(for duration: Duration) -> Bool { reveals += 1; return true }
-    func presentEditor(title: String, content: AnyView) -> Bool { preconditionFailure("日历不会打开编辑器") }
-    func dismissEditor() {}
+    func presentEditor(title: String, content: AnyView) -> Bool {
+        guard !occupied else { return false }
+        occupied = true
+        return true
+    }
+    func dismissEditor() { occupied = false }
 }
 
 /// 刻意忽略任务取消，模拟授权框和底层查询在用户离开后才回调。
 @MainActor
-private final class CalendarDouble: CalendarEventSource {
+private final class CalendarDouble: CalendarManaging {
     var access = CalendarAccess.undetermined
     var creations = 0
     var requests = 0
@@ -38,6 +43,22 @@ private final class CalendarDouble: CalendarEventSource {
     var suspendQuery = false
     var permission: CheckedContinuation<Bool, Never>?
     var pending: CheckedContinuation<[CalendarEntry], Never>?
+    var restriction: String?
+    var conflict = false
+    var edits: [CalendarDraft?] = []
+    var references: [CalendarReference?] = []
+
+    func detail(for reference: CalendarReference?, initial: CalendarDraft) async throws -> CalendarDetail {
+        let draft = reference.map { CalendarDraft(title: "完整标题", start: $0.start, end: $0.end, allDay: true) }
+        return CalendarDetail(calendarID: "local", name: "测试日历", draft: draft ?? initial, restriction: restriction)
+    }
+
+    func apply(_ draft: CalendarDraft?, replacing reference: CalendarReference?, in calendarID: String) async throws {
+        precondition(calendarID == "local")
+        if conflict { throw CalendarIssue.changed }
+        references.append(reference)
+        edits.append(draft)
+    }
 
     func create() -> any CalendarEventSource { creations += 1; return self }
 
@@ -46,11 +67,11 @@ private final class CalendarDouble: CalendarEventSource {
         return await withCheckedContinuation { permission = $0 }
     }
 
-    func events(in day: DateInterval, includingTitles: Bool) async -> [CalendarEntry] {
-        ranges.append(day)
+    func events(in month: DateInterval, includingTitles: Bool) async -> [CalendarEntry] {
+        ranges.append(month)
         titles.append(includingTitles)
         if suspendQuery { return await withCheckedContinuation { pending = $0 } }
-        return result
+        return result.filter { $0.start < month.end && ($0.end > month.start || $0.start == month.start) }
     }
 
     func answer(granted: Bool, status: CalendarAccess) {
@@ -138,6 +159,31 @@ struct CalendarChecks {
         precondition(day.duration == 23 * 3600 && day.end == date(2024, 3, 11))
         precondition(source.creations == 0 && source.requests == 0 && source.ranges.isEmpty)
 
+        // 洛杉矶春季跳过 02:30，秋季回拨后重选同一天要保留第二次 01:30。
+        let halfPastTwo = date(2024, 3, 9, 2).addingTimeInterval(1800)
+        precondition(local.placing(halfPastTwo, on: day.end) == date(2024, 3, 11, 2).addingTimeInterval(1800))
+        precondition(local.placing(halfPastTwo, on: day.start) == date(2024, 3, 10, 3).addingTimeInterval(1800))
+        let fall = date(2024, 11, 3)
+        let secondOccurrence = fall.addingTimeInterval(150 * 60)
+        precondition(local.placing(secondOccurrence, on: fall) == secondOccurrence)
+
+        // 同样是两个相邻日期，全天含结束日，定时按实际经过的小时数计算。
+        let transitions = [(day.start, day.end, "23 小时"), (date(2024, 11, 3), date(2024, 11, 4), "25 小时")]
+        for (start, end, label) in transitions {
+            precondition(CalendarDraft(start: start, end: end).durationLabel(in: local) == label)
+            precondition(CalendarDraft(start: start, end: end, allDay: true).durationLabel(in: local) == "共 2 天")
+        }
+        precondition(CalendarDraft(start: day.start, end: day.start, allDay: true).durationLabel(in: local) == "共 1 天")
+        for allDay in [true, false] {
+            let reversed = CalendarDraft(title: "倒序", start: day.end, end: day.start, allDay: allDay)
+            precondition(reversed.durationLabel(in: local) == nil && reversed.normalized(in: local) == nil)
+        }
+        let durations: [(TimeInterval, String?)] = [(0, nil), (30, "不到 1 分钟"), (1800, "30 分钟"), (5400, "1 小时 30 分钟")]
+        for (seconds, label) in durations {
+            let timed = CalendarDraft(start: day.start, end: day.start.addingTimeInterval(seconds))
+            precondition(timed.durationLabel(in: local) == label)
+        }
+
         func item(_ title: String, _ start: Date, _ end: Date, allDay: Bool = false) -> CalendarEntry {
             CalendarEntry(start: start, end: end, allDay: allDay, title: title)
         }
@@ -191,18 +237,26 @@ struct CalendarChecks {
         source.result = [visit, allDay, overnight, tomorrow, future, past]
         model.panelVisibilityDidChange(isVisible: true)
         await model.query?.value
-        precondition(source.ranges == [day] && source.titles == [true])
+        let march = DateInterval(start: date(2024, 3, 1), end: date(2024, 4, 1))
+        precondition(source.ranges == [march] && source.titles == [true])
         precondition(model.entries == [allDay, overnight, visit, tomorrow] && model.pageCount == 2)
         precondition(Array(model.visibleEvents) == [allDay, overnight])
-        model.nextPage()
+        model.movePage(forward: true)
         precondition(Array(model.visibleEvents) == [visit, tomorrow])
-        model.nextPage()
+        model.movePage(forward: true)
         precondition(model.page == 0)
         model.disconnectEvents()
         precondition(model.entries.isEmpty && model.pageCount == 0 && model.connection == .offline)
         model.connectEvents()
         await model.query?.value
         precondition(model.entries.count == 4 && source.requests == 3)
+        source.result.append(instant)
+        model.reload()
+        await model.query?.value
+        model.movePage(forward: false)
+        precondition(model.pageCount == 3 && model.page == 2 && Array(model.visibleEvents) == [tomorrow])
+        model.movePage(forward: false)
+        precondition(model.page == 1 && Array(model.visibleEvents) == [instant, visit])
         source.result = []
         model.options.showsTitles = false
         await model.query?.value
@@ -214,26 +268,40 @@ struct CalendarChecks {
         precondition(model.entries.count == 1 && model.entries[0].title.isEmpty)
         model.options.showsTitles = true
         await model.query?.value
-        precondition(model.entries == [visit])
+        model.movePage(forward: false)
+        precondition(model.page == 0 && model.pageCount == 1 && Array(model.visibleEvents) == [visit])
 
         source.suspendQuery = true
         model.reload()
-        let oldDay = model.query!
+        let shared = model.query!
         await waitUntil { source.pending != nil }
         source.suspendQuery = false
-        source.result = [future]
+        let readsBeforeSwitch = source.ranges.count
         model.select(future.start)
+        precondition(model.query == shared && !shared.isCancelled)
+        source.send([visit, future])
+        await shared.value
+        precondition(model.entries == [future] && source.ranges.count == readsBeforeSwitch)
+
+        source.suspendQuery = true
+        model.reload()
+        let oldMonth = model.query!
+        await waitUntil { source.pending != nil }
+        source.suspendQuery = false
+        let april = item("新月份", march.end, date(2024, 4, 1, 1))
+        source.result = [april]
+        model.select(april.start)
         await model.query?.value
-        source.send([visit])
-        await oldDay.value
-        precondition(oldDay.isCancelled && model.entries == [future] && source.ranges.last?.start == day.end)
+        source.send([future])
+        await oldMonth.value
+        precondition(oldMonth.isCancelled && model.entries == [april] && source.ranges.last?.start == march.end)
 
         source.suspendQuery = true
         model.reload()
         let hidden = model.query!
         await waitUntil { source.pending != nil }
         model.panelVisibilityDidChange(isVisible: false)
-        source.send([future])
+        source.send([april])
         await hidden.value
         let previous = source.ranges.count
         model.selectToday()
@@ -269,7 +337,256 @@ struct CalendarChecks {
         precondition(model.connection == .offline && model.entries.isEmpty && source.ranges.count == reads)
         model.activationDidChange(isActive: false)
         precondition(preferences.storage.isEmpty)
-        print("Calendar checks passed")
+        await checkMonthCache(first: date(2027, 1, 1), second: date(2027, 1, 2), calendar: local)
+        await checkRetention(first: date(2027, 1, 1), calendar: local)
+        await checkManagement(day: day, calendar: local)
+        print("日历检查通过 · 月历、按需授权、月缓存、淘汰与隐私、撤销和迟到查询、新建、全天跨日、编辑冲突、只读、确认删除和草稿保护")
+    }
+
+    private static func checkMonthCache(first: Date, second: Date, calendar: Calendar) async {
+        let source = CalendarDouble()
+        source.access = .full
+        let event = CalendarEntry(start: first, end: second, allDay: true, title: "元旦安排")
+        let february = calendar.date(byAdding: .month, value: 1, to: first)!
+        let crossing = CalendarEntry(start: february.addingTimeInterval(-3600), end: february.addingTimeInterval(3600),
+                                     allDay: false, title: "跨月安排")
+        source.result = [event, crossing]
+        let model = CalendarModule(defaults: CalendarPreferences(), now: { first },
+                                   timeZone: { calendar.timeZone }, makeSource: source.create)
+        model.activationDidChange(isActive: true)
+        defer { model.activationDidChange(isActive: false) }
+        model.panelVisibilityDidChange(isVisible: true)
+        model.connectEvents()
+        await model.query?.value
+        // 命中时同步更新，连空白日期也不进入加载态。
+        for _ in 0..<3 {
+            model.select(second)
+            precondition(model.query == nil && model.entries.isEmpty)
+            model.select(first)
+            precondition(model.query == nil && model.entries == [event])
+        }
+        model.panelVisibilityDidChange(isVisible: false)
+        precondition(model.entries.isEmpty)
+        model.panelVisibilityDidChange(isVisible: true)
+        precondition(model.query == nil && model.entries == [event])
+        model.select(crossing.start)
+        precondition(model.query == nil && model.entries == [crossing])
+        precondition(source.ranges == [DateInterval(start: first, end: february)])
+        model.select(february)
+        await model.query?.value
+        precondition(model.entries == [crossing])
+        model.select(second)
+        precondition(model.query == nil && model.entries.isEmpty && source.ranges.count == 2)
+
+        let updated = CalendarEntry(start: second, end: second.addingTimeInterval(3600), allDay: false, title: "新增安排")
+        source.result = [event, updated, crossing]
+        model.reload()
+        await model.query?.value
+        precondition(source.ranges.count == 3 && model.entries == [updated])
+        model.select(february)
+        await model.query?.value
+        precondition(source.ranges.count == 4 && model.entries == [crossing])
+        model.options.showsTitles = false
+        precondition(model.entries.allSatisfy { $0.title.isEmpty })
+        await model.query?.value
+        let reads = source.ranges.count
+        model.select(second)
+        precondition(model.entries.allSatisfy { $0.title.isEmpty })
+        await model.query?.value
+        precondition(source.ranges.count == reads + 1 && source.titles.last == false)
+        precondition(model.entries.count == 1 && model.entries[0].title.isEmpty)
+
+        model.options.showsTitles = true
+        await model.query?.value
+        precondition(model.entries == [updated])
+        model.select(february)
+        await model.query?.value
+        precondition(model.entries == [crossing])
+        model.select(first)
+        precondition(model.query == nil && model.entries == [event])
+        source.access = .denied
+        model.select(second)
+        precondition(model.connection == .blocked(.denied) && model.entries.isEmpty && model.query == nil)
+
+        // 授权恢复及手动断开重连后，不能从其他月份恢复旧连接下的标题。
+        source.access = .full
+        source.result = [updated]
+        model.connectEvents()
+        await model.query?.value
+        precondition(model.entries == [updated])
+        model.select(february)
+        precondition(model.entries.isEmpty)
+        await model.query?.value
+        precondition(model.entries.isEmpty)
+        model.disconnectEvents()
+        source.result = []
+        model.connectEvents()
+        await model.query?.value
+        model.select(second)
+        precondition(model.entries.isEmpty)
+        await model.query?.value
+        precondition(model.entries.isEmpty)
+    }
+
+    private static func checkRetention(first: Date, calendar: Calendar) async {
+        let clock = CalendarClock(first, zone: calendar.timeZone)
+        let source = CalendarDouble()
+        source.access = .full
+        let model = CalendarModule(defaults: CalendarPreferences(), now: { clock.now },
+                                   timeZone: { clock.zone }, makeSource: source.create)
+        model.activationDidChange(isActive: true)
+        defer { model.activationDidChange(isActive: false) }
+        model.panelVisibilityDidChange(isVisible: true)
+        model.connectEvents()
+        await model.query?.value
+        let months = (0...12).map { calendar.date(byAdding: .month, value: $0, to: first)! }
+        for month in months[1..<12] {
+            model.select(month)
+            await model.query?.value
+        }
+        precondition(source.ranges == (0..<12).map { DateInterval(start: months[$0], end: months[$0 + 1]) })
+        // 重访一月再加载第十三个月，最久未访问的二月应被淘汰。
+        model.select(first)
+        precondition(model.query == nil)
+        model.select(months[12])
+        await model.query?.value
+        model.select(first)
+        precondition(model.query == nil && source.ranges.count == 13)
+        model.select(months[1])
+        await model.query?.value
+        precondition(source.ranges.count == 14 && source.ranges.last?.start == months[1])
+
+        model.panelVisibilityDidChange(isVisible: false)
+        clock.now.addTimeInterval(14 * 60)
+        model.panelVisibilityDidChange(isVisible: true)
+        precondition(model.query == nil && source.ranges.count == 14)
+        model.panelVisibilityDidChange(isVisible: false)
+        clock.now.addTimeInterval(16 * 60)
+        model.panelVisibilityDidChange(isVisible: true)
+        await model.query?.value
+        precondition(source.ranges.count == 15)
+        model.select(first)
+        await model.query?.value
+        precondition(source.ranges.count == 16)
+    }
+
+    private static func checkManagement(day: DateInterval, calendar: Calendar) async {
+        let host = CalendarHost()
+        let preferences = CalendarPreferences()
+        let source = CalendarDouble()
+        source.access = .full
+        let model = CalendarModule(defaults: preferences, now: { day.end }, timeZone: { calendar.timeZone },
+                                   makeSource: source.create)
+        model.connect(to: host)
+        model.activationDidChange(isActive: true)
+        model.panelVisibilityDidChange(isVisible: true)
+        model.select(day.start)
+        model.connectEvents()
+        await model.query?.value
+        func perform(_ key: String) -> Bool {
+            guard let action = model.moduleActions.first(where: { $0.id == key }) else { return false }
+            action.action()
+            return true
+        }
+        host.occupied = true
+        precondition(perform("new") && model.editor == nil && model.notice != nil)
+        host.occupied = false
+        precondition(perform("new"))
+        let create = model.editor!
+        await create.task?.value
+        precondition(day.contains(create.draft.start) && create.draft.end > create.draft.start && !create.canSave)
+        var moving = create.draft
+        moving.moveStart(to: day.end.addingTimeInterval(-900), in: calendar)
+        precondition(moving.end == day.end.addingTimeInterval(900))
+        moving = CalendarDraft(title: "两天", start: day.start, end: day.end, allDay: true)
+        moving.moveStart(to: day.end, in: calendar)
+        precondition(moving.end == calendar.date(byAdding: .day, value: 1, to: day.end))
+        create.draft.title = "  "
+        create.save()
+        create.confirmDeletion()
+        precondition(create.task == nil && source.edits.isEmpty)
+        for end in [day.end, day.end.addingTimeInterval(900)] {
+            let timed = CalendarDraft(title: "夜间", start: day.end.addingTimeInterval(-1800), end: end)
+            create.draft = timed
+            create.setAllDay(true)
+            precondition(create.draft.allDay && create.draft.end == (end == day.end ? day.start : day.end))
+            create.setAllDay(false)
+            precondition(create.draft == timed)
+        }
+        create.draft.title = "春季时钟调整"
+        create.draft.end = create.draft.start
+        precondition(!create.canSave)
+        create.setAllDay(true)
+        precondition(create.canSave && model.disableWarning != nil && model.editorCloseWarning != nil && model.quitWarning != nil)
+        model.disconnectEvents()
+        precondition(model.connection == .connected && model.editor === create)
+        model.panelVisibilityDidChange(isVisible: false)
+        create.save()
+        create.save()
+        await create.task?.value
+        precondition(model.editor == nil && !host.occupied && source.edits.count == 1 && model.quitWarning == nil)
+        precondition(source.edits[0]?.start == day.start && source.edits[0]?.end == day.end && source.references[0] == nil)
+        precondition(model.selection == day.start && preferences.storage.isEmpty)
+
+        let ref = CalendarReference(id: "fake", calendarID: "local", start: day.start, end: day.end, modified: nil)
+        let item = CalendarEntry(start: day.start, end: day.end, allDay: true, title: "短标题", reference: ref)
+        source.result = [item]
+        model.options.showsTitles = false
+        model.panelVisibilityDidChange(isVisible: true)
+        await model.query?.value
+        let masked = model.entries.first!
+        precondition(masked.title.isEmpty && masked.reference == ref)
+        source.restriction = "重复日程"
+        model.showDetail(masked, perform: perform)
+        let locked = model.editor!
+        await locked.task?.value
+        precondition(locked.draft.title == "完整标题" && locked.draft.end == day.start)
+        locked.draft.title = "不能写入"
+        locked.save()
+        locked.confirmDeletion()
+        precondition(locked.task == nil && source.edits.count == 1)
+        locked.close()
+        source.restriction = nil
+        model.showDetail(masked, perform: perform)
+        let edit = model.editor!
+        await edit.task?.value
+        edit.setAllDay(false)
+        precondition(edit.canSave && !edit.draft.allDay && calendar.component(.hour, from: edit.draft.start) == 9)
+        precondition(edit.draft.end == edit.draft.start.addingTimeInterval(1800))
+        edit.setAllDay(true)
+        precondition(!edit.changed && edit.warning == nil)
+        edit.draft.title = "修订标题"
+        edit.draft.end = day.end
+        source.conflict = true
+        edit.save()
+        await edit.task?.value
+        precondition(model.editor === edit && edit.failure != nil && edit.changed && source.edits.count == 1)
+        source.conflict = false
+        source.access = .denied
+        edit.confirmDeletion()
+        await edit.task?.value
+        precondition(edit.failure == CalendarIssue.unavailable.rawValue && source.edits.count == 1)
+        source.access = .full
+        edit.save()
+        await edit.task?.value
+        await model.query?.value
+        precondition(source.edits.count == 2 && source.references.last == ref && source.edits[1]?.title == "修订标题")
+        precondition(source.edits[1]?.end == calendar.date(byAdding: .day, value: 1, to: day.end))
+        model.showDetail(masked, perform: perform)
+        let removal = model.editor!
+        await removal.task?.value
+        precondition(source.edits.count == 2)
+        removal.confirmDeletion()
+        await removal.task?.value
+        precondition(source.edits.count == 3 && source.edits[2] == nil && source.references.last == ref)
+        precondition(perform("new"))
+        let stale = model.editor!
+        await stale.task?.value
+        stale.draft.title = "旧窗口"
+        model.activationDidChange(isActive: false)
+        model.activationDidChange(isActive: true)
+        stale.save()
+        precondition(model.editor == nil && !host.occupied && source.edits.count == 3)
     }
 
     private static func waitUntil(_ condition: () -> Bool) async {

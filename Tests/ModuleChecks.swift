@@ -20,6 +20,8 @@ struct ModuleChecks {
         let suite = "dev.notchbase.module-checks." + UUID().uuidString
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
+        let shelves = URL.temporaryDirectory.appending(path: suite, directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: shelves) }
         let registry = ModuleRegistry(defaults: defaults)
         let layout = PageLayout(defaults: defaults)
         layout.setPageCount(2)
@@ -58,7 +60,7 @@ struct ModuleChecks {
 
         // 在首次启动与下次启动之间，显式选择应当覆盖基础模块默认值。
         let standard = ModuleRegistry(defaults: defaults)
-        BuiltInModules.register(in: standard, defaults: defaults)
+        BuiltInModules.register(in: standard, defaults: defaults, shelfDirectory: shelves)
         precondition(standard.enabledModules.map(\.id) == ["system-monitor", "file-shelf"])
         guard let monitor = standard.modules.first as? SystemMonitorModule,
               let transfer = standard.modules.last as? FileShelfModule else { fatalError("缺少基础模块") }
@@ -73,11 +75,16 @@ struct ModuleChecks {
         precondition(!String(describing: defaults.persistentDomain(forName: suite)).contains(file.lastPathComponent))
         standard.setEnabled(false, for: transfer)
         let reopened = ModuleRegistry(defaults: defaults)
-        BuiltInModules.register(in: reopened, defaults: defaults)
+        BuiltInModules.register(in: reopened, defaults: defaults, shelfDirectory: shelves)
         precondition(reopened.enabledModules.map(\.id) == ["system-monitor"])
-        precondition((reopened.modules.last as? FileShelfModule)?.files.isEmpty == true)
+        guard let restored = reopened.modules.last as? FileShelfModule else { fatalError("缺少文件中转") }
         precondition((reopened.modules.first as? SystemMonitorModule)?.options.interval == .slow)
         precondition(FileTransfer.receiver(in: reopened, layout: layout) == nil)
+        reopened.setEnabled(true, for: restored)
+        precondition(restored.files.map(\.path) == [directory.standardizedFileURL.path])
+        precondition(reopened.remove(restored) && reopened.restore(restored.id))
+        guard let fresh = reopened.modules.last as? FileShelfModule else { fatalError("未能重新添加文件中转") }
+        precondition(fresh.options.restoreOnLaunch && fresh.files.isEmpty)
         standard.setEnabled(false, for: monitor)
         precondition(standard.enabledModules.isEmpty)
 
@@ -94,6 +101,6 @@ struct ModuleChecks {
         let expanded = FileDropController.dropRect(geometry: geometry,
             panelRect: CGRect(x: -925, y: 560, width: 410, height: 340))
         precondition(expanded.height == 340)
-        print("底座检查通过 · 首次启用两个基础模块、关闭偏好、取消拖出、空注册表、独立配置与重置、投放路由、地址过滤、多屏几何及动效策略")
+        print("底座检查通过 · 监控与文件中转注册、关闭偏好、取消拖出、空注册表、独立配置与重置、投放路由、地址过滤、多屏几何及动效策略")
     }
 }

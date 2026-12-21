@@ -24,17 +24,23 @@ private final class CheckHost: ModuleHost {
 struct BuiltInChecks {
     @MainActor
     static func main() async throws {
-        checkLegacyOptions()
+        let manager = FileManager.default
+        let directory = URL(fileURLWithPath: manager.currentDirectoryPath, isDirectory: true)
+            .appendingPathComponent("build/file-shelf-\(UUID())", isDirectory: true)
+        defer { try? manager.removeItem(at: directory) }
+        let snapshot = ShelfSnapshot(.files, directory: directory)
+        checkLegacyOptions(snapshot)
         checkTicks()
         try await checkSampling()
-        checkFiles()
-        checkShelfClear()
-        print("基础模块检查通过 · 0.3.2 配置、计数回绕、按需采样、快捷操作、批量去重、失效定位、清空确认和仅保留临时引用")
+        try checkShelfRestoration(snapshot, directory: directory)
+        checkFiles(snapshot)
+        checkShelfClear(snapshot)
+        print("基础模块检查通过 · 旧配置、计数回绕、按需采样、快捷操作、批量去重、失效定位、清空确认、默认恢复路径与移除")
     }
 
     /// 固定 0.3.2 的偏好键与原始 JSON，避免新编码器和新解码器同时更名时漏检。
     @MainActor
-    private static func checkLegacyOptions() {
+    private static func checkLegacyOptions(_ snapshot: ShelfSnapshot) {
         let defaults = CheckDefaults()
         let cpu = Data(#"{"interval":2000,"showsCores":false,"showsMemoryBreakdown":false}"#.utf8)
         let files = Data(#"{"showsFolder":false,"removeAfterDrag":true}"#.utf8)
@@ -42,13 +48,90 @@ struct BuiltInChecks {
         defaults.set(files, forKey: "modules.options.file-shelf")
         let previous = defaults.entries
         let monitor = SystemMonitorModule(defaults: defaults)
-        let shelf = FileShelfModule(defaults: defaults)
+        let shelf = FileShelfModule(defaults: defaults, snapshot: snapshot)
         precondition(monitor.options.interval == .relaxed && !monitor.options.showsCores)
         precondition(!monitor.options.showsMemoryBreakdown && !monitor.isSampling)
-        precondition(!shelf.options.showsFolder && shelf.options.removeAfterDrag)
+        precondition(!shelf.options.showsFolder && shelf.options.removeAfterDrag && shelf.options.restoreOnLaunch)
         precondition(defaults.entries == previous)
         shelf.restoreDefaults()
         precondition(defaults.entries == ["modules.options.system-monitor": cpu])
+    }
+
+    @MainActor
+    private static func checkShelfRestoration(_ snapshot: ShelfSnapshot, directory: URL) throws {
+        let manager = FileManager.default
+        let defaults = CheckDefaults()
+        func makeShelf() -> FileShelfModule { FileShelfModule(defaults: defaults, snapshot: snapshot) }
+        let shelf = makeShelf()
+        precondition(shelf.options.restoreOnLaunch && shelf.files.isEmpty)
+        precondition(!manager.fileExists(atPath: directory.path) && defaults.entries.isEmpty)
+        // 缺失或离线的原件也能保留，测试不创建任何源文件。
+        let file = URL(fileURLWithPath: "/Fixture/离线 文档 #1.txt", isDirectory: false)
+        let folder = URL(fileURLWithPath: "/Fixture/Projects", isDirectory: true)
+        precondition(shelf.receiveFiles([file, folder]))
+        precondition(shelf.snapshotWarning == nil && makeShelf().files == [file, folder])
+        precondition(defaults.entries.isEmpty && shelf.quitWarning == nil)
+        precondition(shelf.receiveFiles([folder, folder]) && makeShelf().files == [folder, file])
+        shelf.activationDidChange(isActive: false)
+        shelf.activationDidChange(isActive: true)
+        precondition(shelf.files == [folder, file] && makeShelf().files == shelf.files)
+        shelf.options.removeAfterDrag = true
+        shelf.finishDrag([file], copied: false)
+        precondition(makeShelf().files == [folder, file])
+        shelf.finishDrag([file], copied: true)
+        precondition(makeShelf().files == [folder])
+        shelf.options.restoreOnLaunch = false
+        let deleted = try snapshot.load()
+        precondition(deleted.isEmpty && shelf.files == [folder] && makeShelf().files.isEmpty)
+
+        // 显式关闭优先于默认值。再次打开时以当前列表为准。
+        try snapshot.save([file.path])
+        let off = makeShelf()
+        precondition(!off.options.restoreOnLaunch && off.files.isEmpty)
+        precondition(off.discardRestoredContent() && !makeShelf().options.restoreOnLaunch)
+        let discarded = try snapshot.load()
+        precondition(discarded.isEmpty)
+        shelf.options.restoreOnLaunch = true
+        precondition(makeShelf().files == [folder])
+        shelf.clear()
+        precondition(makeShelf().files.isEmpty && makeShelf().options.restoreOnLaunch)
+        try snapshot.save(["relative", "file://remote/path", "//server/path", file.path,
+                           "/bad\0path", folder.path + "/", file.path])
+        let restored = makeShelf()
+        precondition(restored.files == [file, folder] && restored.page == 0)
+        precondition(restored.discardRestoredContent() && restored.files.isEmpty)
+        let removed = try snapshot.load()
+        precondition(removed.isEmpty && makeShelf().options.restoreOnLaunch)
+        precondition(makeShelf().files.isEmpty && makeShelf().options.removeAfterDrag)
+
+        // 可写但无法解码时，先保护旧副本。再次投放时重读，成功后合并列表。
+        precondition(restored.receiveFiles([file]))
+        let destination = try manager.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil).first!
+        let damaged = Data("bad plist".utf8)
+        try damaged.write(to: destination)
+        let blocked = makeShelf()
+        precondition(!blocked.receiveFiles([folder]) && blocked.snapshotWarning != nil && blocked.files.isEmpty)
+        let preserved = try Data(contentsOf: destination)
+        precondition(preserved == damaged)
+        try snapshot.save([file.path])
+        precondition(blocked.receiveFiles([folder]) && blocked.snapshotWarning == nil)
+        precondition(makeShelf().files == [folder, file])
+        try damaged.write(to: destination)
+        let disabled = makeShelf()
+        disabled.options.restoreOnLaunch = false
+        precondition(disabled.receiveFiles([folder]) && disabled.snapshotWarning == nil)
+        precondition(!manager.fileExists(atPath: destination.path))
+        disabled.options.restoreOnLaunch = true
+
+        // 用目录替代副本文件，模拟不可写且不可安全删除的存储，保留用户列表并允许重试。
+        try snapshot.save([])
+        try manager.createDirectory(at: destination, withIntermediateDirectories: false)
+        precondition(makeShelf().snapshotWarning != nil)
+        precondition(restored.receiveFiles([folder]) && restored.snapshotWarning != nil)
+        precondition(!restored.discardRestoredContent() && restored.snapshotWarning != nil)
+        precondition(restored.files == [folder, file] && makeShelf().options.restoreOnLaunch)
+        try manager.removeItem(at: destination)
+        precondition(restored.discardRestoredContent() && restored.snapshotWarning == nil && restored.files.isEmpty)
     }
 
     private static func checkTicks() {
@@ -109,8 +192,8 @@ struct BuiltInChecks {
     }
 
     @MainActor
-    private static func checkShelfClear() {
-        let shelf = FileShelfModule(defaults: CheckDefaults())
+    private static func checkShelfClear(_ snapshot: ShelfSnapshot) {
+        let shelf = FileShelfModule(defaults: CheckDefaults(), snapshot: snapshot)
         let base = URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
         let files = ["A", "B", "C", "D"].map { base.appendingPathComponent($0, isDirectory: false) }
         precondition(shelf.receiveFiles(files))
@@ -143,9 +226,9 @@ struct BuiltInChecks {
     }
 
     @MainActor
-    private static func checkFiles() {
+    private static func checkFiles(_ snapshot: ShelfSnapshot) {
         let defaults = CheckDefaults()
-        let shelf = FileShelfModule(defaults: defaults)
+        let shelf = FileShelfModule(defaults: defaults, snapshot: snapshot)
         let host = CheckHost()
         shelf.connect(to: host)
         precondition(shelf.moduleActions.count == 1 && shelf.pageCount == 0 && host.requests.isEmpty)
@@ -177,9 +260,11 @@ struct BuiltInChecks {
         precondition(shelf.page == 334 && shelf.files.last == active[1])
         shelf.finishDrag([active[1]], copied: true)
         precondition(shelf.page == 333 && shelf.pageCount == 334 && shelf.visibleFiles.count == 3)
+        shelf.options.restoreOnLaunch = false
+        precondition(FileShelfModule(defaults: defaults, snapshot: snapshot).files.isEmpty)
         shelf.restoreDefaults()
         precondition(defaults.entries.isEmpty && shelf.files.count == 1002)
-        precondition(FileShelfModule(defaults: defaults).files.isEmpty)
+        precondition(FileShelfModule(defaults: defaults, snapshot: snapshot).files == shelf.files)
         shelf.clear()
         precondition(shelf.page == 0 && shelf.pageCount == 0 && shelf.visibleFiles.isEmpty)
         precondition(FileDragSourceView.firstUnavailable(in: active) == nil)

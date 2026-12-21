@@ -56,7 +56,7 @@ struct NotchSettings: View {
                 delay("移开后收起", selection: $settings.hideDelay, values: AppSettings.hideDelays)
             }
         }
-        Text("固定面板后，移开鼠标也会保持展开。收起面板即可取消固定。")
+        Text("点图钉让面板保持展开，再点一次或收起面板即可取消固定。")
             .font(.callout).foregroundStyle(.secondary)
     }
 
@@ -100,13 +100,13 @@ struct NotchSettings: View {
     private var displayDescription: String {
         switch settings.display {
         case .automatic:
-            "优先使用带刘海的屏幕。没有刘海时，从主屏顶部中央唤起。"
+            "优先选择带刘海的屏幕。没有刘海时，面板显示在主屏顶部中央。"
         case .followPointer:
-            "在任意屏幕的顶部中央唤起。固定面板后，它会留在当前屏幕。"
+            "从任意屏幕顶部中央打开面板。固定后，面板会留在当前屏幕。"
         case .fixed(let id):
             displays.contains { $0.id == id }
-                ? "只在选定的屏幕上唤起。断开时临时切换为自动。"
-                : "当前使用自动选屏，重新连接后会恢复原来的选择。"
+                ? "在所选屏幕上显示。屏幕断开时自动切换到其他屏幕。"
+                : "暂时使用自动模式，重新连接后会回到选定的屏幕。"
         }
     }
 
@@ -117,7 +117,7 @@ struct NotchSettings: View {
             if let id = selection.wrappedValue, !id.isEmpty,
                !registry.modules.contains(where: { $0.id == id }) {
                 let removed = registry.removedBundles.first { $0.id == id }
-                Text(removed.map { $0.title + "（已移除）" } ?? "当前构建未载入").tag(Optional(id)).disabled(true)
+                Text(removed.map { $0.title + "（已移除）" } ?? "模块暂不可用").tag(Optional(id)).disabled(true)
             }
             ForEach(registry.modules, id: \.id) { module in
                 if CompactContent.view(module, side: .leading, allowOpposite: true) != nil {

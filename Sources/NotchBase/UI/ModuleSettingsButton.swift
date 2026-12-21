@@ -26,6 +26,11 @@ struct ModuleSettingsSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var confirmingReset = false
 
+    // 先把各组设置组合成一张表单，再由 ViewThatFits 在固定和滚动布局之间选择。
+    private var settingsContent: some View {
+        VStack(alignment: .leading, spacing: 12) { module.makeSettingsView() }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             HStack(spacing: 11) {
@@ -35,14 +40,11 @@ struct ModuleSettingsSheet: View {
                     .frame(width: 40, height: 40)
                     .background(.tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
                     .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(module.title).font(.system(size: 17, weight: .semibold))
-                    Text("模块设置 · 更改即时生效").font(.caption).foregroundStyle(.secondary)
-                }
+                Text(module.title + "设置").font(.system(size: 17, weight: .semibold))
             }
             ViewThatFits(in: .vertical) {
-                module.makeSettingsView().fixedSize(horizontal: false, vertical: true)
-                ScrollView { module.makeSettingsView() }
+                settingsContent.fixedSize(horizontal: false, vertical: true)
+                ScrollView { settingsContent }
             }
             .frame(maxHeight: 410, alignment: .top)
             .fixedSize(horizontal: false, vertical: true)
@@ -50,8 +52,12 @@ struct ModuleSettingsSheet: View {
                 Button("恢复默认设置…") { confirmingReset = true }
                     .confirmationDialog("恢复“\(module.title)”的默认设置？", isPresented: $confirmingReset, titleVisibility: .visible) {
                         Button("恢复默认设置", role: .destructive) { module.restoreDefaults() }
+                    } message: {
+                        if let shelf = module as? any ShelfRestoring {
+                            Text(shelf.resetDescription)
+                        }
                     }
-                    .help("只重置当前模块的偏好")
+                    .help("恢复\(module.title)的默认设置")
                 Spacer()
                 Button("完成") { dismiss() }.keyboardShortcut(.defaultAction)
             }

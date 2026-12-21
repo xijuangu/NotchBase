@@ -8,7 +8,7 @@ export HOME="$dir/home" TMPDIR="$dir/tmp" CLANG_MODULE_CACHE_PATH="$dir/cache"
 swiftc -O -swift-version 6 -target "$(uname -m)-apple-macos14.0" \
     SDK/Sources/NotchBaseSDK/*.swift \
     Sources/NotchBase/Core/{Log,IslandMotion,PanelSession,FileTransfer}.swift \
-    Sources/NotchBase/Modules/{ModuleRegistry,NotchModule,PageLayout,ModuleSettings}.swift \
+    Sources/NotchBase/Modules/{ModuleRegistry,NotchModule,PageLayout,ModuleSettings,ShelfSnapshot}.swift \
     Sources/NotchBase/BuiltIn/*.swift \
     Sources/NotchBase/UI/{IconButton,NotchButton,PreferenceControls,FileDragHandle}.swift \
     Tests/PerformanceProbe.swift -o "$dir/probe"

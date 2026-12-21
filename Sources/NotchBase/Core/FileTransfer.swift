@@ -1,7 +1,7 @@
 import AppKit
 
 enum FileTransfer {
-    /// 保留顺序和符号链接。只接受本机文件 URL，不访问网络资源或解析普通文本。
+    /// 筛选本机文件 URL，按原顺序去重并保留符号链接。
     static func localURLs(_ urls: [URL]) -> [URL] {
         var paths: Set<String> = []
         return urls.compactMap { url in
@@ -43,7 +43,7 @@ enum FileTransfer {
     }
 }
 
-/// 只按声明的类型预选。文件也可能提供路径字符串，绝不降级转交文本模块。
+/// 根据声明的类型预选接收方。文件常同时提供路径字符串，所以文件 URL 优先。
 enum DropKind {
     case files, text
     static let maxTextBytes = 64 * 1024
@@ -64,7 +64,7 @@ enum DropKind {
             let files = FileTransfer.read(board)
             return !files.isEmpty && receiver.receiveFiles(files)
         case .text:
-            // 只接收单个纯文本条目，不拼接、记录、监控或持久化内容。
+            // 校验单条纯文本的大小和内容，交给模块决定如何保存。
             guard let receiver = module as? any TextDropReceiving,
                   let items = board.pasteboardItems, items.count == 1,
                   let value = items[0].string(forType: .string),

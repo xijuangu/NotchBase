@@ -6,7 +6,7 @@ enum HoverMode: String, CaseIterable, Identifiable {
     case peek
     /// 直接展开面板。
     case expand
-    /// 不响应鼠标，只能从菜单栏展开。
+    /// 关闭悬停，通过菜单栏展开。
     case off
 
     var id: String { rawValue }

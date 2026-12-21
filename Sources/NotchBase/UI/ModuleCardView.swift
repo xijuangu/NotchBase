@@ -17,7 +17,17 @@ struct ModuleCardView: View {
         }
         .padding(13)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(white: 0.083), in: RoundedRectangle(cornerRadius: 15))
-        .overlay(RoundedRectangle(cornerRadius: 15).strokeBorder(.white.opacity(0.075)))
+        // 在卡片自身坐标中一次绘制底色与描边。父级伸缩仅裁切整张卡片，
+        // 避免快速切换高度时背景和内容沿用不同的裁切范围。
+        .background {
+            Canvas { context, size in
+                let rect = CGRect(origin: .zero, size: size)
+                let shape = RoundedRectangle(cornerRadius: 15)
+                context.fill(shape.path(in: rect), with: .color(Color(white: 0.083)))
+                context.stroke(shape.inset(by: 0.5).path(in: rect), with: .color(.white.opacity(0.075)), lineWidth: 1)
+            }
+            .allowsHitTesting(false)
+        }
+        .geometryGroup()
     }
 }

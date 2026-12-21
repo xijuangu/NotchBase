@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 示例模块：演示一个模块长什么样。默认不启用，可以在设置里打开。
+/// 最小模块示例，通过设置启用。
 @MainActor
 final class ExampleModule: NotchModule {
     let id = "example"
@@ -15,9 +15,9 @@ final class ExampleModule: NotchModule {
                     .font(.system(size: 18))
                     .foregroundStyle(.mint)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("你好，我是示例模块")
+                    Text("你好，NotchBase")
                         .font(.system(size: 13, weight: .medium))
-                    Text("照着这个文件写，就能加上你自己的功能")
+                    Text("试试在设置中调整这张卡片的位置")
                         .font(.system(size: 11))
                         .foregroundStyle(.white.opacity(0.6))
                 }

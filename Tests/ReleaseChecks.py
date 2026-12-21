@@ -67,7 +67,7 @@ with zipfile.ZipFile(zip_path) as archive:
     require(binary == (app / "Contents/MacOS/NotchBase").read_bytes(), "压缩包二进制不匹配")
     require(all(s in binary for s in [b"SystemMonitorModule", b"FileShelfModule", b"ModuleRuntime"]),
             "缺少基础模块或宿主")
-    for module in ("QuickAccess", "TextShelf", "Terminal", "FocusTimer", "Battery", "Calendar", "Music"):
+    for module in ("QuickAccess", "TextShelf", "FocusTimer", "Calendar"):
         require((module + "Module").encode() in binary, "缺少可选模块 " + module)
     require(b"SharedCardModule" in binary and b"SharedCardLibrary" in binary, "缺少共享模块导入")
     doc = info["CFBundleDocumentTypes"][0]
@@ -75,8 +75,12 @@ with zipfile.ZipFile(zip_path) as archive:
     require(doc["LSItemContentTypes"] == [declared["UTTypeIdentifier"]] == ["dev.notchbase.shared-card"]
             and declared["UTTypeTagSpecification"]["public.filename-extension"] == ["notchmodule"],
             "模块文件类型声明不匹配")
-    require(b"SwiftTerm" in binary and b"SwiftTerm 1.21.0" in (root / "THIRD_PARTY_NOTICES.txt").read_bytes(),
-            "缺少终端库或授权声明")
+    require(not any(symbol in binary for symbol in [b"TerminalModule", b"SwiftTerm", b"MusicModule",
+                                                    b"BatteryModule", b"InputSourceModule"]), "含有已下架或个人模块")
+    require("NSAppleEventsUsageDescription" not in info and "NSCalendarsFullAccessUsageDescription" in info,
+            "应用权限说明与随附模块不一致")
+    require(plistlib.loads((root / "App/NotchBase.entitlements").read_bytes()) ==
+            {"com.apple.security.personal-information.calendars": True}, "强化运行时权限不正确")
     require(b"LocalModules" not in binary and b"NotchBaseLocalBuild" not in binary, "含有个人构建代码")
 
 
@@ -93,7 +97,7 @@ with tempfile.TemporaryDirectory(dir=root / "build") as scratch:
     subprocess.run(check_entitlements, check=True)
     official = subprocess.run([*check_entitlements, "--developer-id"], capture_output=True, text=True)
     require(official.returncode != 0 and "Developer ID Application" in official.stderr, "误接受了临时签名")
-    # 在副本上移除一项权限，不能因运行时已启用而漏过声明差异。
+    # 在副本上替换为错误的权限，不能因运行时已启用而漏过声明差异。
     partial = Path(scratch) / "partial.entitlements"
     partial.write_bytes(plistlib.dumps({"com.apple.security.automation.apple-events": True}))
     subprocess.run(["codesign", "--force", "--options", "runtime", "--timestamp=none",

@@ -3,7 +3,7 @@ import Foundation
 /// 已注册模块的集合，以及它们的启用状态。
 @MainActor
 final class ModuleRegistry: ObservableObject {
-    private enum Key {
+    enum Key {
         static let removed = "modules.removed"
         static let order = "modules.order"
         static let enabledOverrides = "modules.enabledOverrides"
@@ -61,6 +61,7 @@ final class ModuleRegistry: ObservableObject {
     @discardableResult
     func remove(_ module: any NotchModule) -> Bool {
         guard canRemove(module) else { return false }
+        if let shelf = module as? any ShelfRestoring, !shelf.discardRestoredContent() { return false }
         saveOrder()
         setEnabled(false, for: module)
         presentedIDs.remove(module.id)
@@ -156,8 +157,11 @@ final class ModuleRegistry: ObservableObject {
     }
 
     /// 同一份顺序用于设置、展开态和自动选择的紧凑指示。新模块默认排在已排序模块后面。
-    func move(_ module: any NotchModule, by delta: Int, enabledOnly: Bool = false) {
-        let positions = modules.indices.filter { !enabledOnly || enabledIDs.contains(modules[$0].id) }
+    func move(_ module: any NotchModule, by delta: Int, enabledOnly: Bool = false,
+              matching includes: (any NotchModule) -> Bool = { _ in true }) {
+        let positions = modules.indices.filter {
+            (!enabledOnly || enabledIDs.contains(modules[$0].id)) && includes(modules[$0])
+        }
         guard let i = positions.firstIndex(where: { modules[$0] === module }),
               delta == 1 || delta == -1, positions.indices.contains(i + delta) else { return }
         modules.swapAt(positions[i], positions[i + delta])

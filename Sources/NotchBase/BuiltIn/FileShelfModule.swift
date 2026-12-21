@@ -1,27 +1,56 @@
 import AppKit
 import SwiftUI
 
-/// 只在内存中保留本次运行的文件引用。路径不写入偏好，也不读取或复制文件内容。
+/// 文件中转通过本机路径引用原件。恢复列表时沿用投放顺序。
 @MainActor
-final class FileShelfModule: FileDropReceiving, ConfigurableModule, ModuleActionProviding, HostedModule, ObservableObject {
+final class FileShelfModule: ModuleWithTemporaryWork, FileDropReceiving, ConfigurableModule, ModuleActionProviding, HostedModule, ShelfRestoring, ObservableObject {
     let id = "file-shelf"
     let title = "文件中转"
     let icon = "tray.and.arrow.down"
     let summary = "拖入文件或文件夹，稍后拖到其他应用"
     let isEnabledByDefault = true
+    var disableWarning: String? { snapshotWarning }
+    var quitWarning: String? { snapshotWarning }
+    let resetDescription = "将开启退出恢复，文件路径会保存在这台 Mac 上。"
+    let removalDescription = "将清空文件列表和本机保存的路径，原件保留在原处。"
+    let transferHelp = "列表只记录路径，清空后原件仍在原处。文件移动或改名后，请重新拖入。外接磁盘上的文件需先连接磁盘。"
 
     struct Options: Codable, Equatable {
         var showsFolder = true
         var removeAfterDrag = false
+        var restoreOnLaunch = true
+
+        init() {}
+
+        init(from decoder: Decoder) throws {
+            let values = try decoder.container(keyedBy: CodingKeys.self)
+            showsFolder = (try? values.decode(Bool.self, forKey: .showsFolder)) ?? true
+            removeAfterDrag = (try? values.decode(Bool.self, forKey: .removeAfterDrag)) ?? false
+            restoreOnLaunch = (try? values.decode(Bool.self, forKey: .restoreOnLaunch)) ?? true
+        }
     }
 
     private let store: ModuleSettingsStore<Options>
-    @Published var options: Options { didSet { store.save(options) } }
-    @Published private(set) var files: [URL] = []
+    private let snapshot: ShelfSnapshot
+    private var restorePending = false
+    @Published private(set) var snapshotWarning: String?
+    @Published var options: Options {
+        didSet {
+            guard oldValue != options else { return }
+            store.save(options)
+            if oldValue.restoreOnLaunch != options.restoreOnLaunch {
+                restorePending = false
+                syncSnapshot()
+            }
+        }
+    }
+    @Published private(set) var files: [URL] = [] {
+        didSet { if options.restoreOnLaunch && !restorePending { syncSnapshot() } }
+    }
     @Published private(set) var page = 0
     @Published private(set) var unavailable: URL?
     @Published private(set) var confirmingClear = false
-    private let pageSize = 3
+    let pageSize = 3
     private weak var host: (any ModuleHost)?
     private var chooser: NSOpenPanel?
 
@@ -34,10 +63,50 @@ final class FileShelfModule: FileDropReceiving, ConfigurableModule, ModuleAction
         }]
     }
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults = .standard, snapshot: ShelfSnapshot = ShelfSnapshot(.files)) {
         let store = ModuleSettingsStore(id, initial: Options(), defaults: defaults)
         self.store = store
+        self.snapshot = snapshot
         self.options = store.load()
+        if options.restoreOnLaunch { restoreSnapshot() }
+    }
+
+    // 恢复过程中暂停写回。上次读取失败时，下一次投放先重试，再合并新路径。
+    private func restoreSnapshot() {
+        restorePending = true
+        do {
+            // 明确目录标记，避免恢复时查询原件，暂时离线的路径也应保留。
+            let urls = try snapshot.load().compactMap { path -> URL? in
+                guard path.hasPrefix("/"), !path.hasPrefix("//"), !path.contains("\0") else { return nil }
+                return URL(fileURLWithPath: path, isDirectory: path.hasSuffix("/"))
+            }
+            files = FileTransfer.localURLs(urls)
+            restorePending = false
+            snapshotWarning = nil
+        } catch {
+            snapshotWarning = "读取上次的文件列表失败，请稍后重试"
+        }
+    }
+
+    private func syncSnapshot(discarding: Bool = false) {
+        let paths: [String] = options.restoreOnLaunch && !discarding ? files.map { url in
+            let path = url.path
+            return url.hasDirectoryPath && !path.hasSuffix("/") ? path + "/" : path
+        } : []
+        do {
+            try snapshot.save(paths)
+            snapshotWarning = nil
+        } catch {
+            snapshotWarning = paths.isEmpty ? "删除本机文件列表失败" : "保存文件列表失败，下次打开时可能缺少最新更改"
+        }
+    }
+
+    @discardableResult
+    func discardRestoredContent() -> Bool {
+        syncSnapshot(discarding: true)
+        guard snapshotWarning == nil else { return false }
+        clear()
+        return true
     }
 
     func connect(to host: any ModuleHost) { self.host = host }
@@ -48,6 +117,12 @@ final class FileShelfModule: FileDropReceiving, ConfigurableModule, ModuleAction
     func receiveFiles(_ urls: [URL]) -> Bool {
         let incoming = FileTransfer.localURLs(urls)
         guard !incoming.isEmpty else { return false }
+        if restorePending { restoreSnapshot() }
+        guard !restorePending else {
+            // 本轮投放结束后，面板才能展开显示错误。
+            Task { [weak self] in self?.host?.reveal(for: .seconds(4)) }
+            return false
+        }
         cancelClear()
         // 只规范化新地址。大批量重复投放时无需再次转换整份列表。
         let paths = Set(incoming.map(\.path))
@@ -92,6 +167,7 @@ final class FileShelfModule: FileDropReceiving, ConfigurableModule, ModuleAction
 
     func clear() {
         cancelClear()
+        restorePending = false
         files.removeAll()
         unavailable = nil
         page = 0
@@ -172,8 +248,17 @@ struct FileShelfSettings: View {
             PreferenceRow {
                 PreferenceToggle("成功拖出后从列表移除", isOn: $model.options.removeAfterDrag)
             }
+            Divider()
+            PreferenceRow {
+                PreferenceToggle("退出后恢复文件列表", isOn: $model.options.restoreOnLaunch)
+            }
         }
-        Text("只在本次运行期间保留文件引用。清空列表和退出应用均不影响原文件。")
+        if let warning = model.snapshotWarning {
+            Text(warning).font(.callout).foregroundStyle(.orange)
+        }
+        Text(model.transferHelp)
+            .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        Text("开启恢复时，文件路径以明文保存在本机。关闭后会删除已保存的路径，当前列表可用到退出。")
             .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     }
 }

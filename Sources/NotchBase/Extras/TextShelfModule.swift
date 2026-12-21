@@ -3,15 +3,20 @@ import SwiftUI
 
 /// 临时文字仅由用户投放或编辑产生。偏好与内容分开，剪贴板仅在执行复制时写入。
 @MainActor
-final class TextShelfModule: ModuleWithTemporaryWork, TextDropReceiving, ConfigurableModule, HostedModule, ModuleActionProviding, ObservableObject {
+final class TextShelfModule: ModuleWithTemporaryWork, ShelfRestoring, TextDropReceiving, ConfigurableModule, HostedModule, ModuleActionProviding, ObservableObject {
     let id = "text-shelf"
     let title = "文字暂存"
     let icon = "text.quote"
-    let summary = "拖入或手动输入文字，按需复制，停用后清空"
+    let summary = "拖入或输入文字，点按整行复制原文"
     let isEnabledByDefault = false
+    let resetDescription = "将开启退出恢复，暂存文字会以明文保存在这台 Mac 上。"
+    let removalDescription = "将清空暂存列表和本机保存的文字。"
     var disableWarning: String? {
-        if !entries.isEmpty { return "暂存的 \(entries.count) 段文字和未保存的编辑将被清空。" }
-        return pendingDraft ? "尚未保存的文字将被清空。" : nil
+        var warnings: [String] = []
+        if let snapshotWarning { warnings.append(snapshotWarning + "。") }
+        if !options.restoreOnLaunch && !entries.isEmpty { warnings.append("暂存的 \(entries.count) 段文字将被清空。") }
+        if pendingDraft { warnings.append("尚未保存的编辑将丢失。") }
+        return warnings.isEmpty ? nil : warnings.joined()
     }
     var quitWarning: String? { disableWarning }
     var editorCloseWarning: String? { pendingDraft ? "关闭后，刚才编辑的文字将丢失。" : nil }
@@ -21,6 +26,16 @@ final class TextShelfModule: ModuleWithTemporaryWork, TextDropReceiving, Configu
         enum Capacity: Int, Codable, CaseIterable { case small = 6, normal = 12, large = 24 }
         var capacity: Capacity = .normal
         var showsPreview = true
+        var restoreOnLaunch = true
+
+        init() {}
+
+        init(from decoder: Decoder) throws {
+            let values = try decoder.container(keyedBy: CodingKeys.self)
+            capacity = (try? values.decode(Capacity.self, forKey: .capacity)) ?? .normal
+            showsPreview = (try? values.decode(Bool.self, forKey: .showsPreview)) ?? true
+            restoreOnLaunch = (try? values.decode(Bool.self, forKey: .restoreOnLaunch)) ?? true
+        }
     }
 
     struct Entry: Identifiable {
@@ -38,6 +53,8 @@ final class TextShelfModule: ModuleWithTemporaryWork, TextDropReceiving, Configu
     }
 
     private let store: ModuleSettingsStore<Options>
+    private let snapshot: ShelfSnapshot
+    private var restorePending = false
     private let writeText: @MainActor (String) -> Bool
     private weak var host: (any ModuleHost)?
     private(set) var sessionID: UUID?
@@ -47,13 +64,24 @@ final class TextShelfModule: ModuleWithTemporaryWork, TextDropReceiving, Configu
     private var previous: (entries: [Entry], page: Int)?
     private(set) var copiedID: UUID?
     var canUndo: Bool { previous != nil }
-    private let pageSize = 3
+    fileprivate let pageSize = 3
 
     @Published var options: Options {
         // 缩小容量不会在设置窗口里立即删除用户内容。再次添加新文字时执行上限。
-        didSet { if options != oldValue { store.save(options) } }
+        didSet {
+            guard options != oldValue else { return }
+            store.save(options)
+            if options.restoreOnLaunch != oldValue.restoreOnLaunch {
+                restorePending = false
+                syncSnapshot()
+            }
+        }
     }
-    @Published private(set) var entries: [Entry] = []
+    @Published private(set) var snapshotWarning: String?
+    @Published private(set) var entries: [Entry] = [] {
+        // 仅同步使用中的列表。启动时先恢复再创建会话，停用时先结束会话再释放内存。
+        didSet { if sessionID != nil && options.restoreOnLaunch && !restorePending { syncSnapshot() } }
+    }
     @Published private(set) var page = 0
     @Published private(set) var feedback: String?
 
@@ -61,13 +89,15 @@ final class TextShelfModule: ModuleWithTemporaryWork, TextDropReceiving, Configu
     var pageCount: Int { (entries.count + pageSize - 1) / pageSize }
     var visibleEntries: ArraySlice<Entry> { entries.dropFirst(page * pageSize).prefix(pageSize) }
 
-    init(defaults: UserDefaults = .standard, writeText: @escaping @MainActor (String) -> Bool = { text in
+    init(defaults: UserDefaults = .standard, snapshot: ShelfSnapshot = ShelfSnapshot(.text),
+         writeText: @escaping @MainActor (String) -> Bool = { text in
         let board = NSPasteboard.general
         board.clearContents()
         return board.setString(text, forType: .string)
     }) {
         let store = ModuleSettingsStore(id, initial: Options(), defaults: defaults)
         self.store = store
+        self.snapshot = snapshot
         options = store.load()
         self.writeText = writeText
     }
@@ -77,9 +107,48 @@ final class TextShelfModule: ModuleWithTemporaryWork, TextDropReceiving, Configu
     func makeSettingsView() -> AnyView { AnyView(TextShelfSettings(model: self)) }
     func restoreDefaults() { options = store.initial }
 
+    private func syncSnapshot(discarding: Bool = false) {
+        let texts = options.restoreOnLaunch && !discarding ? entries.map(\.text) : []
+        do {
+            try snapshot.save(texts)
+            snapshotWarning = nil
+        } catch {
+            snapshotWarning = texts.isEmpty ? "删除本机暂存文字失败" : "保存暂存文字失败，下次打开时可能缺少最新更改"
+        }
+    }
+
+    private func restoreSnapshot() {
+        // 首次启用与失败重试都先读完旧列表，再允许写回。
+        restorePending = true
+        do {
+            var seen = Set<Data>()
+            var restored: [Entry] = []
+            for text in try snapshot.load() {
+                guard Self.accepts(text), seen.insert(Data(text.utf8)).inserted else { continue }
+                restored.append(Entry(id: UUID(), text: text))
+                if restored.count == Options.Capacity.large.rawValue { break }
+            }
+            entries = restored
+            restorePending = false
+            snapshotWarning = nil
+        } catch {
+            snapshotWarning = "读取上次暂存的文字失败，请稍后重试"
+        }
+    }
+
+    @discardableResult
+    func discardRestoredContent() -> Bool {
+        syncSnapshot(discarding: true)
+        guard snapshotWarning == nil else { return false }
+        clear()
+        return true
+    }
+
     func activationDidChange(isActive: Bool) {
         if isActive {
-            if sessionID == nil { sessionID = UUID() }
+            guard sessionID == nil else { return }
+            if options.restoreOnLaunch { restoreSnapshot() }
+            sessionID = UUID()
         } else {
             sessionID = nil
             pendingDraft = false
@@ -97,10 +166,18 @@ final class TextShelfModule: ModuleWithTemporaryWork, TextDropReceiving, Configu
         text.utf8.count <= maxBytes && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
-    func receiveText(_ text: String) -> Bool { insert(text, replacing: nil) }
+    func receiveText(_ text: String) -> Bool {
+        let accepted = insert(text, replacing: nil)
+        if !accepted && restorePending {
+            Task { [weak self] in self?.host?.reveal(for: .seconds(4)) }
+        }
+        return accepted
+    }
 
     private func insert(_ text: String, replacing id: UUID?) -> Bool {
         guard sessionID != nil, Self.accepts(text) else { return false }
+        if restorePending { restoreSnapshot() }
+        guard !restorePending else { return false }
         var next = entries
         if let id {
             guard let index = next.firstIndex(where: { $0.id == id }) else { return false }
@@ -114,6 +191,8 @@ final class TextShelfModule: ModuleWithTemporaryWork, TextDropReceiving, Configu
         if id == nil && identical == nil && removed > 0 {
             next.removeLast(removed)
             showFeedback("已替换最早 \(removed) 段", undoable: true)
+        } else if id != nil && identical != nil {
+            showFeedback("已合并重复文字", undoable: true)
         } else {
             clearFeedback()
         }
@@ -135,7 +214,7 @@ final class TextShelfModule: ModuleWithTemporaryWork, TextDropReceiving, Configu
         page = min(page, max(0, pageCount - 1))
     }
 
-    /// 仅在短暂反馈期间允许撤销上次移除或容量替换。离开当前页、清空或停用即丢弃。
+    /// 仅在短暂反馈期间允许撤销上次移除、合并或容量替换。离开当前页、清空或停用即丢弃。
     func undoChange() {
         guard sessionID != nil, let previous else { return }
         entries = previous.entries
@@ -144,6 +223,7 @@ final class TextShelfModule: ModuleWithTemporaryWork, TextDropReceiving, Configu
     }
 
     func clear() {
+        restorePending = false
         entries.removeAll()
         page = 0
         clearFeedback()
@@ -224,7 +304,7 @@ final class TextShelfModule: ModuleWithTemporaryWork, TextDropReceiving, Configu
         guard sessionID == session, insert(text, replacing: id) else { return false }
         pendingDraft = false
         host?.dismissEditor()
-        host?.reveal(for: .seconds(3))
+        host?.reveal(for: .seconds(canUndo ? 5 : 3))
         return true
     }
 
@@ -248,7 +328,8 @@ private struct TextShelfCard: View {
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 3) {
                         Text("拖入选中的文字").font(.system(size: 12, weight: .medium))
-                        Text(model.feedback ?? "停用或退出后清空").font(.system(size: 11)).foregroundStyle(.secondary)
+                        Text(model.feedback ?? (model.options.restoreOnLaunch ? "原文保存在本机，下次打开时恢复" : "停用或退出时清空"))
+                            .font(.system(size: 11)).foregroundStyle(.secondary)
                     }
                     Spacer()
                     if model.canUndo {
@@ -262,10 +343,16 @@ private struct TextShelfCard: View {
                 .overlay(RoundedRectangle(cornerRadius: 10)
                     .strokeBorder(.mint.opacity(0.32), style: StrokeStyle(dash: [5, 4])))
             } else {
-                ForEach(model.visibleEntries) { entry in
-                    row(entry)
+                CardPageRows(slots: min(model.entries.count, model.pageSize)) {
+                    ForEach(model.visibleEntries) { entry in
+                        row(entry).transition(.asymmetric(insertion: .opacity, removal: .identity))
+                    }
                 }
                 footer
+            }
+            if let warning = model.snapshotWarning {
+                Label(warning, systemImage: "exclamationmark.triangle")
+                    .font(.system(size: 11)).foregroundStyle(.orange)
             }
         }
         .animateChange(.layout, for: model.visibleEntries.map(\.id))
@@ -326,16 +413,7 @@ private struct TextShelfCard: View {
                 if model.canUndo { Button("撤销", action: model.undoChange).foregroundStyle(.mint) }
                 Spacer(minLength: 0)
                 if model.pageCount > 1 {
-                    IconButton(systemName: "chevron.left", accessibilityLabel: "上一组文字") {
-                        model.movePage(forward: false)
-                    }
-                    Text("\(model.page + 1) / \(model.pageCount)").monospacedDigit()
-                        .accessibilityLabel("文字分组")
-                        .accessibilityValue("第 \(model.page + 1) 组，共 \(model.pageCount) 组")
-                        .accessibilityAdjustableAction { model.movePage(forward: $0 == .increment) }
-                    IconButton(systemName: "chevron.right", accessibilityLabel: "下一组文字") {
-                        model.movePage(forward: true)
-                    }
+                    CardPageControls(subject: "文字", page: model.page, count: model.pageCount, turn: model.movePage)
                 }
                 if model.entries.count > 1 {
                     Button("清空…") { confirmingClear = true }.foregroundStyle(.secondary).help("清空暂存的文字")
@@ -368,12 +446,21 @@ private struct TextShelfSettings: View {
             PreferenceRow {
                 PreferenceToggle("显示文字预览", isOn: $model.options.showsPreview)
             }
+            Divider()
+            PreferenceRow {
+                PreferenceToggle("退出后恢复暂存文字", isOn: $model.options.restoreOnLaunch)
+            }
+        }
+        if let warning = model.snapshotWarning {
+            Text(warning).font(.callout).foregroundStyle(.orange)
         }
         if model.entries.count > model.options.capacity.rawValue {
             Text("现有 \(model.entries.count) 段。下次新增时仅保留最近 \(model.options.capacity.rawValue) 段。")
                 .font(.callout).foregroundStyle(.orange)
         }
-        Text("点按整行复制，在「…」中编辑或移除。每段最多 64 KiB，超出数量时移除最早的文字。停用模块或退出应用会清空列表。")
+        Text("开启恢复时，暂存文字以明文保存在本机。关闭后会删除本机副本，当前列表可用到停用或退出。")
+            .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        Text("每段最多 64 KiB。列表满时，新文字会替换最早的一段。")
             .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     }
 }
@@ -407,6 +494,10 @@ private struct TextShelfEditor: View {
                 .frame(minHeight: 110, idealHeight: 200, maxHeight: 360)
                 .accessibilityLabel("暂存文字")
                 .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.secondary.opacity(0.25)))
+            if let warning = model.snapshotWarning {
+                Label(warning, systemImage: "exclamationmark.triangle")
+                    .font(.callout).foregroundStyle(.orange)
+            }
             HStack {
                 if oversized {
                     Text("每段最多 64 KiB").foregroundStyle(.orange)

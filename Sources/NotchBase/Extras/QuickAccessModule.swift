@@ -1,7 +1,48 @@
 import AppKit
 import SwiftUI
 
-/// 仅在用户选择动作时接触文件系统。注册、设置预览和生成快捷操作都只使用本地记录。
+enum QuickAccessTerminal: String, Codable {
+    case terminal, iTerm
+
+    var title: String { self == .iTerm ? "iTerm2" : "macOS 终端" }
+    var actionTitle: String { self == .iTerm ? "在 iTerm2 中打开" : "在 macOS 终端中打开" }
+    var bundleID: String { self == .iTerm ? "com.googlecode.iterm2" : "com.apple.Terminal" }
+
+    /// 点按时解析路径。终端接收所选文件夹或普通文件所在的本地目录。
+    static func directory(for url: URL) -> URL? {
+        func safe(_ path: String) -> Bool {
+            guard path.hasPrefix("/"), !path.hasPrefix("//"), path.utf8.count <= 4096 else { return false }
+            return path.unicodeScalars.allSatisfy { scalar in
+                switch scalar.properties.generalCategory {
+                case .control, .lineSeparator, .paragraphSeparator: false
+                case .format: scalar.value == 0x200D || scalar.value == 0x200C
+                default: true
+                }
+            }
+        }
+
+        guard url.isFileURL, ["", "localhost"].contains(url.host?.lowercased() ?? ""),
+              url.user == nil, url.password == nil, url.port == nil, url.query == nil, url.fragment == nil,
+              url.pathExtension.lowercased() != "app", safe(url.path) else { return nil }
+        var info = stat()
+        var volume = statfs()
+        guard stat(url.path, &info) == 0 else { return nil }
+        let folder: URL
+        switch info.st_mode & S_IFMT {
+        case S_IFDIR: folder = url
+        case S_IFREG: folder = url.deletingLastPathComponent()
+        default: return nil
+        }
+        let target = URL(fileURLWithPath: folder.path, isDirectory: true).resolvingSymlinksInPath()
+        let path = target.path
+        guard safe(path), target.pathExtension.lowercased() != "app",
+              stat(path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR, access(path, X_OK) == 0,
+              statfs(path, &volume) == 0, volume.f_flags & UInt32(MNT_LOCAL) != 0 else { return nil }
+        return target
+    }
+}
+
+/// 只在用户选择动作时访问入口路径，选择终端时另查系统应用注册。
 @MainActor
 protocol QuickAccessWorkspace: AnyObject {
     func choose(_ completion: @escaping @MainActor ([URL]) -> Void)
@@ -9,6 +50,8 @@ protocol QuickAccessWorkspace: AnyObject {
     func exists(_ url: URL) -> Bool
     func open(_ url: URL) -> Bool
     func reveal(_ url: URL)
+    func application(bundleID: String) -> URL?
+    func open(_ directory: URL, in application: URL) async throws
 }
 
 @MainActor
@@ -43,6 +86,10 @@ private final class MacQuickAccessWorkspace: QuickAccessWorkspace {
     func exists(_ url: URL) -> Bool { FileManager.default.fileExists(atPath: url.path) }
     func open(_ url: URL) -> Bool { NSWorkspace.shared.open(url) }
     func reveal(_ url: URL) { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+    func application(bundleID: String) -> URL? { NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) }
+    func open(_ directory: URL, in application: URL) async throws {
+        _ = try await NSWorkspace.shared.open([directory], withApplicationAt: application, configuration: .init())
+    }
 }
 
 @MainActor
@@ -50,12 +97,30 @@ final class QuickAccessModule: ConfigurableModule, ModuleActionProviding, Hosted
     let id = "quick-access"
     let title = "常用入口"
     let icon = "star.square"
-    let summary = "一键打开常用的应用、文件或项目目录"
+    let summary = "一键打开常用应用、文件和文件夹"
     let isEnabledByDefault = false
 
     struct Options: Codable, Equatable {
+        static let pageSizes = 1...10
         var showsFolder = true
         var showsShortcuts = true
+        var terminal: QuickAccessTerminal?
+        var pageSize = 3 {
+            didSet { if !Self.pageSizes.contains(pageSize) { pageSize = oldValue } }
+        }
+
+        init() {}
+
+        // 逐项解码，旧版缺少的分页选项沿用默认值。
+        init(from decoder: Decoder) throws {
+            let values = try decoder.container(keyedBy: CodingKeys.self)
+            showsFolder = (try? values.decode(Bool.self, forKey: .showsFolder)) ?? showsFolder
+            showsShortcuts = (try? values.decode(Bool.self, forKey: .showsShortcuts)) ?? showsShortcuts
+            terminal = try? values.decode(QuickAccessTerminal.self, forKey: .terminal)
+            if let size = try? values.decode(Int.self, forKey: .pageSize), Self.pageSizes.contains(size) {
+                pageSize = size
+            }
+        }
     }
 
     struct Entry: Identifiable, Codable, Equatable {
@@ -67,8 +132,9 @@ final class QuickAccessModule: ConfigurableModule, ModuleActionProviding, Hosted
             let parent = url.deletingLastPathComponent().lastPathComponent
             return parent.isEmpty ? "/" : parent
         }
+        var isApplication: Bool { url.pathExtension.lowercased() == "app" }
         var symbol: String {
-            if url.pathExtension.lowercased() == "app" { return "app.fill" }
+            if isApplication { return "app.fill" }
             return url.hasDirectoryPath ? "folder.fill" : "doc.fill"
         }
     }
@@ -77,14 +143,39 @@ final class QuickAccessModule: ConfigurableModule, ModuleActionProviding, Hosted
     private let defaults: UserDefaults
     private let store: ModuleSettingsStore<Options>
     private let workspace: any QuickAccessWorkspace
+    private(set) var terminalRequest: Task<Void, Never>?
     private weak var host: (any ModuleHost)?
     private var selection: UUID?
     private var active = false
-    private let pageSize = 3
-    @Published var options: Options { didSet { store.save(options) } }
+    var pageSize: Int { options.pageSize }
+    @Published var options: Options {
+        didSet {
+            guard options != oldValue else { return }
+            if oldValue.pageSize != pageSize {
+                // 只根据序号定位，让之前的首项仍出现在当前页。
+                page = page * oldValue.pageSize / pageSize
+            }
+            if oldValue.terminal != options.terminal { terminalRequest?.cancel() }
+            store.save(options)
+        }
+    }
     @Published private(set) var entries: [Entry]
     @Published private(set) var page = 0
     @Published private(set) var warnings: [UUID: String] = [:]
+
+    // 首次选择终端时，优先沿用旧项目终端的外部应用偏好。
+    private lazy var initialTerminal: QuickAccessTerminal = {
+        struct Previous: Decodable { let destination: QuickAccessTerminal }
+        if let data = defaults.data(forKey: "modules.options.project-terminal"),
+           let previous = try? JSONDecoder().decode(Previous.self, from: data) { return previous.destination }
+        return hasITerm ? .iTerm : .terminal
+    }()
+
+    var hasITerm: Bool { workspace.application(bundleID: QuickAccessTerminal.iTerm.bundleID) != nil }
+    var preferredTerminal: QuickAccessTerminal {
+        get { options.terminal ?? initialTerminal }
+        set { options.terminal = newValue }
+    }
 
     init(defaults: UserDefaults = .standard, workspace: (any QuickAccessWorkspace)? = nil) {
         self.defaults = defaults
@@ -103,7 +194,9 @@ final class QuickAccessModule: ConfigurableModule, ModuleActionProviding, Hosted
 
     func activationDidChange(isActive: Bool) {
         active = isActive
-        if !active, selection != nil {
+        guard !active else { return }
+        terminalRequest?.cancel()
+        if selection != nil {
             selection = nil
             workspace.cancel()
         }
@@ -130,7 +223,7 @@ final class QuickAccessModule: ConfigurableModule, ModuleActionProviding, Hosted
         return actions
     }
 
-    /// 选择结果和已保存的记录统一校验。不解析符号链接，也不在启动时探测路径。
+    /// 选择结果和已保存的记录统一校验路径格式，保留符号链接。
     private static func validEntries(_ items: [Entry]) -> [Entry] {
         var paths = Set<String>()
         var ids = Set<UUID>()
@@ -196,7 +289,37 @@ final class QuickAccessModule: ConfigurableModule, ModuleActionProviding, Hosted
         saveEntries()
     }
 
-    /// 只响应当前列表中的稳定标识，过期的菜单操作不能打开重排后的邻项。
+    func openInTerminal(_ id: UUID) {
+        guard active, let entry = entries.first(where: { $0.id == id }), !entry.isApplication else { return }
+        terminalRequest?.cancel()
+        let terminal = preferredTerminal
+        terminalRequest = Task { [weak self] in
+            let directory = await Task.detached(priority: .userInitiated) {
+                QuickAccessTerminal.directory(for: entry.url)
+            }.value
+            guard !Task.isCancelled, let self, active, entries.contains(entry) else { return }
+            guard let directory else {
+                terminalFailure("请检查文件夹位置和磁盘连接", for: id)
+                return
+            }
+            guard let application = workspace.application(bundleID: terminal.bundleID) else {
+                terminalFailure("未找到 \(terminal.title)，请在模块设置中更换终端", for: id)
+                return
+            }
+            warnings.removeValue(forKey: id)
+            do { try await workspace.open(directory, in: application) }
+            catch { terminalFailure("\(terminal.title) 无法打开该目录", for: id) }
+        }
+    }
+
+    private func terminalFailure(_ message: String, for id: UUID) {
+        guard active, !Task.isCancelled, let index = entries.firstIndex(where: { $0.id == id }) else { return }
+        warnings[id] = message
+        page = index / pageSize
+        host?.reveal(for: .seconds(4))
+    }
+
+    /// 按标识定位入口，保证列表重排后菜单仍可打开原项目。
     func open(_ id: UUID, inFinder: Bool = false) {
         guard active, let index = entries.firstIndex(where: { $0.id == id }) else { return }
         let url = entries[index].url
@@ -228,7 +351,7 @@ private struct QuickAccessCard: View {
                         .foregroundStyle(.mint).accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 3) {
                         Text("选择应用、文件或文件夹").font(.system(size: 12, weight: .medium))
-                        Text("只在这台 Mac 上保留入口").font(.system(size: 11)).foregroundStyle(.secondary)
+                        Text("按住 ⌘ 可同时选择多项").font(.system(size: 11)).foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 0)
                     NotchButton(title: "添加入口", action: model.choose)
@@ -236,22 +359,17 @@ private struct QuickAccessCard: View {
                 .padding(.horizontal, 12).frame(minHeight: 58)
                 .background(.mint.opacity(0.045), in: RoundedRectangle(cornerRadius: 10))
             } else {
-                ForEach(model.visible) { entry in row(entry).transition(.opacity) }
+                CardPageRows(slots: min(model.entries.count, model.pageSize)) {
+                    ForEach(model.visible) { entry in
+                        row(entry).transition(.asymmetric(insertion: .opacity, removal: .identity))
+                    }
+                }
                 HStack(spacing: 7) {
                     IconButton(systemName: "plus", accessibilityLabel: "添加入口", action: model.choose)
                     Text("\(model.entries.count) 项").foregroundStyle(.secondary)
                     Spacer()
                     if model.pageCount > 1 {
-                        IconButton(systemName: "chevron.left", accessibilityLabel: "上一组入口") {
-                            model.movePage(forward: false)
-                        }
-                        Text("\(model.page + 1) / \(model.pageCount)")
-                            .accessibilityLabel("入口分组")
-                            .accessibilityValue("第 \(model.page + 1) 组，共 \(model.pageCount) 组")
-                            .accessibilityAdjustableAction { model.movePage(forward: $0 == .increment) }
-                        IconButton(systemName: "chevron.right", accessibilityLabel: "下一组入口") {
-                            model.movePage(forward: true)
-                        }
+                        CardPageControls(subject: "入口", page: model.page, count: model.pageCount, turn: model.movePage)
                     }
                 }
                 .frame(height: 24).font(.system(size: 11, weight: .medium)).monospacedDigit()
@@ -290,17 +408,21 @@ private struct QuickAccessCard: View {
             .help(model.openHint(entry)).privacySensitive()
             .accessibilityLabel("打开 " + name).accessibilityValue(warning ?? "")
             Menu {
+                if !entry.isApplication {
+                    let suffix = entry.url.hasDirectoryPath ? "" : "所在文件夹"
+                    Button(model.preferredTerminal.actionTitle + suffix) { model.openInTerminal(entry.id) }
+                }
                 Button("在访达中显示") { model.open(entry.id, inFinder: true) }
                 if model.entries.first?.id != entry.id {
                     Button("移到最前") { model.moveToFront(entry.id) }
                 }
                 Divider()
-                Button("移除入口，保留原件") { model.remove(entry.id) }
+                Button("移除入口") { model.remove(entry.id) }
             } label: {
                 Image(systemName: "ellipsis").frame(width: 24, height: 24)
             }
             .menuStyle(.borderlessButton).menuIndicator(.hidden).frame(width: 24, height: 24)
-            .help("在访达中显示、排序或移除入口").accessibilityLabel(name + " 的更多操作")
+            .help("更多操作").accessibilityLabel(name + " 的更多操作")
         }
         .padding(.horizontal, 8).padding(.vertical, 3)
         .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 9))
@@ -313,14 +435,43 @@ private struct QuickAccessSettings: View {
     var body: some View {
         PreferenceGroup("入口显示") {
             PreferenceRow {
+                Text("每页最多显示")
+                Spacer()
+                Picker("每页最多显示", selection: $model.options.pageSize) {
+                    ForEach(QuickAccessModule.Options.pageSizes, id: \.self) { size in
+                        Text("\(size) 项").tag(size)
+                    }
+                }
+                .labelsHidden().frame(width: 100)
+            }
+            Divider()
+            PreferenceRow {
                 PreferenceToggle("显示所在文件夹名称", isOn: $model.options.showsFolder)
             }
             Divider()
             PreferenceRow {
-                PreferenceToggle("在快捷操作中列出前 6 个入口", isOn: $model.options.showsShortcuts)
+                PreferenceToggle("将前 6 个入口加入快捷操作", isOn: $model.options.showsShortcuts)
             }
         }
-        Text("点入口旁的「…」可在访达中显示、移到最前或移除。停用和恢复默认设置会保留本机列表，移除入口会保留原件。")
+        Text("右键点按面板，或在设置中按 ⌘K，即可从「常用入口」菜单选择一项。")
+            .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        PreferenceGroup("打开方式") {
+            PreferenceRow {
+                Text("首选终端")
+                Spacer()
+                let installed = model.hasITerm
+                Picker("首选终端", selection: $model.preferredTerminal) {
+                    Text("macOS 终端").tag(QuickAccessTerminal.terminal)
+                    if installed || model.preferredTerminal == .iTerm {
+                        Text(installed ? "iTerm2" : "iTerm2（未安装）").tag(QuickAccessTerminal.iTerm)
+                    }
+                }
+                .labelsHidden().fixedSize()
+                .disabled(!installed && model.preferredTerminal == .terminal)
+                .help(installed ? "选择打开目录的终端" : "安装 iTerm2 后即可在这里选择")
+            }
+        }
+        Text("点入口旁的「…」，用首选终端打开文件夹或文件所在目录。")
             .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     }
 }

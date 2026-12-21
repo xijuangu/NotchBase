@@ -22,8 +22,7 @@ struct SettingsView: View {
     @ObservedObject var session: PanelSession
     @ObservedObject var launchAtLogin: LaunchAtLogin
     let version: String
-    let onPreview: () -> Void
-    let onPreviewPage: (Int) -> Void
+    let onPreview: (Int?, String?) -> Void
     let onActions: () -> Void
     let onQuit: () -> Void
 
@@ -52,14 +51,14 @@ struct SettingsView: View {
                     .disabled(registry.enabledIDs.isEmpty)
                     .keyboardShortcut("k", modifiers: .command)
                     .help("查看已启用模块的快捷操作（⌘K）")
-                    Button(action: onPreview) {
-                        Label(session.isPinned ? "收起面板" : "预览面板",
-                              systemImage: session.isPinned ? "chevron.up" : "rectangle.on.rectangle")
+                    Button { onPreview(nil, nil) } label: {
+                        Label(session.isPreviewing ? "结束预览" : "预览面板",
+                              systemImage: session.isPreviewing ? "chevron.up" : "rectangle.on.rectangle")
                     }
                     .controlSize(.regular)
                     .contentTransition(.opacity)
-                    .animation(motion.feedback, value: session.isPinned)
-                    .help("展开并固定刘海面板，再点一次收起")
+                    .animation(motion.feedback, value: session.isPreviewing)
+                    .help(session.isPreviewing ? "结束预览，恢复原来的面板状态" : "预览当前页面，关闭设置时结束")
                 }
                 .padding(.horizontal, 28)
                 .padding(.top, 38)
@@ -74,10 +73,9 @@ struct SettingsView: View {
                                         .font(.callout).foregroundStyle(.secondary)
                                         .fixedSize(horizontal: false, vertical: true)
                                     LayoutSettings(registry: registry, sharedCards: sharedCards, layout: pageLayout,
-                                                   pinned: session.isPinned, onPreviewPage: onPreviewPage,
+                                                   previewing: session.isPreviewing, onPreviewPage: { onPreview($0, nil) },
                                                    onPreviewModule: { module in
-                                                       onPreviewPage(pageLayout.pageIndex(forModuleID: module))
-                                                       session.revealRequest = .init(moduleID: module)
+                                                       onPreview(pageLayout.pageIndex(forModuleID: module), module)
                                                    })
                                 case .notch: NotchSettings(settings: settings, registry: registry)
                                 case .general: general
@@ -119,9 +117,9 @@ struct SettingsView: View {
 
     private var openingHint: String {
         switch settings.hoverMode {
-        case .peek: "移到屏幕顶部中央。若出现紧凑提示，点按展开。用「…」排序或移除。"
-        case .expand: "鼠标移到屏幕顶部中央即可展开。用右侧的「…」排序或移除模块。"
-        case .off: "从菜单栏打开面板。用右侧的「…」排序或移除模块。"
+        case .peek: "将鼠标移到屏幕顶部中央，点按提示展开。点「…」可排序或移除模块。"
+        case .expand: "将鼠标移到屏幕顶部中央即可展开。点「…」可排序或移除模块。"
+        case .off: "从菜单栏的 NotchBase 菜单展开面板。点「…」可排序或移除模块。"
         }
     }
 
@@ -165,7 +163,6 @@ struct SettingsView: View {
 
             Spacer()
             HStack {
-                Text("v" + version).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                 Spacer()
                 Button(action: onQuit) {
                     Image(systemName: "power").frame(width: 24, height: 24)
@@ -217,7 +214,7 @@ struct SettingsView: View {
             }
         }
         Text(settings.hoverMode == .off
-             ? "已关闭悬停响应，菜单栏图标将保留，方便随时展开面板。"
+             ? "关闭悬停后，菜单栏图标会保持显示，方便从菜单展开面板。"
              : "再次从「应用程序」打开 NotchBase，即可回到设置。")
             .font(.callout).foregroundStyle(.secondary)
 
@@ -225,7 +222,7 @@ struct SettingsView: View {
             PreferenceRow {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("NotchBase").fontWeight(.semibold)
-                    Text("版本 \(version) · \(buildLabel) · macOS 14 及以上").font(.caption).foregroundStyle(.secondary)
+                    Text("\(buildLabel) · 版本 \(version)").font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
                 Button("在访达中显示") {
@@ -242,7 +239,7 @@ struct SettingsView: View {
             }
             Divider()
             PreferenceRow {
-                Text("DynamicNotchKit 1.1.0").foregroundStyle(.secondary)
+                Text("开源组件 · DynamicNotchKit").foregroundStyle(.secondary)
                 Spacer()
                 if let license = Bundle.main.url(forResource: "DynamicNotchKit-LICENSE", withExtension: "txt") {
                     Button("查看许可") { NSWorkspace.shared.open(license) }

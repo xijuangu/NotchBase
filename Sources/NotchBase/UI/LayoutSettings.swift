@@ -7,7 +7,7 @@ struct LayoutSettings: View {
     @State private var importing = false
     @State private var targeted = false
     @ObservedObject var layout: PageLayout
-    let pinned: Bool
+    let previewing: Bool
     let onPreviewPage: (Int) -> Void
     let onPreviewModule: (String) -> Void
     @State private var pending: Confirmation?
@@ -45,7 +45,7 @@ struct LayoutSettings: View {
                         }
                     } label: {
                         Label("已移除 · \(registry.removedBundles.count)", systemImage: "arrow.counterclockwise")
-                    }.fixedSize().help("重新添加内置模块，并恢复原有设置")
+                    }.fixedSize().help("重新添加内置模块，沿用原来的设置")
                 }
                 if !registry.enabledIDs.isEmpty || layout.pageCount > 1 { pages }
             }
@@ -68,9 +68,10 @@ struct LayoutSettings: View {
                     if !Task.isCancelled, sharedCards.installedID == id { sharedCards.installedID = nil }
                 }
             }
-            if layout.pageCount > 1 { overview }
             if registry.enabledIDs.isEmpty {
                 empty
+            } else if layout.pageCount > 1 {
+                pageGroups
             } else {
                 moduleList(registry.enabledModules, enabled: true)
             }
@@ -113,7 +114,7 @@ struct LayoutSettings: View {
             } else if !registry.removedBundles.isEmpty {
                 Text("在「已移除」中重新添加卡片").fontWeight(.medium)
             } else {
-                Link("接入第一张 SwiftUI 卡片 ↗", destination: URL(string: "https://github.com/xijuangu/NotchBase/blob/main/docs/MODULES.md")!)
+                Link("了解如何安装共享模块 ↗", destination: URL(string: "https://github.com/xijuangu/NotchBase/blob/main/docs/INSTALL-MODULES.md")!)
             }
         }
         .frame(maxWidth: .infinity, minHeight: 100)
@@ -132,6 +133,8 @@ struct LayoutSettings: View {
         } label: {
             Label("\(layout.pageCount) 页", systemImage: "rectangle.stack")
         }
+        // 继承设置窗口的 .switch 会让菜单里的内联页数选项和记忆开关全部变灰。
+        .toggleStyle(.automatic)
         .fixedSize().accessibilityLabel("设置面板页数，当前 \(layout.pageCount) 页")
         .help("调整页数和翻页偏好")
     }
@@ -139,40 +142,54 @@ struct LayoutSettings: View {
     private func setPageCount(_ count: Int) {
         guard count < layout.pageCount else { layout.setPageCount(count); return }
         pending = Confirmation(title: "将面板减少为 \(count) 页？",
-                               detail: "后续页面的卡片将合并到第 \(count) 页。增加页数时需要重新分配。",
+                               detail: "后续页面的卡片会移到第 \(count) 页。以后增加页数时，可手动调整卡片位置。",
                                action: "减少页数") { layout.setPageCount(count) }
     }
 
-    private var overview: some View {
-        HStack(spacing: 6) {
-            ForEach(0..<layout.pageCount, id: \.self) { index in
-                let cards = registry.enabledModules.filter { layout.pageIndex(forModuleID: $0.id) == index }
-                let selected = pinned && layout.currentPage == index
-                let names = cards.isEmpty ? "空白页" : cards.map(\.title).joined(separator: "、")
-                Button { onPreviewPage(index) } label: {
-                    VStack(spacing: 6) {
-                        Text("第 \(index + 1) 页").font(.caption.weight(.medium))
-                        HStack(spacing: 3) {
-                            ForEach(cards.prefix(2), id: \.id) { Image(systemName: $0.icon) }
-                            if cards.count > 2 { Text("+\(cards.count - 2)").monospacedDigit() }
-                            if cards.isEmpty { Image(systemName: "minus") }
+    private var pageGroups: some View {
+        let groups = layout.modulesByPage(in: registry)
+        return VStack(spacing: 16) {
+            ForEach(groups.indices, id: \.self) { index in
+                let cards = groups[index]
+                let selected = previewing && layout.currentPage == index
+                VStack(alignment: .leading, spacing: 7) {
+                    HStack(spacing: 10) {
+                        HStack(spacing: 7) {
+                            Text("第 \(index + 1) 页").font(.system(size: 13, weight: .semibold))
+                            Text(cards.isEmpty ? "空白页" : "\(cards.count) 个模块")
+                                .font(.caption).foregroundStyle(.secondary)
                         }
-                        .font(.system(size: 10)).frame(height: 13)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityAddTraits(.isHeader)
+                        Spacer()
+                        if cards.isEmpty { populatePage(index) }
+                        Button { onPreviewPage(index) } label: {
+                            Label(selected ? "结束预览" : "预览", systemImage: selected ? "eye.slash" : "eye")
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel(selected ? "结束第 \(index + 1) 页预览" : "预览第 \(index + 1) 页")
+                        .accessibilityAddTraits(selected ? .isSelected : [])
+                        .help(selected ? "结束预览，恢复原来的面板状态" : "在面板上预览第 \(index + 1) 页")
                     }
-                    .frame(maxWidth: .infinity, minHeight: 49)
-                    .foregroundStyle(selected ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
-                    .background(RoundedRectangle(cornerRadius: 9).fill(
-                        selected ? AnyShapeStyle(.tint.opacity(0.14)) : AnyShapeStyle(.primary.opacity(0.055))))
-                    .contentShape(Rectangle())
+                    if !cards.isEmpty { moduleList(cards, enabled: true) }
                 }
-                .buttonStyle(IslandPressStyle())
-                .accessibilityLabel("预览第 \(index + 1) 页")
-                .accessibilityValue(names)
-                .accessibilityAddTraits(selected ? .isSelected : [])
-                .help("预览第 \(index + 1) 页 · \(names)")
             }
         }
-        .animateChange(.feedback, for: layout.currentPage)
+        .animateChange(.layout, for: groups.map { $0.map(\.id) })
+    }
+
+    private func populatePage(_ index: Int) -> some View {
+        Menu("移入模块") {
+            ForEach(registry.enabledModules, id: \.id) { module in
+                let source = layout.pageIndex(forModuleID: module.id)
+                Button("\(module.title) · 第 \(source + 1) 页") {
+                    layout.setPageIndex(index, forModuleID: module.id)
+                }
+            }
+        }
+        .fixedSize()
+        .accessibilityLabel("移入模块到第 \(index + 1) 页")
+        .help("从其他页面移入一个已启用模块")
     }
 
     private func moduleList(_ modules: [any NotchModule], enabled: Bool) -> some View {
@@ -201,6 +218,11 @@ struct LayoutSettings: View {
                             ForEach(0..<layout.pageCount, id: \.self) { Text("第 \($0 + 1) 页").tag($0) }
                         }.labelsHidden().accessibilityLabel(module.title + "所在页").frame(width: 81)
                     }
+                    if !enabled && layout.pageCount > 1 {
+                        let page = layout.pageIndex(forModuleID: module.id) + 1
+                        Text("第 \(page) 页").font(.caption).foregroundStyle(.secondary)
+                            .help("重新启用时回到第 \(page) 页")
+                    }
                     if let configurable = module as? any ConfigurableModule {
                         ModuleSettingsButton(module: configurable)
                     }
@@ -221,9 +243,9 @@ struct LayoutSettings: View {
     private func more(_ module: any NotchModule, enabled: Bool, index: Int, count: Int) -> some View {
         Menu {
             if enabled && count > 1 {
-                Button("上移", systemImage: "arrow.up") { registry.move(module, by: -1, enabledOnly: true) }
+                Button("上移", systemImage: "arrow.up") { layout.moveWithinPage(module, by: -1, in: registry) }
                     .disabled(index == 0)
-                Button("下移", systemImage: "arrow.down") { registry.move(module, by: 1, enabledOnly: true) }
+                Button("下移", systemImage: "arrow.down") { layout.moveWithinPage(module, by: 1, in: registry) }
                     .disabled(index + 1 == count)
             }
             if let shared = module as? SharedCardModule {
@@ -233,15 +255,17 @@ struct LayoutSettings: View {
                 }
                 Button("移除共享模块…", systemImage: "trash", role: .destructive) {
                     pending = Confirmation(title: "移除“\(shared.title)”？",
-                        detail: "这会删除应用保存的副本，原文件会保留。以后需要从 .notchmodule 文件重新导入。",
+                        detail: "将删除本机副本并保留原文件。以后可重新导入 .notchmodule 文件。",
                         action: "移除") { sharedCards.remove(shared, from: layout) }
                 }
             } else if registry.canRemove(module) {
                 if enabled && count > 1 { Divider() }
                 Button("移除模块…", systemImage: "trash", role: .destructive) {
-                    let warning = (module as? any ModuleWithTemporaryWork)?.disableWarning
+                    let work = module as? any ModuleWithTemporaryWork
+                    let shelf = module as? any ShelfRestoring
+                    let warning = shelf == nil ? work?.disableWarning : work?.editorCloseWarning
                     pending = Confirmation(title: "移除“\(module.title)”？",
-                        detail: [warning, "临时内容会清空。保留偏好、页面位置和已保存的项目，文件原件不受影响。可从「已移除」重新添加。"]
+                        detail: [warning, shelf?.removalDescription, "从「已移除」重新添加时，会沿用原来的设置和页面位置。"]
                             .compactMap { $0 }.joined(separator: "\n"), action: "移除") { registry.remove(module) }
                 }
             }

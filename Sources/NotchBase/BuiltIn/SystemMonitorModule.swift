@@ -3,7 +3,7 @@ import SwiftUI
 
 /// CPU 与内存监控。
 ///
-/// 采样只在面板可见时进行（`panelVisibilityDidChange`），面板收起后没有后台活动。
+/// `panelVisibilityDidChange` 控制采样。卡片和紧凑指示都隐藏时，采样任务停止。
 ///
 /// - CPU：`host_processor_info` 的每核 tick 差值，占用 = (user + system + nice) / 全部 tick。
 /// - 内存：`host_statistics64` 的页计数，已用 = 匿名页 + 联动页 + 压缩页，
@@ -144,7 +144,7 @@ private struct SystemMonitorSettings: View {
                 PreferenceToggle("显示内存构成", isOn: $model.options.showsMemoryBreakdown)
             }
         }
-        Text("只有此模块可见时才会采样。较长的间隔可减少刷新次数。")
+        Text("卡片和紧凑指示都隐藏时，监控会自动暂停。")
             .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     }
 }

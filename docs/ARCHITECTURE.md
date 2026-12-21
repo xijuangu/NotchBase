@@ -2,14 +2,14 @@
 
 [首页](../README.md) · [编写模块](MODULES.md) · [显示器](DISPLAYS.md) · [测试与发布](RELEASING.md)
 
-一份应用环境、一组模块实例、一个可见的面板。窗口可以随时回收，跨页、跨屏的数据由模块持有。面板外壳管理动效和命中区域，卡片只声明自己需要的能力。
+NotchBase 在所有屏幕间共用一组模块实例，同一时间显示一个面板。模块持有跨页、跨屏的数据。宿主管理窗口、指针、动画和投放，面板收起后就能回收窗口。
 
 ## 从哪里读起
 
 ```text
 main.swift → AppDelegate → AppEnvironment
-  ├─ AppSettings + LaunchAtLogin
-  ├─ ModuleRegistry + PageLayout → BuiltInModules / ExtraModules / 个人注册入口
+  ├─ InitialLayout + AppSettings + LaunchAtLogin
+  ├─ ModuleRegistry + PageLayout → BuiltInModules / ExtraModules / LocalCardCatalog / SharedCardLibrary
   ├─ ModuleRuntime → ModuleHost → ModuleEditor
   ├─ NotchCoordinator
   │    ├─ PointerMonitor → DisplayCatalog / ScreenGeometry / PageSwipe
@@ -19,116 +19,150 @@ main.swift → AppDelegate → AppEnvironment
   └─ StatusItemController + SettingsWindowController
 ```
 
-- [应用入口](../Sources/NotchBase/App/AppEnvironment.swift)先登记基础模块和[可选模块](../Sources/NotchBase/Extras/ExtraModules.swift)，再注册个人构建的扩展和显式请求的开发样例。菜单栏、设置和面板共享实例。`LSUIElement` 与 `.accessory` 让应用驻留菜单栏。重复启动时由现有实例打开设置。
-- [SDK](../SDK/Sources/NotchBaseSDK/ModuleAPI.swift)只包含公开协议、类型和[偏好存储](../SDK/Sources/NotchBaseSDK/SettingsStore.swift)。宿主和个人扩展链接同一份协议。应用内保留旧类型名，原模块可以沿用原有注册方式。
-- [注册表](../Sources/NotchBase/Modules/ModuleRegistry.swift)只接受唯一且非空的标识。它管理开关、顺序和可见性。布局、模块接口及业务数据互相独立。两个基础模块都停用时仍可进入设置。
-- [运行时](../Sources/NotchBase/Modules/ModuleRuntime.swift)为每张卡片提供绑定自身标识的宿主入口。打开菜单时生成操作快照，点击时重新解析模块和操作。停用时关闭所属编辑窗口，退出时停止任务并保留开关。
+[AppDelegate](../Sources/NotchBase/App/AppDelegate.swift) 让已运行的实例处理重复启动，打开设置窗口。应用以 `LSUIElement` 和 `.accessory` 模式驻留菜单栏。[AppEnvironment](../Sources/NotchBase/App/AppEnvironment.swift) 负责初始化，设置、菜单和面板共用同一个注册表。
 
-## 随附模块的开关与移除
+| 入口 | 职责 |
+| --- | --- |
+| [NotchBaseSDK](../SDK/Sources/NotchBaseSDK/ModuleAPI.swift) | 定义模块协议、宿主接口和[偏好存储](../SDK/Sources/NotchBaseSDK/SettingsStore.swift)。应用和个人扩展链接同一份 SDK。 |
+| [ModuleRegistry](../Sources/NotchBase/Modules/ModuleRegistry.swift) | 按唯一、非空的模块 ID 管理安装、开关、顺序和可见性。清空所有模块后仍可打开设置。 |
+| [ModuleRuntime](../Sources/NotchBase/Modules/ModuleRuntime.swift) | 为每个 `HostedModule` 绑定独立的 `ModuleHost`。打开菜单时记录操作 ID 和注册版本，点击时按当前启用状态重新查找操作。 |
+| [NotchCoordinator](../Sources/NotchBase/Core/NotchCoordinator.swift) | 协调面板展示、换屏、预览、拖放和模块可见性。 |
 
-`bundle` 登记随附模块的标识、标题与构造方法。已停用的卡片仍有设置入口。移除时先撤销可见性、停用并关闭编辑器，再从列表移除实例。下次启动跳过构造，保留目录中的恢复入口。重新添加会创建新实例并启用，继续读取保存的偏好。旧的宿主对象和菜单动作失效，避免把旧事件交给同名新实例。
+## 模块注册与移除
 
-个人模块通过 `register` 接入，可沿用原有开关。随附模块即使已移除也会保留其 ID，重名注册返回 `false`。共享源码的安装和移除需重新编译，见[共享模块安装指南](INSTALL-MODULES.md)。
+启动时先由 [BuiltInModules](../Sources/NotchBase/BuiltIn/BuiltInModules.swift) 和 [ExtraModules](../Sources/NotchBase/Extras/ExtraModules.swift) 登记六张随附卡片，再加载个人版扩展和由 `--example-module` 指定的开发样例，最后恢复已导入的共享卡片。
 
-## 可直接导入的共享卡片
+[InitialLayout](../Sources/NotchBase/App/InitialLayout.swift) 检查模块开关、排序、移除记录和分页偏好。已有任一键时沿用原布局，即使该键的值是空列表或 `false`。这些键都缺失时，通过常规偏好写入初始布局，开启六张卡片。
 
-[SharedCard](../Sources/NotchBase/Modules/SharedCard.swift) 只解析有大小和字段限制的 UTF-8 数据。系统只关联专用扩展名。访达打开、设置导入及拖入共用[同一个流程](../Sources/NotchBase/Modules/SharedCardLibrary.swift)。后台读取普通本机文件后，预览持有值快照。确认时重新核对请求与现有版本，不重读文件，不保存来源路径。
+| 初始页码 | 卡片顺序 |
+| --- | --- |
+| 1 | CPU 与内存、文件中转、文字暂存 |
+| 2 | 专注计时、常用入口 |
+| 3 | 日历日程 |
 
-[共享卡片视图](../Sources/NotchBase/Modules/SharedCardModule.swift)按行使用宿主预置的时钟、纯文本复制或 HTTPS 入口。只在显示时钟时使用分钟时间线，点击动作会检查实例是否仍处于活动状态。卡片不提供脚本、回调或外部二进制代码。署名来自文件，不能证明作者身份。
+注册表读取每张卡片的开关，缺失时使用模块声明的 `isEnabledByDefault`。
 
-同 ID 更新须保持署名且提高版本号。替换旧实例时保留顺序、位置和启用状态。移除会清除本地卡片数据、排序、开关和分页分配，不修改来源文件。要再次安装需重新导入。
+- **随附模块**通过 `bundle` 登记 ID、标题和构造方法。停用保留设置入口。移除时，先由 `ShelfRestoring` 清理暂存副本，清理失败则保留模块。随后通知模块隐藏和停用，关闭编辑器，移除实例。目录保留 ID 与构造方法，重新添加时创建新实例并启用。
+- **Swift 扩展**通过 `register` 接入。与已登记模块重名时返回 `false`，包括已移除的随附模块。安装或移除源码后重新编译个人版，详见[模块安装指南](INSTALL-MODULES.md)。
+- **共享卡片**从文件导入。更新会替换实例，保留顺序、页码和开关。移除会清除卡片数据及这三项偏好，原文件可供再次导入。
+
+模块移除后，运行时断开对应的宿主入口。安装列表变化时，旧菜单中的操作 ID 随注册版本一起失效。退出应用时，注册表让可见模块暂停工作，停用所有活动实例，保留用户选择。
+
+## 共享卡片的导入流程
+
+1. 访达打开、设置导入和拖入均由 [SharedCardLibrary](../Sources/NotchBase/Modules/SharedCardLibrary.swift) 处理。每次读取一个本机普通文件，扩展名为 `.notchmodule`。
+2. 后台用 [SharedCard](../Sources/NotchBase/Modules/SharedCard.swift) 校验 UTF-8 JSON，文件上限 16 KiB，每张卡片允许 1–6 行。预览展示解析后的值。署名由文件作者填写，来源需由用户核实。
+3. 确认时核对预览 ID、当前安装记录与卡片内容。同 ID 更新要求署名相同且版本号递增。应用保存用户确认的内容快照，后续可独立于来源文件加载。
+4. [SharedCardModule](../Sources/NotchBase/Modules/SharedCardModule.swift) 将各行映射到宿主提供的时钟、复制文字或打开 HTTPS 链接。时钟按分钟刷新，复制和打开链接由点击触发，执行前检查实例状态。
 
 ## 面板与指针
 
-面板中的次要操作使用原生菜单。跟踪菜单和子菜单期间暂停自动收起，最后一个菜单关闭时重新按指针位置判断。菜单栏与右键菜单打开时按当前启用的模块生成操作。
+[PanelPolicy](../Sources/NotchBase/Core/PanelPolicy.swift) 根据屏幕快照、偏好和手势样本选择目标。协调器处理休眠、唤醒、换屏和偏好变更。[ScreenGeometry](../Sources/NotchBase/Core/ScreenGeometry.swift) 将硬件刘海左右各扩 8 pt、上下各扩 3 pt 作为触发区，并裁到屏幕范围。无刘海屏幕使用顶部居中、宽 300 pt、高至少 20 pt 的触发区。
 
-[选屏和状态策略](../Sources/NotchBase/Core/PanelPolicy.swift)只读屏幕快照、偏好和手势样本。指针命中另一块屏幕的触发区时才在屏间迁移。休眠、唤醒、显示器变化和切换偏好由[协调器](../Sources/NotchBase/Core/NotchCoordinator.swift)处理。硬件刘海的触发区左右扩 8 pt、上下扩 3 pt。无刘海时使用顶部中央 300 pt，至少保留 20 pt 高度。
-
-| 状态 | 如何进入 | 如何离开 |
+| 状态 | 进入 | 离开 |
 | --- | --- | --- |
-| `hidden` | 完成关闭后释放窗口，保留事件监听。 | 指针停留、手动唤起、投放成功或短暂展示。 |
-| `compact` | 带刘海的屏幕默认显示两侧指示。 | 点击展开，或移开 250 ms 后收起。 |
-| `expanded` | 点击、直接悬停、菜单、预览、投放。无刘海时紧凑请求直接展开。 | 手动收起或移开达到设定时长。固定、拖动或短暂展示期间暂停自动收起。 |
+| `hidden` | 关闭完成后回收窗口，保留事件监听。 | 悬停、手动唤起、成功投放或模块请求展示。 |
+| `compact` | 带刘海的屏幕默认在两侧显示紧凑指示。 | 点按展开，或移开 250 ms 后收起。 |
+| `expanded` | 点按、直接悬停、菜单、预览或投放。无刘海时紧凑请求直接展开。 | 手动收起，或移开达到设定时长。固定、预览、菜单跟踪、拖放和临时展示期间暂停自动收起。 |
 
-`desiredMode` 表示最新请求，`mode` 表示已经稳定的状态。新请求可以跳过过期的展开等待。已经开始的关闭会先结束，再处理重开。强制换屏时，即使新旧形态相同也要先回收旧窗口。退出时禁止再次提交展示请求。
+`desiredMode` 记录最新请求，`mode` 记录稳定状态。`PanelTransitionQueue` 串行执行窗口操作，新请求可跳过过期的展示。重开前等待已开始的关闭完成，换屏时先回收旧窗口。最后一个子菜单关闭后，协调器重新检查指针位置。
 
-`PointerMonitor` 观察移动、拖动和滚动，点击只在本应用处理。横向位移超过阈值后每次手势最多翻一页，忽略其余惯性滚动。垂直滚动交给内容区，拖动文件行不会触发翻页。手动关闭后要离开触发区才能再次自动唤起。
+[PointerMonitor](../Sources/NotchBase/Core/PointerMonitor.swift) 观察本地和全局的移动、拖动与滚动事件。应用内点击负责展开和翻页，外部按下鼠标只用于结束收缩后的停留保护。手动关闭后，指针离开触发区才能再次悬停唤起。`PageSwipe` 每次横扫最多翻一页，过滤惯性滚动。纵向滚动交给内容区，文件拖出期间暂停翻页。
 
 ## 窗口、焦点与动画
 
-[窗口驱动](../Sources/NotchBase/Core/PanelWindowDriver.swift)封装 DynamicNotchKit 1.1.0。实际交互范围由 `contentView.fittingSize`、屏幕位置和 6 pt 容差计算。尺寸变化后在下一轮布局刷新。指针在外部、拖出或正在收起时让透明窗口穿透。
+[PanelWindowDriver](../Sources/NotchBase/Core/PanelWindowDriver.swift) 封装 DynamicNotchKit。布局变化后，宿主用 `contentView.fittingSize`、屏幕位置和 6 pt 容差更新命中范围。指针位于外部、文件正在拖出或窗口正在收起时，点击穿透至下层应用。
 
-1. 仅对窗口库的 `DynamicNotchPanel` 子类覆盖 `canBecomeKey`。普通卡片不获取键盘焦点。需要文字输入时，由用户点击快捷操作或卡片内绑定的操作，再在这次同步调用内请求独立的 `ModuleEditor`。同时只允许一个编辑器，同一模块再次请求会保留原草稿。
-2. 窗口库会在屏幕变化时重建主屏窗口。驱动只观察当前实例，清理隐藏时的多余窗口。可见时恢复窗口层级、命中范围和投放代理，避免新窗口遮住系统拖动图像。
-3. 开始关闭时由驱动暂存旧窗口控制器，并让旧视图继续观察形状动画。解除与库的窗口关联后调用 `hide()`，用连续时钟按动画期限回收，避免等待被遮挡窗口的透明度回调。退出时同时回收正在关闭的窗口。
-4. [IslandMotion](../Sources/NotchBase/Core/IslandMotion.swift)统一开合、翻页、按压和数据变化。默认展开 360 ms、形态转换和收起 300 ms，最后 50 ms 淡出边缘。开启减弱动态效果时缩短开合，取消位移翻页、按压缩放、列表重排和采样动画。
+面板高度跟随当前页内容。收缩后指针落在新面板下方时，`PanelPointerReturn` 暂停自动收起，允许原地停留、微动和向上移回。主动远离或点击外部窗口会结束保护。分组卡片用 `CardPageRows` 按行高给末组留出空间，让翻页按钮位置稳定。
 
-## 可选模块与编辑窗口
+- **焦点**　宿主覆盖 `DynamicNotchPanel` 子类的 `canBecomeKey`，保留前台应用的键盘焦点。需要输入时使用独立编辑窗口。
+- **换屏**　窗口库可能重建主屏窗口。驱动识别当前实例，在隐藏时回收多余窗口，在可见时恢复窗口层级、命中范围和投放代理。
+- **关闭**　驱动暂存窗口控制器，解除它与库的关联后调用 `hide()`。旧视图继续播放收起动画，连续时钟到期后回收窗口。即使窗口被遮挡、AppKit 延迟透明度动画的完成回调，窗口也能按时回收。
+- **动效**　[IslandMotion](../Sources/NotchBase/Core/IslandMotion.swift) 统一开合、翻页、按压和数据变化。默认展开 360 ms，形态转换和收起 300 ms，边缘淡出 50 ms。系统开启减弱动态效果后缩短开合，省略翻页位移、按压缩放、列表重排和采样动画。
 
-[模块卡片](../Sources/NotchBase/UI/ModuleCardView.swift)将自身的标识绑定到操作入口。设置与菜单使用相同的运行时。呈现编辑器之前重新检查启用状态、操作标识和当前请求者。独立 SDK 的协议保持兼容。应用内部的 `ModuleWithTemporaryWork` 提供停用和退出前的提示文案。
+## 布局与资源
 
-[独立编辑窗口](../Sources/NotchBase/App/ModuleEditor.swift)按请求模块选择表单或工作区。实现内部 `WorkspaceModule` 的模块提供最小尺寸、初始尺寸、窗口按键和关闭回调。标题栏下方延伸的区域由工作区布局，系统窗口按钮保留在原位。普通编辑器沿用表单边距与退出键行为。工作区可按需声明 `workspaceDropsFromTop`，宿主只在新建时计算显示器、安全区域、Dock 和图钉占用，按最终尺寸布局。短动效只改变透明度和内容层位移，减弱动态效果时取消位移。应用失活后释放下拉窗口。公开 SDK 保持原有接口。
+[PageLayout](../Sources/NotchBase/Modules/PageLayout.swift) 按模块 ID 保存页码。[设置列表](../Sources/NotchBase/UI/LayoutSettings.swift) 在多页时调用 `modulesByPage(in:)` 分组，组内沿用注册表顺序。空页允许从其他页移入已启用模块。`moveWithinPage` 在当前页已启用项之间交换位置，保留其他模块的顺序。
 
-[终端工作区](../Sources/NotchBase/Extras/TerminalWorkspace.swift)使用固定高度的状态栏。搜索、导航和路径操作在同一行切换，避免重排终端。OSC 7 目录只供显示和用户发起的路径识别，不参与进程启动或偏好写入。[分屏](../Sources/NotchBase/Extras/TerminalPanes.swift)只保存两个会话标识、排列方向、比例和临时放大状态。稳定的会话标识决定视图挂载，焦点变化保留两个窗格的位置。主窗口只把快捷键转交当前工作区。[旧版配置档案](../Sources/NotchBase/Extras/TerminalProfiles.swift)先校验启动目录，再一次更新终端的独立偏好。已有会话不接收切换目录的命令。
+`visibleModules(in:)` 为展开视图和生命周期提供同一份当前页列表。面板内容宽 380 pt，高度上限随屏幕变化，最高 420 pt。超高时内容区纵向滚动，标题和翻页点保持可见。紧凑态用等宽槽位保持居中。
 
-[命令活动](../Sources/NotchBase/Extras/TerminalActivity.swift)由本地 zsh 的 preexec 与 precmd 钩子报告。私有启动目录权限为 0700，文件为 0600。每个会话独立匹配 OSC 6973 的随机通道、事件顺序和短载荷。标记驱动状态显示、导航和提醒，执行期间暂停接收文件。时间来自单调时钟，状态在命令边界更新。后台标签只在首次出现未读输出时设置标记。没有轮询或常驻计时器，命令标记不写入偏好。
+[PanelSession](../Sources/NotchBase/Core/PanelSession.swift) 分别记录预览和手动固定。预览会展开实际面板，触发可见性回调。点另一页可切换预览，再点当前页结束预览。原本固定的面板回到原页，其余情况通常收起。
 
-[命令标记](../Sources/NotchBase/Extras/TerminalMarks.swift)借助 OSC 133 区分提示符、输入和输出。在命令开始时弱引用提示符行，记录位置、时间与目录，结束时补上状态。每个会话最多保留 128 个标记。正常滚动使用累计淘汰行数校准位置，遇到重排再按行对象查找。缓冲行被复用后丢弃无效位置。[导航](../Sources/NotchBase/Extras/TerminalNavigation.swift)合并高亮刷新。滚动时根据编号校验目标与相邻边界。无效时才重新整理标记。滚动条更新合并到下一轮主线程，PTY 字节仍按原顺序交给 SwiftTerm。输出查找复用上游的行缓存，超过 512 行时跳过全量统计。
+模块通过 `reveal(for:)` 请求临时展示。请求时长须大于零，实际展示 1–10 秒。拖放期间或与固定页面冲突时，宿主拒绝请求。用户在菜单中主动选择卡片可以跨页。预览和临时定位都保留上次浏览页。
 
-[终端视图](../Sources/NotchBase/Extras/TerminalSurface.swift)把宽字符列和软换行还原成逻辑行。用户明确请求时才在后台[识别路径](../Sources/NotchBase/Extras/TerminalPaths.swift)，每次最多尝试四个候选。切换标签、发起新检查或开始输入时取消旧结果。[文件拖入](../Sources/NotchBase/Extras/TerminalDrop.swift)按窗格接收本地文件 URL，悬停期间仅检查类型与几何位置。松手时固定落点并复查窗口、序号、拖放板和提示符状态。通过后沿用终端的括号粘贴模式发送逐项引用的绝对路径，不合成回车。与刘海的文件中转分别接收，不改变底座或 SDK。
+偏好、注册表和分页变化合并到下一轮更新。`ModuleRegistry.present` 只通知可见性发生变化的模块。[CPU 与内存](../Sources/NotchBase/BuiltIn/SystemMonitorModule.swift) 在后台采样，主执行器发布快照，隐藏或停用时停止采样并丢弃迟到的读数。
 
-[命令块](../Sources/NotchBase/Extras/TerminalBlocks.swift)按提示符、输入、输出角色和开始结束行恢复可见文本。[快速命令](../Sources/NotchBase/Extras/TerminalCommands.swift)打开时取当前会话的输入快照，不解析输出。匹配、简写和去重在临时列表内完成。普通历史不持久化，主动收藏最多 12 条。历史筛选用提示符报告的目录，不能用它启动进程。
+## 编辑窗口与系统服务
 
-[面板](../Sources/NotchBase/Extras/TerminalReader.swift)复用终端的查找输入控件。展开才读取对应输出，布局上限为 8,192 个字符。复制前复核内容，回填前复核命令和空提示符。面板与工作区管理期间撤销底层视图的拖放注册，终端保持原尺寸并继续接收数据。关闭时恢复键盘焦点。
+[模块卡片](../Sources/NotchBase/UI/ModuleCardView.swift)与菜单共用运行时。用户执行操作时，模块可在同步回调中请求[编辑窗口](../Sources/NotchBase/App/ModuleEditor.swift)。宿主核对启用状态和操作发起者，同一时间保留一个编辑器。已有编辑器时请求返回 `false`，同一模块再次请求还会将原窗口置前。面板收起后仍保留草稿。`ModuleWithTemporaryWork` 为关窗、停用和退出提供提示。
 
-[编辑器](../Sources/NotchBase/Extras/TerminalEditor.swift)把文件位置转换为指定应用的打开请求，目标解析与实际启动分离。执行前复查本地文件类型和可读性。通过 NSWorkspace 指定应用，或向 xed 传独立参数。目录显示、文件检查和外部启动分别由不同的用户操作触发。
+| 模块 | 实现 |
+| --- | --- |
+| [常用入口](../Sources/NotchBase/Extras/QuickAccessModule.swift) | 普通点击沿用系统打开方式。从行末菜单打开终端时，先检查本机目录和应用，再通过 `NSWorkspace` 向 iTerm2 或 macOS 终端传入文件夹或普通文件的父目录 URL。终端管理 shell、主题和会话。 |
+| [文字暂存](../Sources/NotchBase/Extras/TextShelfModule.swift) | 点按条目时复制。独立编辑器在内存中保留草稿，提交后才写入列表。 |
+| [专注计时](../Sources/NotchBase/Extras/FocusTimerModule.swift) | 用单调时钟计算剩余时间。隐藏时暂停界面刷新，保留到期提醒任务。停用时取消任务。 |
+| [日历日程](../Sources/NotchBase/Extras/CalendarModule.swift) | 本地计算月历。用户连接后按需请求完整日历访问权限。EventKit 的查询和写入集中在 `SystemCalendarSource` 这个 actor。 |
 
-[项目布局](../Sources/NotchBase/Extras/TerminalProjects.swift)只在显式保存时从受管 zsh 进程查询工作目录。偏好只记标签序号与布局，不持有进程或运行时 UUID。[工作区视图](../Sources/NotchBase/Extras/TerminalProjectBrowser.swift)对更新、删除和切换固定原有目标。恢复时校验索引与目录，独立准备新标签，确认各自提示符及真实目录后才以新标识重建配对。失败、超时或关窗撤销时清理未接管的进程。冷启动必须先经宿主同步授权。
+### 日历缓存与编辑
 
-[终端会话](../Sources/NotchBase/Extras/TerminalSession.swift)持有 SwiftTerm 视图和子进程。视图离开窗口时仍可处理输出，挂回时继续使用原有的 PTY。新建会话才启动 shell。关窗、停用和结束标签各有不同的生命周期。用户粘贴时才读取通用剪贴板，终端转义序列无法借此访问剪贴板。
+`EventMonthSnapshot` 按自然月读取事件，以本地日期为索引。跨日事件在各天引用同一条月内记录，结束于零点的事件计到前一天。同月切日复用缓存或正在进行的查询，返回后展示最后选中的日期。切到其他月时取消旧请求。
 
-[可选模块设计](EXTRAS.md)列出各自的数据寿命。电池仅在可见时监听变化。日历和音乐需要显式连接，隐藏后停止刷新并清除详情。计时使用单调时钟，隐藏后只在到期时唤醒。停用会结束会话并取消任务。
+缓存按最近访问顺序保留最多 12 个月、合计 4096 条事件。超限时先淘汰最久未访问的月份。单月超过 4096 条时直接用于本次显示。卡片隐藏后清空当前列表并暂停查询，连续隐藏 15 分钟后释放缓存。断开连接、检测到授权撤销、系统日历变更、切换时区或标题显示设置、主动刷新、保存或删除日程都会使缓存失效。
 
-## 模块、布局与资源
-
-`PageLayout.visibleModules(in:)` 让界面和生命周期使用同一份列表。只渲染当前页。卡片由 380 pt 宽的面板约束，内容区高度上限随屏幕变化，最高 420 pt。超高时使用纵向滚动，标题和翻页点仍可见。紧凑态以等宽槽位保持居中。预览不单独启动服务。
-
-`ModuleRegistry.present` 只通知前后可见集合发生变化的模块。偏好、注册表和分页变化合并到下一轮更新。停用时先通知不可见，再通知停用。CPU 与内存使用后台任务采样并在主执行器上发布一份快照，取消后拒绝迟到的读数。隐藏、停用和结束时暂停工作。
-
-模块请求临时展示的时长限定为 1–10 秒。它不能抢占拖放或用户固定的其他页面。用户从菜单明确选择某张卡片时允许跨页。临时定位不覆盖记住的浏览页，结束后根据指针和图钉决定是否收起。
+[日程编辑器](../Sources/NotchBase/Extras/CalendarEditor.swift) 在内存中编辑标题、起止时间和全天状态。新建使用系统默认的可写日历。保存或确认删除前复核访问权限、目标日历和原日程快照。只读、重复和邀请日程交给系统「日历」管理。隐藏标题仅影响卡片列表，打开详情仍可查看标题。
 
 ## 偏好和升级
 
-保留 `dev.notchbase.app` 作为应用标识，标准版和个人版共享本机偏好。在「已启用」调整顺序会跳过停用项，同时保留当前构建没有注册的模块位置。
+标准版与个人版使用同一个应用标识 `dev.notchbase.app`，共享本机偏好和暂存列表。登录项由 `SMAppService.mainApp` 管理，激活应用或打开设置时刷新。窗口位置由 AppKit 保存。
 
-| 键 | 含义与缺省行为 |
+| UserDefaults 键 | 存储规则 |
 | --- | --- |
-| `settings.display` | 缺失或无效值使用自动选屏，`pointer` 表示跟随鼠标，UUID 表示固定屏幕。临时断开不会覆盖选择。 |
-| `settings.hoverMode`、`settings.showStatusItem` | 默认紧凑提示、显示图标。关闭悬停时保留菜单入口。 |
-| `settings.hoverDelay`、`settings.hideDelay` | 单位为毫秒，无效值分别回退到 0 和 500。 |
+| `settings.display` | 缺失或无效时自动选屏，`pointer` 表示跟随鼠标，UUID 表示固定屏幕。临时断开保留选择。 |
+| `settings.hoverMode`、`settings.showStatusItem` | 默认显示紧凑提示和菜单栏图标。关闭悬停后保留菜单入口。 |
+| `settings.hoverDelay`、`settings.hideDelay` | 单位为毫秒，默认分别为 0 和 500。 |
 | `settings.leading`、`settings.trailing` | 缺失为自动，空串为默认提示，其他值为模块 ID。 |
 | `modules.enabledOverrides`、`modules.order` | 显式开关与用户排序。新模块排在已排序模块之后。 |
-| `modules.sharedCards.v1` | 按共享 ID 存储已确认的卡片数据，启动时重新校验，最多 24 张。 |
-| `modules.removed` | 已移除的随附模块 ID，下次启动跳过实例创建。 |
-| `modules.options.<模块 ID>` | 独立模块的 Codable 配置。重置时仅移除此键。业务数据由模块自行管理。 |
-| `modules.data.quick-access.entries` | 常用入口列表，只存选定的本机路径与标识，独立于显示偏好。 |
-| `pages.count`、`pages.assignments` | 1–6 页，内部索引从 0 开始。缩减页数会把被移除页面的模块并入末页。 |
-| `pages.remember`、`pages.last` | 默认每次从首页开始。用户启用记忆后恢复上次浏览页。 |
+| `modules.sharedCards.v1` | 按共享 ID 存储确认的卡片内容，启动时重新校验，最多 24 张。 |
+| `modules.removed` | 已移除的随附模块 ID。启动时跳过实例创建。 |
+| `modules.options.<模块 ID>` | 模块的 Codable 配置。保存默认值时清除此键。 |
+| `modules.data.quick-access.entries` | 常用入口的路径与标识，独立于显示偏好。 |
+| `pages.count`、`pages.assignments` | 1–6 页，内部索引从 0 开始。缩减页数时将被移除页面的模块并入末页。 |
+| `pages.remember`、`pages.last` | 默认从首页开始，启用记忆后恢复上次浏览页。 |
 
-登录项状态由 `SMAppService.mainApp` 管理，应用激活或进入设置时重新读取。窗口位置单独通过 AppKit 自动保存。`--example-module` 才注册开发样例，保留它已有的开关与分配记录。
+常用入口优先使用自己的终端偏好，其次读取旧项目终端的外部应用选择。缺少有效记录时优先使用已安装的 iTerm2，否则使用 macOS 终端。
+
+### 暂存列表
+
+文件中转和文字暂存各自管理 `restoreOnLaunch`，默认开启。旧配置缺少该字段时沿用默认值，已保存的 `false` 继续生效。1.9.2 在所有选项都等于当时的默认值时会移除整个配置键，这类配置升级后会开启恢复。
+
+[ShelfSnapshot](../Sources/NotchBase/Modules/ShelfSnapshot.swift) 在列表更新时原子写入二进制 plist。目录为 `~/Library/Application Support/NotchBase/Shelves/`，新建目录权限为 `0700`，文件权限为 `0600`。每个文件上限 8 MiB，内容未加密。
+
+- `files.plist` 保存按顺序排列的本机绝对路径。恢复时校验格式、去重，保留暂时离线的路径。拖出或在访达中显示时检查原件。
+- `text.plist` 保存已加入列表的文字原文。编辑器中的草稿只保留在内存中。
+
+恢复失败时暂停写回。下一次投放或保存草稿会先重试读取，成功后再合并新内容。若读取仍然失败，模块返回失败提示，保留磁盘上的旧副本和当前编辑草稿。
+
+| 操作 | 暂存数据 |
+| --- | --- |
+| 停用模块 | 保留已保存的列表。 |
+| 关闭恢复 | 删除对应副本，当前列表仍可用。 |
+| 重新开启恢复或恢复默认设置 | 保存当前列表，后续更新继续写入。 |
+| 清空列表或移除模块 | 删除对应副本，保留原文件和恢复偏好。重新添加模块时列表为空。 |
 
 ## 投放与拖出
 
-1. [FileTransfer](../Sources/NotchBase/Core/FileTransfer.swift)按类型匹配已启用的接收模块，优先当前页，再按用户顺序选择。文件优先于文字。纯文本接收要求单条、非全空白，UTF-8 不超过 64 KiB。
-2. 隐藏或紧凑时，临近唤起区的拖动会准备非激活窗口。展开时复用已有窗口。面板与临时接收区分别高于状态栏一层和两层，低于系统拖动图像。只在 AppKit 确认允许复制且命中接收区后显示提示。
-3. [FileDropController](../Sources/NotchBase/Core/FileDropController.swift)记录会话编号、类型与接收对象。准备成功后，即使指针移开也根据当前拖动信息交付。接收者或类型发生变化时拒绝，避免转交其他模块。已交付的序号不能再次交付。只在拖动期间检查遗失的结束事件。
-4. [文件中转](../Sources/NotchBase/BuiltIn/FileShelfModule.swift)按本机路径去重并暂存引用。原生拖出仅提供复制操作。拖出期间禁止投给自己，取消时保留条目。可选的成功移除只清理引用，不删除原件。底座不读取通用剪贴板，也不记录文件清单或投放原文。
+1. [FileTransfer](../Sources/NotchBase/Core/FileTransfer.swift) 按类型匹配已启用的接收模块，优先当前页，再按用户顺序选择。文件优先于文字。纯文本限单条，须包含非空白字符，UTF-8 上限 64 KiB。
+2. 隐藏或紧凑时，拖动靠近唤起区会准备非激活窗口。展开时复用已有窗口。面板和临时接收区分别高于状态栏一层和两层，位于系统拖动图像下方。AppKit 确认允许复制且命中接收区后显示提示。
+3. [FileDropController](../Sources/NotchBase/Core/FileDropController.swift) 记录会话编号、类型和接收对象。准备成功后按当前拖动信息交付，接收者或类型变化时取消交付。同一序号最多交付一次。拖动期间检查遗失的结束事件。
+4. [文件中转](../Sources/NotchBase/BuiltIn/FileShelfModule.swift) 按本机路径去重。原生拖出使用复制操作，期间暂停接收自身投放。取消时保留条目，复制成功后可按偏好移除条目。
 
 ## 构建边界
 
-标准构建只编译 `Sources/NotchBase/` 和 `SDK/Sources/NotchBaseSDK/` 下的宿主及 SDK 源码，链接固定版本的 DynamicNotchKit 和 SwiftTerm。只在 `--local` 构建中收集 `LocalModules/Sources/` 与 `LocalModules/Cards/`，生成临时的 `LocalCardCatalog` 并启用 `NOTCHBASE_LOCAL`，产物单独存放在 `build/local/`，带有 `NotchBaseLocalBuild` 标记。模块在同一进程运行，请只接入可信代码。
+[构建脚本](../scripts/build_app.sh) 固定使用 DynamicNotchKit 1.1.0。完整 Xcode 优先走 SwiftPM。命令行兼容构建从固定提交导出依赖副本，用 `EnvironmentKey` 替换 `@Entry`，移除 `#Preview` 并适配 `onChange`。两条路径均校验依赖提交。
 
-[构建脚本](../scripts/build_app.sh)优先使用完整 Xcode 的 SwiftPM。命令行兼容构建从固定提交导出临时副本，用 `EnvironmentKey` 替换 `@Entry`，移除 `#Preview` 并适配 `onChange`。[终端兼容脚本](../scripts/build_terminal.sh)导出固定提交并生成上游构建插件的版本常量，按提交、脚本、目标和工具链缓存编译结果。两条路径都校验依赖版本。标准构建输入摘要用于发现过期构建，下载件另有 SHA-256，详见[测试与发布](RELEASING.md)。
+标准版编译 `Sources/NotchBase/` 和 `SDK/Sources/NotchBaseSDK/`。个人版 `--local` 额外收集 `LocalModules/Sources/` 和 `LocalModules/Cards/`，生成临时的 `LocalCardCatalog`，启用 `NOTCHBASE_LOCAL` 并写入 `NotchBaseLocalBuild` 标记。产物存放在 `build/local/`。Swift 扩展和宿主共享进程及访问权限，请先审阅源码。
+
+标准构建输入摘要用于检查构建是否过期，发布 ZIP 的 SHA-256 用于校验下载文件。详见[测试与发布](RELEASING.md)。
 
 ## 诊断
 
@@ -137,4 +171,4 @@ open build/NotchBase.app --args --verbose --show-panel
 log show --last 2m --predicate 'subsystem == "dev.notchbase.app"' --style compact
 ```
 
-启动参数只作用于新进程。`--settings` 打开设置，`--show-panel=compact` 固定紧凑态，`--show-panel` 固定展开态。诊断日志默认关闭，`--verbose` 或 `NOTCHBASE_LOG=1` 可打开。对照 `request hidden`、`settled hidden` 和采样停止日志排查窗口收尾。
+启动前先退出旧进程。`--settings` 打开设置，`--show-panel=compact` 固定紧凑态，`--show-panel` 固定展开态。用 `--verbose` 或 `NOTCHBASE_LOG=1` 开启诊断日志。排查窗口关闭时，对照 `request hidden`、`settled hidden` 和采样停止的日志。

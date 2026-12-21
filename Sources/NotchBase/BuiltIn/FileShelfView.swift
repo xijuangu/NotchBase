@@ -3,6 +3,7 @@ import SwiftUI
 
 struct FileShelfView: View {
     @ObservedObject var model: FileShelfModule
+    @State private var explaining = false
 
     var body: some View {
         VStack(spacing: 5) {
@@ -12,8 +13,12 @@ struct FileShelfView: View {
                         .font(.system(size: 16, weight: .medium)).foregroundStyle(.mint)
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("拖入文件或文件夹").font(.system(size: 12, weight: .medium))
-                        Text("从这里拖到其他应用，原件保留").font(.system(size: 11)).foregroundStyle(.secondary)
+                        HStack(spacing: 4) {
+                            Text("拖入文件或文件夹").font(.system(size: 12, weight: .medium))
+                            transferInfo
+                        }
+                        Text(model.options.restoreOnLaunch ? "路径保存在本机，下次打开时恢复" : "临时记录路径，退出时清空")
+                            .font(.system(size: 11)).foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 0)
                     NotchButton(title: "选择文件", action: model.chooseFiles)
@@ -23,16 +28,41 @@ struct FileShelfView: View {
                 .overlay(RoundedRectangle(cornerRadius: 10)
                     .strokeBorder(.mint.opacity(0.32), style: StrokeStyle(dash: [5, 4])))
             } else {
-                ForEach(model.visibleFiles, id: \.path) { url in
-                    fileRow(url).transition(.opacity)
+                CardPageRows(slots: min(model.files.count, model.pageSize)) {
+                    ForEach(model.visibleFiles, id: \.path) { url in
+                        // 先移除旧行的原生拖动区域，再淡入新项，避免拖到上一组的文件。
+                        fileRow(url).transition(.asymmetric(insertion: .opacity, removal: .identity))
+                    }
                 }
                 footer
             }
+            if explaining {
+                Text(model.transferHelp)
+                    .font(.system(size: 12)).foregroundStyle(.secondary)
+                    .lineSpacing(2).fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(7)
+            }
+            if let warning = model.snapshotWarning {
+                Label(warning, systemImage: "exclamationmark.triangle")
+                    .font(.system(size: 11)).foregroundStyle(.orange)
+            }
         }
+        .animateChange(.layout, for: explaining)
         .animateChange(.layout, for: model.visibleFiles)
         .animateChange(.feedback, for: model.unavailable)
         .animateChange(.feedback, for: model.confirmingClear)
         .animateChange(.layout, for: model.options.showsFolder)
+    }
+
+    private var transferInfo: some View {
+        Button { explaining.toggle() } label: {
+            Image(systemName: explaining ? "info.circle.fill" : "info.circle")
+                .font(.system(size: 13)).foregroundStyle(explaining ? Color.mint : .secondary)
+                .frame(width: 20, height: 20).contentShape(Rectangle())
+        }
+        .buttonStyle(IslandPressStyle())
+        .help(model.transferHelp)
+        .accessibilityLabel(explaining ? "收起中转说明" : "了解文件中转")
     }
 
     private func fileRow(_ url: URL) -> some View {
@@ -40,7 +70,7 @@ struct FileShelfView: View {
         let parent = url.deletingLastPathComponent().lastPathComponent
         let folder = parent.isEmpty ? "/" : parent
         let filename = url.lastPathComponent.isEmpty ? "/" : url.lastPathComponent
-        let hint = "原件不可用，请检查位置或重新拖入"
+        let hint = "找不到原件，请检查位置或重新拖入"
         let name = model.options.showsFolder ? url.path : filename
         return HStack(spacing: 6) {
             HStack(spacing: 9) {
@@ -98,24 +128,14 @@ struct FileShelfView: View {
                         .foregroundStyle(.mint)
                         .background(.mint.opacity(0.1), in: RoundedRectangle(cornerRadius: 6))
                         .overlay(dragHandle(model.files))
-                        .help("按住此处拖出所有分组的文件")
+                        .help("按住此处拖出列表中的全部文件")
                 } else {
                     Text("按住文件名拖到目标位置").foregroundStyle(.secondary)
                 }
+                transferInfo
                 Spacer(minLength: 0)
                 if model.pageCount > 1 {
-                    IconButton(systemName: "chevron.left", accessibilityLabel: "上一组文件") {
-                        model.movePage(forward: false)
-                    }
-                    Text("\(model.page + 1) / \(model.pageCount)").monospacedDigit()
-                        .accessibilityLabel("文件分组")
-                        .accessibilityValue("第 \(model.page + 1) 组，共 \(model.pageCount) 组")
-                        .accessibilityAdjustableAction { direction in
-                            model.movePage(forward: direction == .increment)
-                        }
-                    IconButton(systemName: "chevron.right", accessibilityLabel: "下一组文件") {
-                        model.movePage(forward: true)
-                    }
+                    CardPageControls(subject: "文件", page: model.page, count: model.pageCount, turn: model.movePage)
                 }
                 if model.files.count > 1 {
                     Button("清空列表", action: model.requestClear)

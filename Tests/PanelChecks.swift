@@ -9,6 +9,8 @@ struct PanelChecks {
         let app = NSApplication.shared
         app.setActivationPolicy(.prohibited)
         Task { @MainActor in
+            await exerciseResize()
+            await PagedCardChecks.run()
             await exercisePanel()
             exit(0)
         }
@@ -16,14 +18,118 @@ struct PanelChecks {
     }
 
     @MainActor
+    private static func exerciseResize() async {
+        let suite = "dev.notchbase.resize-checks." + UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let shelves = URL.temporaryDirectory.appending(path: suite, directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: shelves) }
+        let settings = AppSettings(defaults: defaults)
+        settings.hideDelay = 250
+        let registry = ModuleRegistry(defaults: defaults)
+        let layout = PageLayout(defaults: defaults)
+        layout.setPageCount(2)
+        BuiltInModules.register(in: registry, defaults: defaults, shelfDirectory: shelves)
+        let pointer = TestPointer()
+        let controller = NotchCoordinator(settings: settings, registry: registry, pageLayout: layout,
+                                          pointerLocation: { pointer.point })
+        controller.start(monitorPointer: false)
+        defer { controller.stop() }
+        controller.expand()
+        try? await Task.sleep(for: .milliseconds(600))
+        guard let window = NSApp.windows.first(where: { $0.isVisible && $0.delegate is FileDropController }),
+              let host = window.contentView, let geometry = window.screen?.screenGeometry,
+              let rect = geometry.panelRect(fitting: host.fittingSize) else { fatalError("缺少未固定面板") }
+        func move(_ point: NSPoint) {
+            pointer.point = point
+            controller.handlePointerMove(point)
+        }
+        let low = NSPoint(x: rect.midX, y: rect.minY + 18)
+        move(low)
+        precondition(!window.ignoresMouseEvents && !controller.session.isPinned)
+        layout.setCurrentPage(1)
+        try? await Task.sleep(for: .milliseconds(1080))
+        guard controller.mode == .expanded && window.isVisible else {
+            print("失败 · 未移动指针，长页切到短页后面板被收起")
+            exit(1)
+        }
+        precondition(window.ignoresMouseEvents && geometry.panelRect(fitting: host.fittingSize)?.contains(low) == false)
+        let shorter = geometry.panelRect(fitting: host.fittingSize)!
+        move(NSPoint(x: low.x + 2, y: low.y - 1))
+        move(NSPoint(x: low.x, y: shorter.minY - 12))
+        try? await Task.sleep(for: .milliseconds(340))
+        precondition(controller.mode == .expanded && window.ignoresMouseEvents)
+        move(NSPoint(x: low.x, y: shorter.minY + 12))
+        precondition(!window.ignoresMouseEvents)
+        // 只把滚动样本传给本次测试的协调器，不向系统投递事件。
+        func scroll(_ x: Int32, _ phase: CGScrollPhase) {
+            let event = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2,
+                                wheel1: 0, wheel2: x, wheel3: 0)!
+            event.setIntegerValueField(.scrollWheelEventScrollPhase, value: Int64(phase.rawValue))
+            controller.handleScroll(NSEvent(cgEvent: event)!)
+        }
+        // 指针位于两页的重叠区域时，来回横扫得到相同的两个自然高度。
+        scroll(65, .began)
+        try? await Task.sleep(for: .milliseconds(420))
+        precondition(geometry.panelRect(fitting: host.fittingSize) == rect && !window.ignoresMouseEvents)
+        scroll(-65, .began)
+        try? await Task.sleep(for: .milliseconds(420))
+        precondition(geometry.panelRect(fitting: host.fittingSize) == shorter && !window.ignoresMouseEvents)
+        layout.setCurrentPage(0)
+        try? await Task.sleep(for: .milliseconds(420))
+        move(low)
+        scroll(-65, .began)
+        precondition(layout.currentPage == 1, "横扫应触发翻页")
+        // 正常缩放结束时，鼠标位于短页外也必须达到与直接切页相同的高度。
+        try? await Task.sleep(for: .milliseconds(420))
+        let current = geometry.panelRect(fitting: host.fittingSize)
+        guard current == shorter, window.ignoresMouseEvents else {
+            print("失败 · 横扫 420 ms 后面板高度为 \(current?.height ?? 0)，短页目标高度为 \(shorter.height)")
+            exit(1)
+        }
+        // 同一手势的尾帧可能在面板缩短后才到达，不能当成用户在外部窗口重新滚动。
+        scroll(-3, .changed)
+        scroll(0, .ended)
+        try? await Task.sleep(for: .milliseconds(620))
+        precondition(controller.mode == .expanded && window.isVisible && window.ignoresMouseEvents)
+        precondition(geometry.panelRect(fitting: host.fittingSize) == shorter)
+        let menu = NSMenu()
+        NotificationCenter.default.post(name: NSMenu.didBeginTrackingNotification, object: menu)
+        NotificationCenter.default.post(name: NSMenu.didEndTrackingNotification, object: menu)
+        try? await Task.sleep(for: .milliseconds(390))
+        precondition(controller.mode == .expanded)
+        controller.outsideInteraction()
+        try? await Task.sleep(for: .milliseconds(800))
+        precondition(controller.mode == .hidden && !window.isVisible)
+        // 模块直接减少内容，不翻页。确认指针真的远离后仍按原延迟收起。
+        controller.expand()
+        try? await Task.sleep(for: .milliseconds(600))
+        move(low)
+        guard let shelf = registry.enabledModules.first(where: { $0 is FileShelfModule }) else { fatalError() }
+        registry.setEnabled(false, for: shelf)
+        try? await Task.sleep(for: .milliseconds(850))
+        precondition(controller.mode == .expanded)
+        move(NSPoint(x: low.x, y: low.y - 18))
+        try? await Task.sleep(for: .milliseconds(800))
+        precondition(controller.mode == .hidden)
+        print("未固定面板通过 · 横扫同步收紧、手势尾帧、静止、回移、穿透、菜单、外部点击、动态缩短和主动离开")
+    }
+
+    private final class TestPointer {
+        var point = NSPoint(x: -99999, y: -99999)
+    }
+
+    @MainActor
     private static func exercisePanel() async {
         let suite = "dev.notchbase.panel-checks." + UUID().uuidString
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
+        let shelves = URL.temporaryDirectory.appending(path: suite, directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: shelves) }
         let registry = ModuleRegistry(defaults: defaults)
         let layout = PageLayout(defaults: defaults)
         layout.setPageCount(2)
-        BuiltInModules.register(in: registry, defaults: defaults)
+        BuiltInModules.register(in: registry, defaults: defaults, shelfDirectory: shelves)
         guard let shelf = registry.enabledModules.compactMap({ $0 as? FileShelfModule }).first
         else { fatalError("默认配置缺少文件中转") }
         let controller = NotchCoordinator(settings: AppSettings(defaults: defaults), registry: registry, pageLayout: layout)
@@ -31,7 +137,43 @@ struct PanelChecks {
         let target = shelf.id
         precondition(!controller.reveal(moduleID: "absent", duration: .seconds(1)))
         layout.setPageIndex(1, forModuleID: target)
+        layout.rememberPage = true
+        controller.togglePreview(page: 1)
+        precondition(controller.session.isPreviewing && !controller.session.isPinned && layout.currentPage == 1)
+        controller.togglePreview(page: 0)
+        precondition(controller.session.isPreviewing && layout.currentPage == 0)
+        controller.togglePreview(page: 1)
+        controller.togglePreview(page: 1, moduleID: target)
+        precondition(controller.session.isPreviewing && controller.session.revealRequest?.moduleID == target)
+        controller.togglePreview(page: 1)
+        try? await Task.sleep(for: .milliseconds(550))
+        precondition(!controller.session.staysOpen && controller.mode == .hidden)
+        controller.togglePreview()
+        precondition(layout.currentPage == 0 && controller.session.isPreviewing)
+        controller.session.isPinned = true
+        precondition(!controller.session.isPreviewing && controller.session.isPinned)
+        controller.togglePreview(page: 1)
+        controller.togglePreview()
+        precondition(controller.session.isPinned && !controller.session.isPreviewing && layout.currentPage == 0)
+        // 设置窗口关闭通知只能结束临时预览，不能解除用户的图钉。
+        let preferences = SettingsWindowController(
+            settings: AppSettings(defaults: defaults), registry: registry,
+            sharedCards: SharedCardLibrary(registry: registry, defaults: defaults),
+            pageLayout: layout, session: controller.session, launchAtLogin: LaunchAtLogin(), version: "test",
+            onPreview: { controller.togglePreview(page: $0, moduleID: $1) }, onActions: {}, onQuit: {}
+        )
+        let closing = Notification(name: NSWindow.willCloseNotification)
+        preferences.windowWillClose(closing)
+        precondition(controller.session.isPinned && !controller.session.isPreviewing)
+        controller.togglePreview(page: 1)
+        preferences.windowWillClose(closing)
+        precondition(controller.session.isPinned && !controller.session.isPreviewing && layout.currentPage == 0)
+        controller.hide()
+        controller.togglePreview(page: 1)
+        preferences.windowWillClose(closing)
+        precondition(!controller.session.staysOpen)
         controller.showPinned()
+        layout.rememberPage = false
         precondition(!controller.reveal(moduleID: target, duration: .seconds(1)))
         precondition(controller.reveal(moduleID: target, duration: .seconds(1), userSelected: true))
         precondition(layout.currentPage == 1 && controller.session.isPinned)
@@ -145,6 +287,75 @@ struct PanelChecks {
         precondition(menu.items.filter { $0.title == shelf.title }.count == 1)
         controller.stop()
         precondition(!controller.reveal(moduleID: target, duration: .seconds(2)))
-        print("窗口检查通过 · 菜单跟踪与恢复、层级、换屏后层级恢复、模拟交付、单项与批量命中、拖出穿透、分页高度、快速开合与中途重开")
+        await exercisePageMenu(defaults: defaults, registry: registry, layout: layout)
+        print("窗口检查通过 · 同页结束预览、关设置、保留图钉、菜单跟踪与恢复、层级、换屏后层级恢复、模拟交付、单项与批量命中、拖出穿透、分页高度、快速开合与中途重开")
+    }
+
+    /// 页数菜单会继承整个设置窗口的样式。直接测试 PageLayout 无法发现菜单项变灰。
+    @MainActor
+    private static func exercisePageMenu(defaults: UserDefaults, registry: ModuleRegistry, layout: PageLayout) async {
+        layout.setPageCount(1)
+        let root = SettingsView(
+            settings: AppSettings(defaults: defaults), registry: registry,
+            sharedCards: SharedCardLibrary(registry: registry, defaults: defaults),
+            pageLayout: layout, session: PanelSession(), launchAtLogin: LaunchAtLogin(), version: "test",
+            onPreview: { _, _ in }, onActions: {}, onQuit: {}
+        )
+        let window = NSWindow(contentViewController: NSHostingController(rootView: root))
+        window.setContentSize(NSSize(width: 738, height: 524))
+        window.alphaValue = 0
+        window.orderBack(nil)
+        defer { window.orderOut(nil) }
+
+        func descendants(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(descendants) }
+        func select(_ title: String, from control: String? = nil, in container: NSWindow? = nil) async {
+            try? await Task.sleep(for: .milliseconds(320))
+            let label = control ?? "\(layout.pageCount) 页"
+            guard let host = (container ?? window).contentView,
+                  let button = descendants(host).compactMap({ $0 as? NSPopUpButton }).first(where: {
+                      $0.title == label && $0.isEnabled
+                  }) else { fatalError("找不到设置菜单 \(label)") }
+            // SwiftUI 在弹出时才生成菜单项。只结束本进程的跟踪，不发送系统鼠标事件。
+            let dismiss = Timer(timeInterval: 0.04, repeats: false) { _ in
+                MainActor.assumeIsolated { button.menu?.cancelTrackingWithoutAnimation() }
+            }
+            RunLoop.main.add(dismiss, forMode: .eventTracking)
+            button.performClick(nil)
+            dismiss.invalidate()
+            guard let menu = button.menu, let item = menu.item(withTitle: title), item.isEnabled else {
+                print("设置菜单不可选 · \(label) · \(title)")
+                exit(1)
+            }
+            menu.performActionForItem(at: menu.index(of: item))
+        }
+        await select("2 页")
+        precondition(layout.pageCount == 2)
+        await select("3 页")
+        precondition(layout.pageCount == 3)
+        await select("记住上次浏览的页面")
+        let module = registry.enabledModules[0]
+        await select("\(module.title) · 第 1 页", from: "移入模块")
+        let movedTo = layout.pageIndex(forModuleID: module.id)
+        precondition(movedTo > 0 && layout.modulesByPage(in: registry)[movedTo].count == 1)
+        await select("第 1 页", from: "第 \(movedTo + 1) 页")
+        let restored = PageLayout(defaults: defaults)
+        precondition(restored.pageCount == 3 && restored.rememberPage)
+        precondition(restored.modulesByPage(in: registry).map(\.count) == [registry.enabledIDs.count, 0, 0])
+        // 入口显示和首选终端分属两组，仅渲染第一组时不会有终端选择器。
+        let quick = QuickAccessModule(defaults: defaults)
+        let sheet = NSWindow(contentViewController: NSHostingController(rootView: ModuleSettingsSheet(module: quick)))
+        sheet.alphaValue = 0
+        sheet.orderBack(nil)
+        defer { sheet.orderOut(nil) }
+        try? await Task.sleep(for: .milliseconds(250))
+        let selectors = descendants(sheet.contentView!).compactMap { $0 as? NSPopUpButton }
+        precondition(selectors.contains { $0.title == quick.preferredTerminal.title }, "模块设置缺失首选终端")
+        await select("5 项", from: "3 项", in: sheet)
+        precondition(quick.pageSize == 5 && QuickAccessModule(defaults: defaults).pageSize == 5)
+        await select("10 项", from: "5 项", in: sheet)
+        precondition(quick.pageSize == 10 && quick.options.showsShortcuts)
+        quick.restoreDefaults()
+        precondition(quick.pageSize == 3)
+        print("设置检查通过 · 原生菜单增加页数、记忆开关、空页移入、跨页重新分组与持久化、常用入口页大小和恢复")
     }
 }

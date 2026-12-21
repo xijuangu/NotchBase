@@ -27,14 +27,14 @@ extension SharedCard {
     }
 }
 
-/// 共享文件不能提供自定义动作。只有在启用后点按某一行，才执行该行的内置行为。
+/// 用户点按已启用卡片的一行时，执行对应的内置操作。
 @MainActor
 final class SharedCardModule: ImportedModule {
     let card: SharedCard
     nonisolated var id: String { card.moduleID }
     var title: String { card.title }
     var icon: String { card.icon }
-    var summary: String { "共享 · \(card.author) · v\(card.version)" }
+    var summary: String { "由 \(card.author) 分享" }
     private var active = false
     private let copy: (String) -> Bool
     private let openURL: (URL) -> Bool
@@ -122,7 +122,7 @@ private struct SharedCardView: View {
 
     private func action(_ item: SharedCard.Item, index: Int) -> some View {
         let detail = item.kind == .link ? (SharedCard.validatedURL(item.value)?.host ?? "") : item.value
-        let state = success ? (item.kind == .copy ? "已复制" : "已打开") : "操作失败"
+        let state = item.kind == .copy ? (success ? "已复制" : "复制失败") : (success ? "已打开" : "打开失败")
         return Button {
             success = module.perform(index)
             feedback = index

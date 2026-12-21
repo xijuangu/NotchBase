@@ -15,9 +15,9 @@ struct SharedCardReview: View {
     private var hasLinks: Bool { card.items.contains { $0.kind == .link } }
     private var hasCopy: Bool { card.items.contains { $0.kind == .copy } }
     private var notice: String {
-        var details = ["只在本机保存这张卡片，不运行脚本。"]
-        if hasLinks { details.append("点网页行才会打开对应网址。") }
-        if hasCopy { details.append("点复制行才会写入剪贴板。") }
+        var details = ["署名由分享者填写，请核对来源。卡片以明文保存在本机。"]
+        if hasLinks { details.append("点按卡片上的链接可打开网页。") }
+        if hasCopy { details.append("点按复制按钮可将文字存入剪贴板。") }
         return details.joined()
     }
 
@@ -31,20 +31,21 @@ struct SharedCardReview: View {
                     .background(.tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
                 VStack(alignment: .leading, spacing: 3) {
                     Text(card.title).font(.title2.bold()).lineLimit(2)
-                    Text("共享模块 · \(card.author) · v\(card.version)")
+                    Text("共享模块 · \(card.author) · 第 \(card.version) 版")
                         .font(.callout).foregroundStyle(.secondary).lineLimit(2)
+                        .help(card.id)
+                        .accessibilityHint(card.id)
                 }
             }
             VStack(alignment: .leading, spacing: 5) {
                 if review.installed {
                     Text("已安装此版本").fontWeight(.medium)
                 } else if let old = review.prior {
-                    Text("将替换“\(old.title)” v\(old.version)，保留开关、排序和所在页。")
+                    Text("将替换“\(old.title)”第 \(old.version) 版，保留开关、排序和所在页。")
                         .fontWeight(.medium)
                 } else {
-                    Text("安装前核对 \(card.items.count) 项内容").fontWeight(.medium)
+                    Text("请核对以下 \(card.items.count) 项内容").fontWeight(.medium)
                 }
-                Text(verbatim: card.id).font(.caption.monospaced()).textSelection(.enabled).foregroundStyle(.secondary)
             }
             ViewThatFits(in: .vertical) {
                 contents.fixedSize(horizontal: false, vertical: true)
@@ -53,7 +54,7 @@ struct SharedCardReview: View {
             .frame(maxHeight: 210).fixedSize(horizontal: false, vertical: true)
             HStack(alignment: .top, spacing: 7) {
                 Image(systemName: "info.circle").foregroundStyle(.secondary)
-                Text("署名来自文件，未经验证。\(notice)")
+                Text(notice)
                     .font(.callout).fixedSize(horizontal: false, vertical: true).foregroundStyle(.secondary)
             }
             HStack {

@@ -1,9 +1,9 @@
 import AppKit
 import SwiftUI
 
-/// 设置窗口。应用是菜单栏应用，没有主菜单，所以用 `⌘,` 之外的方式（菜单栏图标、刘海右键）打开。
+/// 从面板、菜单栏或访达打开的设置窗口。
 @MainActor
-final class SettingsWindowController {
+final class SettingsWindowController: NSObject, NSWindowDelegate {
     private let rootView: SettingsView
     private var window: NSWindow?
 
@@ -15,8 +15,7 @@ final class SettingsWindowController {
         session: PanelSession,
         launchAtLogin: LaunchAtLogin,
         version: String,
-        onPreview: @escaping () -> Void,
-        onPreviewPage: @escaping (Int) -> Void,
+        onPreview: @escaping (Int?, String?) -> Void,
         onActions: @escaping () -> Void,
         onQuit: @escaping () -> Void
     ) {
@@ -29,10 +28,13 @@ final class SettingsWindowController {
             launchAtLogin: launchAtLogin,
             version: version,
             onPreview: onPreview,
-            onPreviewPage: onPreviewPage,
             onActions: onActions,
             onQuit: onQuit
         )
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        if rootView.session.isPreviewing { rootView.onPreview(nil, nil) }
     }
 
     var hasSheet: Bool { window?.attachedSheet != nil }
@@ -40,6 +42,7 @@ final class SettingsWindowController {
     func show() {
         if window == nil {
             let window = NSWindow(contentViewController: NSHostingController(rootView: rootView))
+            window.delegate = self
             window.title = "NotchBase 设置"
             window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
             window.titlebarAppearsTransparent = true

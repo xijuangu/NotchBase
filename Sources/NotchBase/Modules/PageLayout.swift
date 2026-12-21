@@ -6,7 +6,7 @@ import Foundation
 /// 页数减少时，落在被删掉页面上的模块归到最后一页。
 @MainActor
 final class PageLayout: ObservableObject {
-    private enum Key {
+    enum Key {
         static let rememberPage = "pages.remember"
         static let lastPage = "pages.last"
         static let pageCount = "pages.count"
@@ -46,6 +46,20 @@ final class PageLayout: ObservableObject {
         registry.enabledModules.filter { pageIndex(forModuleID: $0.id) == currentPage }
     }
 
+    /// 设置按页展示启用项。空页保留位置，页内顺序与展开面板一致。
+    func modulesByPage(in registry: ModuleRegistry) -> [[any NotchModule]] {
+        var pages = Array(repeating: [any NotchModule](), count: pageCount)
+        for module in registry.enabledModules {
+            pages[pageIndex(forModuleID: module.id)].append(module)
+        }
+        return pages
+    }
+
+    func moveWithinPage(_ module: any NotchModule, by delta: Int, in registry: ModuleRegistry) {
+        let page = pageIndex(forModuleID: module.id)
+        registry.move(module, by: delta, enabledOnly: true) { pageIndex(forModuleID: $0.id) == page }
+    }
+
     func beginPresentation() {
         setCurrentPage(rememberPage ? defaults.integer(forKey: Key.lastPage) : 0)
     }
@@ -72,7 +86,11 @@ final class PageLayout: ObservableObject {
 
     /// 临时定位不覆盖用户记住的上次浏览页。
     func reveal(_ moduleID: String) {
-        let page = pageIndex(forModuleID: moduleID)
+        revealPage(pageIndex(forModuleID: moduleID))
+    }
+
+    func revealPage(_ index: Int) {
+        let page = min(max(index, 0), pageCount - 1)
         if currentPage != page { currentPage = page }
     }
 

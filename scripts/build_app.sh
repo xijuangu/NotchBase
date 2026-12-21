@@ -63,10 +63,6 @@ build_with_swiftpm() {
         echo "SwiftPM 使用的 $DEPS_NAME 版本与预期提交不符" >&2
         return 1
     fi
-    if [[ "$(git -C "$ROOT/.build/checkouts/SwiftTerm" rev-parse HEAD)" != "222bb3b8dfeeb64ebc37873f5564e5fd241fcbb5" ]]; then
-        echo "SwiftTerm 版本不匹配" >&2
-        return 1
-    fi
     cp "$ROOT/.build/release/$APP_NAME" "$APP/Contents/MacOS/$APP_NAME" || return 1
 
     local license="$ROOT/.build/checkouts/$DEPS_NAME/LICENSE"
@@ -138,7 +134,6 @@ PY
 
 build_with_swiftc() {
     echo "==> swiftc 兼容构建"
-    ./scripts/build_terminal.sh
     local deps="$ROOT/.deps/$DEPS_NAME-$DEPS_VERSION"
     if [ ! -d "$deps" ]; then
         echo "==> 拉取 $DEPS_NAME $DEPS_VERSION"
@@ -178,7 +173,6 @@ build_with_swiftc() {
         done < "$STAGING/local-sources"
     fi
     swiftc -O -swift-version 6 -target "$TARGET" \
-        -I "$ROOT/build/terminal" "$ROOT/build/terminal/SwiftTerm.o" \
         -I "$WORK_DIR" -L "$WORK_DIR" -l"$DEPS_NAME" "$WORK_DIR/NotchBaseSDK.o" \
         "${SOURCES[@]}" \
         -o "$APP/Contents/MacOS/$APP_NAME"

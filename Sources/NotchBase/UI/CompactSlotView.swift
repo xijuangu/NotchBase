@@ -4,7 +4,7 @@ enum CompactSide {
     case leading, trailing
 }
 
-/// 自动模式沿用模块声明的默认侧；显式选择时也可把指示移到另一侧。
+/// 自动模式沿用模块声明的默认侧，手动选择时可将指示移到另一侧。
 @MainActor
 struct CompactContent {
     let moduleID: String

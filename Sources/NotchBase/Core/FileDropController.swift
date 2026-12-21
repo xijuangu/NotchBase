@@ -18,7 +18,7 @@ final class FileDropController: NSObject, NSWindowDelegate, NSDraggingDestinatio
     private var watchdog: Task<Void, Never>?
     private var sequence: Int?
     private var prepared = false
-    /// 已交付或因目标改变而失效的序号。不能把同一次拖动重新路由给其他模块。
+    /// 记录已交付或目标已改变的拖动序号，防止重复交付。
     private var blockedSequence: Int?
 
     var targetID: String? { receiver?.id }
@@ -78,7 +78,7 @@ final class FileDropController: NSObject, NSWindowDelegate, NSDraggingDestinatio
         refreshTargets()
     }
 
-    /// 仅为候选窗口预留命中区域，绝不从全局拖动粘贴板取文件。
+    /// 预留候选窗口的命中区域。实际内容在投放时从 NSDraggingInfo 获取。
     func arm(geometry: ScreenGeometry, panelRect: CGRect?) {
         guard !isActive, !session.isExporting, !registeredTypes.isEmpty else { return }
         let rect = Self.dropRect(geometry: geometry, panelRect: panelRect)
@@ -107,7 +107,7 @@ final class FileDropController: NSObject, NSWindowDelegate, NSDraggingDestinatio
 
     private func watchForAbandonedDrag() {
         guard watchdog == nil else { return }
-        // 兜底只处理系统没有发结束通知的情况。松开按键并不等于取消投放。
+        // 若系统漏发结束通知，松开按键后仍给 AppKit 留出交付时间。
         watchdog = Task { [weak self] in
             var idleTicks = 0
             while !Task.isCancelled {

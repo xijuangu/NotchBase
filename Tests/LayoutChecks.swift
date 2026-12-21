@@ -99,6 +99,42 @@ struct LayoutChecks {
         reopened.setPageCount(0)
         precondition(reopened.pageCount == 1 && reopened.currentPage == 0)
         precondition(PageLayout(defaults: store).pageIndex(forModuleID: b.id) == 0)
-        print("布局检查通过 · 菜单入口、延时、顺序、紧凑指示、分页、持久化、模块按需启停")
+        checkPageGroups()
+        print("布局检查通过 · 菜单入口、延时、顺序、紧凑指示、自动分组、页内移动、分页、持久化、模块按需启停")
+    }
+
+    @MainActor
+    private static func checkPageGroups() {
+        let suite = "dev.notchbase.page-groups." + UUID().uuidString
+        let store = UserDefaults(suiteName: suite)!
+        defer { store.removePersistentDomain(forName: suite) }
+        let registry = ModuleRegistry(defaults: store)
+        let pages = PageLayout(defaults: store)
+        let modules = ["a", "b", "c", "d", "e"].map { StubModule($0) }
+        for module in modules { registry.register(module) }
+        pages.setPageCount(4)
+        pages.setPageIndex(2, forModuleID: "b")
+        pages.setPageIndex(2, forModuleID: "e")
+        registry.setEnabled(false, for: modules[2])
+        func groups() -> [[String]] { pages.modulesByPage(in: registry).map { $0.map(\.id) } }
+        precondition(groups() == [["a", "d"], [], ["b", "e"], []])
+        pages.moveWithinPage(modules[3], by: -1, in: registry)
+        pages.moveWithinPage(modules[3], by: -1, in: registry)
+        pages.moveWithinPage(modules[2], by: 1, in: registry)
+        precondition(registry.modules.map(\.id) == ["d", "b", "c", "a", "e"])
+        registry.setEnabled(true, for: modules[2])
+        pages.setPageIndex(1, forModuleID: "a")
+        precondition(groups() == [["d", "c"], ["a"], ["b", "e"], []])
+        let restored = ModuleRegistry(defaults: store)
+        for module in modules.reversed() { restored.register(StubModule(module.id)) }
+        let reopened = PageLayout(defaults: store)
+        for (index, ids) in groups().enumerated() {
+            reopened.setCurrentPage(index)
+            precondition(reopened.visibleModules(in: restored).map(\.id) == ids)
+        }
+        pages.setPageCount(2)
+        precondition(groups() == [["d", "c"], ["b", "a", "e"]])
+        pages.setPageCount(1)
+        precondition(groups() == [["d", "b", "c", "a", "e"]])
     }
 }

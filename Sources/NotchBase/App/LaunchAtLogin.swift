@@ -1,6 +1,6 @@
 import ServiceManagement
 
-/// 开机自动启动（SMAppService，不需要额外的 Helper）。
+/// 通过 SMAppService 管理登录时启动。
 @MainActor
 final class LaunchAtLogin: ObservableObject {
     @Published private(set) var isEnabled: Bool

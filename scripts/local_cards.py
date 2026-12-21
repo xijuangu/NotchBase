@@ -7,12 +7,12 @@ import sys
 
 def entries(folder):
     if folder.is_symlink() or (folder.exists() and not folder.is_dir()):
-        raise ValueError(f"{folder} 必须是本机目录，不能使用符号链接。")
+        raise ValueError(f"请为 {folder} 提供本机目录。若使用了符号链接，请换成原目录。")
     if not folder.exists():
         return
     for path in sorted(folder.iterdir()):
         if path.is_symlink() or not (path.is_file() or path.is_dir()):
-            raise ValueError(f"{path} 不是普通文件或目录，不能使用符号链接。")
+            raise ValueError(f"请将 {path} 换成普通文件或目录。若使用了符号链接，请换成原件。")
         if path.name == ".DS_Store" and path.is_file():
             continue
         if re.fullmatch(r"Package(?:@swift-.*)?\.swift", path.name, re.IGNORECASE):
@@ -31,7 +31,7 @@ def manual_sources(folder):
 def generate(stage):
     root = Path("LocalModules")
     if root.is_symlink() or (root.exists() and not root.is_dir()):
-        raise ValueError("LocalModules 必须是本机目录，不能使用符号链接。")
+        raise ValueError("请使用本机的 LocalModules 目录。若使用了符号链接，请换成原目录。")
 
     # 保留旧式注册，不修改手写文件，也不自动拾取未注册的旧卡片。
     manual = root / "Sources"

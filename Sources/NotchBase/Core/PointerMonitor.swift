@@ -5,11 +5,12 @@ import AppKit
 /// - 全局监听：事件被派发给别的应用时触发（指针不在本应用的窗口上）。
 /// - 本地监听：事件被派发给本应用的窗口时触发。
 ///
-/// 全局监听移动、拖拽和滚动，协调器只在面板内处理翻页。点击仅监听本应用。
+/// 外部按下鼠标只用来结束布局变化后的停留保护，不读取点击内容。
 @MainActor
 final class PointerMonitor {
     private let onMove: (NSPoint, Bool) -> Void
     private let onLocalClick: (NSEvent) -> Void
+    private let onExternalPress: () -> Void
     private let onScroll: (NSEvent) -> Void
 
     private var globalMoveMonitor: Any?
@@ -21,10 +22,12 @@ final class PointerMonitor {
     init(
         onMove: @escaping (NSPoint, Bool) -> Void,
         onLocalClick: @escaping (NSEvent) -> Void,
+        onExternalPress: @escaping () -> Void,
         onScroll: @escaping (NSEvent) -> Void
     ) {
         self.onMove = onMove
         self.onLocalClick = onLocalClick
+        self.onExternalPress = onExternalPress
         self.onScroll = onScroll
     }
 
@@ -42,7 +45,12 @@ final class PointerMonitor {
         guard globalMoveMonitor == nil else { return }
 
         let moveMask: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged, .rightMouseDragged, .leftMouseUp]
-        globalMoveMonitor = NSEvent.addGlobalMonitorForEvents(matching: moveMask) { [weak self] event in
+        let pressMask: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+        globalMoveMonitor = NSEvent.addGlobalMonitorForEvents(matching: moveMask.union(pressMask)) { [weak self] event in
+            if event.type == .leftMouseDown || event.type == .rightMouseDown || event.type == .otherMouseDown {
+                self?.onExternalPress()
+                return
+            }
             self?.onMove(NSEvent.mouseLocation, event.type == .leftMouseDragged)
         }
         localMoveMonitor = NSEvent.addLocalMonitorForEvents(matching: moveMask) { [weak self] event in
@@ -54,7 +62,7 @@ final class PointerMonitor {
             return event
         }
         // 滚动事件本地和全局都监听：面板窗口不抢焦点，滚动事件不一定派发给本应用。
-        // 本地事件原样放行，模块里的滚动视图照常工作；翻页由协调器按指针位置自己判断。
+        // 原样转发本地滚动事件给模块，协调器根据指针位置判断翻页。
         localScrollMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
             self?.onScroll(event)
             return event

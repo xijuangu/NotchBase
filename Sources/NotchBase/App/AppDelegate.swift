@@ -18,7 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if !pendingFiles.isEmpty {
                 let alert = NSAlert()
                 alert.messageText = "另一份 NotchBase 已在运行"
-                alert.informativeText = "请在运行中的应用里打开「设置 → 模块与页面 → 导入」，选择共享模块。"
+                alert.informativeText = "请在已打开的 NotchBase 中选择「设置 → 模块与页面 → 导入…」。"
                 alert.runModal()
             }
             NSApp.terminate(nil)
@@ -36,7 +36,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    // 访达可能在 didFinishLaunching 之前送达。始终先预览，不在启动阶段自动安装。
+    // 访达可能在 didFinishLaunching 之前送达。保留文件地址，启动后交给预览窗口。
     func application(_ application: NSApplication, open urls: [URL]) {
         guard let environment else {
             pendingFiles = Array((pendingFiles + urls).prefix(2))

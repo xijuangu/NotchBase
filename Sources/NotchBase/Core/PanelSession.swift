@@ -22,7 +22,12 @@ final class PanelSession: ObservableObject {
 
     var performAction: @MainActor (String, String) -> Bool = { _, _ in false }
 
-    @Published var isPinned = false
+    /// 在预览期间主动点击图钉，接下来就由用户接管面板。
+    @Published var isPinned = false {
+        didSet { if isPinned != oldValue && isPreviewing { isPreviewing = false } }
+    }
+    @Published var isPreviewing = false
+    var staysOpen: Bool { isPinned || isPreviewing }
     @Published var contentLimit: CGFloat = 340
     @Published var isExporting = false
     struct DropPrompt: Equatable {

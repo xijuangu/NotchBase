@@ -88,6 +88,35 @@ final class PanelTransitionQueue<Screen: AnyObject> {
     }
 }
 
+/// 面板从指针下方缩走时，允许静止或向新边缘移回。只影响收起，不扩大窗口命中区域。
+struct PanelPointerReturn {
+    private var anchor: CGPoint?
+    var isActive: Bool { anchor != nil }
+
+    mutating func resized(from previous: CGRect, to current: CGRect, at point: CGPoint) {
+        if current.contains(point) { cancel() }
+        else if previous.contains(point), point.y < current.minY,
+                current.minX <= point.x, point.x < current.maxX {
+            anchor = point
+        }
+    }
+
+    mutating func holding(at point: CGPoint, in bounds: CGRect) -> Bool {
+        guard let anchor else { return false }
+        // AppKit 的屏幕坐标向上为正。相对最近的回移位置累计位移，避免慢慢移出时一直不收起。
+        guard point.y < bounds.minY, point.y >= anchor.y - 6,
+              point.x >= bounds.minX, point.x < bounds.maxX,
+              abs(point.x - anchor.x) <= 12 + max(0, point.y - anchor.y) * 2 else {
+            cancel()
+            return false
+        }
+        if point.y > anchor.y { self.anchor = point }
+        return true
+    }
+
+    mutating func cancel() { anchor = nil }
+}
+
 /// 横扫翻页。忽略动量事件，避免停顿后的惯性滚动或换屏时重复翻页。
 struct PageSwipe {
     private var deltaX: CGFloat = 0
