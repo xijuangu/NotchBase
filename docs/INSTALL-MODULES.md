@@ -13,7 +13,7 @@
 
 ## 先试一张世界时钟
 
-1. 解压[标准版 ZIP](https://github.com/xijuangu/NotchBase/releases/tag/v1.7.0)，在 `NotchBase.app` 旁找到 `SharedCards` 文件夹。也可以打开 [WorldClock.notchmodule](../Examples/SharedCards/WorldClock.notchmodule)，点 GitHub 的 **Download raw file**。
+1. 解压[标准版 ZIP](https://github.com/xijuangu/NotchBase/releases/download/v1.9.3/NotchBase-v1.9.3-macOS-arm64-adhoc.zip)，在 `NotchBase.app` 旁找到 `SharedCards` 文件夹。也可以打开 [WorldClock.notchmodule](../Examples/SharedCards/WorldClock.notchmodule)，点 GitHub 的 **Download raw file**。
 2. 双击 `WorldClock.notchmodule`，或把文件拖到**设置里的模块列表**。拖到屏幕顶部会把文件放进「文件中转」。
 3. 核对名称、署名、版本和三行内容。点「安装并启用」，再点「查看卡片」，就能看到上海、伦敦和纽约的时间。
 4. 回到「模块与页面」，点卡片旁的页码换页，点「…」调整顺序。

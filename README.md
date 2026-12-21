@@ -6,13 +6,13 @@
 
 NotchBase 是一个高性能、可自定义的 macOS 刘海面板。你可以把常用卡片排在一起，移除用不到的模块，也可以导入朋友分享的卡片。没有刘海的 Mac 和外接显示器也能用。
 
-[**下载 v1.7.0 标准版**](https://github.com/xijuangu/NotchBase/releases/download/v1.7.0/NotchBase-v1.7.0-macOS-arm64-adhoc.zip) · [SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v1.7.0/NotchBase-v1.7.0-macOS-arm64-adhoc.zip.sha256) · [下载版使用指南](https://github.com/xijuangu/NotchBase/blob/v1.7.0/docs/USAGE.md) · [安装共享模块](docs/INSTALL-MODULES.md)
+[**下载 v1.9.3 标准版**](https://github.com/xijuangu/NotchBase/releases/download/v1.9.3/NotchBase-v1.9.3-macOS-arm64-adhoc.zip) · [SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v1.9.3/NotchBase-v1.9.3-macOS-arm64-adhoc.zip.sha256) · [使用指南](docs/USAGE.md) · [安装共享模块](docs/INSTALL-MODULES.md)
 
 下载版适用于 macOS 14 及以上的 Apple Silicon Mac，采用临时签名，未经 Apple 公证。[安装与校验](docs/USAGE.md#安装与升级)
 
 ## 三页，六张卡片
 
-以下是 **1.9.3 源码版** 的初始布局。想体验这三页和退出恢复，可以[在 Mac 上从源码构建](#安装与构建)。v1.7.0 下载版首次打开时显示 CPU 与内存、文件中转两张卡片。
+首次打开时，六张卡片分布在三页。你可以按习惯重新排列，或只留下常用的几张。从旧版升级会保留已有布局。
 
 <p align="center">
   <img src="docs/notchbase-default.png" width="32%" align="top" alt="第 1 页显示 CPU 与内存、文件中转和文字暂存">
