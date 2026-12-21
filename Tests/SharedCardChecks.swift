@@ -34,6 +34,9 @@ struct SharedCardChecks {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .prettyPrinted]
         let card = make(rows)
+        let fixture = try Data(contentsOf: URL(fileURLWithPath: "Tests/Contracts/MacExport.notchmodule"))
+        let exported = try card.exportedData()
+        precondition(exported == fixture, "macOS 导出格式变化，请复查 Windows 兼容样例")
         let data = try encoder.encode(card)
         let parsed = try SharedCard.parse(data)
         precondition(parsed == card && parsed.moduleID == "shared.org.example.card-1")

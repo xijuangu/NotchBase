@@ -29,6 +29,13 @@ foreach (var file in new[] { "WorldClock", "Markdown", "NotchBase" })
     var exported = CardFile.Encode(card);
     Check(CardFile.Parse(exported).Items.SequenceEqual(card.Items), $"reopened {file}");
 }
+var fromMac = CardFile.Read(Path.GetFullPath("Tests/Contracts/MacExport.notchmodule"));
+Check(fromMac.Id == "org.example.card-1" && fromMac.Title == "我的卡片" && fromMac.Author == "作者" &&
+      fromMac.Items.SequenceEqual([
+          new CardItem("clock", "上海", "Asia/Shanghai"),
+          new CardItem("link", "文档", "https://docs.example.org/doc/%E6%96%87?a=1#read"),
+          new CardItem("copy", "引文", "\t引号 \"，冒号 :，反斜杠 \\，括号 [},]\n第二行 ☕")
+      ]), "open Swift export with clock, escaped text and HTTPS link");
 var profile = new Workspace(new Preferences());
 Check(profile.OnPage(0).Select(m => m.Id).SequenceEqual(["system-monitor", "file-shelf", "text-shelf"]), "first page");
 Check(profile.OnPage(1).Select(m => m.Id).SequenceEqual(["focus-timer", "quick-access"]), "second page");

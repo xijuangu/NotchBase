@@ -13,7 +13,7 @@ struct WindowsExportChecks {
             .init(kind: .copy, title: "会议准备", value: String(repeating: "\t- 事项\n", count: 35) + "最后一行 ☕"),
             .init(kind: .link, title: "手册", value: "https://docs.example.org/doc/%E6%96%87?a=1#read")
         ])
-        let exported = try JSONEncoder().encode(card)
+        let exported = try card.exportedData()
         let restored = try SharedCard.parse(exported)
         precondition(card == restored)
         print("Windows 导出 → macOS 读取与再次导出通过")

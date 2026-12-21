@@ -108,9 +108,7 @@ struct SharedCardReview: View {
         panel.prompt = "导出"
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
-            let encoder = JSONEncoder()
-            encoder.outputFormatting = [.sortedKeys, .prettyPrinted, .withoutEscapingSlashes]
-            try encoder.encode(card).write(to: url, options: .atomic)
+            try card.exportedData().write(to: url, options: .atomic)
         } catch { exportError = error.localizedDescription }
     }
 }

@@ -1,0 +1,24 @@
+{
+  "author" : "作者",
+  "format" : 1,
+  "id" : "org.example.card-1",
+  "items" : [
+    {
+      "kind" : "clock",
+      "title" : "上海",
+      "value" : "Asia/Shanghai"
+    },
+    {
+      "kind" : "link",
+      "title" : "文档",
+      "value" : "https://docs.example.org/doc/%E6%96%87?a=1#read"
+    },
+    {
+      "kind" : "copy",
+      "title" : "引文",
+      "value" : "\t引号 \"，冒号 :，反斜杠 \\，括号 [},]\n第二行 ☕"
+    }
+  ],
+  "title" : "我的卡片",
+  "version" : 1
+}

@@ -21,6 +21,12 @@ struct SharedCard: Codable, Equatable, Sendable {
 
     private static let maximumBytes = 16 * 1024
 
+    func exportedData() throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .prettyPrinted, .withoutEscapingSlashes]
+        return try encoder.encode(self)
+    }
+
     private struct Invalid: LocalizedError {
         let message: String
         init(_ message: String) { self.message = message }
