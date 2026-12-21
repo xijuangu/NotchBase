@@ -61,6 +61,14 @@ internal static class OverlayChecks
         var panel = host.Panel;
         var surface = panel.Surface;
         var single = surface.RenderSize;
+        static int Percentages(DependencyObject view)
+        {
+            if (view is TextBlock label) return label.Text.EndsWith('%') ? 1 : 0;
+            int count = 0;
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(view); i++)
+                count += Percentages(VisualTreeHelper.GetChild(view, i));
+            return count;
+        }
         var clock = host.Workspace.Cards.Single(c => c.Value.Id == "dev.notchbase.worldclock").Key;
         void Pick(params string[] ids)
         {
@@ -88,6 +96,8 @@ internal static class OverlayChecks
                 left.TranslatePoint(new Point(left.ActualWidth, 0), surface).X <= right.TranslatePoint(new Point(), surface).X + .1 &&
                 surface.ActualWidth > single.Width && surface.ActualHeight == single.Height,
             "two compact modules have separate buttons and share one row");
+        PumpFor(850);
+        Require(Percentages(left!) == 2, "changing from one to two items keeps the CPU warm-up sample");
         snapshot(surface, "compact-dual.png");
         Visit("查看CPU 与内存", 0);
         Visit("查看专注计时", 1);

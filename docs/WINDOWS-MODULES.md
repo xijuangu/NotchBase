@@ -66,6 +66,8 @@ if ($?) { .\build\windows\personal\NotchBase.exe }
 
 ## 生命周期与设置
 
+用户可以把已启用的个人模块放在[常驻灵动岛](WINDOWS.md#自定义常驻灵动岛)。收起时，宿主用 `NotchModule` 中的标题和图标显示入口。点击入口会展开对应页面，宿主在显示卡片时调用 `CreateView`。
+
 [SDK 接口](../windows/SDK/Module.cs)由宿主在 UI 线程调用。构造函数仅初始化状态，后台任务从激活时开始。需要持续刷新的内容，可使用 WPF 视图的 `Loaded` 和 `Unloaded` 控制订阅。
 
 | 时机 | 模块入口 | 建议做法 |

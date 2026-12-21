@@ -26,6 +26,8 @@ internal sealed partial class IslandWindow
     private Action<Usage>? showUsage;
     private Usage? usage;
     private long lastSample;
+    // CPU needs a second read even if the island is rearranged after the first.
+    private int SampleInterval => usage?.Cpu == null ? 600 : Options.SampleSeconds * 1000;
     private bool detailed;
 
     private FrameworkElement BuildModule(string id) => id switch
@@ -64,11 +66,11 @@ internal sealed partial class IslandWindow
             sampler.Suspend();
             usage = null;
         }
-        else if (usage == null || Native.Now - lastSample >= Options.SampleSeconds * 1000) Sample();
+        else if (usage == null || Native.Now - lastSample >= SampleInterval) Sample();
         else
         {
             showUsage(usage);
-            samples.Interval = TimeSpan.FromMilliseconds(Math.Max(100, Options.SampleSeconds * 1000 - (Native.Now - lastSample)));
+            samples.Interval = TimeSpan.FromMilliseconds(Math.Max(100, SampleInterval - (Native.Now - lastSample)));
             samples.Start();
         }
         if (timeLabels.Count > 0 || updateTimer != null) UpdateClocks();
@@ -106,7 +108,7 @@ internal sealed partial class IslandWindow
         lastSample = Native.Now;
         usage = sampler.Read(detailed);
         showUsage(usage);
-        samples.Interval = TimeSpan.FromMilliseconds(usage.Cpu == null ? 600 : Options.SampleSeconds * 1000);
+        samples.Interval = TimeSpan.FromMilliseconds(SampleInterval);
         samples.Start();
     }
 
@@ -171,7 +173,8 @@ internal sealed partial class IslandWindow
         {
             // Personal modules and shared actions get a launcher. The island
             // never constructs the full page or displays a saved text payload.
-            var count = id == Workspace.Links ? Caption(Options.Shortcuts.Count.ToString(), 11, Soft) : null;
+            var count = id == Workspace.Links && Options.Shortcuts.Count > 0
+                ? Caption(Options.Shortcuts.Count.ToString(), 11, Soft).Gap(4) : null;
             content.Children.Add(Line(Caption(info?.Title ?? "NotchBase", 12, Ink, true),
                 Glyph(info?.Icon ?? "\uE8A9", 13, Accent).Gap(0, 0, 6), count));
         }
