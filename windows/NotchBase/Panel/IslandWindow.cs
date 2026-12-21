@@ -253,9 +253,9 @@ internal sealed partial class IslandWindow : Window, IDisposable
         if (host.Busy)
         {
             pointer.Stop();
-            StopUpdates();
+            BeginRender();
             closing = null;
-            Surface.Clip = null;
+            ClearView();
             if (IsVisible) Hide();
             return;
         }
@@ -280,11 +280,10 @@ internal sealed partial class IslandWindow : Window, IDisposable
             if (!dock)
             {
                 EndRender();
-                if (IsVisible && closing == null)
-                {
-                    wasExpanded = false;
+                // A settings change can turn off the island while it is docking.
+                // Let an ordinary hide finish, but supersede a pending dock.
+                if (IsVisible && (closing == null || Surface.IsHitTestVisible || !Motion))
                     ReleaseView(closing = new object());
-                }
                 return;
             }
         }
@@ -422,10 +421,9 @@ internal sealed partial class IslandWindow : Window, IDisposable
         }
     }
 
-    private void ReleaseView(object transition)
+    private void ClearView()
     {
-        if (disposed || closing != transition) return;
-        // Submit an empty surface before hiding the reusable layered window.
+        wasExpanded = false;
         Surface.IsHitTestVisible = false;
         Surface.Clip = null;
         Surface.Opacity = 0;
@@ -433,6 +431,13 @@ internal sealed partial class IslandWindow : Window, IDisposable
         layer.Children.Clear();
         scroller = null;
         brand = null;
+    }
+
+    private void ReleaseView(object transition)
+    {
+        if (disposed || closing != transition) return;
+        // Submit an empty surface before hiding the reusable layered window.
+        ClearView();
         Dispatcher.InvokeAsync(() =>
         {
             if (disposed || closing != transition) return;

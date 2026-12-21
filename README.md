@@ -17,7 +17,7 @@ NotchBase 是一款高性能、可自定义的 macOS 和 Windows 顶部面板。
 
 <p align="center">
   <img src="docs/notchbase-modules.png" width="46%" align="top" alt="Mac 上的专注计时和常用入口，图中为示例项目和应用">
-  <img src="docs/windows-modules.png" width="46%" align="top" alt="Windows 上的专注计时和常用入口">
+  <img src="docs/windows-modules.png" width="46%" align="top" alt="Windows 的 CPU 与内存、专注计时和常用入口">
 </p>
 <p align="center"><sub>左图为 macOS 的第二页，右图为 Windows 面板。</sub></p>
 

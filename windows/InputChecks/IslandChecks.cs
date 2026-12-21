@@ -18,7 +18,7 @@ internal static class IslandChecks
         var settings = Path.Combine(profile, "settings.json");
         Directory.CreateDirectory(profile);
         using (var input = new StreamWriter(new FileStream(settings, FileMode.CreateNew, FileAccess.Write)))
-            input.Write("""{"Island":true,"Hover":true,"OpenDelay":180,"CloseDelay":250}""");
+            input.Write("""{"Island":true,"IslandOpacity":60,"Hover":true,"OpenDelay":180,"CloseDelay":250}""");
         using var host = new Process { StartInfo = new ProcessStartInfo(exe, "--startup") { UseShellExecute = false } };
         bool started = false;
         try
@@ -54,6 +54,28 @@ internal static class IslandChecks
                 Console.WriteLine($"PASS compact timer press ({hold} ms) opened the timer page");
             }
             Require(returned, "fullscreen exit restored the island without hovering or switching monitors");
+
+            // 60% is the midpoint of the 20–100 slider. Drag the real thumb
+            // past the left edge to reach its minimum at any desktop scale.
+            Click("设置");
+            Click("面板与交互");
+            var thumb = FindControl(host.Id, "常驻灵动岛不透明度");
+            pointer.Press(thumb);
+            try
+            {
+                pointer.Slide(thumb, new Point(thumb.X - 200, thumb.Y));
+                FindControl(host.Id, "20%");
+                Require(SavedOpacity() == 60, "opacity previews during the drag without writing settings");
+            }
+            finally { pointer.Release(); }
+            Require(SpinWait.SpinUntil(() => SavedOpacity() == 20, 3000),
+                "opacity is committed on mouse release");
+
+            int SavedOpacity()
+            {
+                using var doc = ReadSettings(settings);
+                return doc.RootElement.GetProperty("IslandOpacity").GetInt32();
+            }
 
             void Click(string label)
             {

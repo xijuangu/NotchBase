@@ -4,7 +4,7 @@
 
 把最常用的项目文件夹加到屏幕顶部。在「常用入口」点「添加」，选好文件夹，下次就能一键打开。旁边的「…」还可以直接在这个目录启动终端。
 
-<p align="center"><img src="windows-modules.png" width="412" alt="Windows 专注计时和常用入口"></p>
+<p align="center"><img src="windows-modules.png" width="412" alt="Windows 默认面板显示 CPU 与内存、专注计时和常用入口"></p>
 
 ## 安装与升级
 
@@ -46,6 +46,13 @@ $expected = ((Get-Content -LiteralPath "$file.sha256" -Raw) -split '\s+')[0]
   &nbsp;&nbsp;&nbsp;
   <img src="windows-compact-timer.png" width="150" alt="计时开始后显示剩余时长">
 </p>
+
+<details>
+<summary>查看常驻灵动岛和不透明度设置</summary>
+
+<img src="windows-interaction.png" width="750" alt="常驻灵动岛开关及不透明度滑块，当前为 80%">
+
+</details>
 
 ## 三个随附模块
 

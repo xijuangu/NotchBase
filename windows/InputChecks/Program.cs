@@ -174,7 +174,7 @@ internal static class Program
     }
 
     // Polling can overlap a commit. Let the app atomically replace its previous settings.
-    private static JsonDocument ReadSettings(string path)
+    internal static JsonDocument ReadSettings(string path)
     {
         using var file = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         return JsonDocument.Parse(file);

@@ -98,7 +98,7 @@ internal static class OverlayChecks
                 FindButton(surface, "开始") != null, "a cancelled close cannot remove the new page");
 
         panel.Collapse();
-        PumpFor(450);
+        CheckClosingFrames(surface, "hide");
         Require(!panel.IsVisible && layer.Children.Count == 0 && surface.Opacity == 0 && surface.Clip == null,
             "hide finishes transparent with no retained page");
 
@@ -123,7 +123,7 @@ internal static class OverlayChecks
         Require(surface.Clip is RectangleGeometry { HasAnimatedProperties: true }, "return to island uses the same curve");
         options.IslandOpacity = 25;
         panel.PreviewIslandOpacity();
-        PumpFor(450);
+        CheckClosingFrames(surface, "dock");
         Require(panel.IsVisible && surface.RenderSize == compact && layer.Children.Count == 1 &&
                 surface.IsHitTestVisible && surface.Clip == null && surface.Opacity == .25,
             "dock uses current opacity and releases old views");
@@ -139,12 +139,42 @@ internal static class OverlayChecks
         Pump();
         Require(surface.Clip == null && surface.Opacity == .25 && surface.RenderSize == compact,
             "reduced motion docks immediately");
-        options.Island = false;
-        options.IslandOpacity = 80;
-        panel.Refresh();
+        panel.Open(1);
         Pump();
-        Require(!panel.IsVisible && surface.Opacity == 0 && layer.Children.Count == 0, "leaving island releases content");
+        options.ReduceMotion = false;
+        panel.Collapse();
+        options.Island = false;
+        panel.Refresh();
+        PumpFor(400);
+        Require(!panel.IsVisible && surface.Opacity == 0 && layer.Children.Count == 0 &&
+                !panel.SamplingActive, "disabling the island mid-close wins over the pending dock");
+        options.ReduceMotion = true;
+        options.IslandOpacity = 80;
         Console.WriteLine("PASS animated close, interrupted dock, live compact opacity and reduced motion");
+    }
+
+    private static void CheckClosingFrames(Border surface, string name)
+    {
+        var initial = surface.RenderSize;
+        double height = initial.Height, width = initial.Width;
+        bool centered = true, shrinking = true, stableLayout = true;
+        int steps = 0;
+        void Sample(object? sender, EventArgs args)
+        {
+            if (surface.Clip is not RectangleGeometry mask) return;
+            var frame = mask.Rect;
+            centered &= Math.Abs(frame.Left * 2 + frame.Width - initial.Width) < .01 && frame.Top <= 0;
+            shrinking &= frame.Width <= width + .01 && frame.Bottom <= height + .01;
+            stableLayout &= surface.RenderSize == initial;
+            if (frame.Bottom < height - .01 && frame.Bottom > 32) steps++;
+            (width, height) = (frame.Width, frame.Bottom);
+        }
+
+        CompositionTarget.Rendering += Sample;
+        try { PumpFor(450); }
+        finally { CompositionTarget.Rendering -= Sample; }
+        Console.WriteLine($"CLOSE {name}: {steps} intermediate sizes, centered={centered}, monotone={shrinking}, stable layout={stableLayout}");
+        Require(steps > 0 && centered && shrinking && stableLayout, name + " shrinks from the top center without layout jumps");
     }
 
     public static void PageFooters(DesktopHost host)
