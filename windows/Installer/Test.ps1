@@ -1,4 +1,5 @@
 #requires -Version 7.2
+param([switch] $FromFirstRelease)
 # Use only a fresh GitHub-hosted Windows VM. Never exercise the real user's registry or workspace.
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -68,8 +69,36 @@ $checksum = (Get-FileHash $package -Algorithm SHA256).Hash.ToLowerInvariant()
 Confirm-Result ((Get-Content "$package.sha256" -Raw).Trim() -ceq "$checksum  $base") 'published SHA-256'
 
 New-Item -Path $extension -Value 'Example.OtherApp' | Out-Null
+# Test upgrade from the original public installer on release builds. Keep the old
+# executable outside the artifact directory and verify its bytes before launching it.
+if ($FromFirstRelease) {
+    $previous = Join-Path $testDir 'NotchBase-v2.0.0-Windows-x64-Setup.exe'
+    $url = 'https://github.com/xijuangu/NotchBase/releases/download/v2.0.0/NotchBase-v2.0.0-Windows-x64-Setup.exe'
+    Invoke-WebRequest -Uri $url -OutFile $previous -MaximumRetryCount 3 -RetryIntervalSec 3 -TimeoutSec 90
+    Confirm-Result ((Get-FileHash $previous).Hash -eq '7b57175f34f1cebaa638ca6be48e21a517a4fba77b764164c379961341c4112c') 'v2.0.0 release SHA-256'
+    Invoke-Installer $previous 'install-v2.0.0'
+    Confirm-Result ((Get-ItemPropertyValue $uninstall DisplayVersion) -eq '2.0.0') 'original installation'
+    New-Item -ItemType Directory -Force $profileDir | Out-Null
+    $legacy = (Join-Path $testDir '旧记录').PadRight(256,'a') + '.txt'
+    [IO.File]::WriteAllText($legacy, 'different contents')
+    [IO.File]::WriteAllText($legacy + '-original.txt', 'original contents')
+    $previousData = @{
+        'settings.json' = '{"Schema":1,"Pages":4,"RememberPage":true,"LastPage":1,"RestoreFiles":true,"RestoreText":false,"FileFolders":false}'
+        'file-shelf.json' = ConvertTo-Json -InputObject @($legacy)
+    }
+    foreach ($record in $previousData.GetEnumerator()) {
+        [IO.File]::WriteAllText((Join-Path $profileDir $record.Key), $record.Value)
+    }
+}
 Invoke-Installer $package 'install'
 Confirm-Installation
+if ($FromFirstRelease) {
+    foreach ($record in $previousData.GetEnumerator()) {
+        Confirm-Result ([IO.File]::ReadAllText((Join-Path $profileDir $record.Key)) -ceq $record.Value) "upgrade from 2.0.0 preserves $($record.Key)"
+    }
+    Confirm-Result ([IO.File]::ReadAllText($legacy) -ceq 'different contents' -and
+        [IO.File]::ReadAllText($legacy + '-original.txt') -ceq 'original contents') 'upgrade preserves both originals'
+}
 
 # Start the actual installed binary and forward a path with spaces and Chinese characters.
 $sharedFile = Join-Path $testDir '世界时钟 1.notchmodule'

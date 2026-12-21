@@ -87,7 +87,9 @@ jobs:
       - name: Test install, handoff, upgrade and uninstall
         timeout-minutes: 5
         if: ${{ !cancelled() && hashFiles('build/release/*-Setup.exe') != '' }}
-        run: ./windows/Installer/Test.ps1
+        run: |
+          $release = $env:GITHUB_REF -like 'refs/heads/release/*' -or $env:GITHUB_REF -like 'refs/tags/v*'
+          ./windows/Installer/Test.ps1 -FromFirstRelease:$release
       - name: Test native file and text drag across applications
         if: ${{ !cancelled() && hashFiles('build/windows/publish/NotchBase.exe') != '' }}
         timeout-minutes: 4

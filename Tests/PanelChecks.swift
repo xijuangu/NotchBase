@@ -242,10 +242,15 @@ struct PanelChecks {
         precondition(abs(host.fittingSize.height - height) < 1)
         let start = ContinuousClock.now
         controller.hide()
-        try? await Task.sleep(for: .milliseconds(550))
+        precondition(window.ignoresMouseEvents, "收起时应立即交还鼠标事件")
+        // 先检查同步穿透，再等待主线程实际回收窗口。繁忙桌面上多个定时器可能同时就绪。
+        while (controller.mode != .hidden || window.isVisible) && start.duration(to: .now) < .milliseconds(1500) {
+            try? await Task.sleep(for: .milliseconds(16))
+        }
         let elapsed = start.duration(to: .now)
         precondition(controller.mode == .hidden && !window.isVisible,
                      "未完成回收，耗时 \(elapsed)，模式 \(controller.mode)，可见 \(window.isVisible)")
+        print("窗口回收通过 · 立即穿透，窗口关闭与状态同步耗时 \(elapsed)")
 
         // 若每个请求都等完库的 400 ms 固定等待，最后一次收起会明显滞后。
         for _ in 0..<2 {
