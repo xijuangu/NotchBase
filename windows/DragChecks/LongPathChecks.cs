@@ -30,12 +30,19 @@ internal static class LongPathChecks
         {
             File.WriteAllText(settings, """{"ConsumeFiles":true}""");
             pointer.Move(source);
-            RunApp(_ =>
+            RunApp(app =>
             {
                 DragIn(pointer, fixture, source, target, "WinForms long paths", fixture.FilesSent);
                 var paths = JsonSerializer.Deserialize<string[]>(File.ReadAllBytes(shelf))!;
                 Console.WriteLine("Stored path lengths: " + string.Join(", ", paths.Select(p => p.Length)));
                 Require(paths.SequenceEqual(temp.Files), "full batch persisted, including the 275-character original, not its existing 260-character prefix");
+                pointer.Move(source);
+                Thread.Sleep(800);
+                var before = File.ReadAllBytes(shelf);
+                DragIn(pointer, fixture, source, target, "unreadable FileDrop", fixture.UnavailableSent, DragDropEffects.None);
+                FindControl(app.Id, "读取失败，请用＋");
+                Require(before.SequenceEqual(File.ReadAllBytes(shelf)) && !File.Exists(Path.Combine(profile, "text-shelf.json")),
+                    "failure leaves the previous batch intact, no text fallback, and offers a visible retry");
             });
             pointer.Move(source);
             RunApp(app =>
@@ -62,6 +69,7 @@ internal static class LongPathChecks
         {
             File.Delete(settings);
             File.Delete(shelf);
+            File.Delete(Path.Combine(profile, "text-shelf.json"));
         }
 
         void RunApp(Action<Process> test)

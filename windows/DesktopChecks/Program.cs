@@ -22,6 +22,7 @@ internal static class Program
         try
         {
             PersistenceChecks.Run(Path.Combine(folder, "persistence"));
+            DropChecks.Run();
             var disk = new StateStore(folder);
             using var host = new DesktopHost(disk, testing: true);
             host.Workspace.Settings.ReduceMotion = true;
@@ -121,6 +122,7 @@ internal static class Program
             var clean = new StateStore(Path.Combine(folder, "clean"));
             using var settingsHost = new DesktopHost(clean, testing: true);
             SettingsChecks.Run(settingsHost, Snapshot);
+            SettingsChecks.PreviewFromSamePosition(settingsHost);
             CardChecks.Run(Snapshot);
             EditorChecks.Run(Snapshot);
             Console.WriteLine("PASS WPF panel, settings and snapshots");

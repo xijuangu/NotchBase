@@ -23,5 +23,6 @@ public interface ISettingsHost
     bool HasCustomSettings(string id);
     void Configure(string id);
     void Guard(Action work);
+    void Alert(string message);
     bool Ask(string title, string details);
 }

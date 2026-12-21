@@ -206,8 +206,8 @@ public sealed partial class SettingsWindow : Window
         }
         catch (InvalidDataException)
         {
-            Dispatcher.InvokeAsync(() => host.Guard(() =>
-                throw new InvalidDataException("请拖入一份 .notchmodule 文件，也可以点「导入…」选择原文件。")));
+            Dispatcher.InvokeAsync(() =>
+                host.Alert("请拖入一份 .notchmodule 文件，也可以点「导入…」选择原文件。"));
         }
     }
 

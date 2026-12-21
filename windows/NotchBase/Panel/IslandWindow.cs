@@ -373,8 +373,10 @@ internal sealed partial class IslandWindow : Window, IDisposable
             window.PreviewButton is { } button && Native.Bounds(window) is { } bounds)
         {
             int width = (int)Math.Ceiling(Wide * current.Scale);
+            // Opening starts at 16 DIP. Reserve the final footprint immediately.
+            var height = (double)Surface.GetAnimationBaseValue(HeightProperty);
             var regular = new RectPx(center - width / 2, current.Work.Top, width,
-                (int)Math.Ceiling(Surface.Height * current.Scale));
+                (int)Math.Ceiling(Math.Max(height, Surface.ActualHeight) * current.Scale));
             var position = PreviewLayout.Place(current.Work, regular, bounds, button, VisualTreeHelper.GetDpi(window).DpiScaleX);
             center = position.Left + position.Width / 2;
             scale = (double)position.Width / width;

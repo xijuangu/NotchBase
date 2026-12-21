@@ -89,14 +89,15 @@ internal static class Program
             var target = pointer.Top;
             var shelf = Path.Combine(profile, "file-shelf.json");
 
-            DragIn(pointer, fixture, source, target, "file", fixture.FilesSent);
+            int[] prompt = [];
+            DragIn(pointer, fixture, source, target, "file", fixture.FilesSent,
+                beforeRelease: () => prompt = IslandChecks.PromptPixels(target));
             Require(SpinWait.SpinUntil(() => File.Exists(shelf), 5000), "drop reached the file shelf");
             VerifyShelf(shelf, files);
 
             pointer.Move(source);
             Thread.Sleep(1200);
-            pointer.Move(target);
-            Thread.Sleep(1000);
+            bool cleanOpen = IslandChecks.ObserveReopen(pointer, prompt);
             var item = FindControl(host.Id, Path.GetFileName(files[0]), "FileShelfItem-0");
             pointer.Slide(target, item);
             pointer.Press(item);
@@ -127,6 +128,7 @@ internal static class Program
             Require(saved is [sample], "text shelf preserved Chinese, CRLF, tabs and spaces exactly");
             VerifyShelf(shelf, files);
             Require(files.All(f => File.ReadAllText(f) == Path.GetFileName(f)) && !host.HasExited, "originals intact and host running");
+            Require(cleanOpen, "normal hover never replays the previous file drop prompt");
         }
         finally
         {
@@ -141,7 +143,8 @@ internal static class Program
     }
 
     internal static void DragIn(Pointer pointer, DropFixture fixture, Point source, Point destination,
-        string format, Task<DragDropEffects> sent, DragDropEffects expected = DragDropEffects.Copy)
+        string format, Task<DragDropEffects> sent, DragDropEffects expected = DragDropEffects.Copy,
+        Action? beforeRelease = null)
     {
         pointer.Press(source);
         try
@@ -154,6 +157,7 @@ internal static class Program
                 Thread.Sleep(105);
                 pointer.Move(new Point(destination.X + i % 2, destination.Y));
             }
+            beforeRelease?.Invoke();
         }
         finally { pointer.Release(); }
         var effect = sent.WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();

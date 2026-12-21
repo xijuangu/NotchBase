@@ -16,12 +16,14 @@ internal sealed class DropFixture : IDisposable
     private readonly TaskCompletionSource<Point> location = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource<DragDropEffects> filesSent = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource<DragDropEffects> textSent = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource<DragDropEffects> failedDrop = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource<string[]> received = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly Thread ui;
     private Dispatcher? dispatcher;
     public Task<Point> Location => location.Task;
     public Task<DragDropEffects> FilesSent => filesSent.Task;
     public Task<DragDropEffects> TextSent => textSent.Task;
+    public Task<DragDropEffects> UnavailableSent => failedDrop.Task;
     public Task<string[]> Received => received.Task;
     public SemaphoreSlim Started { get; } = new(0, 1);
 
@@ -64,6 +66,14 @@ internal sealed class DropFixture : IDisposable
             {
                 e.Handled = true;
                 bool sendText = filesSent.Task.IsCompleted;
+                if (useForms && sendText)
+                {
+                    var unavailable = new UnavailableFiles(files);
+                    Started.Release();
+                    try { failedDrop.TrySetResult(unavailable.Send()); }
+                    catch (Exception ex) { failedDrop.TrySetException(ex); }
+                    return;
+                }
                 if (useForms && !sendText)
                 {
                     using var sender = new Forms.Control();

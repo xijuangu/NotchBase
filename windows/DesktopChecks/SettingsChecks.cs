@@ -13,6 +13,45 @@ namespace NotchBase.Desktop;
 
 internal static class SettingsChecks
 {
+    public static void PreviewFromSamePosition(DesktopHost host)
+    {
+        host.Start(false);
+        host.OpenSettings();
+        var window = host.VisibleSettings ?? throw new InvalidOperationException("No settings window");
+        try
+        {
+            var area = SystemParameters.WorkArea;
+            window.Width = window.MinWidth;
+            window.Top = area.Top + 20;
+            Settle(window);
+            var surface = (FrameworkElement)window.Content;
+            static Rect Bounds(FrameworkElement element) => new(element.PointToScreen(new Point()),
+                element.PointToScreen(new Point(element.ActualWidth, element.ActualHeight)));
+
+            foreach (var id in new[] { "PreviewPage1", "PageTitle1", "PreviewPanel" })
+            {
+                var start = Control<Button>(surface, id);
+                var center = start.TranslatePoint(new Point(start.ActualWidth / 2, 0), window);
+                window.Left = Math.Clamp(area.Left + area.Width / 2 - center.X,
+                    area.Left, Math.Max(area.Left, area.Right - window.Width));
+                Settle(window);
+                var click = start.PointToScreen(new Point(start.ActualWidth / 2, start.ActualHeight / 2));
+                Click(start);
+                Settle(window);
+                var panel = Bounds(host.Panel.Surface);
+                var end = Control<Button>(surface, id);
+                Require(host.PreviewPage == 0 && panel.Width > 0 && panel.Height > 0 &&
+                    !panel.Contains(click) && Bounds(end).Contains(click), "second click remains reachable " + id);
+                Require(!panel.IntersectsWith(Bounds(Control<Button>(surface, "PreviewPanel"))),
+                    "global end preview remains visible");
+                Click(end);
+                Settle(window);
+                Require(host.PreviewPage == null && !host.Panel.IsVisible, "preview ended " + id);
+            }
+        }
+        finally { window.Close(); }
+    }
+
     // Real WPF windows and controls, with new in-memory preferences for every run.
     public static void Run(ISettingsHost host, Action<FrameworkElement, string> snapshot)
     {
@@ -200,6 +239,7 @@ internal static class SettingsChecks
         public string? Configured { get; private set; }
         public void Configure(string id) => Configured = id;
         public void Guard(Action work) => work();
+        public void Alert(string message) => throw new InvalidOperationException(message);
         public bool Ask(string title, string details) => true;
         public void SetRestoration(string id, bool enabled) => throw new NotSupportedException();
         public void ImportCard(string? path) => throw new NotSupportedException();
