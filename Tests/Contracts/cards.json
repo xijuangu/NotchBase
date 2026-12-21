@@ -1,0 +1,127 @@
+[
+  {
+    "name": "mixed",
+    "valid": true,
+    "json": "{\"format\":1,\"id\":\"org.example.meeting\",\"title\":\"协作工具\",\"author\":\"NotchBase\",\"version\":2,\"items\":[{\"kind\":\"clock\",\"title\":\"伦敦\",\"value\":\"Europe/London\"},{\"kind\":\"copy\",\"title\":\"议程\",\"value\":\"议题一\\n\\t- 复盘 ☕\"},{\"kind\":\"link\",\"title\":\"手册\",\"value\":\"https://docs.example.org/doc/%E6%96%87?a=1#read\"}]}"
+  },
+  {
+    "name": "utc",
+    "valid": true,
+    "json": "{\"format\":1,\"id\":\"org.example.meeting\",\"title\":\"协作工具\",\"author\":\"NotchBase\",\"version\":2,\"items\":[{\"kind\":\"clock\",\"title\":\"伦敦\",\"value\":\"UTC\"},{\"kind\":\"copy\",\"title\":\"议程\",\"value\":\"议题一\\n\\t- 复盘 ☕\"},{\"kind\":\"link\",\"title\":\"手册\",\"value\":\"https://docs.example.org/doc/%E6%96%87?a=1#read\"}]}"
+  },
+  {
+    "name": "duplicate",
+    "valid": false,
+    "json": "{\"format\":1,\"format\":1,\"id\":\"org.example.meeting\",\"title\":\"协作工具\",\"author\":\"NotchBase\",\"version\":2,\"items\":[{\"kind\":\"clock\",\"title\":\"伦敦\",\"value\":\"Europe/London\"},{\"kind\":\"copy\",\"title\":\"议程\",\"value\":\"议题一\\n\\t- 复盘 ☕\"},{\"kind\":\"link\",\"title\":\"手册\",\"value\":\"https://docs.example.org/doc/%E6%96%87?a=1#read\"}]}"
+  },
+  {
+    "name": "unknown",
+    "valid": false,
+    "json": "{\"format\":1,\"id\":\"org.example.meeting\",\"title\":\"协作工具\",\"author\":\"NotchBase\",\"version\":2,\"extra\":true,\"items\":[{\"kind\":\"clock\",\"title\":\"伦敦\",\"value\":\"Europe/London\"},{\"kind\":\"copy\",\"title\":\"议程\",\"value\":\"议题一\\n\\t- 复盘 ☕\"},{\"kind\":\"link\",\"title\":\"手册\",\"value\":\"https://docs.example.org/doc/%E6%96%87?a=1#read\"}]}"
+  },
+  {
+    "name": "decimal",
+    "valid": false,
+    "json": "{\"format\":1,\"id\":\"org.example.meeting\",\"title\":\"协作工具\",\"author\":\"NotchBase\",\"version\":2.0,\"items\":[{\"kind\":\"clock\",\"title\":\"伦敦\",\"value\":\"Europe/London\"},{\"kind\":\"copy\",\"title\":\"议程\",\"value\":\"议题一\\n\\t- 复盘 ☕\"},{\"kind\":\"link\",\"title\":\"手册\",\"value\":\"https://docs.example.org/doc/%E6%96%87?a=1#read\"}]}"
+  },
+  {
+    "name": "label",
+    "valid": false,
+    "json": "{\"format\":1,\"id\":\"org.3bad\",\"title\":\"协作工具\",\"author\":\"NotchBase\",\"version\":2,\"items\":[{\"kind\":\"clock\",\"title\":\"伦敦\",\"value\":\"Europe/London\"},{\"kind\":\"copy\",\"title\":\"议程\",\"value\":\"议题一\\n\\t- 复盘 ☕\"},{\"kind\":\"link\",\"title\":\"手册\",\"value\":\"https://docs.example.org/doc/%E6%96%87?a=1#read\"}]}"
+  },
+  {
+    "name": "format",
+    "valid": false,
+    "json": "{\"format\":2,\"id\":\"org.example.meeting\",\"title\":\"协作工具\",\"author\":\"NotchBase\",\"version\":2,\"items\":[{\"kind\":\"clock\",\"title\":\"伦敦\",\"value\":\"Europe/London\"},{\"kind\":\"copy\",\"title\":\"议程\",\"value\":\"议题一\\n\\t- 复盘 ☕\"},{\"kind\":\"link\",\"title\":\"手册\",\"value\":\"https://docs.example.org/doc/%E6%96%87?a=1#read\"}]}"
+  },
+  {
+    "name": "bidi",
+    "valid": false,
+    "json": "{\"format\":1,\"id\":\"org.example.meeting\",\"title\":\"协作\\u202e工具\",\"author\":\"NotchBase\",\"version\":2,\"items\":[{\"kind\":\"clock\",\"title\":\"伦敦\",\"value\":\"Europe/London\"},{\"kind\":\"copy\",\"title\":\"议程\",\"value\":\"议题一\\n\\t- 复盘 ☕\"},{\"kind\":\"link\",\"title\":\"手册\",\"value\":\"https://docs.example.org/doc/%E6%96%87?a=1#read\"}]}"
+  },
+  {
+    "name": "empty",
+    "valid": false,
+    "json": "{\"format\":1,\"id\":\"org.example.meeting\",\"title\":\"协作工具\",\"author\":\"NotchBase\",\"version\":2,\"items\":[{\"kind\":\"clock\",\"title\":\" \",\"value\":\"Europe/London\"},{\"kind\":\"copy\",\"title\":\"议程\",\"value\":\"议题一\\n\\t- 复盘 ☕\"},{\"kind\":\"link\",\"title\":\"手册\",\"value\":\"https://docs.example.org/doc/%E6%96%87?a=1#read\"}]}"
+  },
+  {
+    "name": "wrong-zone",
+    "valid": false,
+    "json": "{\"format\":1,\"id\":\"org.example.meeting\",\"title\":\"协作工具\",\"author\":\"NotchBase\",\"version\":2,\"items\":[{\"kind\":\"clock\",\"title\":\"伦敦\",\"value\":\"Etc/Unknown\"},{\"kind\":\"copy\",\"title\":\"议程\",\"value\":\"议题一\\n\\t- 复盘 ☕\"},{\"kind\":\"link\",\"title\":\"手册\",\"value\":\"https://docs.example.org/doc/%E6%96%87?a=1#read\"}]}"
+  },
+  {
+    "name": "escape",
+    "valid": false,
+    "json": "{\"format\":1,\"id\":\"org.example.meeting\",\"title\":\"协作工具\",\"author\":\"NotchBase\",\"version\":2,\"items\":[{\"kind\":\"clock\",\"title\":\"伦敦\",\"value\":\"Europe/London\"},{\"kind\":\"copy\",\"title\":\"议程\",\"value\":\"议题一\\n\\r- 复盘 ☕\"},{\"kind\":\"link\",\"title\":\"手册\",\"value\":\"https://docs.example.org/doc/%E6%96%87?a=1#read\"}]}"
+  },
+  {
+    "name": "script",
+    "valid": false,
+    "json": "{\"format\":1,\"id\":\"org.example.meeting\",\"title\":\"协作工具\",\"author\":\"NotchBase\",\"version\":2,\"items\":[{\"kind\":\"clock\",\"title\":\"伦敦\",\"value\":\"Europe/London\"},{\"kind\":\"copy\",\"title\":\"议程\",\"value\":\"议题一\\n\\t- 复盘 ☕\"},{\"kind\":\"run\",\"title\":\"手册\",\"value\":\"https://docs.example.org/doc/%E6%96%87?a=1#read\"}]}"
+  },
+  {
+    "name": "trailing",
+    "valid": false,
+    "json": "{\"format\":1,\"id\":\"org.example.meeting\",\"title\":\"协作工具\",\"author\":\"NotchBase\",\"version\":2,\"items\":[{\"kind\":\"clock\",\"title\":\"伦敦\",\"value\":\"Europe/London\"},{\"kind\":\"copy\",\"title\":\"议程\",\"value\":\"议题一\\n\\t- 复盘 ☕\"},{\"kind\":\"link\",\"title\":\"手册\",\"value\":\"https://docs.example.org/doc/%E6%96%87?a=1#read\"}],}"
+  },
+  {
+    "name": "hidden",
+    "valid": false,
+    "json": "{\"format\":1,\"id\":\"org.example.meeting\",\"title\":\"协作\\ufe0f工具\",\"author\":\"NotchBase\",\"version\":2,\"items\":[{\"kind\":\"clock\",\"title\":\"伦敦\",\"value\":\"Europe/London\"},{\"kind\":\"copy\",\"title\":\"议程\",\"value\":\"议题一\\n\\t- 复盘 ☕\"},{\"kind\":\"link\",\"title\":\"手册\",\"value\":\"https://docs.example.org/doc/%E6%96%87?a=1#read\"}]}"
+  },
+  {
+    "name": "link-0",
+    "valid": false,
+    "json": "{\"format\":1,\"id\":\"org.example.meeting\",\"title\":\"协作工具\",\"author\":\"NotchBase\",\"version\":2,\"items\":[{\"kind\":\"clock\",\"title\":\"伦敦\",\"value\":\"Europe/London\"},{\"kind\":\"copy\",\"title\":\"议程\",\"value\":\"议题一\\n\\t- 复盘 ☕\"},{\"kind\":\"link\",\"title\":\"手册\",\"value\":\"http://example.org\"}]}"
+  },
+  {
+    "name": "link-1",
+    "valid": false,
+    "json": "{\"format\":1,\"id\":\"org.example.meeting\",\"title\":\"协作工具\",\"author\":\"NotchBase\",\"version\":2,\"items\":[{\"kind\":\"clock\",\"title\":\"伦敦\",\"value\":\"Europe/London\"},{\"kind\":\"copy\",\"title\":\"议程\",\"value\":\"议题一\\n\\t- 复盘 ☕\"},{\"kind\":\"link\",\"title\":\"手册\",\"value\":\"https://user@example.org\"}]}"
+  },
+  {
+    "name": "link-2",
+    "valid": false,
+    "json": "{\"format\":1,\"id\":\"org.example.meeting\",\"title\":\"协作工具\",\"author\":\"NotchBase\",\"version\":2,\"items\":[{\"kind\":\"clock\",\"title\":\"伦敦\",\"value\":\"Europe/London\"},{\"kind\":\"copy\",\"title\":\"议程\",\"value\":\"议题一\\n\\t- 复盘 ☕\"},{\"kind\":\"link\",\"title\":\"手册\",\"value\":\"https://www.example.org:443\"}]}"
+  },
+  {
+    "name": "link-3",
+    "valid": false,
+    "json": "{\"format\":1,\"id\":\"org.example.meeting\",\"title\":\"协作工具\",\"author\":\"NotchBase\",\"version\":2,\"items\":[{\"kind\":\"clock\",\"title\":\"伦敦\",\"value\":\"Europe/London\"},{\"kind\":\"copy\",\"title\":\"议程\",\"value\":\"议题一\\n\\t- 复盘 ☕\"},{\"kind\":\"link\",\"title\":\"手册\",\"value\":\"https://127.0.0.1\"}]}"
+  },
+  {
+    "name": "link-4",
+    "valid": false,
+    "json": "{\"format\":1,\"id\":\"org.example.meeting\",\"title\":\"协作工具\",\"author\":\"NotchBase\",\"version\":2,\"items\":[{\"kind\":\"clock\",\"title\":\"伦敦\",\"value\":\"Europe/London\"},{\"kind\":\"copy\",\"title\":\"议程\",\"value\":\"议题一\\n\\t- 复盘 ☕\"},{\"kind\":\"link\",\"title\":\"手册\",\"value\":\"https://a.local\"}]}"
+  },
+  {
+    "name": "link-5",
+    "valid": false,
+    "json": "{\"format\":1,\"id\":\"org.example.meeting\",\"title\":\"协作工具\",\"author\":\"NotchBase\",\"version\":2,\"items\":[{\"kind\":\"clock\",\"title\":\"伦敦\",\"value\":\"Europe/London\"},{\"kind\":\"copy\",\"title\":\"议程\",\"value\":\"议题一\\n\\t- 复盘 ☕\"},{\"kind\":\"link\",\"title\":\"手册\",\"value\":\"https://example.org/%E2%80%AE\"}]}"
+  },
+  {
+    "name": "link-6",
+    "valid": false,
+    "json": "{\"format\":1,\"id\":\"org.example.meeting\",\"title\":\"协作工具\",\"author\":\"NotchBase\",\"version\":2,\"items\":[{\"kind\":\"clock\",\"title\":\"伦敦\",\"value\":\"Europe/London\"},{\"kind\":\"copy\",\"title\":\"议程\",\"value\":\"议题一\\n\\t- 复盘 ☕\"},{\"kind\":\"link\",\"title\":\"手册\",\"value\":\"https://example.org/%zz\"}]}"
+  },
+  {
+    "name": "link-7",
+    "valid": false,
+    "json": "{\"format\":1,\"id\":\"org.example.meeting\",\"title\":\"协作工具\",\"author\":\"NotchBase\",\"version\":2,\"items\":[{\"kind\":\"clock\",\"title\":\"伦敦\",\"value\":\"Europe/London\"},{\"kind\":\"copy\",\"title\":\"议程\",\"value\":\"议题一\\n\\t- 复盘 ☕\"},{\"kind\":\"link\",\"title\":\"手册\",\"value\":\"https://localhost.example.org\"}]}"
+  },
+  {
+    "name": "link-8",
+    "valid": false,
+    "json": "{\"format\":1,\"id\":\"org.example.meeting\",\"title\":\"协作工具\",\"author\":\"NotchBase\",\"version\":2,\"items\":[{\"kind\":\"clock\",\"title\":\"伦敦\",\"value\":\"Europe/London\"},{\"kind\":\"copy\",\"title\":\"议程\",\"value\":\"议题一\\n\\t- 复盘 ☕\"},{\"kind\":\"link\",\"title\":\"手册\",\"value\":\"https://%65xample.org\"}]}"
+  },
+  {
+    "name": "link-9",
+    "valid": false,
+    "json": "{\"format\":1,\"id\":\"org.example.meeting\",\"title\":\"协作工具\",\"author\":\"NotchBase\",\"version\":2,\"items\":[{\"kind\":\"clock\",\"title\":\"伦敦\",\"value\":\"Europe/London\"},{\"kind\":\"copy\",\"title\":\"议程\",\"value\":\"议题一\\n\\t- 复盘 ☕\"},{\"kind\":\"link\",\"title\":\"手册\",\"value\":\"https://例子.org\"}]}"
+  },
+  {
+    "name": "link-10",
+    "valid": false,
+    "json": "{\"format\":1,\"id\":\"org.example.meeting\",\"title\":\"协作工具\",\"author\":\"NotchBase\",\"version\":2,\"items\":[{\"kind\":\"clock\",\"title\":\"伦敦\",\"value\":\"Europe/London\"},{\"kind\":\"copy\",\"title\":\"议程\",\"value\":\"议题一\\n\\t- 复盘 ☕\"},{\"kind\":\"link\",\"title\":\"手册\",\"value\":\"https://example.org/%5c\"}]}"
+  }
+]

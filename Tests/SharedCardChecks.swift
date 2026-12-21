@@ -4,6 +4,16 @@ import Darwin
 @main
 struct SharedCardChecks {
     static func main() throws {
+        struct Contract: Decodable {
+            let name: String
+            let valid: Bool
+            let json: String
+        }
+        let cases = try Data(contentsOf: URL(fileURLWithPath: "Tests/Contracts/cards.json"))
+        for sample in try JSONDecoder().decode([Contract].self, from: cases) {
+            let parsed = try? SharedCard.parse(Data(sample.json.utf8))
+            precondition((parsed != nil) == sample.valid, "跨端格式用例 \(sample.name)")
+        }
         for file in ["WorldClock", "Markdown", "NotchBase"] {
             let url = URL(fileURLWithPath: "Examples/SharedCards/" + file + ".notchmodule")
             let card = try SharedCard.read(url)

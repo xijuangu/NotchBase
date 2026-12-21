@@ -71,3 +71,30 @@ for size in [16,32,128,256,512] {
         try paint(size*scale).write(to: folder.appendingPathComponent(name))
     }
 }
+
+// Windows uses the same artwork. ICO stores the original PNG representations.
+if CommandLine.arguments.count == 3 {
+    let sizes = [16, 20, 24, 32, 40, 48, 64, 128, 256]
+    var result = Data()
+    func append<T: FixedWidthInteger>(_ value: T) {
+        var number = value.littleEndian
+        withUnsafeBytes(of: &number) { result.append(contentsOf: $0) }
+    }
+    append(UInt16(0))
+    append(UInt16(1))
+    append(UInt16(sizes.count))
+    var images = Data()
+    for size in sizes {
+        let data = paint(size)
+        append(UInt8(truncatingIfNeeded: size))
+        append(UInt8(truncatingIfNeeded: size))
+        append(UInt16(0))
+        append(UInt16(1))
+        append(UInt16(32))
+        append(UInt32(data.count))
+        append(UInt32(6 + sizes.count * 16 + images.count))
+        images.append(data)
+    }
+    result.append(images)
+    try result.write(to: URL(fileURLWithPath: CommandLine.arguments[2]))
+}

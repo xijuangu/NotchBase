@@ -1,0 +1,208 @@
+using System.Text;
+using System.Text.Json.Serialization;
+
+namespace NotchBase.Core;
+
+public sealed record ModuleInfo(string Id, string Title, string Description, string Icon);
+
+public sealed class Placement
+{
+    public required string Id { get; init; }
+    public int Page { get; set; }
+    public bool Enabled { get; set; } = true;
+    public bool Removed { get; set; }
+    [JsonIgnore] public bool Active => Enabled && !Removed;
+}
+
+public sealed class Preferences
+{
+    public int Schema { get; init; } = 1;
+    public int Pages { get; set; } = 2;
+    public int LastPage { get; set; }
+    public bool RememberPage { get; set; }
+    public bool Island { get; set; }
+    public bool Hover { get; set; } = true;
+    public int OpenDelay { get; set; } = 180;
+    public int CloseDelay { get; set; } = 500;
+    public string Display { get; set; } = "pointer";
+    public bool ReduceMotion { get; set; }
+    public int SampleSeconds { get; set; } = 2;
+    public bool ShowCores { get; set; } = true;
+    public bool FileFolders { get; set; } = true;
+    public bool ConsumeFiles { get; set; }
+    public bool RestoreFiles { get; set; } = true;
+    public bool RestoreText { get; set; } = true;
+    public bool TextPreview { get; set; } = true;
+    public int TextCapacity { get; set; } = 12;
+    public int FocusSeconds { get; set; } = 1500;
+    public int RestSeconds { get; set; } = 300;
+    public int ShortcutCount { get; set; } = 3;
+    public bool ShortcutFolders { get; set; } = true;
+    public bool ShortcutActions { get; set; } = true;
+    public string Terminal { get; set; } = "auto";
+    public List<string> Shortcuts { get; set; } = [];
+    public List<Placement> Order { get; set; } = [];
+    public Dictionary<string, string> Cards { get; set; } = [];
+    public Dictionary<string, Dictionary<string, string>> ExtensionData { get; set; } = [];
+
+    internal void Normalize()
+    {
+        if (Schema != 1) throw new InvalidDataException("请使用兼容此配置的 NotchBase 版本。");
+        if (Order == null || Cards == null || Shortcuts == null || ExtensionData == null ||
+            Order.Any(m => m == null || string.IsNullOrEmpty(m.Id)) || Order.DistinctBy(m => m.Id).Count() != Order.Count ||
+            Cards.Count > 24 || Cards.Values.Any(s => s == null) || ExtensionData.Values.Any(s => s == null))
+            throw new InvalidDataException("无法读取本机模块配置。");
+        Pages = Math.Clamp(Pages, 1, 6);
+        LastPage = Math.Clamp(LastPage, 0, Pages - 1);
+        foreach (var p in Order) p.Page = Math.Clamp(p.Page, 0, Pages - 1);
+        ShortcutCount = Math.Clamp(ShortcutCount, 1, 10);
+        FocusSeconds = Math.Clamp(FocusSeconds, 1, 359999);
+        RestSeconds = Math.Clamp(RestSeconds, 1, 359999);
+        TextCapacity = TextCapacity is 6 or 12 or 24 ? TextCapacity : 12;
+        SampleSeconds = SampleSeconds is 1 or 2 or 5 or 10 ? SampleSeconds : 2;
+        OpenDelay = Math.Clamp(OpenDelay, 0, 1500);
+        CloseDelay = Math.Clamp(CloseDelay, 100, 3000);
+        Display ??= "pointer";
+        Terminal ??= "auto";
+        Shortcuts = Shortcuts.Where(Path.IsPathFullyQualified).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+    }
+}
+
+public sealed class Workspace
+{
+    public const string Monitor = "system-monitor", Files = "file-shelf", Text = "text-shelf",
+        Timer = "focus-timer", Links = "quick-access";
+    public static IReadOnlyList<ModuleInfo> BuiltIns { get; } =
+    [
+        new(Monitor, "CPU 与内存", "查看各核心负载和内存用量", "\uE950"),
+        new(Files, "文件中转", "拖入文件或文件夹，稍后拖到其他应用", "\uE896"),
+        new(Text, "文字暂存", "保存多段原文，点一下即可复制", "\uE8C8"),
+        new(Timer, "专注计时", "分别安排专注与休息，到点提醒", "\uE916"),
+        new(Links, "常用入口", "打开应用、文件或项目文件夹", "\uE734")
+    ];
+
+    public Preferences Settings { get; }
+    public IReadOnlyList<Placement> Modules => Settings.Order.Where(m => catalog.ContainsKey(m.Id)).ToList();
+    public IReadOnlyDictionary<string, SharedCard> Cards => cards;
+    private readonly Dictionary<string, SharedCard> cards = [];
+    private readonly Dictionary<string, ModuleInfo> catalog = [];
+
+    public Workspace(Preferences settings, IEnumerable<ModuleInfo>? extensions = null)
+    {
+        settings.Normalize();
+        Settings = settings;
+        foreach (var module in BuiltIns) Register(module, module.Id is Timer or Links ? 1 : 0);
+        foreach (var module in extensions ?? [])
+        {
+            if (!CardFile.ValidId(module.Id) || module.Id.StartsWith("shared.", StringComparison.Ordinal) ||
+                !catalog.TryAdd(module.Id, module)) throw new InvalidDataException("请检查个人模块标识和重复项。");
+            Place(module.Id, 0);
+        }
+        foreach (var (id, json) in settings.Cards)
+        {
+            var card = CardFile.Parse(Encoding.UTF8.GetBytes(json));
+            if (id != card.ModuleId) throw new InvalidDataException("卡片标识与记录不符。");
+            Register(Info(card), 0);
+            cards.Add(id, card);
+        }
+    }
+
+    private static ModuleInfo Info(SharedCard card) => new(card.ModuleId, card.Title, $"{card.Author}  ·  v{card.Version}", "\uE8A9");
+    private void Register(ModuleInfo module, int page)
+    {
+        catalog.Add(module.Id, module);
+        Place(module.Id, page);
+    }
+
+    private void Place(string id, int page)
+    {
+        if (Find(id) == null) Settings.Order.Add(new Placement { Id = id, Page = Math.Min(Settings.Pages - 1, page) });
+    }
+
+    public ModuleInfo Info(string id) => catalog[id];
+    public Placement? Find(string id) => Settings.Order.Find(m => m.Id == id && catalog.ContainsKey(id));
+    public bool Active(string id) => Find(id)?.Active == true;
+    public IEnumerable<Placement> OnPage(int page) => Settings.Order.Where(m => m.Active && m.Page == page && catalog.ContainsKey(m.Id));
+
+    public void Resize(int count)
+    {
+        Settings.Pages = Math.Clamp(count, 1, 6);
+        Settings.LastPage = Math.Min(Settings.LastPage, Settings.Pages - 1);
+        foreach (var p in Settings.Order) p.Page = Math.Min(p.Page, Settings.Pages - 1);
+    }
+
+    public void Assign(string id, int page)
+    {
+        var entry = Find(id);
+        if (entry == null || page == entry.Page || page < 0 || page >= Settings.Pages) return;
+        entry.Page = page;
+        Settings.Order.Remove(entry);
+        Settings.Order.Add(entry);
+    }
+
+    public void Move(string id, int direction)
+    {
+        if (Find(id) is not { Active: true } item) return;
+        var group = OnPage(item.Page).ToList();
+        int index = group.IndexOf(item) + Math.Sign(direction);
+        if (index < 0 || index >= group.Count) return;
+        var list = Settings.Order;
+        int a = list.IndexOf(item), b = list.IndexOf(group[index]);
+        (list[a], list[b]) = (list[b], list[a]);
+    }
+
+    public void SetEnabled(string id, bool enabled)
+    {
+        if (Find(id) is { Removed: false } item) item.Enabled = enabled;
+    }
+
+    public void Restore(string id)
+    {
+        if (Find(id) is not { } item) return;
+        item.Removed = false;
+        item.Enabled = true;
+    }
+
+    public void Remove(string id)
+    {
+        if (Find(id) is not { } item) return;
+        if (cards.Remove(id))
+        {
+            Settings.Cards.Remove(id);
+            Settings.Order.Remove(item);
+            catalog.Remove(id);
+            return;
+        }
+        item.Removed = true;
+        item.Enabled = false;
+    }
+
+    public sealed record Review(SharedCard Card, string? Previous, bool Installed);
+    public Review Preview(SharedCard card)
+    {
+        // Normalize before the dialog so confirmation cannot change what was shown.
+        var frozen = CardFile.Parse(CardFile.Encode(card));
+        if (cards.TryGetValue(frozen.ModuleId, out var old))
+        {
+            if (old.Author != frozen.Author) throw new InvalidDataException("同一标识的卡片需要相同的署名。");
+            bool same = frozen.Version == old.Version && frozen.Title == old.Title && frozen.Items.SequenceEqual(old.Items);
+            if (!same && frozen.Version <= old.Version) throw new InvalidDataException("请选用版本更高的卡片。");
+            return new(frozen, Settings.Cards[frozen.ModuleId], same);
+        }
+        if (cards.Count >= 24) throw new InvalidDataException("最多安装 24 张共享卡片，请先移除暂时不用的卡片。");
+        return new(frozen, null, false);
+    }
+
+    public void Install(Review review)
+    {
+        var card = review.Card;
+        var id = card.ModuleId;
+        if (review.Installed || review.Previous != Settings.Cards.GetValueOrDefault(id) || Preview(card).Installed)
+            throw new InvalidDataException("模块列表已变化，请重新预览。");
+        var json = Encoding.UTF8.GetString(CardFile.Encode(card));
+        if (review.Previous == null) Register(Info(card), 0);
+        else catalog[id] = Info(card);
+        cards[id] = card;
+        Settings.Cards[id] = json;
+    }
+}

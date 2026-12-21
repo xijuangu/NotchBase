@@ -15,3 +15,12 @@ xcuserdata/
 
 # macOS
 .DS_Store
+
+# Windows 工作区
+/windows/**/bin/
+/windows/**/obj/
+/windows/.vs/
+*.user
+*.suo
+*.pfx
+__pycache__/
