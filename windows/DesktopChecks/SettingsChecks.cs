@@ -4,6 +4,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 using NotchBase.Core;
@@ -26,14 +27,24 @@ internal static class SettingsChecks
             Require(Find<CheckBox>(surface).Count() == 5 && window.AllowDrop, "default modules");
             Require(window.BrandIcon.Source != null, "application icon");
             snapshot(surface, "settings.png");
-            Click(Control<Button>(surface, "Configure-focus-timer"));
+            var gear = Control<Button>(surface, "Configure-focus-timer");
+            Require(gear.Content is TextBlock { Text: "\uE713" }, "settings uses gear glyph");
+            Click(gear);
             Require(user.Configured == Workspace.Timer, "settings button routes to one module");
 
             void Preview() => Click(Control<Button>(surface, "PreviewPage1"));
+            FocusManager.SetFocusedElement(window, Control<Button>(surface, "PreviewPage1"));
             Preview();
             Require(user.PreviewPage == 0, "preview first page");
+            Require(FocusManager.GetFocusedElement(window) == Control<Button>(surface, "PreviewPage1"),
+                "preview keeps keyboard focus");
             Preview();
             Require(user.PreviewPage == null, "second click restores the panel");
+            Click(Control<Button>(surface, "PageTitle2"));
+            Require(user.PreviewPage == 1, "preview page by title");
+            window.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(window),
+                Environment.TickCount, Key.Escape) { RoutedEvent = Keyboard.PreviewKeyDownEvent });
+            Require(window.IsVisible && user.PreviewPage == null, "Escape ends preview before closing settings");
 
             var picker = Control<Button>(surface, "PageCount");
             Click(picker);
@@ -75,6 +86,9 @@ internal static class SettingsChecks
             Settle(window);
             Require(window.Scroller.ScrollableHeight > 0 && window.Scroller.ScrollableWidth == 0,
                 "narrow window keeps a single scroll direction");
+            Require(Find<TextBlock>(surface).Where(t => t.Text == "文件中转").Any(t => t.ActualWidth >= 56),
+                "narrow window retains module title");
+            snapshot(surface, "settings-narrow.png");
             window.Width = width;
             window.Height = height;
             Click((Button)window.Navigation.Children[1]);
@@ -105,12 +119,22 @@ internal static class SettingsChecks
                     snapshot(surface, "settings-timer.png");
                     var controls = Find<TextBox>(surface).ToDictionary(AutomationProperties.GetName);
                     Require(controls.Count == 6, "two time editors");
+                    controls["休息分"].Text = "00";
+                    Require(!editor.Save.IsEnabled, "prevent zero duration");
+                    controls["休息分"].Text = "60";
+                    Require(!editor.Save.IsEnabled, "prevent invalid minute");
                     controls["休息时"].Text = "01";
                     controls["休息分"].Text = "02";
                     controls["休息秒"].Text = "03";
                     Require(settings.RestSeconds == 300, "editing preserves active preferences");
+                    user.SaveAllowed = false;
                     Click(editor.Save);
-                    Require(settings.RestSeconds == 3723 && settings.FocusSeconds == 1500, "save all three units");
+                    Require(editor.IsVisible && controls["休息秒"].Text == "03" && settings.RestSeconds == 300,
+                        "failed save keeps the draft open and original defaults");
+                    user.SaveAllowed = true;
+                    Click(editor.Save);
+                    Require(!editor.IsVisible && settings.RestSeconds == 3723 && settings.FocusSeconds == 1500,
+                        "retry saves all three units and closes the editor");
                 }
                 else if (module.Id == Workspace.Links)
                 {
@@ -163,7 +187,8 @@ internal static class SettingsChecks
         public bool LaunchAtLogin { get; set; }
         public void TogglePreview(int page) => PreviewPage = page;
         public void EndPreview() => PreviewPage = null;
-        public void Commit() { }
+        public bool SaveAllowed { get; set; } = true;
+        public bool Commit() => SaveAllowed;
         public bool ChangeModule(string id, bool? enabled)
         {
             if (enabled == null) Workspace.Remove(id);

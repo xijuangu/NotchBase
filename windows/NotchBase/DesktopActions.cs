@@ -45,8 +45,8 @@ internal sealed partial class DesktopHost
             }
             var request = Workspace.Preview(CardFile.Read(path));
             if (!Prompt(new CardReviewWindow(request)) || request.Installed) return;
-            Workspace.Install(request);
-            Commit();
+            Workspace.Install(request, disk);
+            ApplyChanges();
             settingsWindow?.Refresh();
             var entry = Workspace.Find(request.Card.ModuleId)!;
             if (entry.Active && !Panel.Session.Pinned) Panel.Open(entry.Page, 3000);
@@ -133,7 +133,11 @@ internal sealed partial class DesktopHost
         {
             var content = new DataObject(DataFormats.UnicodeText, text);
             Clipboard.SetDataObject(content, true);
-            if (fromShelf) Shelves.ForgetUndo();
+            if (fromShelf && Shelves.CanUndo)
+            {
+                Shelves.ForgetUndo();
+                Panel.Refresh();
+            }
             Panel.Feedback("已复制");
         });
     }

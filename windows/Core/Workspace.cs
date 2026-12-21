@@ -45,13 +45,23 @@ public sealed class Preferences
     public Dictionary<string, string> Cards { get; set; } = [];
     public Dictionary<string, Dictionary<string, string>> ExtensionData { get; set; } = [];
 
-    internal void Normalize()
+    internal bool Normalize()
     {
         if (Schema != 1) throw new InvalidDataException("请使用兼容此配置的 NotchBase 版本。");
-        if (Order == null || Cards == null || Shortcuts == null || ExtensionData == null ||
-            Order.Any(m => m == null || string.IsNullOrEmpty(m.Id)) || Order.DistinctBy(m => m.Id).Count() != Order.Count ||
-            Cards.Count > 24 || Cards.Values.Any(s => s == null) || ExtensionData.Values.Any(s => s == null))
-            throw new InvalidDataException("无法读取本机模块配置。");
+        bool repaired = Order == null || Cards == null || Shortcuts == null || ExtensionData == null;
+        Order ??= [];
+        Cards ??= [];
+        Shortcuts ??= [];
+        ExtensionData ??= [];
+        var ids = new HashSet<string>();
+        repaired |= Order.RemoveAll(m => m == null || string.IsNullOrWhiteSpace(m.Id) || !ids.Add(m.Id)) > 0;
+        repaired |= Shortcuts.RemoveAll(path => !Shelves.ValidPath(path)) > 0;
+        foreach (var (id, data) in ExtensionData.ToArray())
+        {
+            if (data == null) repaired |= ExtensionData.Remove(id);
+            else foreach (var key in data.Where(kv => kv.Value == null).Select(kv => kv.Key).ToList())
+                repaired |= data.Remove(key);
+        }
         Pages = Math.Clamp(Pages, 1, 6);
         LastPage = Math.Clamp(LastPage, 0, Pages - 1);
         foreach (var p in Order) p.Page = Math.Clamp(p.Page, 0, Pages - 1);
@@ -64,11 +74,12 @@ public sealed class Preferences
         CloseDelay = Math.Clamp(CloseDelay, 100, 3000);
         Display ??= "pointer";
         Terminal ??= "auto";
-        Shortcuts = Shortcuts.Where(Path.IsPathFullyQualified).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        Shortcuts = Shortcuts.Distinct(Shelves.PathComparer).ToList();
+        return repaired;
     }
 }
 
-public sealed class Workspace
+public sealed partial class Workspace
 {
     public const string Monitor = "system-monitor", Files = "file-shelf", Text = "text-shelf",
         Timer = "focus-timer", Links = "quick-access";

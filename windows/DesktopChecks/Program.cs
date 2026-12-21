@@ -21,6 +21,7 @@ internal static class Program
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         try
         {
+            PersistenceChecks.Run(Path.Combine(folder, "persistence"));
             var disk = new StateStore(folder);
             using var host = new DesktopHost(disk, testing: true);
             host.Workspace.Settings.ReduceMotion = true;
@@ -28,7 +29,16 @@ internal static class Program
             host.Panel.Open(0, 5000);
             Pump();
             Require(host.Panel.IsVisible && host.Panel.Session.Page == 0, "first page");
+            WaitForSample();
             Snapshot(host.Panel.Surface, "panel.png");
+            var bounds = host.Panel.Surface.RenderSize;
+            host.Panel.PreviewTransfer(Workspace.Files);
+            Pump();
+            Require(host.Panel.Surface.RenderSize == bounds, "drag prompt keeps the whole expanded drop zone");
+            Snapshot(host.Panel.Surface, "drop-expanded.png");
+            host.Panel.Disarm();
+            Pump();
+            Require(host.Panel.Session.Expanded && !host.Panel.Interacting, "cancelling drop keeps the open panel");
             host.Panel.Navigate(1);
             Pump();
             Require(host.Panel.Session.Page == 1, "navigate");
@@ -37,9 +47,13 @@ internal static class Program
             host.TogglePreview(0);
             Require(!host.Panel.Session.Pinned, "end preview");
             host.Shelves.PutText("项目说明\n保留换行与缩进");
-            host.Shelves.AddFiles([Path.Combine(folder, "旅行清单.txt"), Path.Combine(folder, "Design")]);
+            var travel = Directory.CreateDirectory(Path.Combine(folder, "旅行计划")).FullName;
+            var packing = Path.Combine(travel, "旅行清单.txt");
+            File.WriteAllText(packing, "充电线");
+            host.Shelves.AddFiles([packing, Directory.CreateDirectory(Path.Combine(travel, "Design")).FullName]);
             host.Panel.Open(0, 4000);
             Pump();
+            WaitForSample();
             Snapshot(host.Panel.Surface, "shelves.png");
             foreach (var file in new[] { "WorldClock", "Markdown", "NotchBase" })
             {
@@ -55,9 +69,19 @@ internal static class Program
             host.Panel.Collapse();
             Pump();
             Require(!host.Panel.IsVisible, "fully hidden");
+            Require(((Panel)host.Panel.Surface.Child).Children.Count == 0, "hidden panel releases module views");
+            host.Panel.PreviewTransfer(Workspace.Text);
+            Pump();
+            Require(host.Panel.Surface.ActualHeight >= 80 && host.Panel.Surface.ActualWidth == bounds.Width,
+                "drag prompt covers entire edge target");
+            Snapshot(host.Panel.Surface, "drop.png");
+            host.Panel.Disarm();
+            Pump();
+            Require(!host.Panel.IsVisible, "dismissed drop releases the edge");
             host.Workspace.Settings.Island = true;
             host.Commit();
             Pump();
+            WaitForSample();
             Snapshot(host.Panel.Surface, "compact.png");
             host.Workspace.Settings.Island = false;
             host.Commit();
@@ -82,6 +106,17 @@ internal static class Program
     }
 
     internal static void Pump() => Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+
+    private static void WaitForSample()
+    {
+        // Capture a real CPU delta, which needs two reads, without blocking the UI thread.
+        var frame = new DispatcherFrame();
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(850) };
+        timer.Tick += (_, _) => { timer.Stop(); frame.Continue = false; };
+        timer.Start();
+        Dispatcher.PushFrame(frame);
+        Pump();
+    }
 
     internal static void Require(bool condition, string name)
     {

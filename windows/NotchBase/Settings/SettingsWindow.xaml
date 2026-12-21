@@ -8,8 +8,8 @@
     </Window.Resources>
     <Grid Background="White">
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="180"/>
-            <ColumnDefinition/>
+            <ColumnDefinition Width="*" MinWidth="164" MaxWidth="180"/>
+            <ColumnDefinition Width="3.65*"/>
         </Grid.ColumnDefinitions>
         <Border Background="#F3F6F6" BorderThickness="0,0,1,0" BorderBrush="{StaticResource Edge}" Padding="12,26,12,14">
             <DockPanel>
@@ -22,7 +22,7 @@
                             AutomationProperties.Name="退出 NotchBase" FontFamily="{StaticResource Symbols}" Content="&#xE7E8;" FontSize="16"/>
                     <TextBlock x:Name="VersionLabel" FontSize="12" VerticalAlignment="Center" Foreground="{StaticResource Muted}"/>
                 </DockPanel>
-                <StackPanel x:Name="Navigation"/>
+                <StackPanel x:Name="Navigation" KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="0"/>
             </DockPanel>
         </Border>
 
@@ -32,11 +32,12 @@
                 <RowDefinition/>
             </Grid.RowDefinitions>
             <DockPanel Margin="26,24,26,16">
-                <StackPanel x:Name="Commands" Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center"/>
+                <StackPanel x:Name="Commands" Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center"
+                            KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="1"/>
                 <TextBlock x:Name="SectionTitle" FontWeight="SemiBold" FontSize="23" VerticalAlignment="Center"/>
             </DockPanel>
             <ScrollViewer x:Name="Scroller" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
-                          Focusable="False">
+                          Focusable="False" KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="2">
                 <StackPanel x:Name="Body" Margin="26,0,26,12"/>
             </ScrollViewer>
             <Border x:Name="DropTarget" Grid.RowSpan="2" IsHitTestVisible="False" Margin="14" Visibility="Collapsed"

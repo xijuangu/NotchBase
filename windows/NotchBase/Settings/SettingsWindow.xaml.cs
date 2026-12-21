@@ -16,6 +16,7 @@ namespace NotchBase.Desktop;
 public sealed partial class SettingsWindow : Window
 {
     private readonly ISettingsHost host;
+    private readonly Dictionary<string, FrameworkElement> focusTargets = [];
     private Workspace Model => host.Workspace;
     private Preferences Options => Model.Settings;
     private int section;
@@ -93,8 +94,18 @@ public sealed partial class SettingsWindow : Window
         Scroller.ScrollToTop();
     }
 
+    private void Identify(FrameworkElement control, string id)
+    {
+        AutomationProperties.SetAutomationId(control, id);
+        focusTargets[id] = control;
+    }
+
     public void Refresh()
     {
+        // The page buttons and switches are rebuilt after a change. Keep Tab and Space on the same control.
+        string? focus = FocusManager.GetFocusedElement(this) is FrameworkElement current
+            ? AutomationProperties.GetAutomationId(current) : null;
+        focusTargets.Clear();
         Commands.Children.Clear();
         var shortcuts = ButtonFor("快捷操作", host.OpenActions, "\uE945");
         shortcuts.IsEnabled = Model.Modules.Any(m => m.Active);
@@ -107,6 +118,7 @@ public sealed partial class SettingsWindow : Window
             else Preview(Options.RememberPage ? Options.LastPage : 0);
         }, previewing ? "\uE70E" : "\uE8A7");
         preview.Margin = Gap;
+        Identify(preview, "PreviewPanel");
         Commands.Children.Add(preview);
 
         AllowDrop = section == 0;
@@ -117,6 +129,8 @@ public sealed partial class SettingsWindow : Window
             case 1: Interaction(); break;
             case 2: General(); break;
         }
+        if (focus != null && focusTargets.TryGetValue(focus, out var next) && next.IsEnabled)
+            FocusManager.SetFocusedElement(this, next);
     }
 
     private void Commit()
@@ -185,10 +199,11 @@ public sealed partial class SettingsWindow : Window
             Pair(Label("显示器"), Choice("显示器", Options.Display, screens, v => { Options.Display = v; host.Commit(); }, 220))
         ]));
 
+        var hover = Switch("悬停展开", Options.Hover, v => { Options.Hover = v; Commit(); });
+        Identify(hover, "Hover");
         var controls = new List<FrameworkElement>
         {
-            Pair(Caption("悬停展开", Options.Hover ? "将鼠标移到屏幕顶部中央。" : "从任务栏的 NotchBase 图标打开面板。"),
-                Switch("悬停展开", Options.Hover, v => { Options.Hover = v; Commit(); }))
+            Pair(Caption("悬停展开", Options.Hover ? "将鼠标移到屏幕顶部中央。" : "从任务栏的 NotchBase 图标打开面板。"), hover)
         };
         if (Options.Hover)
             controls.Add(Delay("悬停后展开", Options.OpenDelay, [0, 100, 180, 300, 500, 750, 1000], v => Options.OpenDelay = v));
@@ -219,6 +234,7 @@ public sealed partial class SettingsWindow : Window
             Refresh();
         });
         toggle.IsEnabled = launch.HasValue;
+        Identify(toggle, "LaunchAtLogin");
         Body.Children.Add(Heading("启动与访问"));
         Body.Children.Add(Group([
             Pair(Label("登录时启动"), toggle),

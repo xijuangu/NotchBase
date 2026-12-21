@@ -16,7 +16,8 @@
                 </StackPanel>
                 <Button x:Name="Reset" Content="恢复默认" Style="{StaticResource Quiet}" HorizontalAlignment="Left"/>
             </DockPanel>
-            <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+            <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False"
+                          KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="0">
                 <StackPanel x:Name="Body"/>
             </ScrollViewer>
         </DockPanel>

@@ -13,7 +13,7 @@ public interface ISettingsHost
     int? PreviewPage { get; }
     void TogglePreview(int page);
     void EndPreview();
-    void Commit();
+    bool Commit();
     bool ChangeModule(string id, bool? enabled);
     void ImportCard(string? path);
     void ExportCard(string id);

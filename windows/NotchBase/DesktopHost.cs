@@ -95,6 +95,8 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
             Panel.Open(0, 4800);
             Notify("鼠标停在屏幕顶部中央，即可展开面板。");
         }
+        if (!testing && disk.RecoveryNotices.Count > 0)
+            Alert(string.Join("\n\n", disk.RecoveryNotices));
     }
 
     private void OnPower(object sender, PowerModeChangedEventArgs e)
@@ -189,15 +191,26 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
     public bool HasCustomSettings(string id) => Extensions.HasSettings(id);
     public void CustomSettings(string id) => Extensions.Configure(id, settingsWindow);
 
-    public void Commit()
+    public bool Commit()
     {
-        Extensions.Sync(Workspace);
+        if (!Save()) return false;
+        ApplyChanges();
+        return true;
+    }
+
+    private void ApplyChanges()
+    {
         Panel.Session.Resize(Options.Pages);
-        Save();
+        Extensions.Sync(Workspace);
         if (started) Panel.PreferencesChanged();
     }
 
-    public void Save() => Guard(() => disk.Save(Options));
+    public bool Save()
+    {
+        bool written = false;
+        Guard(() => { disk.Save(Options); written = true; });
+        return written;
+    }
     public void SetRestoration(string id, bool enabled)
     {
         Shelves.SetRestoration(id, enabled);
@@ -206,10 +219,9 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
 
     public bool ChangeModule(string id, bool? enabled)
     {
-        if (Workspace.Find(id) is not { } item) return false;
+        if (Workspace.Find(id) == null) return false;
         var name = Workspace.Info(id).Title;
-        if (enabled == true) Workspace.Restore(id);
-        else
+        if (enabled != true)
         {
             var warning = id switch
             {
@@ -221,12 +233,12 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
             };
             if ((enabled == null || warning.Length > 0) &&
                 !Ask($"{(enabled == null ? "移除" : "停用")}「{name}」？", warning)) return false;
-            if (id == Workspace.Timer) { alarm.Stop(); Timer.Cancel(); announced = false; }
-            if (enabled == null || id == Workspace.Text && !Options.RestoreText) Shelves.Clear(id);
-            if (enabled == null) Workspace.Remove(id);
-            else Workspace.SetEnabled(id, false);
         }
-        Commit();
+        bool clear = enabled == null && id == Workspace.Files ||
+            enabled != true && id == Workspace.Text && (enabled == null || !Options.RestoreText);
+        Workspace.Change(id, enabled, disk, clear ? () => Shelves.Clear(id) : null);
+        if (id == Workspace.Timer && enabled != true) { alarm.Stop(); Timer.Cancel(); announced = false; }
+        ApplyChanges();
         return true;
     }
 
@@ -291,9 +303,8 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
 
     public void Quit()
     {
-        if (testing || !CanExit()) return;
+        if (testing || !CanExit() || !Save() && !Ask("设置还没保存，仍要退出吗？", "点「取消」返回应用，稍后可以重试。")) return;
         canClose = true;
-        Save();
         Dispose();
         Application.Current.Shutdown();
     }

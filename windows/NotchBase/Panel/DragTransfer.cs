@@ -14,7 +14,6 @@ namespace NotchBase.Desktop;
 internal sealed partial class IslandWindow
 {
     private long lastDrag;
-    private bool wasPinned;
 
     private string? Route(DragEventArgs e)
     {
@@ -34,12 +33,7 @@ internal sealed partial class IslandWindow
             if (id == null || recipient != null && recipient != id) return;
             lastDrag = Native.Now;
             leaveDragAt = 0;
-            if (recipient == null)
-            {
-                wasPinned = Session.Pinned;
-                recipient = id;
-                Refresh();
-            }
+            if (recipient == null) PreviewTransfer(id);
             e.Effects = DragDropEffects.Copy;
         }
         catch (Exception ex) when (ex is ExternalException or InvalidOperationException) { Disarm(); }
@@ -73,18 +67,25 @@ internal sealed partial class IslandWindow
         }
         finally
         {
-            if (received && !wasPinned) { Session.Collapse(); WaitOutside(); }
+            if (received && !Session.Expanded) WaitOutside();
             Disarm();
-            if (received && wasPinned) Feedback("已暂存");
+            if (received && Session.Expanded) Feedback("已暂存");
         }
     }
 
-    private void Disarm()
+    internal void PreviewTransfer(string id)
+    {
+        recipient = id;
+        Refresh();
+    }
+
+    internal void Disarm()
     {
         recipient = null;
         armed = false;
         leaveDragAt = 0;
         hoverAt = null;
+        if (Session.Expanded) Session.ProtectResize(Native.Now);
         Refresh();
     }
 
@@ -99,7 +100,7 @@ internal sealed partial class IslandWindow
         frame.BorderBrush = Paint(0x235D53);
         frame.BorderThickness = new Thickness(1);
         frame.Padding = new Thickness(12, 10, 12, 10);
-        var outer = new Border { Padding = new Thickness(10), Child = frame };
+        var outer = new Border { Padding = new Thickness(10), MinHeight = 80, Child = frame };
         return outer;
     }
 

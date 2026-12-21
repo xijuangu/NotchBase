@@ -6,6 +6,7 @@
     <SolidColorBrush x:Key="Mint" Color="#E2F3F0"/>
     <SolidColorBrush x:Key="Accent" Color="#007F79"/>
     <SolidColorBrush x:Key="Deep" Color="#006E68"/>
+    <SolidColorBrush x:Key="Error" Color="#AB2E24"/>
     <SolidColorBrush x:Key="Wash" Color="#F1F5F5"/>
     <FontFamily x:Key="Symbols">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
     <Style x:Key="Surface" TargetType="Window">

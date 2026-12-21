@@ -32,7 +32,7 @@ public sealed partial class SettingsWindow
                     AddItem(menu, $"重新添加 {Model.Info(item.Id).Title}", () => Change(item.Id, true));
             });
             restore.Margin = Gap;
-            AutomationProperties.SetAutomationId(restore, "RestoreModules");
+            Identify(restore, "RestoreModules");
             toolbar.Children.Add(restore);
         }
 
@@ -55,7 +55,7 @@ public sealed partial class SettingsWindow
             }
         });
         pageCount.Margin = Gap;
-        AutomationProperties.SetAutomationId(pageCount, "PageCount");
+        Identify(pageCount, "PageCount");
         toolbar.Children.Add(pageCount);
         Body.Children.Add(Pair(Label($"已启用 · {modules.Count(m => m.Active)}", 14, "Muted"), toolbar));
 
@@ -66,6 +66,7 @@ public sealed partial class SettingsWindow
             string title = $"第 {page + 1} 页";
             string previewName = selected ? $"结束{title}预览" : $"预览{title}";
             var button = ButtonFor(title, () => Preview(page), style: "Quiet", name: previewName);
+            Identify(button, $"PageTitle{page + 1}");
             button.ToolTip = previewName;
             button.FontWeight = FontWeights.SemiBold;
             button.FontSize = 15;
@@ -84,7 +85,7 @@ public sealed partial class SettingsWindow
             }
             var preview = ButtonFor(selected ? "结束预览" : "预览", () => Preview(page),
                 selected ? "\uE70E" : "\uE7B3", selected ? "Action" : "Quiet", previewName);
-            AutomationProperties.SetAutomationId(preview, $"PreviewPage{page + 1}");
+            Identify(preview, $"PreviewPage{page + 1}");
             actions.Children.Add(preview);
             var bar = Pair(heading, actions);
             bar.Margin = new(0, page == 0 ? 10 : 0, 0, 0);
@@ -121,20 +122,20 @@ public sealed partial class SettingsWindow
                 Enumerable.Range(0, Options.Pages).Select(n => (n, $"第 {n + 1} 页")),
                 p => Assign(item.Id, p), 83);
             selector.Margin = new(0, 0, 10, 0);
-            AutomationProperties.SetAutomationId(selector, "Page-" + item.Id);
+            Identify(selector, "Page-" + item.Id);
             controls.Children.Add(selector);
         }
         bool shared = Model.Cards.ContainsKey(item.Id);
         if (shared || Workspace.BuiltIns.Any(m => m.Id == item.Id) || host.HasCustomSettings(item.Id))
         {
-            var edit = ButtonFor("", () => Configure(item.Id), shared ? "\uE946" : "\uE9F3",
+            var edit = ButtonFor("", () => Configure(item.Id), shared ? "\uE946" : "\uE713",
                 name: shared ? $"查看与导出{module.Title}" : module.Title + "设置");
-            AutomationProperties.SetAutomationId(edit, "Configure-" + item.Id);
+            Identify(edit, "Configure-" + item.Id);
             edit.Margin = new(0, 0, 9, 0);
             controls.Children.Add(edit);
         }
         var toggle = Switch(module.Title, item.Active, value => Change(item.Id, value));
-        AutomationProperties.SetAutomationId(toggle, "Enable-" + item.Id);
+        Identify(toggle, "Enable-" + item.Id);
         controls.Children.Add(toggle);
         var more = MenuButton("", "\uE712", module.Title + "更多操作", menu =>
         {
@@ -148,12 +149,12 @@ public sealed partial class SettingsWindow
             AddItem(menu, shared ? "移除共享卡片…" : "移除模块…", () => Change(item.Id, null));
         }, "Quiet");
         more.Margin = new(5, 0, 0, 0);
-        AutomationProperties.SetAutomationId(more, "More-" + item.Id);
+        Identify(more, "More-" + item.Id);
         controls.Children.Add(more);
 
         var details = new DockPanel();
         details.Children.Add(Badge(module, item.Active));
-        details.Children.Add(Caption(module.Title, module.Description));
+        details.Children.Add(Caption(module.Title, module.Description, brief: true));
         return Pair(details, controls);
     }
 

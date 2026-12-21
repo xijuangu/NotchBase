@@ -116,6 +116,7 @@ try
     Reject(() => recovered.AddFiles(["relative.txt"]), "relative path");
 }
 finally { Directory.Delete(sandbox, true); }
+RecoveryChecks.Run(Check, clock);
 long now = 0;
 var focus = new Countdown(new Preferences(), () => now);
 focus.Select(true);

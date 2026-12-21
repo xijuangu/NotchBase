@@ -60,7 +60,7 @@ internal static class Native
         if (front == 0 || front == ownHandle || front == GetShellWindow() || IsZoomed(front) ||
             !GetWindowRect(front, out var r)) return false;
         var s = screen.Bounds;
-        if (r.X > s.Left || r.Y > s.Top || r.Width < s.Right || r.Height < s.Bottom) return false;
+        if (r.Left > s.Left || r.Top > s.Top || r.Right < s.Right || r.Bottom < s.Bottom) return false;
         var name = new System.Text.StringBuilder(96);
         GetClassName(front, name, name.Capacity);
         return name.ToString() is not ("Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd");
@@ -81,11 +81,17 @@ internal static class Native
 
     internal static bool IsInForeground(Window window) => GetForegroundWindow() == new WindowInteropHelper(window).Handle;
     [StructLayout(LayoutKind.Sequential)]
+    private struct WindowRect
+    {
+        public int Left, Top, Right, Bottom;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
     private struct GuiInfo
     {
         public uint Size, Flags;
         public nint Active, Focus, Capture, MenuOwner, MoveSize, Caret;
-        public RectPx Rect;
+        public WindowRect Rect;
     }
 
     [DllImport("user32.dll")] internal static extern nint MonitorFromPoint(PointPx p, uint flags);
@@ -97,7 +103,7 @@ internal static class Native
     [DllImport("user32.dll")] private static extern nint GetForegroundWindow();
     [DllImport("user32.dll")] private static extern nint GetShellWindow();
     [DllImport("user32.dll")] private static extern bool IsZoomed(nint handle);
-    [DllImport("user32.dll")] private static extern bool GetWindowRect(nint handle, out RectPx rect);
+    [DllImport("user32.dll")] private static extern bool GetWindowRect(nint handle, out WindowRect rect);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern int GetClassName(nint handle, System.Text.StringBuilder text, int max);
     [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] private static extern nint GetWindowLongPtr(nint h, int i);

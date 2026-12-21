@@ -68,20 +68,30 @@ internal sealed partial class ModulePreferences : Window
                 Rows(Toggle("显示所在文件夹", draft.FileFolders, v => draft.FileFolders = v),
                     Toggle("成功拖出后从列表移除", draft.ConsumeFiles, v => draft.ConsumeFiles = v),
                     Toggle("退出后恢复文件列表", draft.RestoreFiles, v => draft.RestoreFiles = v));
-                Note("文件中转只记录路径，原件留在原处。文件移动或改名后，请从新位置重新拖入。");
+                Note("列表只记录路径。文件移动或改名后，请重新拖入。");
                 break;
             case Workspace.Text:
                 Rows(Pair(Label("最多保留"), Choice("最多保留", draft.TextCapacity,
                         new[] { 6, 12, 24 }.Select(n => (n, $"{n} 段")), n => draft.TextCapacity = n)),
                     Toggle("显示文字预览", draft.TextPreview, v => draft.TextPreview = v),
                     Toggle("退出后恢复暂存文字", draft.RestoreText, v => draft.RestoreText = v));
-                Note("开启恢复后，已保存的文字会以明文留在本机。调小容量后，下次添加时会整理列表。");
+                Note("开启恢复后，文字以明文保存在本机。调小容量会在下次添加时移除超出上限的旧文字。");
                 break;
             case Workspace.Timer:
-                focus = new Duration("专注", draft.FocusSeconds);
-                rest = new Duration("休息", draft.RestSeconds);
+                var hint = Label("", 13, "Muted");
+                void Validate()
+                {
+                    bool valid = focus?.Seconds != null && rest?.Seconds != null;
+                    Save.IsEnabled = valid;
+                    hint.Text = valid ? "这里设置默认时长。本轮时长可直接在面板上调整。"
+                                      : "每段至少 1 秒。小时可填 0 至 99，分钟和秒可填 0 至 59。";
+                    hint.SetResourceReference(ForegroundProperty, valid ? "Muted" : "Error");
+                }
+                focus = new Duration("专注", draft.FocusSeconds, Validate);
+                rest = new Duration("休息", draft.RestSeconds, Validate);
                 Rows(Pair(Label("专注"), focus.View), Pair(Label("休息"), rest.View));
-                Note("设置默认时长，范围为 1 秒至 99 小时 59 分 59 秒。单次调整可直接在面板上完成。");
+                Body.Children.Add(hint);
+                Validate();
                 break;
             case Workspace.Links:
                 Rows(Pair(Label("每页最多显示"), Choice("每页最多显示", draft.ShortcutCount,
@@ -100,11 +110,7 @@ internal sealed partial class ModulePreferences : Window
     {
         if (id == Workspace.Timer && focus != null && rest != null)
         {
-            if (focus.Seconds is not int f || rest.Seconds is not int r)
-            {
-                MessageBox.Show(this, "小时请填 0 至 99，分钟和秒请填 0 至 59。每段计时至少 1 秒。", Title);
-                return;
-            }
+            if (focus.Seconds is not int f || rest.Seconds is not int r) return;
             draft.FocusSeconds = f;
             draft.RestSeconds = r;
         }
@@ -124,9 +130,11 @@ internal sealed partial class ModulePreferences : Window
                 if (restore != (file ? Settings.RestoreFiles : Settings.RestoreText)) return;
             }
         }
+        var previousOptions = new Preferences();
+        CopyOptions(Settings, previousOptions);
         CopyOptions(draft, Settings);
-        host.Commit();
-        Close();
+        if (host.Commit()) Close();
+        else CopyOptions(previousOptions, Settings);
     }
 
     // Copy only this card's controls so changes in other parts of the app survive the dialog.
@@ -170,7 +178,7 @@ internal sealed partial class ModulePreferences : Window
         private static int? Value(TextBox box, int max) => int.TryParse(box.Text, NumberStyles.None,
             CultureInfo.InvariantCulture, out var n) && n >= 0 && n <= max ? n : null;
 
-        public Duration(string title, int value)
+        public Duration(string title, int value, Action validate)
         {
             hours = Field(value / 3600, 99, "时");
             minutes = Field(value / 60 % 60, 59, "分");
@@ -186,6 +194,7 @@ internal sealed partial class ModulePreferences : Window
                     BorderThickness = new(0)
                 };
                 AutomationProperties.SetName(number, title + unit);
+                number.TextChanged += (_, _) => validate();
                 var frame = new Border { Child = number, CornerRadius = new(7), BorderThickness = new(1) };
                 frame.SetResourceReference(Border.BackgroundProperty, "Wash");
                 number.GotKeyboardFocus += (_, _) =>

@@ -99,7 +99,6 @@ internal sealed partial class IslandWindow : Window, IDisposable
     {
         if (!testing) SystemEvents.DisplaySettingsChanged += ScreenChange;
         Refresh();
-        if (!testing) pointer.Start();
     }
 
     private void ScreenChange(object? sender, EventArgs e) => Dispatcher.InvokeAsync(DisplaysChanged);
@@ -283,7 +282,7 @@ internal sealed partial class IslandWindow : Window, IDisposable
         double oldWidth = Surface.ActualWidth;
         double scroll = Session.Page == lastPage && wasExpanded ? scroller?.VerticalOffset ?? 0 : 0;
         bool visible = IsVisible && !closing;
-        bool expanded = Session.Expanded && recipient == null && !armed;
+        bool expanded = Session.Expanded && !armed;
         BeginRender();
         if (!expanded && !armed && recipient == null && (!Options.Island || InFullScreen))
         {
@@ -293,7 +292,8 @@ internal sealed partial class IslandWindow : Window, IDisposable
         }
         closing = false;
         bool invisibleTarget = armed && recipient == null;
-        var width = expanded || invisibleTarget ? Wide : Math.Min(recipient != null ? 336 : 150, Wide);
+        // The drop prompt must never shrink away from the cursor that triggered it.
+        var width = expanded || armed || recipient != null ? Wide : Math.Min(150, Wide);
         Surface.IsHitTestVisible = true;
         Surface.BeginAnimation(OpacityProperty, null);
         Surface.Opacity = 1;
@@ -303,15 +303,26 @@ internal sealed partial class IslandWindow : Window, IDisposable
         Surface.CornerRadius = new CornerRadius(0, 0, expanded ? 21 : 15, expanded ? 21 : 15);
         Surface.Background = invisibleTarget ? new SolidColorBrush(Color.FromArgb(1, 0, 0, 0)) : Brushes.Black;
         layer.Children.Clear();
+        layer.IsHitTestVisible = recipient == null;
         scroller = null;
         brand = null;
-        FrameworkElement view = recipient != null ? DropPrompt() : invisibleTarget ? new Grid { Height = 80 } :
-            expanded ? ExpandedView() : Compact();
+        FrameworkElement view = expanded ? ExpandedView() : recipient != null ? DropPrompt() :
+            invisibleTarget ? new Grid { Height = 80 } : Compact();
         view.Width = width;
         view.Measure(new Size(width, MaxHeightDip));
         var height = Math.Min(MaxHeightDip, Math.Ceiling(view.DesiredSize.Height));
         Surface.Height = height;
         layer.Children.Add(view);
+        if (recipient != null && expanded)
+        {
+            var prompt = DropPrompt();
+            prompt.VerticalAlignment = VerticalAlignment.Center;
+            layer.Children.Add(new Border
+            {
+                Background = new SolidColorBrush(Color.FromArgb(194, 0, 0, 0)),
+                Height = height, Width = width, CornerRadius = Surface.CornerRadius, Child = prompt
+            });
+        }
         if (expanded && wasExpanded && height + 1 < oldHeight) Session.ProtectResize(Native.Now);
         if (!IsVisible)
         {
@@ -348,16 +359,23 @@ internal sealed partial class IslandWindow : Window, IDisposable
         bool animate = Motion && wasExpanded;
         wasExpanded = false;
         Surface.IsHitTestVisible = false;
-        if (!animate) { Hide(); return; }
+        if (!animate) { ReleaseView(); return; }
         var fade = Ease(1, 0, 165, true);
         fade.Completed += (_, _) =>
         {
             if (!closing || disposed) return;
-            Hide();
-            layer.Children.Clear();
+            ReleaseView();
         };
         Surface.BeginAnimation(OpacityProperty, fade);
         Surface.BeginAnimation(HeightProperty, Ease(Surface.ActualHeight, 8, 185, true));
+    }
+
+    private void ReleaseView()
+    {
+        Hide();
+        layer.Children.Clear();
+        scroller = null;
+        brand = null;
     }
 
     private FrameworkElement ExpandedView()

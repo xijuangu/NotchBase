@@ -61,8 +61,10 @@ public sealed class Shelves
         if (replacing != null && !texts.Contains(replacing)) throw new InvalidDataException("原文字已移除，请重新保存。");
         var updated = texts.Where(t => t != replacing && t != text).ToList();
         updated.Insert(0, text);
-        var undo = updated.Count <= texts.Count || updated.Count > settings.TextCapacity;
-        ReplaceText(updated.Take(settings.TextCapacity).ToList(), undo);
+        // A lower capacity applies on the next addition. Editing or reordering keeps older entries.
+        bool added = updated.Count > texts.Count;
+        bool trim = added && updated.Count > settings.TextCapacity;
+        ReplaceText(trim ? updated.Take(settings.TextCapacity).ToList() : updated, !added || trim);
     }
 
     public void RemoveText(string value) => ReplaceText(texts.Where(t => t != value).ToList(), true);
@@ -83,8 +85,10 @@ public sealed class Shelves
 
     public void Clear(string id)
     {
-        if (id == Workspace.Text) ReplaceText([], false);
-        if (id == Workspace.Files) ReplaceFiles([]);
+        if (id is not (Workspace.Text or Workspace.Files)) return;
+        store.DeleteShelf(id);
+        if (id == Workspace.Text) { texts = []; ForgetUndo(); }
+        else paths = [];
     }
 
     public void SetRestoration(string id, bool enabled)
@@ -93,18 +97,34 @@ public sealed class Shelves
         if (!file && id != Workspace.Text) throw new ArgumentOutOfRangeException(nameof(id));
         bool old = file ? settings.RestoreFiles : settings.RestoreText;
         if (old == enabled) return;
-        var items = file ? paths : texts;
-        // Remove the snapshot first when opting out, so a failed preferences write never leaves
-        // a stale list that can resurface. Opting in snapshots the current in-memory contents.
-        store.SaveShelf(id, enabled ? items : []);
-        if (file) settings.RestoreFiles = enabled;
-        else settings.RestoreText = enabled;
+        void Select(bool value)
+        {
+            if (file) settings.RestoreFiles = value;
+            else settings.RestoreText = value;
+        }
+
+        // Enabling needs a snapshot first. Disabling must leave it intact until the preference
+        // is durable, so failed saves still restore the previous list after a restart.
+        if (enabled) store.SaveShelf(id, file ? paths : texts);
+        Select(enabled);
         try { store.Save(settings); }
         catch
         {
-            if (file) settings.RestoreFiles = old;
-            else settings.RestoreText = old;
-            if (enabled) store.SaveShelf(id, []);
+            Select(old);
+            if (enabled) store.DeleteShelf(id);
+            throw;
+        }
+        if (enabled) return;
+        try { store.DeleteShelf(id); }
+        catch
+        {
+            Select(old);
+            try { store.Save(settings); }
+            catch (Exception ex)
+            {
+                Select(false);
+                throw new InvalidDataException("退出恢复已关闭，清理本机记录失败。请检查数据目录权限。", ex);
+            }
             throw;
         }
     }

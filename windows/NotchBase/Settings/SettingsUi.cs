@@ -63,7 +63,7 @@ internal static class SettingsUi
         return row;
     }
 
-    public static StackPanel Caption(string title, string? detail = null)
+    public static StackPanel Caption(string title, string? detail = null, bool brief = false)
     {
         var stack = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new(0, 0, 10, 0) };
         var name = Label(title, strong: true);
@@ -75,6 +75,12 @@ internal static class SettingsUi
         {
             var info = Label(detail, 12.5, "Muted");
             info.Margin = new(0, 3, 0, 0);
+            if (brief)
+            {
+                info.MaxHeight = 38;
+                info.TextTrimming = TextTrimming.CharacterEllipsis;
+                info.ToolTip = detail;
+            }
             stack.Children.Add(info);
         }
         return stack;
