@@ -77,8 +77,8 @@ internal sealed partial class IslandWindow
             Disarm();
             if (pathUnavailable)
             {
-                Feedback("读取失败，请用＋");
-                host.Notify("无法读取完整路径。请在「文件中转」点「＋」选择文件或文件夹。");
+                Feedback("读取失败，请重选");
+                host.Notify("无法读取完整路径。请在「文件中转」点「选择文件」或「＋」重新选择。");
             }
             else if (received && Session.Expanded) Feedback("已暂存");
         }

@@ -41,6 +41,16 @@ internal static class FileSelectionChecks
             shelf = new Shelves(disk.Load(), disk);
             check(shelf.Paths.SequenceEqual([other, original]) && !shelf.NeedsReselection(other),
                 "removing all unverified entries permits a freshly selected 260-character path");
+            // A real 260-unit file chosen while restoration is off has an explicit source.
+            var localStore = new StateStore(Path.Combine(folder.FullName, "without-restore"));
+            var localSettings = localStore.Load();
+            var local = new Shelves(localSettings, localStore);
+            local.SetRestoration(Workspace.Files, false);
+            local.AddFiles([old]);
+            local.SetRestoration(Workspace.Files, true);
+            local = new Shelves(localStore.Load(), localStore);
+            check(local.Paths.SequenceEqual([old]) && !local.NeedsReselection(old),
+                "enabling restoration keeps an explicitly chosen boundary path after relaunch");
             check(File.ReadAllText(old) == "old" && File.ReadAllText(original) == "original",
                 "review and removal leave both originals untouched");
         }

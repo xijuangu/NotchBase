@@ -163,12 +163,7 @@ public sealed class Shelves
         if (!file && id != Workspace.Text) throw new ArgumentOutOfRangeException(nameof(id));
         bool old = file ? settings.RestoreFiles : settings.RestoreText;
         if (old == enabled) return;
-        void Select(bool value)
-        {
-            if (file) settings.RestoreFiles = value;
-            else settings.RestoreText = value;
-        }
-
+        bool wasConfirmed = settings.FullFilePaths;
         var source = file ? fileList : textList;
         var next = file ? paths : texts;
         if (enabled)
@@ -186,6 +181,19 @@ public sealed class Shelves
             }
         }
         else store.CheckRevision(source);
+        // A session-only selection may be saved for the first time here. A retained
+        // legacy path still requires a fresh selection before the whole list is trusted.
+        bool confirmed = file && enabled && selected.Count > 0 && !next.Any(NeedsReselection);
+        void Select(bool value)
+        {
+            if (file)
+            {
+                settings.RestoreFiles = value;
+                settings.FullFilePaths = wasConfirmed || (value && confirmed);
+            }
+            else settings.RestoreText = value;
+        }
+
         // Persist the user's choice first. If writing or deleting the list fails the
         // original snapshot is still present, and we can restore the old choice.
         Select(enabled);
@@ -207,7 +215,11 @@ public sealed class Shelves
             }
             throw;
         }
-        if (file) paths = next;
+        if (file)
+        {
+            paths = next;
+            if (confirmed) selected.Clear();
+        }
         else if (next != texts) { texts = next; ForgetUndo(); }
     }
 }

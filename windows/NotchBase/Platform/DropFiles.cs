@@ -12,7 +12,7 @@ namespace NotchBase.Desktop;
 internal static class DropFiles
 {
     private const int MaxItems = 16384;
-    private const string Unavailable = "无法读取完整路径。请点「＋」选择文件或文件夹。";
+    private const string Unavailable = "无法读取完整路径。请重新选择文件或文件夹。";
 
     internal static string[] Read(IDataObject source, int maxItems = MaxItems)
     {

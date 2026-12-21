@@ -28,6 +28,31 @@ internal static class LongPathChecks
         var target = pointer.Top;
         try
         {
+            // An old 260-unit name is ambiguous even when that prefix exists. Check
+            // the actual row and the batch affordance with folder details turned off.
+            File.WriteAllText(settings, """{"ConsumeFiles":true,"FileFolders":false}""");
+            var old = JsonSerializer.SerializeToUtf8Bytes(new[] { temp.Prefix, temp.Files[1] });
+            File.WriteAllBytes(shelf, old);
+            foreach (bool batch in new[] { false, true })
+            {
+                pointer.Move(source);
+                RunApp(app =>
+                {
+                    pointer.Move(target);
+                    Thread.Sleep(950);
+                    var name = Path.GetFileName(temp.Prefix);
+                    var row = FindControl(app.Id, $"旧版路径，请重新选择原件 · {name}", "FileShelfItem-0");
+                    var start = batch ? FindControl(app.Id, "按住这里拖出全部文件") : row;
+                    pointer.Slide(target, start);
+                    pointer.Press(start);
+                    try { pointer.Slide(start, source); }
+                    finally { pointer.Release(); }
+                    FindControl(app.Id, $"旧版保存的路径可能不完整。请重新选择或拖入「{name}」的原件，再移出多余的记录。");
+                    Require(!fixture.Received.IsCompleted && File.ReadAllBytes(shelf).SequenceEqual(old),
+                        $"old prefix blocked before any transfer ({(batch ? "batch" : "row")})");
+                });
+            }
+            File.Delete(shelf);
             File.WriteAllText(settings, """{"ConsumeFiles":true}""");
             pointer.Move(source);
             RunApp(app =>
@@ -40,7 +65,7 @@ internal static class LongPathChecks
                 Thread.Sleep(800);
                 var before = File.ReadAllBytes(shelf);
                 DragIn(pointer, fixture, source, target, "unreadable FileDrop", fixture.UnavailableSent, DragDropEffects.None);
-                FindControl(app.Id, "读取失败，请用＋");
+                FindControl(app.Id, "读取失败，请重选");
                 Require(before.SequenceEqual(File.ReadAllBytes(shelf)) && !File.Exists(Path.Combine(profile, "text-shelf.json")),
                     "failure leaves the previous batch intact, no text fallback, and offers a visible retry");
             });

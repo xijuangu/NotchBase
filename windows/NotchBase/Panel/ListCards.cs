@@ -140,7 +140,8 @@ internal sealed partial class IslandWindow
         string name = FileName(path);
         bool review = !shortcut && Shelf.NeedsReselection(path);
         bool detail = shortcut ? Options.ShortcutFolders : Options.FileFolders;
-        var label = Stack(Caption(name, 12.5, Ink, true));
+        var label = Stack(Caption(review && !detail ? $"请重选 · {name}" : name, 12.5,
+            review && !detail ? Accent : Ink, true));
         label.VerticalAlignment = VerticalAlignment.Center;
         string parent = Path.GetDirectoryName(path) ?? path;
         if (detail)
@@ -161,7 +162,7 @@ internal sealed partial class IslandWindow
         box.Width = box.Height = 27;
         box.VerticalAlignment = VerticalAlignment.Center;
         int height = detail ? 42 : 34;
-        var open = Tap(Line(label, box.Gap(7, 0, 9)), name,
+        var open = Tap(Line(label, box.Gap(7, 0, 9)), review ? $"旧版路径，请重新选择原件 · {name}" : name,
             () => { if (review) SelectFiles(false); else host.Guard(() => DesktopHost.Launch(path, reveal: !shortcut)); },
             height: height, fill: Brushes.Transparent, radius: 9);
         open.Padding = new Thickness(0);
