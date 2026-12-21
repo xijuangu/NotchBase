@@ -76,6 +76,17 @@ NotchBase 是一款高性能、可自定义的 macOS 和 Windows 顶部面板。
 | `.notchmodule` 共享卡片 | 同一份文件适用于两端。试试安装包里的[世界时钟](docs/INSTALL-MODULES.md#先试一张世界时钟)，或自己组合文字、时钟和网页。 |
 | `.notchplugin` 原生模块 | 选择对应系统的版本。原生模块会以 NotchBase 的权限运行代码，请核对来源和文件校验值，确认信任后再安装。 |
 
+<details>
+<summary>查看两端的原生模块安装预览</summary>
+
+<p align="center">
+  <img src="docs/macos-plugin.png" width="46%" align="top" alt="在 Mac 上核对随手计数的版本，并选择放在第 2 页">
+  <img src="docs/windows-plugin.png" width="46%" align="top" alt="Windows 上的模块预览，勾选信任来源后可以安装">
+</p>
+<p align="center"><sub>开发包中的「随手计数」示例。左图为 macOS，右图为 Windows。</sub></p>
+
+</details>
+
 [安装、更新与移除](docs/INSTALL-MODULES.md) · [写一张跨平台卡片](docs/INSTALL-MODULES.md#自己写一张卡片) · [用 SDK 做一个计数器](docs/NATIVE-MODULES.md)
 
 ## 性能与扩展

@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Threading;
@@ -16,7 +17,9 @@ internal sealed class CardSource : IDisposable
     private readonly TaskCompletionSource moving = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource<DragDropEffects> dropped = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly Thread ui;
-    private Form Window => ready.Task.WaitAsync(TimeSpan.FromSeconds(8)).GetAwaiter().GetResult();
+    // A cold WinForms desktop can take longer than an actual drag. Only allow
+    // extra startup time for this helper, never for the target application.
+    private Form Window => ready.Task.WaitAsync(TimeSpan.FromSeconds(30)).GetAwaiter().GetResult();
     public Point Position => (Point)Window.Invoke(() => Window.PointToScreen(new Point(60, 26)));
 
     public CardSource(string? plugin = null)
@@ -36,6 +39,7 @@ internal sealed class CardSource : IDisposable
             path = Path.Combine(folder.FullName, "随手 计数.notchplugin");
             File.Copy(plugin, path);
         }
+        var startup = Stopwatch.StartNew();
         ui = new Thread(() =>
         {
             try
@@ -47,7 +51,11 @@ internal sealed class CardSource : IDisposable
                     TopMost = true, ShowInTaskbar = false, StartPosition = FormStartPosition.Manual,
                     ClientSize = new Size(128, 58), Location = new Point(area.Left + 10, area.Bottom - 125)
                 };
-                form.Shown += (_, _) => ready.TrySetResult(form);
+                form.Shown += (_, _) =>
+                {
+                    Console.WriteLine($"Drag source ready in {startup.Elapsed.TotalSeconds:F2} s");
+                    ready.TrySetResult(form);
+                };
                 form.ResizeBegin += (_, _) => moving.TrySetResult();
                 form.MouseDown += (_, _) =>
                 {
