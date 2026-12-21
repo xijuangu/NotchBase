@@ -27,10 +27,11 @@ internal static class Program
             Console.Error.WriteLine("DragChecks only runs on an isolated GitHub-hosted Windows runner.");
             return 2;
         }
-        var exe = Path.Combine(Env("GITHUB_WORKSPACE")!, "build", "windows", "publish", "NotchBase.exe");
+        bool example = args[0] == "--example";
+        var exe = Path.Combine(Env("GITHUB_WORKSPACE")!, "build", "windows", example ? "personal" : "publish", "NotchBase.exe");
         var profile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NotchBase");
         string[] records = ["settings.json", "text-shelf.json", "file-shelf.json"];
-        if (!File.Exists(exe) || !Path.GetFullPath(args[0]).Equals(exe, StringComparison.OrdinalIgnoreCase) ||
+        if (!File.Exists(exe) || !example && !Path.GetFullPath(args[0]).Equals(exe, StringComparison.OrdinalIgnoreCase) ||
             Process.GetProcessesByName("NotchBase").Length != 0 || records.Any(f => File.Exists(Path.Combine(profile, f))))
         {
             Console.Error.WriteLine("Expected a published host, clean settings and no running NotchBase instance.");
@@ -43,6 +44,7 @@ internal static class Program
         }
 
         using var pointer = mouse!;
+        if (example) return ExerciseCounter(pointer, exe, Path.Combine(profile, "settings.json"));
         var folder = Directory.CreateDirectory(Path.Combine(Env("RUNNER_TEMP")!, "nb-drag-" + Guid.NewGuid().ToString("N")));
         using var host = new Process { StartInfo = new ProcessStartInfo(exe, "--startup") { UseShellExecute = false } };
         var started = false;
@@ -56,7 +58,14 @@ internal static class Program
             pointer.Move(source);
             started = host.Start();
             Require(started && host.WaitForInputIdle(15000) && !host.HasExited, "published host started");
-            Thread.Sleep(700);
+            // Observe the shipped process in hidden mode. Avoid a threshold tied to VM load.
+            Thread.Sleep(1800);
+            var startCpu = host.TotalProcessorTime;
+            var interval = Stopwatch.StartNew();
+            Thread.Sleep(5000);
+            host.Refresh();
+            var cpu = host.TotalProcessorTime - startCpu;
+            Console.WriteLine($"HIDDEN: {interval.Elapsed.TotalSeconds:F2} s, CPU {cpu.TotalMilliseconds:F2} ms, working set {host.WorkingSet64 / 1048576.0:F1} MiB");
             var target = pointer.Top;
             var shelf = Path.Combine(profile, "file-shelf.json");
 
@@ -141,6 +150,50 @@ internal static class Program
         var files = JsonSerializer.Deserialize<string[]>(File.ReadAllBytes(path));
         Require(files != null && files.SequenceEqual(expected, StringComparer.OrdinalIgnoreCase),
             "ordered file shelf persisted both files");
+    }
+
+    // Exercise the compiled personal app twice, independent of the SDK unit-test host.
+    private static int ExerciseCounter(Pointer pointer, string exe, string settings)
+    {
+        try
+        {
+            var top = pointer.Top;
+            foreach (var count in new[] { "1", "2" })
+            {
+                pointer.Move(new Point(top.X, top.Y + 140));
+                using var app = Process.Start(new ProcessStartInfo(exe, "--startup") { UseShellExecute = false })!;
+                try
+                {
+                    Require(app.WaitForInputIdle(15000) && !app.HasExited, "example personal build starts");
+                    pointer.Move(top);
+                    Thread.Sleep(1000);
+                    var button = FindControl(app.Id, "加一次");
+                    pointer.Slide(top, button);
+                    pointer.Press(button);
+                    pointer.Release();
+                    Require(SpinWait.SpinUntil(() => SavedCount() == count, 5000),
+                        $"real SDK counter stored {count} across launches");
+                }
+                finally
+                {
+                    if (!app.HasExited) { app.Kill(); app.WaitForExit(5000); }
+                }
+            }
+            return 0;
+        }
+        catch (Exception error) { Console.Error.WriteLine(error); return 1; }
+        finally { File.Delete(settings); }
+
+        string? SavedCount()
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(File.ReadAllBytes(settings));
+                return doc.RootElement.GetProperty("ExtensionData").GetProperty("org.example.counter")
+                    .GetProperty("count").GetString();
+            }
+            catch (IOException) { return null; }
+        }
     }
 
     private static Point FindControl(int process, string name, string? id = null) => Task.Run(() =>

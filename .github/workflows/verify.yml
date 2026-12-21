@@ -101,7 +101,22 @@ jobs:
           exit $LASTEXITCODE
       - name: Verify the example personal build separately
         if: ${{ !cancelled() }}
-        run: ./windows/Build-Personal.ps1 -Example
+        timeout-minutes: 5
+        run: |
+          ./windows/Build-Personal.ps1 -Example
+          try {
+            ./windows/Installer/Build.ps1 -PublishDir build/windows/personal -ValidateOnly
+            throw 'Unexpectedly accepted a personal build for public distribution'
+          } catch {
+            if ($_.Exception.Message -notlike '*Standard*') { throw }
+            Write-Host 'PASS installer rejects the personal distribution'
+          }
+          dotnet run --project windows/DragChecks -c Release -- --example
+          if ($LASTEXITCODE -eq 77) {
+            Write-Host '::warning::No interactive input desktop for the personal example.'
+            exit 0
+          }
+          exit $LASTEXITCODE
       - name: Save only the standard installer and checksum
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:

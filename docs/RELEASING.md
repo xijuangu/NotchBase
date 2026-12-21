@@ -30,7 +30,7 @@ dotnet publish windows/NotchBase -c Release -r win-x64 --self-contained true -o 
 
 [Build.ps1](../windows/Installer/Build.ps1) 核对 PE 的标准版标记、版本、x64 运行时和文件清单，收集 MIT 与 .NET 许可，再调用 Inno Setup。安装包与同名 `.sha256` 写入 `build/release/`。校验方法见 [Windows 安装指南](WINDOWS.md#安装与升级)。仅核对发布目录可加 `-ValidateOnly`。编译器路径可用 `-Compiler` 指定。
 
-`windows/Checks` 使用纯 .NET 规则，可在 Mac 或 Windows 上运行。WPF 界面、运行时行为和当前用户安装流程在 Windows 验证。`windows/Build-Personal.ps1 -Example` 在独立目录编译「随手计数」，标准版清单会拦截个人程序集。
+`windows/Checks` 使用纯 .NET 规则，可在 Mac 或 Windows 上运行。WPF 界面、运行时行为和当前用户安装流程在 Windows 验证。`windows/Build-Personal.ps1 -Example` 在独立目录编译「随手计数」。托管桌面会启动这份个人构建，两次点击之间重启应用，核对计数从 1 变为 2，并验证标准版打包器拒绝它。
 
 ## macOS 本地构建
 
@@ -105,7 +105,9 @@ xcrun notarytool store-credentials NotchBase-notary
 
 ## 性能基线
 
-[性能探针](../Tests/PerformanceProbe.swift) 独立运行 CPU 与内存、文件中转两张卡片，使用临时目录并关闭文件列表恢复，以测量内存中的路径去重和投放路由。下面是 2.0.0 在 Apple Silicon、macOS 26.7、Swift 6.3.3、`-O` 下的一次记录。CPU 时间为进程在观察区间消耗的用户和系统时间之和。RSS 包含 Swift 运行时，发布次数来自监控模块的采样快照。
+**Windows**　[桌面检查](../windows/DragChecks/Program.cs)在实际发布程序以 `--startup` 启动后，先让鼠标停在触发区域外。预热 1.8 秒后记录 5 秒内的进程 CPU 时间和结束时的工作集。可在拖放步骤的日志里搜索 `HIDDEN`。桌面测试还会核对切页、收起和暂停计时后相应的定时器停止。比较不同版本时请保持系统、运行时、硬件和显示器设置一致。
+
+**macOS**　[性能探针](../Tests/PerformanceProbe.swift) 独立运行 CPU 与内存、文件中转两张卡片，使用临时目录并关闭文件列表恢复，以测量内存中的路径去重和投放路由。下面是 2.0.0 在 Apple Silicon、macOS 26.7、Swift 6.3.3、`-O` 下的一次记录。CPU 时间为进程在观察区间消耗的用户和系统时间之和。RSS 包含 Swift 运行时，发布次数来自监控模块的采样快照。
 
 | 阶段 | 观察时长（秒） | CPU 时间（秒） | RSS 起止（MiB） | 发布次数 |
 | --- | ---: | ---: | ---: | ---: |
