@@ -12,6 +12,12 @@ internal sealed class StoredFile(string name)
     internal string Name { get; } = name;
     internal string? Revision { get; set; }
     internal bool Protected { get; set; }
+
+    internal void EnsureWritable()
+    {
+        if (Protected)
+            throw new InvalidDataException("暂存记录未能完整载入。请先取回原记录，再到模块设置关闭并重新开启退出恢复。");
+    }
 }
 
 /// A profile and its two independent recovery lists live outside the installation folder.
@@ -152,8 +158,7 @@ public sealed class StateStore(string folder)
 
     internal void SaveShelf(Preferences settings, StoredFile source, IReadOnlyList<string> list)
     {
-        if (source.Protected)
-            throw new InvalidDataException("暂存记录未能完整载入。请先取回原记录，再到模块设置关闭并重新开启退出恢复。");
+        source.EnsureWritable();
         if (list.Count == 0) { DeleteShelf(settings, source); return; }
         Update(() =>
         {
@@ -183,42 +188,52 @@ public sealed class StateStore(string folder)
         var path = Path.Combine(DirectoryPath, id + ".json");
         if (IsLink(path)) throw new IOException($"请先移走指向其他位置的链接。\n{path}");
         // Cleanup failure must leave the last committed list in place for a retry.
-        DiscardTransactions(id);
+        if (!DiscardTransactions(id))
+            throw new IOException("暂存列表仍有临时文件正在使用或需要访问权限。请稍后重试。");
         File.Delete(path);
     }
 
     private void RecoverTransactions()
     {
+        bool cleaned = true;
         try
         {
             if (!Directory.Exists(DirectoryPath) || IsLink(DirectoryPath) ||
                 !Directory.EnumerateFiles(DirectoryPath, "*.tmp").Any()) return;
             Update(() =>
             {
-                DiscardTransactions("settings");
-                DiscardTransactions(Workspace.Text);
-                DiscardTransactions(Workspace.Files);
+                cleaned &= DiscardTransactions("settings");
+                cleaned &= DiscardTransactions(Workspace.Text);
+                cleaned &= DiscardTransactions(Workspace.Files);
             });
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            notices.Add("本机暂存的临时文件仍在使用或清理失败。请检查目录权限，重新打开 NotchBase 后会再次尝试。");
-        }
+        { cleaned = false; }
+        if (!cleaned) notices.Add("临时文件仍在使用或需要访问权限。重新打开 NotchBase 后会再次尝试清理。");
     }
 
     // Called only under the profile lock. A matching prefix alone never authorizes deletion.
-    private void DiscardTransactions(string name)
+    private bool DiscardTransactions(string name)
     {
         string prefix = name + ".json.";
+        bool cleaned = true;
         foreach (string path in Directory.EnumerateFiles(DirectoryPath, prefix + "*.tmp"))
         {
             var file = Path.GetFileName(path);
             if (file.Length != prefix.Length + 36 || !file.StartsWith(prefix, StringComparison.Ordinal) ||
                 !file.EndsWith(".tmp", StringComparison.Ordinal) ||
-                !Guid.TryParseExact(file.AsSpan(prefix.Length, 32), "N", out _) || IsLink(path)) continue;
-            using var unused = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.Delete);
-            File.Delete(path);
+                !Guid.TryParseExact(file.AsSpan(prefix.Length, 32), "N", out _)) continue;
+            try
+            {
+                if (IsLink(path)) continue;
+                // Older releases can still hold a transfer file without the profile lock.
+                using var unused = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.Delete);
+                File.Delete(path);
+            }
+            catch (FileNotFoundException) { /* The writer has already committed. */ }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { cleaned = false; }
         }
+        return cleaned;
     }
 
     private static string Revision(FileStream stream)

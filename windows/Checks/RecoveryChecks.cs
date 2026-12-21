@@ -19,8 +19,70 @@ internal static class RecoveryChecks
             foreach (string id in new[] { Workspace.Text, Workspace.Files })
                 InterruptedRemoval(sandbox.CreateSubdirectory("removal-" + id), id, check);
             TemporaryCopies(sandbox.CreateSubdirectory("staging").FullName, check);
+            BlockedCleanup(sandbox.CreateSubdirectory("blocked-cleanup").FullName, check);
+            ProtectedConfirmation(sandbox.CreateSubdirectory("protected-selection").FullName, check);
         }
         finally { sandbox.Delete(true); }
+    }
+
+    private static void ProtectedConfirmation(string folder, Action<bool, string> check)
+    {
+        string candidate = Path.Combine(folder, "file").PadRight(260, 'x');
+        var path = Path.Combine(folder, "file-shelf.json");
+        var partial = JsonSerializer.SerializeToUtf8Bytes(new[] { candidate, "relative" });
+        File.WriteAllBytes(path, partial);
+        var disk = new StateStore(folder);
+        var settings = disk.Load();
+        var shelf = new Shelves(settings, disk);
+        bool refused = false;
+        try { shelf.AddFiles([candidate]); }
+        catch (InvalidDataException) { refused = true; }
+        check(refused && !settings.FullFilePaths && shelf.NeedsReselection(candidate) &&
+            !disk.Load().FullFilePaths && File.ReadAllBytes(path).SequenceEqual(partial),
+            "a failed confirmation cannot mark a protected shelf as verified");
+        var original = JsonSerializer.SerializeToUtf8Bytes(new[] { candidate });
+        File.WriteAllBytes(path, original);
+        settings = disk.Load();
+        shelf = new Shelves(settings, disk);
+        var oversized = Enumerable.Range(1, 8400).Select(n => Path.Combine(folder, n.ToString()).PadRight(1000, 'a'));
+        refused = false;
+        try { shelf.AddFiles(oversized.Prepend(candidate)); }
+        catch (InvalidDataException) { refused = true; }
+        check(refused && !settings.FullFilePaths && !disk.Load().FullFilePaths && shelf.NeedsReselection(candidate) &&
+            shelf.Paths.SequenceEqual([candidate]) && File.ReadAllBytes(path).SequenceEqual(original),
+            "a rejected file write rolls back its confirmation in the current and next session");
+    }
+
+    private static void BlockedCleanup(string folder, Action<bool, string> check)
+    {
+        var disk = new StateStore(folder);
+        var settings = disk.Load();
+        var shelf = new Shelves(settings, disk);
+        shelf.PutText("retain on failure");
+        var content = Path.Combine(folder, "text-shelf.json");
+        var temp = content + $".{Guid.NewGuid():N}.tmp";
+        using (File.Open(temp, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None))
+        {
+            bool failed = false;
+            try { shelf.SetRestoration(Workspace.Text, false); }
+            catch (IOException) { failed = true; }
+            check(failed && settings.RestoreText && disk.Load().RestoreText && File.Exists(temp) &&
+                File.Exists(content) && shelf.Texts.Single() == "retain on failure",
+                "an active transaction prevents claiming successful opt-out and retains the last commit");
+        }
+        shelf.SetRestoration(Workspace.Text, false);
+        check(!settings.RestoreText && !File.Exists(content) && !File.Exists(temp),
+            "retry opt-out clears both the original list and the last abandoned write");
+        shelf.SetRestoration(Workspace.Text, true);
+        using (var oversized = File.OpenWrite(content)) oversized.SetLength(8 * 1024 * 1024 + 1);
+        var reopened = new Shelves(disk.Load(), disk);
+        bool refused = false;
+        try { reopened.PutText("would lose data"); }
+        catch (InvalidDataException) { refused = true; }
+        check(refused && new FileInfo(content).Length == 8 * 1024 * 1024 + 1,
+            "refuse to overwrite an oversized file without reading an unbounded stream");
+        reopened.SetRestoration(Workspace.Text, false);
+        check(!File.Exists(content), "the user can explicitly discard an unreadable large file");
     }
 
     private static void TemporaryCopies(string folder, Action<bool, string> check)
@@ -74,6 +136,18 @@ internal static class RecoveryChecks
         }
         new StateStore(folder).Load();
         check(!File.Exists(saved), "an interrupted writer is cleaned up once the profile becomes available");
+
+        saved = Stage(Workspace.Text);
+        paths = Stage(Workspace.Files);
+        using (File.Open(saved, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            var reader = new StateStore(folder);
+            reader.Load();
+            check(File.Exists(saved) && !File.Exists(paths) && reader.RecoveryNotices.Count > 0,
+                "an older active writer cannot block cleanup of unrelated stale transactions");
+        }
+        new StateStore(folder).Load();
+        check(!File.Exists(saved), "release the last writer before discarding its incomplete copy");
     }
 
     private static void InterruptedRemoval(DirectoryInfo directory, string id, Action<bool, string> check)
@@ -84,11 +158,15 @@ internal static class RecoveryChecks
         shelf.AddFiles([directory.FullName]);
         shelf.PutText("temporary");
         var interrupted = directory.CreateSubdirectory("restart");
+        var blocked = directory.CreateSubdirectory("busy");
         model.Change(id, null, disk, () =>
         {
             // Capture the precise on-disk state between confirmation and cleanup.
             foreach (var file in directory.GetFiles("*.json"))
+            {
                 file.CopyTo(Path.Combine(interrupted.FullName, file.Name));
+                file.CopyTo(Path.Combine(blocked.FullName, file.Name));
+            }
             shelf.Clear(id);
         });
         string pending = Path.Combine(interrupted.FullName, id + ".json");
@@ -104,6 +182,28 @@ internal static class RecoveryChecks
         check((id == Workspace.Files ? after.Paths : after.Texts).Count == 0 &&
             (id == Workspace.Files ? after.Texts : after.Paths).Count == 1,
             "re-adding an interrupted removal keeps only the other list");
+
+        var delayed = new StateStore(blocked.FullName);
+        Workspace waiting;
+        Shelves before;
+        string filePath = Path.Combine(blocked.FullName, id + ".json");
+        using (File.Open(Path.Combine(blocked.FullName, "profile.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
+        {
+            waiting = new Workspace(delayed.Load());
+            before = new Shelves(waiting.Settings, delayed);
+            bool failed = false;
+            try { waiting.Change(id, true, delayed); }
+            catch (IOException) { failed = true; }
+            check(failed && File.Exists(filePath) && !waiting.Active(id) && delayed.RecoveryNotices.Count > 0 &&
+                (id == Workspace.Files ? before.Paths : before.Texts).Count == 0,
+                "busy cleanup leaves the removed module hidden and its old data out of memory");
+        }
+        waiting.Change(id, true, delayed);
+        var reloaded = new Shelves(delayed.Load(), delayed);
+        check(waiting.Active(id) && !File.Exists(filePath) &&
+            (id == Workspace.Files ? before.Paths : before.Texts).Count == 0 &&
+            (id == Workspace.Files ? reloaded.Paths : reloaded.Texts).Count == 0,
+            "retry completes pending cleanup before an empty shelf can reappear");
     }
 
     private static void UnicodeText(string folder, Action<bool, string> check)
@@ -175,6 +275,12 @@ internal static class RecoveryChecks
             File.ReadAllText(filesPath) == JsonSerializer.Serialize(new[] { folder }) &&
             live.Texts.SequenceEqual(["memory"]) && live.Paths.SequenceEqual([current]),
             "existing lists stay private and intact after a settings recovery");
+        live.Clear(Workspace.Text);
+        live.Clear(Workspace.Files);
+        check(live.Texts.Count == 0 && live.Paths.Count == 0 && File.Exists(textPath) && File.Exists(filesPath),
+            "clearing temporary session items leaves previously hidden data intact");
+        live.AddFiles([current]);
+        live.PutText("memory");
         live.SetRestoration(Workspace.Text, true);
         live.SetRestoration(Workspace.Files, true);
         var reboot = new Shelves(recovery.Load(), recovery);

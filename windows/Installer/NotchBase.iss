@@ -136,6 +136,7 @@ end;
 function RemoveProfile: Boolean;
 var
   Folder, Guard: String;
+  Attrs: Cardinal;
   Lease: TFileStream;
   Item: TFindRec;
 begin
@@ -145,6 +146,8 @@ begin
   if not DirExists(Folder) then exit;
   if (FileAttributes(Folder) and $400) <> 0 then exit;
   Guard := Folder + '\profile.lock';
+  Attrs := FileAttributes(Guard);
+  if (Attrs <> $FFFFFFFF) and ((Attrs and $410) <> 0) then exit;
   if not FileExists(Guard) then
     if not SaveStringToFile(Guard, '', True) then exit;
   if (FileAttributes(Guard) and $400) <> 0 then exit;
@@ -155,6 +158,7 @@ begin
     exit;
   end;
   try
+    if Lease.Size <> 0 then exit;
     Result := True;
     if FindFirst(Folder + '\*', Item) then begin
       try
@@ -249,8 +253,8 @@ begin
     else begin
       Log('NotchBase profile: cleanup incomplete');
       if not UninstallSilent then
-        MsgBox('部分本机记录仍在使用或需要访问权限。请关闭其他会话中的 NotchBase，再检查此目录。' +
-          #13#10 + ExpandConstant('{localappdata}\NotchBase'), mbInformation, MB_OK);
+        MsgBox('部分本机记录仍在使用或需要访问权限。请关闭其他会话中的 NotchBase，再检查此目录。' + #13#10 +
+          ExpandConstant('{localappdata}\NotchBase'), mbInformation, MB_OK);
     end;
   end else
     Log('NotchBase profile: retained');

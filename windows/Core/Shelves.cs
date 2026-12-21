@@ -74,11 +74,22 @@ public sealed class Shelves
             store.Update(() =>
             {
                 // Both the existing list and the new snapshot are now unambiguous.
+                fileList.EnsureWritable();
                 store.CheckRevision(fileList);
                 settings.FullFilePaths = true;
-                try { store.Save(settings); }
-                catch { settings.FullFilePaths = false; throw; }
-                ReplaceFiles(updated);
+                bool saved = false;
+                try
+                {
+                    store.Save(settings);
+                    saved = true;
+                    ReplaceFiles(updated);
+                }
+                catch
+                {
+                    settings.FullFilePaths = false;
+                    if (saved) store.Save(settings);
+                    throw;
+                }
             });
             selected.Clear();
         }
@@ -134,7 +145,12 @@ public sealed class Shelves
     public void Clear(string id)
     {
         if (id is not (Workspace.Text or Workspace.Files)) return;
-        store.DeleteShelf(settings, id == Workspace.Text ? textList : fileList);
+        // When recovery is paused the user only sees session entries. A confirmed
+        // module removal explicitly includes the stored list as well.
+        if (id == Workspace.Text ? settings.RestoreText : settings.RestoreFiles)
+            store.DeleteShelf(settings, id == Workspace.Text ? textList : fileList);
+        else if (settings.Order.Any(p => p.Id == id && p.Removed))
+            store.FinishRemoval(settings, id);
         if (id == Workspace.Text) { texts = []; ForgetUndo(); }
         else { paths = []; selected.Clear(); }
     }
@@ -169,6 +185,7 @@ public sealed class Shelves
                     throw new InvalidDataException("原有文字和当前内容合计超过 24 段，请先整理当前列表再开启退出恢复。");
             }
         }
+        else store.CheckRevision(source);
         // Persist the user's choice first. If writing or deleting the list fails the
         // original snapshot is still present, and we can restore the old choice.
         Select(enabled);
