@@ -200,6 +200,7 @@ internal static class SettingsChecks
         public string? Configured { get; private set; }
         public void Configure(string id) => Configured = id;
         public void Guard(Action work) => work();
+        public bool Ask(string title, string details) => true;
         public void SetRestoration(string id, bool enabled) => throw new NotSupportedException();
         public void ImportCard(string? path) => throw new NotSupportedException();
         public void ExportCard(string id) => throw new NotSupportedException();

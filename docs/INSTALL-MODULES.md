@@ -35,6 +35,16 @@
 | [Markdown 速记](../Examples/SharedCards/Markdown.notchmodule) | 点一行，复制任务清单、会议纪要或表格模板。 |
 | [NotchBase 手册](../Examples/SharedCards/NotchBase.notchmodule) | 打开项目更新、模块安装指南或反馈页面。 |
 
+<details>
+<summary>三张示例在 Mac 和 Windows 上的样子</summary>
+
+<p align="center">
+  <img src="shared-cards.png" width="44%" align="top" alt="Mac 的世界时钟、Markdown 速记和 NotchBase 手册">
+  <img src="windows-shared-cards.png" width="44%" align="top" alt="Windows 的世界时钟、Markdown 速记和 NotchBase 手册">
+</p>
+
+</details>
+
 ## 更新、分享和移除
 
 - **更新**　打开分享者发来的新版文件。预览会显示即将替换的版本。确认更新后，原来的开关、排序和页码都会保留。应用通过标识匹配卡片，更新需要相同的署名和更高的版本号。

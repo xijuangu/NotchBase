@@ -29,12 +29,16 @@ internal static class Program
             var longPreview = IslandWindow.PreviewLine(new string('字', 95) + "🦊" + new string('x', 60000));
             Require(longPreview.EndsWith("🦊…", StringComparison.Ordinal) && longPreview.Length < 100, "bounded Unicode preview");
             host.Start(false);
+            OverlayChecks.DisplayCoordinates();
             host.Panel.Open(0, 5000);
             Pump();
             Require(host.Panel.IsVisible && host.Panel.Session.Page == 0, "first page");
             WaitForSample();
             Snapshot(host.Panel.Surface, "panel.png");
             Require(host.Panel.SamplingActive && !host.Panel.ClockActive, "sampling only for visible metrics");
+            OverlayChecks.EditorOverPreview(host);
+            host.Panel.Open(0, 5000);
+            Pump();
             var bounds = host.Panel.Surface.RenderSize;
             host.Panel.PreviewTransfer(Workspace.Files);
             Pump();
@@ -106,6 +110,7 @@ internal static class Program
             Pump();
             Require(!host.Panel.SamplingActive && host.Panel.ClockActive, "compact timer replaces monitor");
             Snapshot(host.Panel.Surface, "compact-timer.png");
+            OverlayChecks.OpenVisibleTimer(host);
             host.Timer.Pause();
             host.RefreshTimer();
             Pump();

@@ -121,7 +121,8 @@ internal sealed partial class IslandWindow
     private FrameworkElement Compact()
     {
         var content = new Grid { Height = 31, Margin = new Thickness(12, 0, 12, 0) };
-        if (Clock.Busy || Clock.Status == TimerStatus.Finished)
+        bool timer = Clock.Busy || Clock.Status == TimerStatus.Finished;
+        if (timer)
         {
             var text = Caption(Clock.Status == TimerStatus.Finished ? "完成" : Countdown.Format(Clock.Seconds), 12, Accent, true);
             if (Clock.Status == TimerStatus.Running)
@@ -145,7 +146,8 @@ internal sealed partial class IslandWindow
             };
         }
         else content.Children.Add(Inline(Glyph("\uE8A9", 14, Accent).Gap(5, 0, 7), Caption("NotchBase", 12, Ink, true)));
-        var button = Tap(content, "展开 NotchBase", () => Open(null), Math.Min(150, Wide), 31, Brushes.Transparent);
+        var button = Tap(content, timer ? "查看专注计时" : "展开 NotchBase",
+            () => Open(timer ? Model.Find(Workspace.Timer)?.Page : null), Math.Min(150, Wide), 31, Brushes.Transparent);
         button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
         return button;
     }

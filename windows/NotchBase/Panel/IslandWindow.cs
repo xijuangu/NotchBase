@@ -278,6 +278,13 @@ internal sealed partial class IslandWindow : Window, IDisposable
     public void Refresh()
     {
         if (disposed) return;
+        if (host.Busy)
+        {
+            pointer.Stop();
+            StopUpdates();
+            if (IsVisible) Hide();
+            return;
+        }
         IdleRate();
         double oldHeight = Surface.ActualHeight;
         double oldWidth = Surface.ActualWidth;

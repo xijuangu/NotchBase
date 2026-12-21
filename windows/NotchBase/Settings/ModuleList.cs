@@ -180,9 +180,8 @@ public sealed partial class SettingsWindow
     private void SetPages(int count)
     {
         if (Options.Pages == count) return;
-        if (count < Options.Pages && MessageBox.Show(this,
-                $"后续页面的模块将移到第 {count} 页。确定缩减到 {count} 页吗？",
-                "调整页数", MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel) != MessageBoxResult.OK)
+        if (count < Options.Pages && !host.Ask($"确定缩减到 {count} 页吗？",
+                $"后续页面的模块将移到第 {count} 页。"))
             return;
         if (host.PreviewPage >= count) host.EndPreview();
         Model.Resize(count);

@@ -160,6 +160,8 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
     public void OpenSettings()
     {
         if (editor?.IsVisible == true) { editor.Activate(); return; }
+        if (Busy) { Application.Current.Windows.OfType<Window>().FirstOrDefault(w => w.IsActive)?.Activate(); return; }
+        if (Panel.Session.Expanded && !Panel.Session.Pinned) Panel.Collapse();
         if (settingsWindow == null)
         {
             var window = new SettingsWindow(this);
@@ -182,6 +184,7 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
             {
                 var dialog = new ModulePreferences(this, id);
                 if (settingsWindow?.IsVisible == true) dialog.Owner = settingsWindow;
+                else dialog.WindowStartupLocation = WindowStartupLocation.CenterScreen;
                 dialog.ShowDialog();
             }
             settingsWindow?.Refresh();
@@ -253,29 +256,41 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
         }
     }
 
-    public void Modal(Action work)
+    public void Modal(Action work) => WithDialog(() => Guard(work));
+
+    // Keep the overlay out of the way of native pickers and editors, even when pinned.
+    // Closing the outermost dialog restores the same session, including a settings preview.
+    private void WithDialog(Action work)
     {
         modalDepth++;
-        try { Guard(work); }
+        try
+        {
+            if (modalDepth == 1 && started && !disposed) Panel.Refresh();
+            work();
+        }
         finally
         {
             modalDepth--;
-            if (started && !disposed) Panel.Session.ProtectResize(Native.Now);
+            if (!Busy && started && !disposed)
+            {
+                Panel.Session.ProtectResize(Native.Now);
+                Panel.Refresh();
+            }
         }
     }
 
     public bool Ask(string title, string details = "")
     {
-        modalDepth++;
-        try
+        bool confirmed = false;
+        WithDialog(() =>
         {
             string text = details.Length == 0 ? title : title + "\n\n" + details;
             var answer = settingsWindow?.IsActive == true
                 ? MessageBox.Show(settingsWindow, text, "NotchBase", MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel)
                 : MessageBox.Show(text, "NotchBase", MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel);
-            return answer == MessageBoxResult.OK;
-        }
-        finally { modalDepth--; }
+            confirmed = answer == MessageBoxResult.OK;
+        });
+        return confirmed;
     }
 
     public void Notify(string message)
@@ -287,7 +302,7 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
     public void Alert(string message)
     {
         if (testing) throw new InvalidOperationException(message);
-        MessageBox.Show(message, "NotchBase", MessageBoxButton.OK, MessageBoxImage.Warning);
+        WithDialog(() => MessageBox.Show(message, "NotchBase", MessageBoxButton.OK, MessageBoxImage.Warning));
     }
 
     public bool CanExit()
