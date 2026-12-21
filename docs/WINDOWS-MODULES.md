@@ -14,7 +14,7 @@
 .\windows\Build-Personal.ps1 -Example
 ```
 
-保存正在编辑的内容，从托盘退出已运行的 NotchBase，然后启动刚才生成的程序。
+看到 `Personal build` 和程序路径后，保存正在编辑的内容，从托盘退出已运行的 NotchBase，然后启动刚才生成的程序。
 
 ```powershell
 .\build\windows\personal\NotchBase.exe
@@ -49,15 +49,18 @@ public sealed class Greeting : INotchModule
 }
 ```
 
-在 PowerShell 中运行以下命令。修改模块源码或移除模块目录后，重复这一步并重新启动个人版。
+从托盘退出正在运行的个人版。在仓库根目录打开 PowerShell，运行以下命令。构建成功后会启动新版。
 
 ```powershell
 .\windows\Build-Personal.ps1
-.\build\windows\personal\NotchBase.exe
+if ($?) { .\build\windows\personal\NotchBase.exe }
 ```
 
+修改源码或移除部分模块后，重复这一步。构建失败时请先查看错误，上次生成的程序可能仍包含旧模块。**移除最后一个模块后**，从托盘退出个人版，再从开始菜单打开已安装的 [NotchBase 标准版](WINDOWS.md#安装与升级)。构建脚本发现源码目录为空时会保留原来的输出。
+
 - 每个模块使用一个子目录，例如 `LocalModules\Windows\Greeting\`。构建脚本收集这一层的 `.cs` 源文件。采用原始文件和目录，显式写出所需的 `using`。
-- 用 `public` 具体类实现 `INotchModule`，提供公开无参构造函数，添加 `[NotchModule]`。标识符使用稳定的小写反向域名，首段 `shared` 保留给共享卡片。同一标识出现多次时，宿主按类型全名排序，保留第一项并提示。
+- 用 `public` 具体类实现 `INotchModule`，提供公开无参构造函数，添加 `[NotchModule]`。
+- 标识符遵循[共享卡片的标识规则](INSTALL-MODULES.md#自己写一张卡片)。总长最多 80 字节，每段最多 63 字节，均以小写字母开头。例如将 `org.example.2card` 写成 `org.example.card2`。首段 `shared` 保留给共享卡片。同一标识出现多次时，宿主按类型全名排序，保留第一项并提示。
 - 标题、说明和图标由宿主绘制。图标可以使用 Segoe Fluent Icons 的字符，例如 `Icon = "\uE8EF"`。卡片主体约 350 个设备无关像素宽，背景为深色。为纯图标按钮设置可访问名称，内容随可用宽度排列。
 - `LocalModules` 已列入仓库忽略规则。个人版将源码编译成 `NotchBase.Personal.dll` 并随宿主输出。标准版只展示随附模块和已安装的共享卡片。
 
@@ -72,7 +75,7 @@ public sealed class Greeting : INotchModule
 | 打开独立设置 | `IConfigurableModule.CreateSettingsView(context)` | 返回浅色设置内容，修改时即时保存。停用期间宿主可单独构造设置对象。 |
 | 停用、移除或退出 | `Deactivate()` | 取消后台任务、停止计时器、解除事件绑定。 |
 
-使用 `context.Read("goal")` 读取当前模块的值。键缺失时返回 `null`。`context.Write("goal", "12")` 成功时返回 `true`，传入 `null` 可删除该键。调用 `context.Notify("目标达成")` 提供简短反馈。
+使用 `context.Read("goal")` 读取当前模块的值。键缺失时返回 `null`。`context.Write("goal", "12")` 成功时返回 `true`，传入 `null` 可删除该键。若写入失败，请把下拉框恢复到上次保存的值，方便直接重试。可用 `context.Notify("目标达成")` 提供简短反馈，计数器在向上达到目标时提醒一次。
 
 设置按模块标识隔离，每个模块最多 32 项。键长上限为 64，值长上限为 4096，按 UTF-16 代码单元计。设置以明文保存在当前账户的 NotchBase 数据目录，请将凭据交给系统凭据管理器。设置、顺序和页码跟随标识保留，切回标准版后可继续使用其他卡片。
 

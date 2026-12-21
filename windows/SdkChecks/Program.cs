@@ -91,30 +91,48 @@ internal static class Program
             host.Sync(workspace);
             Click(Find<Button>(counter, "Increment"));
             Check(prefs.ExtensionData[id]["count"] == "1", "old views retire on disable");
-            bool configured = false;
+            bool rolledBack = false, configured = false;
             app.Dispatcher.InvokeAsync(() =>
             {
                 var dialog = app.Windows.Cast<Window>().Single();
                 try
                 {
                     var choice = Find<ComboBox>(dialog, "Goal");
+                    choice.SelectedItem = 4;
+                    // Hold the old file open without delete sharing, so Windows rejects replacement.
+                    using (File.OpenRead(Path.Combine(folder.FullName, "settings.json")))
+                        choice.SelectedItem = 12;
+                    rolledBack = choice.SelectedItem is 4 && prefs.ExtensionData[id]["goal"] == "4";
                     choice.SelectedItem = 12;
                     configured = true;
                 }
                 finally { dialog.Close(); }
             });
             host.Configure(id, null);
-            Check(configured && prefs.ExtensionData[id]["goal"] == "12", "edit goal while inactive");
+            Check(rolledBack, "failed goal change restores the saved selection");
+            Check(configured && prefs.ExtensionData[id]["goal"] == "12", "retry same goal while inactive");
             host.Dispose();
             var reopened = store.Load();
-            using var loaded = new ExtensionCatalog(reopened, () => store.Save(reopened), Console.WriteLine);
+            var messages = new List<string>();
+            using var loaded = new ExtensionCatalog(reopened, () => store.Save(reopened), messages.Add);
             var copy = new Workspace(reopened, loaded.Descriptors);
             Check(copy.Find(id) is { Enabled: false, Page: 1 }, "restore module preferences");
             copy.SetEnabled(id, true);
             loaded.Sync(copy);
-            Click(Find<Button>(loaded.CreateView(id), "Increment"));
+            var active = loaded.CreateView(id);
+            var increment = Find<Button>(active, "Increment");
+            Click(increment);
             Check(reopened.ExtensionData[id]["count"] == "2" &&
                   reopened.ExtensionData[id]["goal"] == "12", "restart restores count and goal");
+            for (int i = 0; i < 11; ++i) Click(increment);
+            Check(reopened.ExtensionData[id]["count"] == "13" && messages.Count(m => m == "目标达成") == 1,
+                "notify when reaching the goal from below");
+            Click(Find<Button>(active, "Decrement"));
+            Check(reopened.ExtensionData[id]["count"] == "12" && messages.Count(m => m == "目标达成") == 1,
+                "decreasing to the goal does not repeat the notification");
+            Click(Find<Button>(active, "ResetCount"));
+            for (int i = 0; i < 12; ++i) Click(increment);
+            Check(messages.Count(m => m == "目标达成") == 2, "can reach the goal again after resetting");
         }
         finally { folder.Delete(true); }
     }

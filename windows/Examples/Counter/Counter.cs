@@ -89,9 +89,10 @@ public sealed class Counter : IConfigurableModule, INotifyPropertyChanged
             button.Click += (_, _) =>
             {
                 int value = Math.Clamp(next(), 0, 9999);
+                bool reached = count < goal && value == goal;
                 if (value == count || !context.Write("count", value.ToString(CultureInfo.InvariantCulture))) return;
                 Load(context);
-                if (value == goal) context.Notify("目标达成");
+                if (reached) context.Notify("目标达成");
             };
             actions.Children.Add(button);
         }
@@ -117,8 +118,9 @@ public sealed class Counter : IConfigurableModule, INotifyPropertyChanged
         AutomationProperties.SetName(choice, "目标次数");
         choice.SelectionChanged += (_, _) =>
         {
-            if (choice.SelectedItem is int value && context.Write("goal", value.ToString(CultureInfo.InvariantCulture)))
-                Load(context);
+            if (choice.SelectedItem is not int value || value == goal) return;
+            if (context.Write("goal", value.ToString(CultureInfo.InvariantCulture))) Load(context);
+            else choice.SelectedItem = goal;
         };
         DockPanel.SetDock(choice, Dock.Right);
         row.Children.Add(choice);
