@@ -99,6 +99,16 @@ jobs:
             exit 0
           }
           exit $LASTEXITCODE
+      - name: Check fullscreen return and compact timer presses
+        if: ${{ !cancelled() && hashFiles('build/windows/publish/NotchBase.exe') != '' }}
+        timeout-minutes: 3
+        run: |
+          dotnet run --project windows/DragChecks -c Release -- --island
+          if ($LASTEXITCODE -eq 77) {
+            Write-Host '::warning::No interactive desktop for the fullscreen and timer input checks.'
+            exit 0
+          }
+          exit $LASTEXITCODE
       - name: Verify the example personal build separately
         if: ${{ !cancelled() }}
         timeout-minutes: 5

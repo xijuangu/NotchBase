@@ -28,10 +28,11 @@ internal static class Program
             return 2;
         }
         bool example = args[0] == "--example";
+        bool island = args[0] == "--island";
         var exe = Path.Combine(Env("GITHUB_WORKSPACE")!, "build", "windows", example ? "personal" : "publish", "NotchBase.exe");
         var profile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NotchBase");
         string[] records = ["settings.json", "text-shelf.json", "file-shelf.json"];
-        if (!File.Exists(exe) || !example && !Path.GetFullPath(args[0]).Equals(exe, StringComparison.OrdinalIgnoreCase) ||
+        if (!File.Exists(exe) || !example && !island && !Path.GetFullPath(args[0]).Equals(exe, StringComparison.OrdinalIgnoreCase) ||
             Process.GetProcessesByName("NotchBase").Length != 0 || records.Any(f => File.Exists(Path.Combine(profile, f))))
         {
             Console.Error.WriteLine("Expected a published host, clean settings and no running NotchBase instance.");
@@ -47,8 +48,12 @@ internal static class Program
         if (example) return ExerciseCounter(pointer, exe, Path.Combine(profile, "settings.json"));
         try
         {
-            ExerciseStandard(pointer, exe, profile, records);
-            LongPathChecks.Run(pointer, exe, profile);
+            if (island) IslandChecks.Run(pointer, exe, profile);
+            else
+            {
+                ExerciseStandard(pointer, exe, profile, records);
+                LongPathChecks.Run(pointer, exe, profile);
+            }
             return 0;
         }
         catch (Exception e)
