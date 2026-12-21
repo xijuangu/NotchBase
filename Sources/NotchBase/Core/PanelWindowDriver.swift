@@ -26,15 +26,15 @@ final class PanelWindowDriver {
             .sink { [weak self] notification in
                 guard let changed = notification.object as? NSPanel else { return }
                 Task { @MainActor [weak self, weak changed] in
-                    guard let self, let changed, changed === window,
+                    guard let self, let changed, changed === self.window,
                           changed.level == .screenSaver else { return }
                     changed.ignoresMouseEvents = true
-                    if desiredMode == .hidden || closingController != nil {
-                        discardIfHidden()
+                    if self.desiredMode == .hidden || self.closingController != nil {
+                        self.discardIfHidden()
                     } else {
                         // 换屏时库可能用新窗口替换了已配置的窗口。
                         NotchPanelFocus.configure(changed)
-                        onWindowRestored?()
+                        self.onWindowRestored?()
                     }
                 }
             }
