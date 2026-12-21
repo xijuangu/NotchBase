@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using NotchBase.Core;
 
+if (SharedCardChecks.HandleProbe(args)) return;
 var root = new DirectoryInfo(Environment.CurrentDirectory);
 while (root is not null && !File.Exists(Path.Combine(root.FullName, "VERSION"))) root = root.Parent;
 if (root is null) throw new InvalidOperationException("Run within the repository.");
@@ -124,6 +125,8 @@ try
 }
 finally { Directory.Delete(sandbox, true); }
 RecoveryChecks.Run(Check, clock);
+SharedCardChecks.Run(Check);
+FileSelectionChecks.Run(Check);
 long now = 0;
 var focus = new Countdown(new Preferences(), () => now);
 focus.Select(true);
@@ -184,6 +187,7 @@ layout.SetEnabled(Workspace.Files, false);
 Check(session.Target(true, true) == null && session.Target(false, true) == Workspace.Text, "no path text fallback");
 layout.SetEnabled(Workspace.Text, false);
 Check(session.Target(false, true) == null, "no disabled recipients");
+PanelChecks.Run(Check);
 Check(EdgePolicy.Decide(new(true, true, true, false, false, true, false, false)) == EdgeAction.None, "window snap passes through");
 Check(EdgePolicy.Decide(new(true, true, false, false, false, true, false, false)) == EdgeAction.ArmDrop, "held at top arms target");
 Check(EdgePolicy.Decide(new(true, false, false, false, true, true, false, false)) == EdgeAction.None, "fullscreen stays untouched");

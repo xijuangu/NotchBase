@@ -45,7 +45,7 @@
                 <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
                     <TextBlock FontFamily="{StaticResource Symbols}" FontSize="30" Foreground="{StaticResource Accent}"
                                Text="&#xE896;" HorizontalAlignment="Center" Margin="0,0,0,12"/>
-                    <TextBlock Text="松开预览共享卡片" FontSize="17" FontWeight="SemiBold"/>
+                    <TextBlock Text="拖入一份 .notchmodule 文件预览" FontSize="17" FontWeight="SemiBold"/>
                 </StackPanel>
             </Border>
         </Grid>

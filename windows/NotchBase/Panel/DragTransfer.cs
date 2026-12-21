@@ -44,14 +44,17 @@ internal sealed partial class IslandWindow
         e.Handled = true;
         e.Effects = DragDropEffects.None;
         bool received = false;
+        bool pathUnavailable = false;
         var id = recipient;
         try
         {
-            if (id == null || id != Route(e)) return;
-            if (id == Workspace.Files && e.Data.GetData(DataFormats.FileDrop) is string[] list)
+            if (id == null) return;
+            pathUnavailable = id == Workspace.Files && e.AllowedEffects.HasFlag(DragDropEffects.Copy);
+            if (id != Route(e)) return;
+            if (id == Workspace.Files)
             {
-                if (list.Length == 0 || !list.All(Shelves.ValidPath))
-                    throw new InvalidDataException("请选择本机的文件或文件夹。");
+                var list = DropFiles.Read(e.Data);
+                pathUnavailable = false;
                 Shelf.AddFiles(list);
             }
             else if (id == Workspace.Text && e.Data.GetData(DataFormats.UnicodeText) is string text)
@@ -61,15 +64,23 @@ internal sealed partial class IslandWindow
             e.Effects = DragDropEffects.Copy;
             received = true;
         }
-        catch (Exception ex) when (ex is InvalidDataException or IOException or ExternalException or UnauthorizedAccessException or ArgumentException)
+        catch (Exception ex) when (ex is InvalidDataException or IOException or ExternalException or UnauthorizedAccessException or
+                                      ArgumentException or InvalidOperationException or NotSupportedException)
         {
-            host.Notify(ex.Message);
+            if (!pathUnavailable) host.Notify(ex.Message);
         }
         finally
         {
             if (received && !Session.Expanded) WaitOutside();
+            if (pathUnavailable && !Session.Expanded)
+                Session.Open(Model.Find(Workspace.Files)?.Page, Native.Now, 2600);
             Disarm();
-            if (received && Session.Expanded) Feedback("已暂存");
+            if (pathUnavailable)
+            {
+                Feedback("读取失败，请用＋");
+                host.Notify("无法读取完整路径。请在「文件中转」点「＋」选择文件或文件夹。");
+            }
+            else if (received && Session.Expanded) Feedback("已暂存");
         }
     }
 
@@ -121,6 +132,12 @@ internal sealed partial class IslandWindow
             sourceButton.ReleaseMouseCapture();
             var files = snapshot();
             if (files.Length == 0) return;
+            var ambiguous = files.FirstOrDefault(Shelf.NeedsReselection);
+            if (ambiguous != null)
+            {
+                host.Alert($"旧版保存的路径可能不完整。请重新选择或拖入「{FileName(ambiguous)}」的原件，再移出多余的记录。");
+                return;
+            }
             var missing = files.FirstOrDefault(p => !File.Exists(p) && !Directory.Exists(p));
             if (missing != null) { host.Alert($"找不到「{FileName(missing)}」。请检查原件位置。"); return; }
             outgoing = true;

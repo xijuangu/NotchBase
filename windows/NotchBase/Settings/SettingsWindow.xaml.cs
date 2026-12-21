@@ -9,6 +9,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media.Imaging;
 using NotchBase.Core;
+using RectPx = System.Drawing.Rectangle;
 using static NotchBase.Desktop.SettingsUi;
 
 namespace NotchBase.Desktop;
@@ -22,6 +23,21 @@ public sealed partial class SettingsWindow : Window
     private int section;
     private readonly string[] titles = ["模块与页面", "面板与交互", "通用"];
     private const string Repository = "https://github.com/xijuangu/NotchBase";
+    private string previewTrigger = "PreviewPanel";
+
+    internal RectPx? PreviewButton
+    {
+        get
+        {
+            if (!focusTargets.TryGetValue(previewTrigger, out var button) && !focusTargets.TryGetValue("PreviewPanel", out button))
+                return null;
+            if (PresentationSource.FromVisual(button) == null) return null;
+            var start = button.PointToScreen(new Point());
+            var end = button.PointToScreen(new Point(button.ActualWidth, button.ActualHeight));
+            return RectPx.FromLTRB((int)Math.Floor(start.X), (int)Math.Floor(start.Y),
+                (int)Math.Ceiling(end.X), (int)Math.Ceiling(end.Y));
+        }
+    }
 
     public SettingsWindow(ISettingsHost host)
     {
@@ -144,8 +160,9 @@ public sealed partial class SettingsWindow : Window
         if (Model.Find(id) is { Removed: false }) host.Configure(id);
     }
 
-    private void Preview(int page)
+    private void Preview(int page, string trigger = "PreviewPanel")
     {
+        previewTrigger = trigger;
         if (host.PreviewPage == page) host.EndPreview();
         else host.TogglePreview(page);
         Refresh();
@@ -157,21 +174,17 @@ public sealed partial class SettingsWindow : Window
         Refresh();
     }
 
-    private static string? DroppedPath(DragEventArgs e)
+    private bool CanImport(DragEventArgs e)
     {
-        if (!e.AllowedEffects.HasFlag(DragDropEffects.Copy)) return null;
-        try
-        {
-            return e.Data.GetData(DataFormats.FileDrop, false) is string[] { Length: 1 } paths &&
-                string.Equals(Path.GetExtension(paths[0]), ".notchmodule", StringComparison.OrdinalIgnoreCase)
-                ? paths[0] : null;
-        }
-        catch (System.Runtime.InteropServices.COMException) { return null; }
+        if (section != 0 || !e.AllowedEffects.HasFlag(DragDropEffects.Copy)) return false;
+        try { return e.Data.GetDataPresent(DataFormats.FileDrop, false); }
+        catch (Exception ex) when (ex is System.Runtime.InteropServices.ExternalException or InvalidOperationException)
+        { return false; }
     }
 
     private void DragUpdate(object sender, DragEventArgs e)
     {
-        bool accept = section == 0 && DroppedPath(e) != null;
+        bool accept = CanImport(e);
         DropTarget.Visibility = accept ? Visibility.Visible : Visibility.Collapsed;
         e.Effects = accept ? DragDropEffects.Copy : DragDropEffects.None;
         e.Handled = true;
@@ -179,11 +192,23 @@ public sealed partial class SettingsWindow : Window
 
     private void ImportDrop(object sender, DragEventArgs e)
     {
-        var path = section == 0 ? DroppedPath(e) : null;
         DropTarget.Visibility = Visibility.Collapsed;
-        e.Effects = path == null ? DragDropEffects.None : DragDropEffects.Copy;
+        e.Effects = DragDropEffects.None;
         e.Handled = true;
-        if (path != null) Dispatcher.InvokeAsync(() => host.ImportCard(path));
+        if (!CanImport(e)) return;
+        try
+        {
+            string path = DropFiles.Read(e.Data, 1)[0];
+            if (!string.Equals(Path.GetExtension(path), ".notchmodule", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException();
+            e.Effects = DragDropEffects.Copy;
+            Dispatcher.InvokeAsync(() => host.ImportCard(path));
+        }
+        catch (InvalidDataException)
+        {
+            Dispatcher.InvokeAsync(() => host.Guard(() =>
+                throw new InvalidDataException("请拖入一份 .notchmodule 文件，也可以点「导入…」选择原文件。")));
+        }
     }
 
     private void Interaction()

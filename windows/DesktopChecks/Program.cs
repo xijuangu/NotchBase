@@ -96,9 +96,8 @@ internal static class Program
             Require(host.Panel.Surface.ActualHeight >= 80 && host.Panel.Surface.ActualWidth == bounds.Width,
                 "drag prompt covers entire edge target");
             Snapshot(host.Panel.Surface, "drop.png");
-            host.Panel.Disarm();
-            Pump();
-            Require(!host.Panel.IsVisible, "dismissed drop releases the edge");
+            OverlayChecks.DismissTransfer(host);
+            OverlayChecks.PageFooters(host);
             host.Workspace.Settings.Island = true;
             host.Commit();
             Pump();

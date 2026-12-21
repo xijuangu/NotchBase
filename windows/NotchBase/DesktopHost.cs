@@ -33,6 +33,7 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
     public ExtensionCatalog Extensions { get; }
     public IslandWindow Panel { get; }
     public bool Busy => modalDepth > 0;
+    internal SettingsWindow? VisibleSettings => settingsWindow is { IsVisible: true, WindowState: not WindowState.Minimized } ? settingsWindow : null;
     public int? PreviewPage => Panel.Session.PreviewPage;
     public IReadOnlyDictionary<string, string> Displays => Display.All().Select((s, i) =>
         (s.Id, Text: $"显示器 {i + 1}  ·  {s.Bounds.Width} × {s.Bounds.Height}" + (s.Primary ? "  主屏" : "")))
@@ -166,6 +167,12 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
         {
             var window = new SettingsWindow(this);
             settingsWindow = window;
+            void Reposition(object? sender, EventArgs args)
+            {
+                if (PreviewPage != null) Panel.PositionPanel();
+            }
+            window.LocationChanged += Reposition;
+            window.SizeChanged += Reposition;
             window.Closed += (_, _) => { EndPreview(); settingsWindow = null; };
         }
         if (settingsWindow.WindowState == WindowState.Minimized) settingsWindow.WindowState = WindowState.Normal;

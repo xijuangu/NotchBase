@@ -65,7 +65,7 @@ public sealed partial class SettingsWindow
             bool selected = host.PreviewPage == page;
             string title = $"第 {page + 1} 页";
             string previewName = selected ? $"结束{title}预览" : $"预览{title}";
-            var button = ButtonFor(title, () => Preview(page), style: "Quiet", name: previewName);
+            var button = ButtonFor(title, () => Preview(page, $"PageTitle{page + 1}"), style: "Quiet", name: previewName);
             Identify(button, $"PageTitle{page + 1}");
             button.ToolTip = previewName;
             button.FontWeight = FontWeights.SemiBold;
@@ -83,7 +83,7 @@ public sealed partial class SettingsWindow
                             () => Assign(item.Id, page));
                 }, "Quiet"));
             }
-            var preview = ButtonFor(selected ? "结束预览" : "预览", () => Preview(page),
+            var preview = ButtonFor(selected ? "结束预览" : "预览", () => Preview(page, $"PreviewPage{page + 1}"),
                 selected ? "\uE70E" : "\uE7B3", selected ? "Action" : "Quiet", previewName);
             Identify(preview, $"PreviewPage{page + 1}");
             actions.Children.Add(preview);

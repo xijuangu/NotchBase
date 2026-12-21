@@ -2,13 +2,13 @@ namespace NotchBase.Core;
 
 public enum EdgeAction { None, ArmDrop, Open }
 public readonly record struct EdgeInput(bool Hot, bool Holding, bool MovingWindow, bool OtherButton,
-    bool FullScreen, bool Hover, bool Dwelled, bool Suppressed);
+    bool FullScreen, bool Hover, bool Dwelled, bool Suppressed, bool Captured = false);
 
 public static class EdgePolicy
 {
     public static EdgeAction Decide(EdgeInput state)
     {
-        if (!state.Hot || !state.Hover || state.OtherButton || state.MovingWindow ||
+        if (!state.Hot || !state.Hover || state.Captured || state.OtherButton || state.MovingWindow ||
             state.FullScreen || state.Suppressed) return EdgeAction.None;
         if (state.Holding) return EdgeAction.ArmDrop;
         return state.Dwelled ? EdgeAction.Open : EdgeAction.None;

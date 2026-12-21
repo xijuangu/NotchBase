@@ -86,16 +86,18 @@ internal sealed partial class IslandWindow
             return rows;
         }
 
-        for (int i = first; i < Math.Min(first + per, items.Count); i++)
+        // Round the same row boxes and margins at every DPI, including the last page.
+        // A single MinHeight rounds the sum differently from a stack of actual rows.
+        int slots = Math.Min(items.Count, per);
+        int rowHeight = files && !Options.FileFolders || links && !Options.ShortcutFolders ? 34 : 42;
+        for (int i = first; i < first + slots; i++)
         {
-            var row = files || links ? PathRow(items[i], i, links) : TextRow(items[i]);
+            var row = i >= items.Count ? new Border { IsHitTestVisible = false } :
+                files || links ? PathRow(items[i], i, links) : TextRow(items[i]);
+            row.Height = rowHeight;
             if (i != first) row.Margin = new Thickness(0, 5, 0, 0);
             rows.Children.Add(row);
         }
-        // Leave the pagination controls under the cursor on a shorter last page.
-        int slots = Math.Min(items.Count, per);
-        double rowHeight = files && !Options.FileFolders || links && !Options.ShortcutFolders ? 34 : 42;
-        rows.MinHeight = slots * (rowHeight + 5) - 5;
         var left = Inline(Tool("\uE710", links ? "添加入口" : files ? "选择文件" : "新建文字", Add, false, 25),
             Caption($"{items.Count} 项", 11, Muted, true).Gap(6));
         if (files && items.Count > 1)
@@ -136,13 +138,14 @@ internal sealed partial class IslandWindow
     private FrameworkElement PathRow(string path, int index, bool shortcut)
     {
         string name = FileName(path);
+        bool review = !shortcut && Shelf.NeedsReselection(path);
         bool detail = shortcut ? Options.ShortcutFolders : Options.FileFolders;
         var label = Stack(Caption(name, 12.5, Ink, true));
         label.VerticalAlignment = VerticalAlignment.Center;
         string parent = Path.GetDirectoryName(path) ?? path;
         if (detail)
         {
-            var hint = Caption(FileName(parent), 11, Muted);
+            var hint = Caption(review ? "旧版路径，请重新选择原件" : FileName(parent), 11, review ? Accent : Muted);
             hint.ToolTip = parent;
             label.Children.Add(hint);
         }
@@ -159,10 +162,11 @@ internal sealed partial class IslandWindow
         box.VerticalAlignment = VerticalAlignment.Center;
         int height = detail ? 42 : 34;
         var open = Tap(Line(label, box.Gap(7, 0, 9)), name,
-            () => host.Guard(() => DesktopHost.Launch(path, reveal: !shortcut)), height: height, fill: Brushes.Transparent, radius: 9);
+            () => { if (review) SelectFiles(false); else host.Guard(() => DesktopHost.Launch(path, reveal: !shortcut)); },
+            height: height, fill: Brushes.Transparent, radius: 9);
         open.Padding = new Thickness(0);
         open.HorizontalContentAlignment = HorizontalAlignment.Stretch;
-        open.ToolTip = shortcut ? path : "按住拖出  ·  点按显示原件";
+        open.ToolTip = review ? "旧版路径可能不完整，点按重新选择原件" : shortcut ? path : "按住拖出  ·  点按显示原件";
         AutomationProperties.SetAutomationId(open, (shortcut ? "Shortcut-" : "FileShelfItem-") + index);
         if (!shortcut) DragHandle(open, () => [path]);
         void Remove()
@@ -179,12 +183,13 @@ internal sealed partial class IslandWindow
                 Options.Shortcuts.Insert(0, path);
                 host.Save();
             }
-            else Shelf.AddFiles([path]);
+            else Shelf.MoveFileFirst(path);
             ResetList(shortcut ? Workspace.Links : Workspace.Files);
         }
         var more = MenuButton("\uE712", "更多操作",
             (shortcut ? "在终端中打开" : "", () => host.Terminal(path)),
-            ("在资源管理器中显示", () => DesktopHost.Launch(path, true)),
+            (review ? "重新选择原件…" : "在资源管理器中显示",
+                () => { if (review) SelectFiles(false); else DesktopHost.Launch(path, true); }),
             (index > 0 ? "移到最前" : "", First),
             (shortcut ? "移除入口" : "移出列表", Remove));
         return Block(Row, 9, Line(open, null, more.Gap(4, 0, 6)));

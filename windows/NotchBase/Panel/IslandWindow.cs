@@ -11,6 +11,7 @@ using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using Microsoft.Win32;
 using NotchBase.Core;
+using RectPx = System.Drawing.Rectangle;
 using static NotchBase.Desktop.PanelUi;
 
 namespace NotchBase.Desktop;
@@ -30,7 +31,8 @@ internal sealed partial class IslandWindow : Window, IDisposable
     private Display current;
     private long? hoverAt;
     private long lastScroll, lastDisplayCheck;
-    private bool waitForExit, closing, disposed, outgoing, armed;
+    private bool waitForExit, disposed, outgoing, armed;
+    private object? closing;
     private int menuCount;
     private string? recipient;
     private long leaveDragAt;
@@ -50,7 +52,7 @@ internal sealed partial class IslandWindow : Window, IDisposable
     public Border Surface { get; } = new()
     {
         VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Center,
-        ClipToBounds = true, Background = Brushes.Black
+        ClipToBounds = true, Background = Brushes.Black, RenderTransformOrigin = new Point(.5, 0)
     };
     public bool Interacting => outgoing || armed || recipient != null || menuCount > 0;
     public bool InFullScreen => Native.FullScreen(current, handle);
@@ -231,7 +233,7 @@ internal sealed partial class IslandWindow : Window, IDisposable
         {
             lastDisplayCheck = now;
             bool full = Native.FullScreen(screen, handle);
-            if (current != screen || IsVisible == full && !closing)
+            if (current != screen || IsVisible == full && closing == null)
             {
                 current = screen;
                 Refresh();
@@ -239,9 +241,11 @@ internal sealed partial class IslandWindow : Window, IDisposable
         }
         if (!Options.Hover || !hot && !dragZone) return;
         bool dragAvailable = Model.Active(Workspace.Files) || Model.Active(Workspace.Text);
-        var action = EdgePolicy.Decide(new(held ? dragZone && dragAvailable : hot, held, Native.IsMoving(),
+        bool moving = Native.IsMoving();
+        if (held && hot && moving) WaitOutside();
+        var action = EdgePolicy.Decide(new(held ? dragZone && dragAvailable : hot, held, moving,
             Native.OtherDown, Native.FullScreen(screen, handle), Options.Hover,
-            hoverAt.HasValue && now - hoverAt >= Options.OpenDelay, !held && waitForExit));
+            hoverAt.HasValue && now - hoverAt >= Options.OpenDelay, !held && waitForExit, IsMouseCaptureWithin));
         if (action == EdgeAction.Open) Open(null);
         if (action == EdgeAction.ArmDrop)
         {
@@ -282,6 +286,7 @@ internal sealed partial class IslandWindow : Window, IDisposable
         {
             pointer.Stop();
             StopUpdates();
+            closing = null;
             if (IsVisible) Hide();
             return;
         }
@@ -289,7 +294,7 @@ internal sealed partial class IslandWindow : Window, IDisposable
         double oldHeight = Surface.ActualHeight;
         double oldWidth = Surface.ActualWidth;
         double scroll = Session.Page == lastPage && wasExpanded ? scroller?.VerticalOffset ?? 0 : 0;
-        bool visible = IsVisible && !closing;
+        bool visible = IsVisible && closing == null;
         bool expanded = Session.Expanded && !armed;
         BeginRender();
         if (!expanded && !armed && recipient == null && (!Options.Island || InFullScreen))
@@ -298,7 +303,7 @@ internal sealed partial class IslandWindow : Window, IDisposable
             HidePanel();
             return;
         }
-        closing = false;
+        closing = null;
         bool invisibleTarget = armed && recipient == null;
         // The drop prompt must never shrink away from the cursor that triggered it.
         var width = expanded || armed || recipient != null ? Wide : Math.Min(150, Wide);
@@ -332,12 +337,6 @@ internal sealed partial class IslandWindow : Window, IDisposable
             });
         }
         if (expanded && wasExpanded && height + 1 < oldHeight) Session.ProtectResize(Native.Now);
-        if (!IsVisible)
-        {
-            Native.Position(handle, current, Wide, MaxHeightDip);
-            Show();
-        }
-        Native.Position(handle, current, Wide, MaxHeightDip);
         if (Motion && !armed && recipient == null)
         {
             bool entering = !visible || !wasExpanded && expanded;
@@ -353,37 +352,67 @@ internal sealed partial class IslandWindow : Window, IDisposable
                 move.BeginAnimation(TranslateTransform.YProperty, Ease(entering ? -6 : 5, 0, 195));
             }
         }
+        if (!IsVisible)
+        {
+            PositionPanel();
+            Show();
+        }
+        PositionPanel();
         if (scroll > 0) scroller?.ScrollToVerticalOffset(scroll);
         wasExpanded = expanded;
         lastPage = Session.Page;
         EndRender();
     }
 
+    internal void PositionPanel()
+    {
+        if (disposed || host.Busy) return;
+        int center = current.Center;
+        double scale = 1;
+        if (Session.PreviewPage != null && host.VisibleSettings is { } window &&
+            window.PreviewButton is { } button && Native.Bounds(window) is { } bounds)
+        {
+            int width = (int)Math.Ceiling(Wide * current.Scale);
+            var regular = new RectPx(center - width / 2, current.Work.Top, width,
+                (int)Math.Ceiling(Surface.Height * current.Scale));
+            var position = PreviewLayout.Place(current.Work, regular, bounds, button, VisualTreeHelper.GetDpi(window).DpiScaleX);
+            center = position.Left + position.Width / 2;
+            scale = (double)position.Width / width;
+        }
+        Surface.RenderTransform = scale < 1 ? new ScaleTransform(scale, scale) : Transform.Identity;
+        Native.Position(handle, current, Wide, MaxHeightDip, center);
+    }
+
     private void HidePanel()
     {
-        if (!IsVisible) return;
-        if (closing) return;
-        closing = true;
+        if (!IsVisible || closing != null) return;
+        var transition = closing = new object();
         bool animate = Motion && wasExpanded;
         wasExpanded = false;
         Surface.IsHitTestVisible = false;
-        if (!animate) { ReleaseView(); return; }
+        if (!animate) { ReleaseView(transition); return; }
         var fade = Ease(1, 0, 165, true);
-        fade.Completed += (_, _) =>
-        {
-            if (!closing || disposed) return;
-            ReleaseView();
-        };
+        fade.Completed += (_, _) => ReleaseView(transition);
         Surface.BeginAnimation(OpacityProperty, fade);
         Surface.BeginAnimation(HeightProperty, Ease(Surface.ActualHeight, 8, 185, true));
     }
 
-    private void ReleaseView()
+    private void ReleaseView(object transition)
     {
-        Hide();
+        if (disposed || closing != transition) return;
+        // A layered window can retain its last pixels while hidden. Submit an empty
+        // surface first so the previous drop prompt cannot flash on the next Show.
+        Surface.Opacity = 0;
+        Surface.BeginAnimation(OpacityProperty, null);
         layer.Children.Clear();
         scroller = null;
         brand = null;
+        Dispatcher.InvokeAsync(() =>
+        {
+            if (disposed || closing != transition) return;
+            closing = null;
+            Hide();
+        }, DispatcherPriority.Background);
     }
 
     private FrameworkElement ExpandedView()

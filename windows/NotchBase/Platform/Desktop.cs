@@ -72,11 +72,15 @@ internal static class Native
         SetWindowLongPtr(handle, ExStyle, style | ToolWindow | NoActivate);
     }
 
-    internal static void Position(nint handle, Display display, double width, double height)
+    internal static RectPx? Bounds(Window window) =>
+        GetWindowRect(new WindowInteropHelper(window).Handle, out var rect)
+            ? RectPx.FromLTRB(rect.Left, rect.Top, rect.Right, rect.Bottom) : null;
+
+    internal static void Position(nint handle, Display display, double width, double height, int center)
     {
         int w = Math.Min(display.Work.Width, (int)Math.Ceiling(width * display.Scale));
         int h = Math.Min(display.Work.Height, (int)Math.Ceiling(height * display.Scale));
-        SetWindowPos(handle, -1, display.Center - w / 2, display.Work.Top, w, h, 0x0010 | 0x0200);
+        SetWindowPos(handle, -1, center - w / 2, display.Work.Top, w, h, 0x0010 | 0x0200);
     }
 
     internal static bool IsInForeground(Window window) => GetForegroundWindow() == new WindowInteropHelper(window).Handle;
