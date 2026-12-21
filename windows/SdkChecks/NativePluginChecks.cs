@@ -88,8 +88,16 @@ internal static class NativePluginChecks
                 }
                 Environment.SetEnvironmentVariable(Mode, null);
                 var pending = host.Preview(model, next);
+                // A replace denied by an existing Windows handle can report either
+                // ERROR_ACCESS_DENIED or a sharing violation. Accept only storage errors here.
+                bool busy = false;
                 using (File.OpenRead(Path.Combine(root.FullName, "settings.json")))
-                    check(Refused(() => host.Install(model, pending)), "busy profile blocks publication");
+                {
+                    try { host.Install(model, pending); }
+                    catch (Exception error) when (error is UnauthorizedAccessException or IOException) { busy = true; }
+                }
+                check(busy && disk.Load().Plugins[Id].Info == firstInfo &&
+                    host.InstalledPlugin(Id)?.Version == "1.0.0", "busy profile blocks publication");
                 Click(button);
                 check(disk.Load().ExtensionData[Id]["count"] == "2" && model.Find(Id)?.Page == 2 &&
                     !File.Exists(Installed(nextInfo)), "prior instance still handles input after failed update");

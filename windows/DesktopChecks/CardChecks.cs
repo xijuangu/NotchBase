@@ -63,7 +63,7 @@ internal static class CardChecks
     private static bool Review(Workspace.Review review, string? action,
         Action<FrameworkElement, string>? snapshot = null, bool requireScroll = false)
     {
-        var window = new CardReviewWindow(review, pages: 2);
+        var window = new CardReviewWindow(review, pages: 2, currentPage: 1);
         Exception? error = null;
         bool visited = false;
         window.Dispatcher.InvokeAsync(() =>
@@ -75,9 +75,9 @@ internal static class CardChecks
                 var page = Program.Control<ComboBox>(window, "ImportPage");
                 if (review.Previous == null)
                 {
-                    Check(page?.Items.Count == 2, "initial card has page picker");
-                    page!.SelectedIndex = 1;
-                    Check(window.Page == 1, "selected page");
+                    Check(page is { Items.Count: 2, SelectedIndex: 1 } && window.Page == 1, "initial card follows current page");
+                    page!.SelectedIndex = 0;
+                    Check(window.Page == 0, "selected page");
                 }
                 else Check(page == null, "card update keeps page");
                 var labels = Labels(body).ToList();

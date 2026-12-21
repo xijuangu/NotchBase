@@ -40,7 +40,16 @@ struct PluginPackage: Sendable {
         }
     }
 
-    private struct Binary: Decodable { let payload: String }
+    private struct Contents: Decodable {
+        private enum Key: CodingKey { case payload }
+        let info: Info
+        let payload: String
+
+        init(from decoder: Decoder) throws {
+            info = try Info(from: decoder)
+            payload = try decoder.container(keyedBy: Key.self).decode(String.self, forKey: .payload)
+        }
+    }
     private static let maximumBytes = 12 * 1024 * 1024
     let info: Info
     let fileHash: String
@@ -56,19 +65,23 @@ struct PluginPackage: Sendable {
     }
 
     static func read(_ url: URL) throws -> Self {
-        try parse(SharedCard.readFile(url, extension: "notchplugin", limit: maximumBytes))
+        guard SharedCard.displayText(url.lastPathComponent, limit: 255) else {
+            throw PluginIssue("请先移除文件名里的隐藏字符或首尾空格，再导入模块。")
+        }
+        return try parse(SharedCard.readFile(url, extension: "notchplugin", limit: maximumBytes))
     }
 
     static func parse(_ data: Data) throws -> Self {
         let decoder = JSONDecoder()
         guard data.count <= maximumBytes, let source = String(data: data, encoding: .utf8),
-              let info = try? decoder.decode(Info.self, from: data),
+              let contents = try? decoder.decode(Contents.self, from: data),
               SharedCard.fieldCount(source) == 9 else {
             throw PluginIssue("无法读取 .notchplugin，请重新下载模块或联系作者。")
         }
+        let info = contents.info
         try info.validate()
-        guard let encoded = try? decoder.decode(Binary.self, from: data).payload,
-              let binary = Data(base64Encoded: encoded), !binary.isEmpty, binary.count <= 8 * 1024 * 1024,
+        let encoded = contents.payload
+        guard let binary = Data(base64Encoded: encoded), !binary.isEmpty, binary.count <= 8 * 1024 * 1024,
               binary.base64EncodedString() == encoded, digest(binary) == info.sha256 else {
             throw PluginIssue("模块内容校验失败。请重新下载完整文件。")
         }

@@ -15,8 +15,9 @@ internal sealed class CardReviewWindow : Window
 {
     internal int Page { get; private set; }
 
-    public CardReviewWindow(Workspace.Review review, int pages = 1)
+    public CardReviewWindow(Workspace.Review review, int pages = 1, int currentPage = 0)
     {
+        Page = Math.Clamp(currentPage, 0, pages - 1);
         var card = review.Card;
         var previous = review.Previous == null ? null : CardFile.Parse(Encoding.UTF8.GetBytes(review.Previous));
         bool update = previous != null && !review.Installed;
@@ -77,7 +78,7 @@ internal sealed class CardReviewWindow : Window
         items.SetResourceReference(Border.BackgroundProperty, "Wash");
         body.Children.Add(items);
         if (previous == null && pages > 1)
-            body.Children.Add(ImportDestination.Picker(pages, page => Page = page));
+            body.Children.Add(ImportDestination.Picker(pages, Page, page => Page = page));
         if (update)
         {
             var change = Label($"更新「{previous!.Title}」后将保留页码、顺序和开关。", 13, "Deep");

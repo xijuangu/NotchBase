@@ -248,8 +248,8 @@ struct SettingsView: View {
                 Label("使用与扩展", systemImage: "book")
                 Spacer()
                 Link("使用指南", destination: URL(string: "https://github.com/xijuangu/NotchBase/blob/main/docs/USAGE.md")!)
-                Link("安装指南", destination: URL(string: "https://github.com/xijuangu/NotchBase/blob/main/docs/INSTALL-MODULES.md")!)
-                Link("开发模块", destination: URL(string: "https://github.com/xijuangu/NotchBase/blob/main/docs/MODULES.md")!)
+                Link("安装模块", destination: URL(string: "https://github.com/xijuangu/NotchBase/blob/main/docs/INSTALL-MODULES.md")!)
+                Link("开发模块", destination: URL(string: "https://github.com/xijuangu/NotchBase/blob/main/docs/NATIVE-MODULES.md")!)
             }
             Divider()
             PreferenceRow {

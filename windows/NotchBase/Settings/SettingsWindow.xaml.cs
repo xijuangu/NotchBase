@@ -379,7 +379,7 @@ public sealed partial class SettingsWindow : Window
             Pair(Label("使用与扩展"), Inline(
                 ButtonFor("使用指南", () => Open(Repository + "/blob/main/docs/WINDOWS.md"), style: "Quiet"),
                 ButtonFor("安装模块", () => Open(Repository + "/blob/main/docs/INSTALL-MODULES.md"), style: "Quiet"),
-                ButtonFor("开发模块", () => Open(Repository + "/blob/main/docs/WINDOWS-MODULES.md"), style: "Quiet")))
+                ButtonFor("开发模块", () => Open(Repository + "/blob/main/docs/NATIVE-MODULES.md"), style: "Quiet")))
         ]));
     }
 

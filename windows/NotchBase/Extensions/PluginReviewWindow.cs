@@ -10,9 +10,9 @@ namespace NotchBase.Desktop;
 
 internal static class ImportDestination
 {
-    internal static FrameworkElement Picker(int pages, Action<int> choose)
+    internal static FrameworkElement Picker(int pages, int currentPage, Action<int> choose)
     {
-        var picker = Choice("放到第几页", 0, Enumerable.Range(0, pages).Select(i => (i, $"第 {i + 1} 页")), choose, 112);
+        var picker = Choice("放到第几页", currentPage, Enumerable.Range(0, pages).Select(i => (i, $"第 {i + 1} 页")), choose, 112);
         AutomationProperties.SetAutomationId(picker, "ImportPage");
         picker.Margin = Gap;
         var row = Inline(Label("放到"), picker);
@@ -28,8 +28,9 @@ internal sealed class PluginReviewWindow : Window
     internal bool Trusted => trust.IsChecked == true;
     internal int Page { get; private set; }
 
-    internal PluginReviewWindow(PluginReview review, int pages = 1)
+    internal PluginReviewWindow(PluginReview review, int pages = 1, int currentPage = 0)
     {
+        Page = Math.Clamp(currentPage, 0, pages - 1);
         bool update = review.PreviousVersion != null && !review.Installed;
         string assembly = typeof(PluginReviewWindow).Assembly.GetName().Name!;
         Resources = new ResourceDictionary
@@ -75,8 +76,16 @@ internal sealed class PluginReviewWindow : Window
             AutomationProperties.SetAutomationId(confirm, "ConfirmPlugin");
             confirm.Margin = Gap;
             confirm.IsEnabled = false;
-            trust.Checked += (_, _) => confirm.IsEnabled = true;
-            trust.Unchecked += (_, _) => confirm.IsEnabled = false;
+            trust.Checked += (_, _) =>
+            {
+                dismiss.IsDefault = false;
+                confirm.IsEnabled = confirm.IsDefault = true;
+            };
+            trust.Unchecked += (_, _) =>
+            {
+                confirm.IsEnabled = confirm.IsDefault = false;
+                dismiss.IsDefault = true;
+            };
             actions.Children.Add(confirm);
         }
         footer.Children.Add(actions);
@@ -104,7 +113,7 @@ internal sealed class PluginReviewWindow : Window
         }
         body.Children.Add(Group([Detail("作者（自填）", review.Author), Detail("来源文件", review.FileName)]));
         if (review.PreviousVersion == null && !review.Installed && pages > 1)
-            body.Children.Add(ImportDestination.Picker(pages, page => Page = page));
+            body.Children.Add(ImportDestination.Picker(pages, Page, page => Page = page));
         if (update)
         {
             var note = Label("更新后保留所在页、排列顺序和启用状态。", 13, "Deep");

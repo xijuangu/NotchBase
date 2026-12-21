@@ -82,8 +82,8 @@ final class PluginStore {
         guard !safeMode else { throw PluginIssue("当前为安全模式。正常启动后可以安装原生模块。") }
         let info = package.info
         let prior = installed(info.id)
-        let name = SharedCard.displayText(filename, limit: 255) ? filename : info.id + ".notchplugin"
-        let receipt = Receipt(info: info, filename: name, fileHash: package.fileHash)
+        let receipt = Receipt(info: info, filename: filename, fileHash: package.fileHash)
+        guard receipt.valid else { throw PluginIssue("请检查模块信息和文件名。") }
         if let prior {
             guard let existing = registry.modules.first(where: { $0.id == info.id }), registry.isPlugin(existing) else {
                 throw PluginIssue("已安装模块的标识发生冲突，请先核对模块来源。")
@@ -198,9 +198,14 @@ final class PluginStore {
 
     private func ensureFolder() throws {
         let fm = FileManager.default
-        try fm.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        guard try fm.attributesOfItem(atPath: directory.path)[.type] as? FileAttributeType == .typeDirectory else {
-            throw PluginIssue("请检查原生模块目录的访问权限。")
+        // 单独检查应用目录和模块目录，避免经过重定向的上级目录写入或清理副本。
+        for folder in [directory.deletingLastPathComponent(), directory] {
+            if !fm.fileExists(atPath: folder.path) {
+                try fm.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            }
+            guard try fm.attributesOfItem(atPath: folder.path)[.type] as? FileAttributeType == .typeDirectory else {
+                throw PluginIssue("请检查原生模块目录的访问权限。")
+            }
         }
     }
 

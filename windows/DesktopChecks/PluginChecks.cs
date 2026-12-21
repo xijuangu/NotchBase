@@ -128,9 +128,9 @@ internal static class PluginChecks
         var trust = Control<CheckBox>(window, "TrustPlugin")!;
         Require(!confirm.IsEnabled && !confirm.IsDefault && Equals(confirm.Content, action), action);
         trust.IsChecked = true;
-        Require(confirm.IsEnabled && window.Trusted, "explicit consent enables action");
+        Require(confirm.IsEnabled && confirm.IsDefault && window.Trusted, "explicit consent enables action");
         trust.IsChecked = false;
-        Require(!confirm.IsEnabled && !window.Trusted, "withdraw consent");
+        Require(!confirm.IsEnabled && !confirm.IsDefault && !window.Trusted, "withdraw consent");
         trust.IsChecked = true;
         Click(confirm);
     }

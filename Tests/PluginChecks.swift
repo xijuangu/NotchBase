@@ -67,6 +67,9 @@ enum PluginChecks {
         let shortcut = root.appending(path: "link.notchplugin")
         try FileManager.default.createSymbolicLink(at: shortcut, withDestinationURL: path)
         precondition((try? PluginPackage.read(shortcut)) == nil)
+        let hiddenName = root.appending(path: "Counter\u{202e}.notchplugin")
+        try original.write(to: hiddenName)
+        precondition((try? PluginPackage.read(hiddenName)) == nil)
         precondition((try? PluginPackage.read(URL(string:"https://example.org/card.notchplugin")!)) == nil)
         precondition((try? SharedCard.parse(original)) == nil)
 
@@ -157,6 +160,16 @@ enum PluginChecks {
         precondition(requests.count == count && !fresh.isEnabled(fresh.modules[0]))
         reloaded.enablePlugin(fresh.modules[0])
         precondition(requests.last == "1.2.0" && fresh.isEnabled(fresh.modules[0]))
+        // 停用时更新只验证文件。首次真正加载失败，应在原位置恢复先前能用的版本。
+        fresh.setEnabled(false, for: fresh.modules[0])
+        let beforeBadUpdate = requests.count
+        try await inspect(reloaded, try sample("9.0.0"))
+        reloaded.pluginReview!.trusted = true
+        precondition(reloaded.confirm(reloaded.pluginReview!) && requests.count == beforeBadUpdate)
+        reloaded.enablePlugin(fresh.modules[0])
+        precondition(requests.suffix(2) == ["9.0.0","1.2.0"] && reloaded.error?.contains("已恢复") == true)
+        precondition(reloaded.plugins.installed(id)?.info.version == "1.2.0")
+        precondition(fresh.isEnabled(fresh.modules[0]) && layout.pageIndex(forModuleID: id) == 2)
         fresh.shutdown()
 
         let beforeSafeMode = requests.count
@@ -175,11 +188,21 @@ enum PluginChecks {
         normal.shutdown()
         let record = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
             .first { $0.pathExtension == "notchplugin" }!
+        let marker = record.deletingPathExtension().appendingPathExtension("loading")
+        try Data().write(to: marker)
+        let suspended = ModuleRegistry(defaults: defaults)
+        let rescue = make(suspended)
+        rescue.restore()
+        precondition(suspended.enabledModules.isEmpty && requests.count == beforeSafeMode + 1)
+        rescue.enablePlugin(suspended.modules[0])
+        precondition(suspended.enabledModules.count == 1 && requests.count == beforeSafeMode + 2)
+        precondition(!FileManager.default.fileExists(atPath: marker.path))
+        suspended.shutdown()
         try sample("5.0.0").write(to: record)
         let damaged = ModuleRegistry(defaults: defaults)
         let repair = make(damaged)
         repair.restore()
-        precondition(requests.count == beforeSafeMode + 1 && damaged.enabledModules.isEmpty)
+        precondition(requests.count == beforeSafeMode + 2 && damaged.enabledModules.isEmpty)
         try await inspect(repair, try sample("1.2.0"))
         repair.pluginReview!.trusted = true
         precondition(repair.confirm(repair.pluginReview!))
@@ -190,6 +213,15 @@ enum PluginChecks {
         let empty = ModuleRegistry(defaults: defaults)
         make(empty).restore()
         precondition(empty.modules.isEmpty)
-        print("原生模块通过 · 文件校验、预览不执行、同意快照、更新回滚、停用、安全模式、重启、篡改与移除")
+        let link = root.appending(path: "redirect")
+        let target = root.appending(path: "staging")
+        try FileManager.default.createDirectory(at: target, withIntermediateDirectories: false)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: target)
+        let redirected = ModuleLibrary(registry: empty, defaults: defaults, pluginDirectory: link.appending(path: "Plugins"), backend: backend)
+        try await inspect(redirected, original)
+        redirected.pluginReview!.trusted = true
+        precondition(!redirected.confirm(redirected.pluginReview!) && empty.modules.isEmpty)
+        precondition(!FileManager.default.fileExists(atPath: target.appending(path: "Plugins").path))
+        print("原生模块通过 · 文件校验、预览不执行、同意快照、停用更新回滚、加载中断、安全模式、重启、篡改与移除")
     }
 }

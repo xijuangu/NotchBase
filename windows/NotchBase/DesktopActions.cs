@@ -56,7 +56,7 @@ internal sealed partial class DesktopHost
             {
                 if (SafeMode) throw new InvalidOperationException("安全模式已暂停原生模块。请退出并正常打开 NotchBase 后再安装。");
                 var review = Extensions.Preview(Workspace, path);
-                var preview = new PluginReviewWindow(review, Options.Pages);
+                var preview = new PluginReviewWindow(review, Options.Pages, Panel.Session.Page);
                 if (!Prompt(preview) || review.Installed || !preview.Trusted) return;
                 Extensions.Install(Workspace, review, preview.Page);
                 installed = review.Id;
@@ -66,7 +66,7 @@ internal sealed partial class DesktopHost
             {
                 if (!CardFile.IsCardPath(path)) throw new InvalidDataException(ModuleFiles.Help);
                 var review = Workspace.Preview(CardFile.Read(path));
-                var preview = new CardReviewWindow(review, Options.Pages);
+                var preview = new CardReviewWindow(review, Options.Pages, Panel.Session.Page);
                 if (!Prompt(preview) || review.Installed) return;
                 Workspace.Install(review, disk, preview.Page);
                 installed = review.Card.ModuleId;
