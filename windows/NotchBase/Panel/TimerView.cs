@@ -50,7 +50,7 @@ internal sealed partial class IslandWindow
             digits[2].Text = (value % 60).ToString("00");
         }
         Update();
-        if (running) timeLabels.Add(Update);
+        if (running) updateTimer = Update;
         var display = Inline();
         display.HorizontalAlignment = HorizontalAlignment.Center;
         string[] names = ["小时", "分钟", "秒"];

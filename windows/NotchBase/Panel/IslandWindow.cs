@@ -269,7 +269,8 @@ internal sealed partial class IslandWindow : Window, IDisposable
     private void IdleRate()
     {
         pointer.Interval = TimeSpan.FromMilliseconds(Session.Expanded || armed || recipient != null ? 40 : 85);
-        if (!testing && !Options.Island && !Options.Hover && !Session.Expanded && !armed && recipient == null)
+        bool hidden = !Options.Island && !Options.Hover && !Session.Expanded;
+        if (!testing && (hidden || Session.Pinned) && !armed && recipient == null)
             pointer.Stop();
         else if (!testing && !pointer.IsEnabled) pointer.Start();
     }

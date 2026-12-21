@@ -16,9 +16,13 @@ internal sealed partial class IslandWindow
 {
     private readonly Sampling sampler = new();
     private readonly DispatcherTimer samples = new(DispatcherPriority.Background);
-    private readonly DispatcherTimer seconds = new(DispatcherPriority.Background);
+    private readonly DispatcherTimer ticks = new(DispatcherPriority.Background);
     private readonly DispatcherTimer undo = new(DispatcherPriority.Background);
-    private readonly List<Action> timeLabels = [];
+    private readonly List<Action<DateTimeOffset>> timeLabels = [];
+    private Action? updateTimer;
+    private long displayedMinute = -1;
+    internal bool SamplingActive => samples.IsEnabled;
+    internal bool ClockActive => ticks.IsEnabled;
     private Action<Usage>? showUsage;
     private Usage? usage;
     private long lastSample;
@@ -37,7 +41,7 @@ internal sealed partial class IslandWindow
     private void InitUpdates()
     {
         samples.Tick += (_, _) => Sample();
-        seconds.Tick += (_, _) => UpdateClocks();
+        ticks.Tick += (_, _) => UpdateClocks();
         undo.Tick += (_, _) =>
         {
             undo.Stop();
@@ -47,7 +51,7 @@ internal sealed partial class IslandWindow
 
     private void StopUpdates()
     {
-        seconds.Stop();
+        ticks.Stop();
         samples.Stop();
         undo.Stop();
     }
@@ -56,6 +60,8 @@ internal sealed partial class IslandWindow
     {
         StopUpdates();
         timeLabels.Clear();
+        updateTimer = null;
+        displayedMinute = -1;
         showUsage = null;
     }
 
@@ -73,18 +79,33 @@ internal sealed partial class IslandWindow
             samples.Interval = TimeSpan.FromMilliseconds(Math.Max(100, Options.SampleSeconds * 1000 - (Native.Now - lastSample)));
             samples.Start();
         }
-        if (timeLabels.Count > 0) UpdateClocks();
+        if (timeLabels.Count > 0 || updateTimer != null) UpdateClocks();
     }
 
     private void UpdateClocks()
     {
-        if (disposed || timeLabels.Count == 0) { seconds.Stop(); return; }
-        foreach (var tick in timeLabels) tick();
-        long ms = 1000 - DateTime.Now.Millisecond;
-        if (Clock.Status == TimerStatus.Running && Clock.Milliseconds > 0)
-            ms = Math.Min(ms, (Clock.Milliseconds - 1) % 1000 + 1);
-        seconds.Interval = TimeSpan.FromMilliseconds(Math.Max(50, ms + 5));
-        seconds.Start();
+        if (disposed) { ticks.Stop(); return; }
+        long wait = long.MaxValue;
+        if (timeLabels.Count > 0)
+        {
+            var local = DateTimeOffset.Now;
+            long minute = local.Ticks / TimeSpan.TicksPerMinute;
+            if (minute != displayedMinute)
+            {
+                foreach (var update in timeLabels) update(local);
+                displayedMinute = minute;
+            }
+            wait = (60 - local.Second) * 1000 - local.Millisecond;
+        }
+        if (updateTimer != null)
+        {
+            updateTimer();
+            var remaining = Clock.Milliseconds;
+            if (remaining > 0) wait = Math.Min(wait, (remaining - 1) % 1000 + 1);
+        }
+        if (wait == long.MaxValue) { ticks.Stop(); return; }
+        ticks.Interval = TimeSpan.FromMilliseconds(Math.Max(50, wait + 5));
+        ticks.Start();
     }
 
     private void Sample()
@@ -104,14 +125,17 @@ internal sealed partial class IslandWindow
         {
             var text = Caption(Clock.Status == TimerStatus.Finished ? "完成" : Countdown.Format(Clock.Seconds), 12, Accent, true);
             if (Clock.Status == TimerStatus.Running)
-                timeLabels.Add(() => text.Text = Countdown.Format(Clock.Seconds));
+                updateTimer = () => text.Text = Countdown.Format(Clock.Seconds);
             content.Children.Add(Line(Caption(Clock.Phase, 12, Soft, true), Glyph("\uE916", 13, Accent).Gap(0, 0, 5), text));
         }
         else if (Model.Active(Workspace.Monitor))
         {
             var cpu = Caption("…", 11, Ink, true);
             var mem = Caption("…", 11, Ink, true);
-            content.Children.Add(Line(Inline(Glyph("\uE950", 13, Accent).Gap(0, 0, 5), cpu), null,
+            var divider = Block(Edge, .5);
+            divider.Height = 12;
+            divider.Width = 1;
+            content.Children.Add(Line(divider, Inline(Glyph("\uE950", 13, Accent).Gap(0, 0, 5), cpu),
                 Inline(Glyph("\uE977", 13, Paint(0x47C9FC)).Gap(0, 0, 5), mem)));
             detailed = false;
             showUsage = data =>
@@ -122,6 +146,7 @@ internal sealed partial class IslandWindow
         }
         else content.Children.Add(Inline(Glyph("\uE8A9", 14, Accent).Gap(5, 0, 7), Caption("NotchBase", 12, Ink, true)));
         var button = Tap(content, "展开 NotchBase", () => Open(null), Math.Min(150, Wide), 31, Brushes.Transparent);
+        button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
         return button;
     }
 
@@ -206,23 +231,26 @@ internal sealed partial class IslandWindow
             if (item.Kind == "clock")
             {
                 var clock = Caption("", 16, Accent, true);
+                var day = Caption("", 11, Soft);
                 var zone = CardFile.Zone(item.Value)!;
-                void Update() => clock.Text = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, zone).ToString("HH:mm:ss");
-                Update();
-                timeLabels.Add(Update);
-                row = Line(Caption(item.Title, 13, Ink, true), Glyph("\uE909", 14, Soft).Gap(0, 0, 9), clock);
+                timeLabels.Add(local => (day.Text, clock.Text) = WorldClock.At(local, zone));
+                row = Line(Caption(item.Title, 13, Ink, true), Glyph("\uE909", 14, Soft).Gap(0, 0, 9),
+                    Inline(day.Gap(8, 0, 10), clock));
                 row.Height = 30;
                 row.ToolTip = item.Value;
                 row.Margin = new Thickness(8, 0, 10, 0);
             }
             else
             {
-                var body = Line(Caption(item.Title, 13, Ink, true), null, Glyph(item.Kind == "link" ? "\uE8A7" : "\uE8C8", 14, Accent));
-                var button = Tap(body, item.Title, () => host.Guard(() =>
+                var link = item.Kind == "link";
+                var detail = link ? new Uri(item.Value).Host : PreviewLine(item.Value);
+                var labels = Stack(Caption(item.Title, 13, Ink, true), Caption(detail, 11, Soft));
+                var body = Line(labels, null, Glyph(link ? "\uE8A7" : "\uE8C8", 14, Accent).Gap(8));
+                var button = Tap(body, (link ? "打开 " : "复制 ") + item.Title, () => host.Guard(() =>
                 {
-                    if (item.Kind == "copy") host.Copy(item.Value);
-                    else DesktopHost.OpenLink(item.Value);
-                }), height: 35, fill: Row, radius: 9);
+                    if (link) { DesktopHost.OpenLink(item.Value); Feedback("已打开"); }
+                    else host.Copy(item.Value);
+                }), height: 44, fill: Row, radius: 9);
                 button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
                 button.ToolTip = item.Value;
                 row = button;

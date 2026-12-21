@@ -75,6 +75,20 @@ function Get-SetupCompiler {
 }
 
 Assert-StandardBuild "$source/NotchBase.dll"
+foreach ($file in 'NotchBase.exe','coreclr.dll') {
+    $stream = [IO.File]::OpenRead("$source/$file")
+    $pe = $null
+    try {
+        $pe = [Reflection.PortableExecutable.PEReader]::new($stream)
+        if ($pe.PEHeaders.CoffHeader.Machine -ne [Reflection.PortableExecutable.Machine]::Amd64) {
+            throw "请检查 $file 的架构。标准版面向 Windows x64。"
+        }
+    } finally {
+        if ($pe) { $pe.Dispose() }
+        $stream.Dispose()
+    }
+}
+Write-Host 'PASS Windows x64 application host and runtime'
 $config = Get-Content "$source/NotchBase.runtimeconfig.json" -Raw | ConvertFrom-Json
 $deps = Get-Content "$source/NotchBase.deps.json" -Raw | ConvertFrom-Json -AsHashtable
 if ($deps.runtimeTarget.name -notlike '*/win-x64') { throw '请使用 dotnet publish -r win-x64 --self-contained true。' }

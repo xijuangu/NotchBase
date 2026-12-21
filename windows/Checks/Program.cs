@@ -190,4 +190,11 @@ Check(EdgePolicy.Decide(new(true, false, false, false, true, true, false, false)
 Check(EdgePolicy.Decide(new(true, false, false, false, false, true, true, false)) == EdgeAction.Open, "hover opens after dwell");
 foreach (string zone in new[] { "asia/shanghai", "ASIA/SHANGHAI", "Asia//Shanghai", "Asia/Shanghai/" })
     Check(CardFile.Zone(zone) == null, "reject noncanonical zone " + zone);
+var midnight = new DateTimeOffset(2026, 12, 31, 23, 7, 0, TimeSpan.Zero);
+var shanghai = CardFile.Zone("Asia/Shanghai")!;
+var eastern = CardFile.Zone("America/New_York")!;
+Check(WorldClock.At(midnight, shanghai) == ("明天", "07:07"), "world clock crossing into a new year");
+Check(WorldClock.At(midnight.AddHours(2), eastern) == ("昨天", "20:07"), "world clock prior day");
+Check(WorldClock.At(midnight.AddMonths(-6), eastern) == ("今天", "19:07"), "world clock summer time");
+Check(WorldClock.At(midnight.ToOffset(TimeSpan.FromHours(8)), shanghai) == ("今天", "07:07"), "day relative to local zone");
 Console.WriteLine($"PASS {count} Windows core checks");
