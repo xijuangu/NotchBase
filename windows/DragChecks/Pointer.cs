@@ -79,10 +79,10 @@ internal sealed class Pointer : IDisposable
         }
     }
 
-    public void Press(Point point)
+    public void Press(Point point, int settleMilliseconds = 100)
     {
         Move(point);
-        Thread.Sleep(100);
+        Thread.Sleep(settleMilliseconds);
         if (!GetCursorPos(out var current) || current != point)
             throw new InvalidOperationException($"Expected pointer at {point}, got {current}.");
         Send(0x0002);

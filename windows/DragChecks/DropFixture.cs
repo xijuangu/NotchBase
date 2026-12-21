@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
+using Forms = System.Windows.Forms;
 using Point = System.Drawing.Point;
 
 namespace NotchBase.DragChecks;
@@ -24,14 +25,14 @@ internal sealed class DropFixture : IDisposable
     public Task<string[]> Received => received.Task;
     public SemaphoreSlim Started { get; } = new(0, 1);
 
-    public DropFixture(string[] files, string text)
+    public DropFixture(string[] files, string text, bool useForms = false)
     {
-        ui = new Thread(() => Show(files, text)) { IsBackground = true };
+        ui = new Thread(() => Show(files, text, useForms)) { IsBackground = true };
         ui.SetApartmentState(ApartmentState.STA);
         ui.Start();
     }
 
-    private void Show(string[] files, string text)
+    private void Show(string[] files, string text, bool useForms)
     {
         try
         {
@@ -63,6 +64,15 @@ internal sealed class DropFixture : IDisposable
             {
                 e.Handled = true;
                 bool sendText = filesSent.Task.IsCompleted;
+                if (useForms && !sendText)
+                {
+                    using var sender = new Forms.Control();
+                    var payload = new Forms.DataObject(Forms.DataFormats.FileDrop, files);
+                    Started.Release();
+                    var result = sender.DoDragDrop(payload, Forms.DragDropEffects.Copy);
+                    filesSent.TrySetResult((DragDropEffects)result);
+                    return;
+                }
                 var data = sendText ? new DataObject(DataFormats.UnicodeText, text, false)
                     : new DataObject(DataFormats.FileDrop, files);
                 Started.Release();
@@ -78,7 +88,7 @@ internal sealed class DropFixture : IDisposable
             zone.PreviewDragOver += AcceptFiles;
             zone.PreviewDrop += (_, e) =>
             {
-                var paths = e.Data.GetData(DataFormats.FileDrop) as string[];
+                var paths = useForms ? LongPathChecks.ReadNative(e.Data) : e.Data.GetData(DataFormats.FileDrop) as string[];
                 e.Effects = paths == null ? DragDropEffects.None : DragDropEffects.Copy;
                 e.Handled = true;
                 received.TrySetResult(paths ?? []);

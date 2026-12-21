@@ -45,6 +45,21 @@ internal static class Program
 
         using var pointer = mouse!;
         if (example) return ExerciseCounter(pointer, exe, Path.Combine(profile, "settings.json"));
+        try
+        {
+            ExerciseStandard(pointer, exe, profile, records);
+            LongPathChecks.Run(pointer, exe, profile);
+            return 0;
+        }
+        catch (Exception e)
+        {
+            Console.Error.WriteLine(e);
+            return 1;
+        }
+    }
+
+    private static void ExerciseStandard(Pointer pointer, string exe, string profile, string[] records)
+    {
         var folder = Directory.CreateDirectory(Path.Combine(Env("RUNNER_TEMP")!, "nb-drag-" + Guid.NewGuid().ToString("N")));
         using var host = new Process { StartInfo = new ProcessStartInfo(exe, "--startup") { UseShellExecute = false } };
         var started = false;
@@ -69,7 +84,7 @@ internal static class Program
             var target = pointer.Top;
             var shelf = Path.Combine(profile, "file-shelf.json");
 
-            DragIn(target, "file", fixture.FilesSent);
+            DragIn(pointer, fixture, source, target, "file", fixture.FilesSent);
             Require(SpinWait.SpinUntil(() => File.Exists(shelf), 5000), "drop reached the file shelf");
             VerifyShelf(shelf, files);
 
@@ -100,38 +115,13 @@ internal static class Program
             FindControl(host.Id, "取消固定");
             var lower = new Point(target.X, FindControl(host.Id, "新建").Y);
             Require(lower.Y > item.Y, $"text target {lower} below the first file row {item}");
-            DragIn(lower, "UnicodeText", fixture.TextSent);
+            DragIn(pointer, fixture, source, lower, "UnicodeText", fixture.TextSent);
             var textShelf = Path.Combine(profile, "text-shelf.json");
             Require(SpinWait.SpinUntil(() => File.Exists(textShelf), 5000), "drop reached the text shelf");
             var saved = JsonSerializer.Deserialize<string[]>(File.ReadAllBytes(textShelf));
             Require(saved is [sample], "text shelf preserved Chinese, CRLF, tabs and spaces exactly");
             VerifyShelf(shelf, files);
             Require(files.All(f => File.ReadAllText(f) == Path.GetFileName(f)) && !host.HasExited, "originals intact and host running");
-            return 0;
-
-            void DragIn(Point destination, string format, Task<DragDropEffects> sent)
-            {
-                pointer.Press(source);
-                try
-                {
-                    Require(fixture.Started.Wait(5000), $"external window started its OLE {format} drag");
-                    pointer.Slide(source, destination);
-                    // Force repeated hit tests while the host changes to its drop prompt.
-                    for (int i = 0; i < 7; i++)
-                    {
-                        Thread.Sleep(105);
-                        pointer.Move(new Point(destination.X + i % 2, destination.Y));
-                    }
-                }
-                finally { pointer.Release(); }
-                var effect = sent.WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
-                Require(effect == DragDropEffects.Copy, $"{format} source received Copy (actual {effect})");
-            }
-        }
-        catch (Exception e)
-        {
-            Console.Error.WriteLine(e);
-            return 1;
         }
         finally
         {
@@ -143,6 +133,26 @@ internal static class Program
             foreach (var name in records) File.Delete(Path.Combine(profile, name));
             folder.Delete(true);
         }
+    }
+
+    internal static void DragIn(Pointer pointer, DropFixture fixture, Point source, Point destination,
+        string format, Task<DragDropEffects> sent, DragDropEffects expected = DragDropEffects.Copy)
+    {
+        pointer.Press(source);
+        try
+        {
+            Require(fixture.Started.Wait(5000), $"external window started its OLE {format} drag");
+            pointer.Slide(source, destination);
+            // Force repeated hit tests while the host changes to its drop prompt.
+            for (int i = 0; i < 7; i++)
+            {
+                Thread.Sleep(105);
+                pointer.Move(new Point(destination.X + i % 2, destination.Y));
+            }
+        }
+        finally { pointer.Release(); }
+        var effect = sent.WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
+        Require(effect == expected, $"{format} source received {expected} (actual {effect})");
     }
 
     private static void VerifyShelf(string path, string[] expected)
@@ -196,7 +206,7 @@ internal static class Program
         }
     }
 
-    private static Point FindControl(int process, string name, string? id = null) => Task.Run(() =>
+    internal static Point FindControl(int process, string name, string? id = null) => Task.Run(() =>
     {
         // UI Automation runs on a worker so neither WPF message loop is blocked.
         var root = new PropertyCondition(AutomationElement.ProcessIdProperty, process);
@@ -222,7 +232,7 @@ internal static class Program
         throw new InvalidOperationException($"Visible {id ?? name} not found in the host panel.");
     }).WaitAsync(TimeSpan.FromSeconds(10)).GetAwaiter().GetResult();
 
-    private static void Require(bool valid, string message)
+    internal static void Require(bool valid, string message)
     {
         if (!valid) throw new InvalidOperationException("FAIL " + message);
         Console.WriteLine("PASS " + message);
