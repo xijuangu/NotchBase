@@ -1,9 +1,9 @@
 import Foundation
 import Combine
 
-/// 保存用户确认的卡片内容。恢复时按导入规则重新校验。
+/// 文件选择、访达和拖放共用一次预览。数据卡片与原生模块的安装路径分开。
 @MainActor
-final class SharedCardLibrary: ObservableObject {
+final class ModuleLibrary: ObservableObject {
     struct Review: Identifiable {
         let id = UUID()
         let card: SharedCard
@@ -11,16 +11,27 @@ final class SharedCardLibrary: ObservableObject {
         var installed: Bool { card == prior }
     }
 
+    private enum Import: Sendable {
+        case shared(SharedCard)
+        case plugin(PluginPackage)
+    }
+
     private static let key = "modules.sharedCards.v1"
     private let defaults: UserDefaults
     private let registry: ModuleRegistry
     private var records: [String: Data]
     @Published private(set) var reading = false
+    let plugins: PluginStore
     @Published var review: Review?
+    @Published var pluginReview: PluginStore.Review?
+    var busy: Bool { reading || review != nil || pluginReview != nil }
     @Published var error: String?
     @Published var installedID: String?
 
-    init(registry: ModuleRegistry, defaults: UserDefaults = .standard) {
+    init(registry: ModuleRegistry, defaults: UserDefaults = .standard, pluginDirectory: URL? = nil,
+         safeMode: Bool = false, backend: PluginStore.Backend = .system) {
+        plugins = PluginStore(registry: registry, defaults: defaults, directory: pluginDirectory,
+                              safeMode: safeMode, backend: backend)
         self.registry = registry
         self.defaults = defaults
         records = defaults.dictionary(forKey: Self.key)?.compactMapValues { $0 as? Data } ?? [:]
@@ -31,13 +42,14 @@ final class SharedCardLibrary: ObservableObject {
             guard let data = records[id], let card = try? SharedCard.parse(data), card.moduleID == id else { continue }
             registry.register(SharedCardModule(card: card))
         }
+        plugins.restore()
     }
 
     @discardableResult
     func open(_ urls: [URL]) -> Bool {
-        guard review == nil, !reading else { return false }
+        guard !busy else { return false }
         guard urls.count == 1, let url = urls.first else {
-            error = "请每次打开一个 .notchmodule 文件。"
+            error = "请一次选择一个共享卡片或原生模块。"
             return false
         }
         error = nil
@@ -46,18 +58,62 @@ final class SharedCardLibrary: ObservableObject {
             let result = await Task.detached(priority: .userInitiated) {
                 let scoped = url.startAccessingSecurityScopedResource()
                 defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-                return Result { try SharedCard.read(url) }
+                return Result<Import, Error> {
+                    switch url.pathExtension.lowercased() {
+                    case "notchmodule": return .shared(try SharedCard.read(url))
+                    case "notchplugin": return .plugin(try PluginPackage.read(url))
+                    default: throw PluginIssue("请选择 .notchmodule 共享卡片或 .notchplugin 原生模块。")
+                    }
+                }
             }.value
             guard let self else { return }
             reading = false
-            do { inspect(try result.get()) }
+            do {
+                switch try result.get() {
+                case .shared(let card): inspect(card)
+                case .plugin(let package): pluginReview = try plugins.inspect(package, filename: url.lastPathComponent)
+                }
+            }
             catch { self.error = error.localizedDescription }
         }
         return true
     }
 
+    func showPlugin(_ id: String) {
+        guard !busy else { return }
+        error = nil
+        pluginReview = plugins.details(id)
+    }
+
+    @discardableResult
+    func confirm(_ request: PluginStore.Review, in layout: PageLayout? = nil) -> Bool {
+        guard request === pluginReview, request.trusted, !request.installed else { return false }
+        pluginReview = nil
+        do {
+            try plugins.install(request)
+            let id = request.receipt.info.id
+            if request.prior == nil { layout?.setPageIndex(request.placement, forModuleID: id) }
+            installedID = id
+            return true
+        } catch {
+            self.error = error.localizedDescription
+            return false
+        }
+    }
+
+    func enablePlugin(_ module: any NotchModule) {
+        do { try plugins.enable(module) }
+        catch { self.error = error.localizedDescription }
+    }
+
+    func removePlugin(_ module: any NotchModule, from layout: PageLayout) {
+        plugins.remove(module, from: layout)
+        if pluginReview?.receipt.info.id == module.id { pluginReview = nil }
+        if installedID == module.id { installedID = nil }
+    }
+
     func inspect(_ card: SharedCard) {
-        guard review == nil, !reading else { return }
+        guard !busy else { return }
         error = nil
         let matching = registry.modules.first { $0.id == card.moduleID }
         let old = (matching as? SharedCardModule)?.card

@@ -10,7 +10,9 @@
     <ProjectReference Include="../Core/NotchBase.Core.csproj" />
     <ProjectReference Include="../SDK/NotchBase.SDK.csproj" />
     <ProjectReference Include="Fixtures/Fixtures.csproj" />
-    <Compile Remove="Fixtures/**/*.cs" />
+    <ProjectReference Include="PluginFixture/PluginFixture.csproj" />
+    <Compile Remove="Fixtures/**/*.cs;PluginFixture/**/*.cs" />
     <Compile Include="../NotchBase/Extensions/ExtensionCatalog.cs" LinkBase="Host" />
+    <Compile Include="../NotchBase/Extensions/PluginRuntime.cs" LinkBase="Host" />
   </ItemGroup>
 </Project>

@@ -31,6 +31,8 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
     public Countdown Timer { get; }
     public ExtensionCatalog Extensions { get; }
     public IslandWindow Panel { get; }
+    public bool SafeMode => Extensions.SafeMode;
+    public bool IsPlugin(string id) => Extensions.IsPlugin(id);
     public bool Busy => modalDepth > 0;
     internal SettingsWindow? VisibleSettings => settingsWindow is { IsVisible: true, WindowState: not WindowState.Minimized } ? settingsWindow : null;
     public int? PreviewPage => Panel.Session.PreviewPage;
@@ -57,13 +59,14 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
         }
     }
 
-    public DesktopHost(StateStore store, bool testing = false)
+    public DesktopHost(StateStore store, bool testing = false, bool safeMode = false)
     {
         disk = store;
         this.testing = testing;
         var settings = disk.Load();
         Extensions = new ExtensionCatalog(settings, () => disk.Save(settings),
-            text => App.Current.Dispatcher.InvokeAsync(() => { if (!disposed) Notify(text); }));
+            text => App.Current.Dispatcher.InvokeAsync(() => { if (!disposed) Notify(text); }),
+            store: disk, safeMode: safeMode);
         Workspace = new Workspace(settings, Extensions.Descriptors);
         Timer = new Countdown(settings);
         Panel = new IslandWindow(this, testing);
@@ -183,6 +186,7 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
     public void Configure(string id)
     {
         if (Workspace.Find(id) is not { Removed: false }) return;
+        if (IsPlugin(id) && !HasCustomSettings(id)) { InspectPlugin(id); return; }
         Modal(() =>
         {
             if (Extensions.Descriptors.Any(m => m.Id == id)) CustomSettings(id);
@@ -242,13 +246,15 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
             var warning = id switch
             {
                 Workspace.Timer when Timer.Busy => "本轮计时将结束。",
+                _ when IsPlugin(id) && enabled == null => "将移除已安装的副本和该模块的设置。原始模块包会保留。",
                 _ when Workspace.Cards.ContainsKey(id) && enabled == null => "已安装的副本将移除，原文件会保留。",
                 _ => ""
             };
             if ((enabled == null || warning.Length > 0) &&
                 !Ask($"{(enabled == null ? "移除" : "停用")}「{name}」？", warning)) return false;
         }
-        Workspace.Change(id, enabled, disk);
+        if (IsPlugin(id)) Extensions.Change(Workspace, id, enabled);
+        else Workspace.Change(id, enabled, disk);
         if (id == Workspace.Timer && enabled != true) { alarm.Stop(); Timer.Cancel(); announced = false; }
         ApplyChanges();
         return true;

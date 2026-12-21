@@ -31,3 +31,22 @@ swiftc "${target[@]}" -typecheck -I "$stage" "${sample[@]}" \
 # 单目标测试不会额外链接编译好的 SDK。
 swiftc "${target[@]}" -typecheck "${sdk[@]}" "${sample[@]}" \
     Sources/NotchBase/Modules/{NotchModule,ModuleSettings}.swift
+
+# 先链接调用方，随后仅用可独立分发的 SDK 编译两个模块。
+if [[ "$(uname -m)" == arm64 ]]; then
+    swiftc "${target[@]}" -I "$stage" "$stage/NotchBaseSDK.o" \
+        -Xlinker -exported_symbol -Xlinker '_$s12NotchBaseSDK*' \
+        Sources/NotchBase/Modules/{SharedCard,PluginPackage,NativePluginLoader}.swift Tests/NativePluginLoaderChecks.swift \
+        -o "$stage/native-checks"
+    kit="$stage/Module Kit"
+    mkdir -p "$kit"
+    cp -R SDK/{Sources,Examples,build_plugin.sh} "$kit/"
+    (cd "$kit" && ./build_plugin.sh --example -o "$stage/Counter.notchplugin")
+    "$kit/build_plugin.sh" --type SelectionCard --id example.selection-count --title 字符统计 \
+        --author NotchBase --version 1.0.0 --summary 统计拖入或手动输入的文字，仅保留字符数 \
+        -o "$stage/字符统计.notchplugin" "${sample[@]}"
+    printf 'int unrelated(void) { return 1; }\n' | xcrun clang -target arm64-apple-macos14.0 \
+        -x c - -dynamiclib -o "$stage/unrelated.dylib"
+    codesign --force --sign - --timestamp=none "$stage/unrelated.dylib"
+    "$stage/native-checks" "$stage"
+fi

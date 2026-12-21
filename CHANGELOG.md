@@ -2,8 +2,11 @@
 
 [首页](README.md) · [Mac 使用指南](docs/USAGE.md) · [Windows 使用指南](docs/WINDOWS.md) · [公开下载](https://github.com/xijuangu/NotchBase/releases) · [路线图](docs/ROADMAP.md)
 
-## [2.1.0](https://github.com/xijuangu/NotchBase/releases/tag/v2.1.0) · 2026-12-21
+## [2.2.0](https://github.com/xijuangu/NotchBase/releases/tag/v2.2.0) · 2026-12-22
 
+- **标准版可以直接安装原生模块。** 双击 `.notchplugin`，核对来源与版本，选好页面再确认信任。新版本沿用开关、排序和页面。原有 `.notchmodule` 共享卡片继续兼容两端。[查看安装和恢复步骤](docs/INSTALL-MODULES.md)
+- **单独编译和分享模块。** [模块开发包](docs/NATIVE-MODULES.md)附带 SwiftUI 与 WPF 计数器、SDK 源码和打包工具。每个平台生成自己的安装文件。
+- **找回出问题的模块。** 可以在安全模式下暂停原生模块，检查版本、停用或移除。每个安装文件都记录完整的 SHA-256。
 - **Windows 常驻灵动岛可以自己搭配了。** 在「设置 → 面板与交互」开启常驻灵动岛，选择自动切换、固定一项或并排两项。点哪一项就打开它所在的页面。[查看设置方法](docs/WINDOWS.md#自定义常驻灵动岛)
 - **收起更自然。** 面板向顶部中央平滑收拢，中途移回鼠标可以重新展开。常驻岛不透明度可从 20% 调到 100%，默认 80%。展开后面板清晰显示。
 - **Windows 首次打开只需一页。** 随附 CPU 与内存、专注计时和常用入口。文件中转和文字暂存已从 Windows 版移除，原文件仍在原处，已保存的记录可以从[通用设置取回](docs/WINDOWS.md#退出后保留什么)。升级时保留自定义分页与顺序。

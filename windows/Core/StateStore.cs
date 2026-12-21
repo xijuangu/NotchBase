@@ -5,7 +5,7 @@ using System.Security.Cryptography;
 
 namespace NotchBase.Core;
 
-public sealed class StateStore(string folder)
+public sealed partial class StateStore(string folder)
 {
     private const int MaxSize = 8 * 1024 * 1024;
     private static readonly JsonSerializerOptions Json = new()
@@ -86,7 +86,9 @@ public sealed class StateStore(string folder)
         }
     }
 
-    public void Save(Preferences value) => Update(() =>
+    public void Save(Preferences value) => Update(() => SaveSettings(value));
+
+    private void SaveSettings(Preferences value)
     {
         CheckRevision(value.Revision);
         var bytes = JsonSerializer.SerializeToUtf8Bytes(value, Json);
@@ -103,7 +105,7 @@ public sealed class StateStore(string folder)
             value.Revision = Convert.ToHexString(SHA256.HashData(bytes));
         }
         finally { if (File.Exists(temp)) File.Delete(temp); }
-    });
+    }
 
     private static bool IsLink(string path)
     {

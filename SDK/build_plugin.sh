@@ -1,0 +1,117 @@
+#!/bin/bash
+# 在 SDK 目录运行 ./build_plugin.sh --example，即可得到 Counter.notchplugin。
+set -euo pipefail
+exec python3 - "$(cd "$(dirname "$0")" && pwd)" "$@" <<'PY'
+import argparse
+import base64
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+import unicodedata
+
+sdk = Path(sys.argv[1])
+p = argparse.ArgumentParser(prog="build_plugin.sh", description="将使用 NotchBase SDK 的 Swift 类打包成 macOS 原生模块。")
+p.add_argument("--example", action="store_true", help="打包 SDK 的随手计数示例")
+p.add_argument("--type", help="实现 NotchModule 且可使用 () 初始化的 Swift 类名")
+p.add_argument("--id", help="稳定的反向域名，与模块 id 一致")
+p.add_argument("--title", help="模块名称，与模块 title 一致")
+p.add_argument("--author", help="作者署名")
+p.add_argument("--version", help="例如 1.0.0")
+p.add_argument("--summary", help="模块简介，与模块 summary 一致")
+p.add_argument("--output", "-o", type=Path, help="生成的 .notchplugin 文件路径")
+p.add_argument("sources", nargs="*", type=Path, help="组成模块的一个或多个 Swift 源文件")
+args = p.parse_args(sys.argv[2:])
+if args.example:
+    if args.sources or any((args.type, args.id, args.title, args.author, args.version, args.summary)):
+        p.error("--example 可与 --output 一起使用。")
+    args.type, args.id, args.title = "CounterModule", "org.example.counter", "随手计数"
+    args.author, args.version, args.summary = "NotchBase", "1.0.0", "点击计数，在模块设置里调整步长"
+    args.sources = [sdk / "Examples/Counter.swift"]
+    args.output = args.output or Path("Counter.notchplugin")
+
+if not all((args.type, args.id, args.title, args.author, args.version, args.sources)):
+    p.error("请提供 --type、--id、--title、--author、--version 和 Swift 文件，或使用 --example。")
+if not all(part.isidentifier() for part in args.type.split(".")):
+    p.error("请填写 Swift 类名。")
+labels = args.id.split(".")
+if (len(args.id) > 80 or len(labels) < 2 or labels[0] == "shared" or
+        any(not re.fullmatch(r"[a-z][a-z0-9-]{0,62}", part) or part.endswith("-")
+            or part.startswith("xn--") for part in labels)):
+    p.error("请用小写反向域名作为标识，例如 org.example.counter。")
+if not re.fullmatch(r"(?:0|[1-9][0-9]{0,4})(?:\.(?:0|[1-9][0-9]{0,4})){2}", args.version) or any(
+        int(n) > 65535 for n in args.version.split(".")):
+    p.error("版本格式为 x.y.z，每段在 0 到 65535 之间。")
+for label, value, limit in [("名称", args.title, 40), ("作者", args.author, 60), ("简介", args.summary or "", 160)]:
+    if len(value) > limit or value != value.strip() or any(
+            unicodedata.category(c)[0] == "C" or unicodedata.category(c) in {"Zl", "Zp"} for c in value):
+        p.error(f"{label}最多 {limit} 个字符，请检查首尾空格和隐藏字符。")
+
+output = args.output or Path(f"{args.id}-{args.version}.notchplugin")
+if output.suffix != ".notchplugin" or output.is_symlink() or (output.exists() and not output.is_file()):
+    p.error("请选择扩展名为 .notchplugin 的普通文件路径。")
+sources = [path.resolve() for path in args.sources]
+if any(not path.is_file() or path.suffix != ".swift" for path in sources):
+    p.error("请检查 Swift 源文件路径。")
+
+metadata = dict(format=1, platform="macos-arm64", id=args.id, title=args.title, author=args.author,
+                version=args.version, summary=args.summary or "")
+digest = hashlib.sha256(json.dumps(metadata, sort_keys=True).encode())
+digest.update(args.type.encode())
+for file in sources:
+    digest.update(hashlib.sha256(file.read_bytes()).digest())
+name = "NotchPlugin_" + digest.hexdigest()[:24]
+target = ["-target", "arm64-apple-macos14.0"]
+compiler = ["xcrun", "swiftc", *target, "-swift-version", "6", "-parse-as-library", "-O", "-wmo"]
+
+def build(folder):
+    entry = folder / "PluginFactory.swift"
+    entry.write_text("""import NotchBaseSDK
+@MainActor @_cdecl("NotchBasePluginCreateV1")
+public func createNotchBaseModule() -> UnsafeMutableRawPointer? {
+    let module: any NotchModule = """ + args.type + """()
+    return Unmanaged.passRetained(module as AnyObject).toOpaque()
+}
+""", encoding="utf-8")
+    # 只编译 SDK 的类型声明，运行时绑定宿主的实现和同一份协议元数据。
+    module = folder / "NotchBaseSDK.swiftmodule"
+    obj = folder / "Module.o"
+    binary = folder / (name + ".dylib")
+    subprocess.run([*compiler, "-emit-module", "-module-name", "NotchBaseSDK", "-emit-module-path", module,
+                    *sorted((sdk / "Sources/NotchBaseSDK").glob("*.swift"))], check=True)
+    subprocess.run([*compiler, "-I", folder, "-module-name", name, "-emit-object", "-o", obj,
+                    entry, *sources], check=True)
+    symbols = subprocess.check_output(["xcrun", "nm", "-uj", obj], text=True).splitlines()
+    imports = []
+    for symbol in symbols:
+        if symbol.startswith("_$s12NotchBaseSDK"):
+            imports.extend(["-Xlinker", "-U", "-Xlinker", symbol])
+    if not imports:
+        p.error("请检查模块是否实现了 NotchBase SDK 的 NotchModule 协议。")
+    subprocess.run(["xcrun", "swiftc", *target, "-emit-library", obj, "-o", binary,
+                    "-Xlinker", "-exported_symbol", "-Xlinker", "_NotchBasePluginCreateV1",
+                    "-Xlinker", "-install_name", "-Xlinker", "@rpath/" + binary.name, *imports], check=True)
+    subprocess.run(["codesign", "--force", "--sign", "-", "--timestamp=none", binary], check=True)
+    subprocess.run(["codesign", "--verify", "--strict", binary], check=True)
+    if binary.stat().st_size > 8 * 1024 * 1024:
+        p.error("模块二进制最大 8 MiB。")
+    payload = binary.read_bytes()
+    metadata.update(sha256=hashlib.sha256(payload).hexdigest(), payload=base64.b64encode(payload).decode("ascii"))
+    (folder / "package").write_text(json.dumps(metadata, ensure_ascii=False, separators=(",", ":")) + "\n",
+                                    encoding="utf-8")
+    os.replace(folder / "package", output)
+
+try:
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".notchplugin-", dir=output.absolute().parent) as folder:
+        build(Path(folder))
+except subprocess.CalledProcessError as error:
+    sys.exit(error.returncode)
+except OSError as error:
+    sys.exit(str(error))
+print(f"已生成 {output} · Apple 芯片 · 本机临时签名")
+PY

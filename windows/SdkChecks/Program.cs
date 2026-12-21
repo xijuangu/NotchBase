@@ -18,6 +18,7 @@ internal static class Program
     private static void Main()
     {
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        NativePluginChecks.Run(Check);
         CheckExample(app);
         const string id = "test.roundtrip";
         var settings = new Preferences();

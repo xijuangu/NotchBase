@@ -31,7 +31,9 @@ run_check BuiltInChecks "${base[@]}" "${builtins[@]}"
 ./scripts/test_sdk.sh
 run_check SharedCardChecks Sources/NotchBase/Modules/SharedCard.swift
 run_check SharedLibraryChecks "${base[@]}" Sources/NotchBase/Core/IslandMotion.swift \
-    Sources/NotchBase/Modules/{SharedCard,SharedCardModule,SharedCardLibrary}.swift
+    Sources/NotchBase/Modules/{SharedCard,SharedCardModule,ModuleLibrary,PluginPackage,PluginStore,NativePluginLoader}.swift
+run_check PluginChecks "${base[@]}" Sources/NotchBase/Core/IslandMotion.swift \
+    Sources/NotchBase/Modules/{ModuleRuntime,SharedCard,SharedCardModule,ModuleLibrary,PluginPackage,PluginStore,NativePluginLoader}.swift
 python3 Tests/LocalCardChecks.py
 
 # 四张可选卡片使用隔离环境和系统服务替身，无需实际授权。

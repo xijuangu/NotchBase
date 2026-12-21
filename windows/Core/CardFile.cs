@@ -99,7 +99,7 @@ public static class CardFile
         }
     }
 
-    private static void Fields(JsonElement data, params string[] names)
+    internal static void Fields(JsonElement data, params string[] names)
     {
         var remaining = new HashSet<string>(names, StringComparer.Ordinal);
         foreach (var prop in data.EnumerateObject())
@@ -117,7 +117,7 @@ public static class CardFile
         return value;
     }
 
-    private static bool Plain(string text, bool multiline = false)
+    internal static bool Plain(string text, bool multiline = false)
     {
         foreach (var rune in text.EnumerateRunes())
         {

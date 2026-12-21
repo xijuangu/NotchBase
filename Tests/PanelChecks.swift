@@ -9,6 +9,9 @@ struct PanelChecks {
         let app = NSApplication.shared
         app.setActivationPolicy(.prohibited)
         Task { @MainActor in
+            do { try await PluginReviewChecks.run() }
+            catch { print("模块预览失败 · \(error.localizedDescription)"); exit(1) }
+            if CommandLine.arguments.contains("--plugin-review") { exit(0) }
             await exerciseResize()
             await PagedCardChecks.run()
             await exercisePanel()
@@ -158,7 +161,7 @@ struct PanelChecks {
         // 设置窗口关闭通知只能结束临时预览，不能解除用户的图钉。
         let preferences = SettingsWindowController(
             settings: AppSettings(defaults: defaults), registry: registry,
-            sharedCards: SharedCardLibrary(registry: registry, defaults: defaults),
+            library: ModuleLibrary(registry: registry, defaults: defaults),
             pageLayout: layout, session: controller.session, launchAtLogin: LaunchAtLogin(), version: "test",
             onPreview: { controller.togglePreview(page: $0, moduleID: $1) }, onActions: {}, onQuit: {}
         )
@@ -302,7 +305,7 @@ struct PanelChecks {
         layout.setPageCount(1)
         let root = SettingsView(
             settings: AppSettings(defaults: defaults), registry: registry,
-            sharedCards: SharedCardLibrary(registry: registry, defaults: defaults),
+            library: ModuleLibrary(registry: registry, defaults: defaults),
             pageLayout: layout, session: PanelSession(), launchAtLogin: LaunchAtLogin(), version: "test",
             onPreview: { _, _ in }, onActions: {}, onQuit: {}
         )

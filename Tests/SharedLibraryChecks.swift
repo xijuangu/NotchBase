@@ -28,7 +28,7 @@ enum SharedLibraryChecks {
         }
         let original = card(1), upgrade = card(2, text: "再见")
         let registry = ModuleRegistry(defaults: defaults)
-        let library = SharedCardLibrary(registry: registry, defaults: defaults)
+        let library = ModuleLibrary(registry: registry, defaults: defaults)
         let file = folder.appendingPathComponent("演示 模块.notchmodule")
         func openFile() async throws {
             library.open([file])
@@ -74,7 +74,7 @@ enum SharedLibraryChecks {
         registry.setEnabled(false, for: installed)
         registry.shutdown()
         let fresh = ModuleRegistry(defaults: defaults)
-        let reopened = SharedCardLibrary(registry: fresh, defaults: defaults)
+        let reopened = ModuleLibrary(registry: fresh, defaults: defaults)
         reopened.restore()
         let saved = fresh.modules[0] as! SharedCardModule
         precondition(saved.card == original && !fresh.isEnabled(saved))
@@ -96,7 +96,7 @@ enum SharedLibraryChecks {
         precondition(defaults.dictionary(forKey: "modules.enabledOverrides")?[updated.id] == nil)
         precondition(!reopened.confirm(expired) && fresh.modules.isEmpty && fresh.removedBundles.isEmpty)
         let empty = ModuleRegistry(defaults: defaults)
-        let third = SharedCardLibrary(registry: empty, defaults: defaults)
+        let third = ModuleLibrary(registry: empty, defaults: defaults)
         third.restore()
         precondition(empty.modules.isEmpty)
         third.inspect(original)
@@ -124,7 +124,7 @@ enum SharedLibraryChecks {
         reopened.inspect(appended)
         precondition(reopened.confirm(reopened.review!))
         let again = ModuleRegistry(defaults: defaults)
-        SharedCardLibrary(registry: again, defaults: defaults).restore()
+        ModuleLibrary(registry: again, defaults: defaults).restore()
         precondition(again.modules.map(\.id) == [original.moduleID, appended.moduleID])
 
         let date = ISO8601DateFormatter().date(from: "2025-03-09T10:30:00Z")!

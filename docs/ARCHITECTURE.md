@@ -4,7 +4,7 @@
 
 NotchBase 在所有屏幕间共用一组模块，同一时间显示一个面板。宿主管理窗口、指针、动画和投放。换页或隐藏时可以丢弃视图，数据由模块和宿主持有。
 
-## 2.1 的跨平台边界
+## 2.2 的跨平台边界
 
 两个客户端各用系统原生窗口。Mac 沿用 SwiftUI、AppKit 和 DynamicNotchKit 的动画、刘海几何与日历授权。Windows 采用 .NET 10、WPF 和 Win32，直接接入系统托盘、前台窗口与显示器缩放。两个平台共享 CPU 与内存、专注计时和常用入口。macOS 另有文件中转、文字暂存和日历日程。
 
@@ -12,9 +12,9 @@ NotchBase 在所有屏幕间共用一组模块，同一时间显示一个面板�
 | --- | --- |
 | 共享卡片 | 同一份 UTF-8 JSON 只描述时钟、复制文字和 HTTPS 链接。[格式用例](../Tests/Contracts/cards.json) 和[三个示例](../Examples/SharedCards)由两端读取。[Mac 导出文件](../Tests/Contracts/MacExport.notchmodule)交给 Windows 解析，Windows 安装、升级后导出的实际文件交给 [Swift 读取器](../Tests/WindowsExportChecks.swift)复核。 |
 | 交互规则 | 对照[验收清单](RELEASING.md#人工验收与发布)，保持预览、收起保护、确认导入和计时重置的行为一致。指针坐标、窗口与系统服务在各端实现。 |
-| 版本和分发 | [VERSION](../VERSION) 统一两端版本号。CI 分开构建标准版、验证 SDK 与个人版示例，发布包仅取标准版。 |
+| 版本和分发 | [VERSION](../VERSION) 统一两端版本号。CI 分开构建标准版、验证 SDK 与个人版示例，公开下载包含两份标准应用、独立开发包及各自的校验文件。 |
 
-共享卡片通过文件传递。开关、页码、暂存和模块数据保留在各自设备。需要运行代码时，按平台选择 [Swift SDK](MODULES.md) 或 [Windows C# SDK](WINDOWS-MODULES.md)，经审阅后编译进个人版。
+共享卡片通过文件传递。开关、页码、暂存和模块数据保留在各自设备。需要运行代码时，按平台选择 [Swift SDK](MODULES.md) 或 [Windows C# SDK](WINDOWS-MODULES.md)，生成对应平台的 [`.notchplugin`](NATIVE-MODULES.md) 文件，经用户确认后加载。
 
 ## Windows 宿主
 
@@ -30,7 +30,7 @@ App → LaunchBroker → DesktopHost
 - [DesktopHost](../windows/NotchBase/DesktopHost.cs) 负责托盘、菜单和独立编辑窗口。[IslandWindow](../windows/NotchBase/Panel/IslandWindow.cs) 不激活前台窗口，使用物理屏幕位置判断指针，按目标屏幕的缩放换算布局。缩短页面时立即调整可见高度，[PanelSession](../windows/Core/PanelSession.cs) 单独延后收起判断。
 - 收起前固定当前布局，以顶部中央为锚点裁剪面板。内容淡出后，面板完全隐藏或收回常驻岛。重新展开时从当前可见尺寸继续，结束回调只处理自己启动的过渡。常驻不透明度采用百分比，展开状态保持完整显示。
 - [常驻岛](../windows/NotchBase/Panel/LiveCards.cs) 按模块标识保留至多两项选择。空列表沿用自动模式。渲染前过滤停用项，按实际内容启动采样或时钟刷新。共享时钟沿用卡片时区，其他共享和个人模块通过元数据提供入口，点击后按当前页码展开。
-- [共享卡片导入](../windows/NotchBase/Platform/DropFiles.cs) 位于设置里的模块列表。拖入时从原生 `CF_HDROP` 读取完整路径，再与文件选择器和启动参数共用卡片校验。顶部面板在按住鼠标时让出系统贴靠操作。
+- [模块导入](../windows/NotchBase/Platform/DropFiles.cs) 位于设置里的模块列表。拖入时从原生 `CF_HDROP` 读取完整路径，再与文件选择器和启动参数共用文件校验。顶部面板在按住鼠标时让出系统贴靠操作。
 - [CPU 与内存](../windows/NotchBase/Platform/Sampling.cs) 只在可见时读取。收起后释放卡片视图，暂停相应的采样和绘制。[计时](../windows/Core/Countdown.cs) 使用单调时间的截止值，暂停保留毫秒，隐藏时仅安排完成提醒，系统唤醒后复查。
 - [StateStore](../windows/Core/StateStore.cs) 使用 `profile.lock` 串行提交设置，写入前核对加载时的文件摘要，通过同目录临时文件替换原记录。解析失败时保留 `settings.recovered.json`。[Workspace](../windows/Core/Workspace.cs) 迁移旧布局时只移除两项暂存模块标识，保留自定义分页。旧版列表与其临时文件留在原处。导入或删除失败时[恢复原卡片与顺序](../windows/Core/WorkspaceChanges.cs)。
 - [ExtensionCatalog](../windows/NotchBase/Extensions/ExtensionCatalog.cs) 按启用状态管理个人模块。卡片可见时创建 WPF 视图，停用时释放上下文。视图自己的事件和后台工作由模块在卸载时解除。
@@ -42,7 +42,7 @@ App → LaunchBroker → DesktopHost
 ```text
 main.swift → AppDelegate → AppEnvironment
   ├─ InitialLayout + AppSettings + LaunchAtLogin
-  ├─ ModuleRegistry + PageLayout → BuiltInModules / ExtraModules / LocalCardCatalog / SharedCardLibrary
+  ├─ ModuleRegistry + PageLayout → BuiltInModules / ExtraModules / LocalCardCatalog / ModuleLibrary
   ├─ ModuleRuntime → ModuleHost → ModuleEditor
   ├─ NotchCoordinator
   │    ├─ PointerMonitor → DisplayCatalog / ScreenGeometry / PageSwipe
@@ -63,7 +63,7 @@ main.swift → AppDelegate → AppEnvironment
 
 ## 模块注册与移除
 
-启动时先由 [BuiltInModules](../Sources/NotchBase/BuiltIn/BuiltInModules.swift) 和 [ExtraModules](../Sources/NotchBase/Extras/ExtraModules.swift) 登记六张随附卡片，再加载个人版扩展和由 `--example-module` 指定的开发样例，最后恢复已导入的共享卡片。
+启动时先由 [BuiltInModules](../Sources/NotchBase/BuiltIn/BuiltInModules.swift) 和 [ExtraModules](../Sources/NotchBase/Extras/ExtraModules.swift) 登记六张随附卡片，再加载个人版扩展和由 `--example-module` 指定的开发样例，最后恢复已导入的共享卡片和原生模块。
 
 [InitialLayout](../Sources/NotchBase/App/InitialLayout.swift) 检查模块开关、排序、移除记录和分页偏好。已有任一键时沿用原布局，即使该键的值是空列表或 `false`。这些键都缺失时，通过常规偏好写入初始布局，开启六张卡片。
 
@@ -76,14 +76,22 @@ main.swift → AppDelegate → AppEnvironment
 注册表读取每张卡片的开关，缺失时使用模块声明的 `isEnabledByDefault`。
 
 - **随附模块**通过 `bundle` 登记 ID、标题和构造方法。停用保留设置入口。移除时，先由 `ShelfRestoring` 清理暂存副本，清理失败则保留模块。随后通知模块隐藏和停用，关闭编辑器，移除实例。目录保留 ID 与构造方法，重新添加时创建新实例并启用。
-- **Swift 扩展**通过 `register` 接入。与已登记模块重名时返回 `false`，包括已移除的随附模块。安装或移除源码后重新编译个人版，详见[模块安装指南](INSTALL-MODULES.md)。
+- **随个人版编译的 Swift 扩展**通过 `register` 接入。与已登记模块重名时返回 `false`，包括已移除的随附模块。安装或移除源码后重新编译个人版，详见[模块安装指南](INSTALL-MODULES.md)。
 - **共享卡片**从文件导入。更新会替换实例，保留顺序、页码和开关。移除会清除卡片数据及这三项偏好，原文件可供再次导入。
 
 模块移除后，运行时断开对应的宿主入口。安装列表变化时，旧菜单中的操作 ID 随注册版本一起失效。退出应用时，注册表让可见模块暂停工作，停用所有活动实例，保留用户选择。
 
+## 原生模块的导入与恢复
+
+两端的文件选择、双击和拖放共用预览入口。先按后缀分流，读取有大小上限的本机文件，按清单核对平台、标识、版本和载荷摘要。预览只持有不可变快照。确认以本次预览和安装记录为准，安装包用整个文件的 SHA-256 命名。目录中的散落文件不会触发加载。
+
+- **Mac**　[ModuleLibrary](../Sources/NotchBase/Modules/ModuleLibrary.swift) 在后台读取文件。[PluginStore](../Sources/NotchBase/Modules/PluginStore.swift) 用 `modules.nativePlugins.v1` 保存已同意的安装记录，文件收在应用支持目录的 `NotchBase/Plugins`。每次按需加载前核对副本和摘要，临时目录只写入这一份映像。[NativePluginLoader](../Sources/NotchBase/Modules/NativePluginLoader.swift) 验证 Mach-O 架构与签名，通过单一工厂取得 Swift 实例并核对标识与标题。加载中断留下标记时，下次启动先暂停该项。新旧实例交接时撤销原宿主连接，已载入的 Swift 映像保留到进程退出。
+- **Windows**　[PluginFile](../windows/Core/PluginFile.cs) 和 [PluginMetadata](../windows/Core/PluginMetadata.cs) 读取清单与程序集元数据。[PluginStore](../windows/Core/PluginStore.cs) 管理副本及当前用户的 DPAPI 凭据。[PluginRuntime](../windows/NotchBase/Extensions/PluginRuntime.cs) 通过独立程序集上下文复用宿主的 SDK 类型。异常路径测试覆盖激活、视图、旧设置、失效上下文与回退。
+- **状态交接**　首次安装可选页码。更新要求同一 ID、相同署名和更高版本，保留开关、顺序与页码。停用时更新保留一份上个版本，首次成功启用后再清除。安全模式阻止导入模块启动，支持移除。使用原生模块需要信任作者，共享宿主进程的具体含义见[开发指南](NATIVE-MODULES.md#运行与兼容性)。
+
 ## 共享卡片的导入流程
 
-1. 访达打开、设置导入和拖入均由 [SharedCardLibrary](../Sources/NotchBase/Modules/SharedCardLibrary.swift) 处理。每次读取一个本机普通文件，扩展名为 `.notchmodule`。
+1. 访达打开、设置导入和拖入均由 [ModuleLibrary](../Sources/NotchBase/Modules/ModuleLibrary.swift) 处理。每次读取一个本机普通文件，扩展名为 `.notchmodule`。
 2. 后台用 [SharedCard](../Sources/NotchBase/Modules/SharedCard.swift) 校验 UTF-8 JSON，文件上限 16 KiB，每张卡片允许 1–6 行。预览展示解析后的值。署名由文件作者填写，来源需由用户核实。
 3. 确认时核对预览 ID、当前安装记录与卡片内容。同 ID 更新要求署名相同且版本号递增。应用保存用户确认的内容快照，后续可独立于来源文件加载。
 4. [SharedCardModule](../Sources/NotchBase/Modules/SharedCardModule.swift) 将各行映射到宿主提供的时钟、复制文字或打开 HTTPS 链接。时钟按分钟刷新，复制和打开链接由点击触发，执行前检查实例状态。

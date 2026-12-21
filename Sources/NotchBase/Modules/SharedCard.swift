@@ -34,19 +34,23 @@ struct SharedCard: Codable, Equatable, Sendable {
     }
 
     static func read(_ url: URL) throws -> SharedCard {
+        try parse(readFile(url, extension: "notchmodule", limit: maximumBytes))
+    }
+
+    static func readFile(_ url: URL, extension suffix: String, limit: Int) throws -> Data {
         guard url.isFileURL, ["", "localhost"].contains(url.host?.lowercased() ?? ""),
               url.user == nil, url.password == nil, url.port == nil, url.query == nil, url.fragment == nil,
-              url.pathExtension.lowercased() == "notchmodule",
+              url.pathExtension.lowercased() == suffix,
               url.path.hasPrefix("/"),
               !url.path.utf8.contains(0) else {
-            throw Invalid("请选择本机的 .notchmodule 文件。")
+            throw Invalid("请选择本机的 .\(suffix) 文件。")
         }
 
         // 以非阻塞方式打开原件并拒绝符号链接。检查和读取使用同一描述符。
         let fd = url.withUnsafeFileSystemRepresentation { path in
             path.map { Darwin.open($0, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC | O_NOCTTY) } ?? -1
         }
-        guard fd >= 0 else { throw Invalid("请检查读取权限，再选择 .notchmodule 原文件。") }
+        guard fd >= 0 else { throw Invalid("请检查读取权限，再选择原文件。") }
         defer { Darwin.close(fd) }
         var file = stat()
         var volume = statfs()
@@ -54,12 +58,14 @@ struct SharedCard: Codable, Equatable, Sendable {
               fstatfs(fd, &volume) == 0, volume.f_flags & UInt32(MNT_LOCAL) != 0 else {
             throw Invalid("请先把模块保存为本机的普通文件。")
         }
-        guard file.st_size <= maximumBytes else { throw Invalid("模块文件最大为 16 KiB。") }
+        guard file.st_size > 0, file.st_size <= limit else {
+            throw Invalid("请选择完整的模块文件，大小上限为 " + (limit == maximumBytes ? "16 KiB" : "12 MiB") + "。")
+        }
         let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: false)
-        guard let data = try? handle.read(upToCount: maximumBytes + 1), data.count == file.st_size else {
+        guard let data = try? handle.read(upToCount: limit + 1), data.count == file.st_size else {
             throw Invalid("文件读取不完整，请重新下载后再导入。")
         }
-        return try parse(data)
+        return data
     }
 
     static func parse(_ data: Data) throws -> SharedCard {
@@ -73,9 +79,7 @@ struct SharedCard: Codable, Equatable, Sendable {
         guard fieldCount(source) == 6 + 3 * card.items.count else {
             throw Invalid("请移除额外或重复字段，检查整数格式和末尾逗号。")
         }
-        let labels = card.id.split(separator: ".", omittingEmptySubsequences: false)
-        guard card.id.utf8.count <= 80, labels.count >= 2,
-              labels.allSatisfy({ $0.first?.isLetter == true && validLabel($0) }) else {
+        guard validID(card.id) else {
             throw Invalid("模块标识应使用小写反向域名，例如 org.example.clock，最多 80 字节。")
         }
         guard card.version > 0 else { throw Invalid("模块版本必须是正整数。") }
@@ -127,12 +131,18 @@ struct SharedCard: Codable, Equatable, Sendable {
         return parts.url
     }
 
+    static func validID(_ id: String) -> Bool {
+        guard id.utf8.count <= 80 else { return false }
+        let labels = id.split(separator: ".", omittingEmptySubsequences: false)
+        return labels.count >= 2 && labels.allSatisfy { $0.first?.isLetter == true && validLabel($0) }
+    }
+
     private static func validLabel(_ name: Substring) -> Bool {
         !name.isEmpty && name.utf8.count <= 63 && name.last != "-" && name.first != "-" && !name.hasPrefix("xn--")
             && name.allSatisfy { $0.isASCII && ($0.isLowercase || $0.isNumber || $0 == "-") }
     }
 
-    private static func displayText(_ value: String, limit: Int) -> Bool {
+    static func displayText(_ value: String, limit: Int) -> Bool {
         (1...limit).contains(value.unicodeScalars.count) && value == value.trimmingCharacters(in: .whitespacesAndNewlines)
             && isPlain(value)
     }
@@ -148,7 +158,7 @@ struct SharedCard: Codable, Equatable, Sendable {
     }
 
     // JSONDecoder 会忽略未知或重复键，还接受 1.0 和尾逗号。只检查本格式额外限定的词法。
-    private static func fieldCount(_ source: String) -> Int? {
+    static func fieldCount(_ source: String) -> Int? {
         var count = 0, quoted = false, escaped = false, comma = false
         for c in source.unicodeScalars {
             if quoted {

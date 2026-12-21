@@ -17,7 +17,11 @@ public interface ISettingsHost
     bool Save();
     void PreviewIslandOpacity();
     bool ChangeModule(string id, bool? enabled);
-    void ImportCard(string? path);
+    void ImportModule(string? path);
+    void RevealModule(string id);
+    bool SafeMode { get; }
+    bool IsPlugin(string id);
+    void InspectPlugin(string id);
     void ExportCard(string id);
     void OpenActions();
     void Quit();

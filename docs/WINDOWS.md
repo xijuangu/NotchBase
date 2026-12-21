@@ -1,6 +1,6 @@
 # Windows 快速上手
 
-[首页](../README.md) · [安装共享卡片](INSTALL-MODULES.md) · [开发 Windows 模块](WINDOWS-MODULES.md)
+[首页](../README.md) · [安装别人分享的模块](INSTALL-MODULES.md) · [开发 Windows 模块](WINDOWS-MODULES.md)
 
 把最常用的项目文件夹加到屏幕顶部。在「常用入口」点「添加」，选好文件夹，下次就能一键打开。旁边的「…」还可以直接在这个目录启动终端。
 
@@ -8,9 +8,9 @@
 
 ## 安装与升级
 
-**从 2.0.0 或 2.0.1 升级**　Windows 2.1.0 移除了文件中转和文字暂存。升级前，请先保存正在编辑的内容。若关闭了退出恢复，先将需要的文字和文件路径另存，再从托盘退出。已保存的[旧版记录可以从通用设置取回](#退出后保留什么)。原来的默认布局会合为一页，自定义分页和顺序继续保留。
+**从 2.0.0 或 2.0.1 升级**　Windows 2.2.0 移除了文件中转和文字暂存。升级前，请先保存正在编辑的内容。若关闭了退出恢复，先将需要的文字和文件路径另存，再从托盘退出。已保存的[旧版记录可以从通用设置取回](#退出后保留什么)。原来的默认布局会合为一页，自定义分页和顺序继续保留。
 
-1. 从 [v2.1.0 发布页](https://github.com/xijuangu/NotchBase/releases/tag/v2.1.0) 下载 [Windows 11 x64 安装包](https://github.com/xijuangu/NotchBase/releases/download/v2.1.0/NotchBase-v2.1.0-Windows-x64-Setup.exe) 和 [SHA-256 校验文件](https://github.com/xijuangu/NotchBase/releases/download/v2.1.0/NotchBase-v2.1.0-Windows-x64-Setup.exe.sha256)。
+1. 从 [v2.2.0 发布页](https://github.com/xijuangu/NotchBase/releases/tag/v2.2.0) 下载 [Windows 11 x64 安装包](https://github.com/xijuangu/NotchBase/releases/download/v2.2.0/NotchBase-v2.2.0-Windows-x64-Setup.exe) 和 [SHA-256 校验文件](https://github.com/xijuangu/NotchBase/releases/download/v2.2.0/NotchBase-v2.2.0-Windows-x64-Setup.exe.sha256)。
 2. 核对下载内容后运行安装包。安装范围为当前账户，默认目录是 `%LOCALAPPDATA%\Programs\NotchBase`。安装包已包含运行所需的 .NET。
 3. 点「完成」打开 NotchBase，也可以从开始菜单搜索 **NotchBase**。想登录时自动打开，请在「设置 → 通用」打开「登录时启动」。
 
@@ -22,7 +22,7 @@
 让安装包和校验文件保持原名，放在同一个文件夹。在该目录打开 PowerShell，用 [Get-FileHash](https://learn.microsoft.com/zh-cn/powershell/module/microsoft.powershell.utility/get-filehash) 比较校验值。
 
 ```powershell
-$file = 'NotchBase-v2.1.0-Windows-x64-Setup.exe'
+$file = 'NotchBase-v2.2.0-Windows-x64-Setup.exe'
 $expected = ((Get-Content -LiteralPath "$file.sha256" -Raw) -split '\s+')[0]
 (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -eq $expected
 ```
@@ -88,6 +88,7 @@ $expected = ((Get-Content -LiteralPath "$file.sha256" -Raw) -split '\s+')[0]
 
 - **调整页面**　点右上角的页数选择 1 至 6 页。点模块旁的页码换页，点「…」调整顺序。点页标题或「预览」，再点一次或按 **Esc** 结束预览。
 - **管理模块**　点模块旁的齿轮打开独立设置。关闭开关可暂停使用。点「… → 移除模块」后，随附模块可从「已移除」重新添加。
+- **安装原生模块**　在「模块与页面」按 Ctrl+O，或双击适用于 Windows 的 `.notchplugin` 文件。核对来源、版本和校验值，选择页面，勾选信任后再安装。点「查看模块」直接打开新卡片。[查看更新、移除和安全模式](INSTALL-MODULES.md)
 - **试用世界时钟**　把 `%LOCALAPPDATA%\Programs\NotchBase\SharedCards` 粘贴到资源管理器地址栏，找到 `WorldClock.notchmodule`。把它拖到「模块与页面」预览，核对内容后确认安装。
 - **分享卡片**　macOS 和 Windows 都能打开同一份 [`.notchmodule` 文件](INSTALL-MODULES.md)。在共享卡片旁点「… → 查看与导出」即可导出副本。需要自定义交互时，可[开发 Windows 模块](WINDOWS-MODULES.md)。
 
@@ -95,7 +96,7 @@ $expected = ((Get-Content -LiteralPath "$file.sha256" -Raw) -split '\s+')[0]
 
 ## 退出后保留什么
 
-配置、常用入口和已安装的共享卡片保存在 `%LOCALAPPDATA%\NotchBase`。计时器保留两种默认时长，当前计时随退出结束。
+配置、常用入口、已安装的共享卡片和原生模块保存在 `%LOCALAPPDATA%\NotchBase`。计时器保留两种默认时长，当前计时随退出结束。
 
 **取回旧版暂存**　如果本机有旧记录，请到「设置 → 通用 → 旧版暂存」点「打开文件夹」。用记事本打开 `text-shelf.json` 取回文字，打开 `file-shelf.json` 查看路径。文件原件留在原来的位置。来自 2.0.0 的长路径可能不完整，请在原目录核对文件名和内容。
 
@@ -106,4 +107,4 @@ $expected = ((Get-Content -LiteralPath "$file.sha256" -Raw) -split '\s+')[0]
 - **看到设置损坏的提示**　可在数据目录的 `settings.recovered.json` 查看原设置。
 - **提示其他会话已更新设置**　请关闭其他会话中的 NotchBase，重新打开应用读取最新设置。
 - **移到顶部没有展开**　从开始菜单再次打开 NotchBase，在「面板与交互」检查「悬停展开」和所选显示器。使用全屏应用时可先退出全屏再试。
-- **双击卡片后出现应用选择**　选择 NotchBase 作为打开方式，也可以在「模块与页面」点「导入…」选择文件。
+- **双击模块后出现应用选择**　选择 NotchBase 作为打开方式，也可以在「模块与页面」点「导入模块」选择文件。

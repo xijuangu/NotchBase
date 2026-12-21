@@ -12,18 +12,45 @@ namespace NotchBase.Desktop;
 
 public sealed partial class SettingsWindow
 {
+    internal void ShowImported(string id, bool updated)
+    {
+        SelectSection(0);
+        if (Model.Find(id) is not { } entry) return;
+        bool visible = entry.Active && !(host.SafeMode && host.IsPlugin(id));
+        string status = updated ? "已更新" : "已安装";
+        string detail = visible ? $"第 {entry.Page + 1} 页" : "已保留停用状态";
+        var action = ButtonFor(visible ? "查看模块" : "定位模块", () =>
+        {
+            if (visible) host.RevealModule(id);
+            else if (focusTargets.TryGetValue("Enable-" + id, out var target)) target.BringIntoView();
+        });
+        Identify(action, "ViewImportedModule");
+        var result = Group([Pair(Caption($"{status}「{Model.Info(id).Title}」", detail), action)]);
+        result.SetResourceReference(Border.BackgroundProperty, "Mint");
+        Body.Children.Insert(0, result);
+        action.Focus();
+    }
+
     private void Modules()
     {
         var modules = Model.Modules;
+        var import = ButtonFor("导入模块", () => host.ImportModule(null), "\uE896", "Primary");
+        Identify(import, "ImportModule");
+        AutomationProperties.SetAcceleratorKey(import, "Ctrl+O");
+        import.ToolTip = "选择模块文件 (Ctrl+O)";
+        var destination = host.SafeMode
+            ? Caption("安全模式 · 原生模块已暂停", "可以停用或移除模块。正常重启后恢复运行。")
+            : Caption("拖入文件，先预览再安装", ".notchmodule  ·  .notchplugin");
+        var intake = Group([Pair(destination, import)]);
+        intake.SetResourceReference(Border.BackgroundProperty, "Wash");
+        Body.Children.Add(intake);
         var hint = Label(Options.Hover ? "将鼠标移到屏幕顶部中央展开面板。点「…」可排序或移除模块。"
                                       : "可从任务栏的 NotchBase 图标展开面板。点「…」可排序或移除模块。", 13, "Muted");
         hint.Margin = new(0, 0, 0, 15);
         Body.Children.Add(hint);
         var disabled = modules.Where(m => !m.Enabled && !m.Removed).ToArray();
         var removed = modules.Where(m => m.Removed).ToArray();
-        var import = ButtonFor("导入…", () => host.ImportCard(null), "\uE896", name: "导入共享卡片");
-        import.ToolTip = "选择 .notchmodule 文件，或把它拖到模块列表 (Ctrl+O)";
-        var toolbar = Inline(import);
+        var toolbar = Inline();
         if (removed.Length > 0)
         {
             var restore = MenuButton($"已移除 · {removed.Length}", "\uE777", "重新添加模块", menu =>
@@ -98,7 +125,7 @@ public sealed partial class SettingsWindow
             }
             else
             {
-                string emptyHint = disabled.Length > 0 ? "从下方启用模块" : removed.Length > 0 ? "从「已移除」重新添加模块" : "导入共享卡片";
+                string emptyHint = disabled.Length > 0 ? "从下方启用模块" : removed.Length > 0 ? "从「已移除」重新添加模块" : "从上方导入模块";
                 if (!modules.Any(m => m.Active) && page == 0)
                     Body.Children.Add(Group([Label(emptyHint, 13, "Muted")]));
                 else bar.Margin = new(0, 0, 0, 14);
@@ -126,15 +153,18 @@ public sealed partial class SettingsWindow
             controls.Children.Add(selector);
         }
         bool shared = Model.Cards.ContainsKey(item.Id);
-        if (shared || Workspace.BuiltIns.Any(m => m.Id == item.Id) || host.HasCustomSettings(item.Id))
+        bool plugin = host.IsPlugin(item.Id);
+        bool settings = Workspace.BuiltIns.Any(m => m.Id == item.Id) || host.HasCustomSettings(item.Id);
+        if (shared || plugin || settings)
         {
-            var edit = ButtonFor("", () => Configure(item.Id), shared ? "\uE946" : "\uE713",
-                name: shared ? $"查看与导出{module.Title}" : module.Title + "设置");
+            var edit = ButtonFor("", () => Configure(item.Id), settings ? "\uE713" : "\uE946",
+                name: shared ? $"查看与导出{module.Title}" : settings ? module.Title + "设置" : module.Title + "来源与版本");
             Identify(edit, "Configure-" + item.Id);
             edit.Margin = new(0, 0, 9, 0);
             controls.Children.Add(edit);
         }
         var toggle = Switch(module.Title, item.Active, value => Change(item.Id, value));
+        if (plugin && host.SafeMode && !item.Active) toggle.IsEnabled = false;
         Identify(toggle, "Enable-" + item.Id);
         controls.Children.Add(toggle);
         var more = MenuButton("", "\uE712", module.Title + "更多操作", menu =>
@@ -146,6 +176,7 @@ public sealed partial class SettingsWindow
                 menu.Items.Add(new Separator());
             }
             if (shared) AddItem(menu, "查看与导出…", () => Configure(item.Id));
+            if (plugin) AddItem(menu, "来源与版本…", () => host.InspectPlugin(item.Id));
             AddItem(menu, shared ? "移除共享卡片…" : "移除模块…", () => Change(item.Id, null));
         }, "Quiet");
         more.Margin = new(5, 0, 0, 0);
@@ -154,7 +185,8 @@ public sealed partial class SettingsWindow
 
         var details = new DockPanel();
         details.Children.Add(Badge(module, item.Active));
-        details.Children.Add(Caption(module.Title, module.Description, brief: true));
+        var description = plugin && host.SafeMode ? "安全模式下已暂停" : module.Description;
+        details.Children.Add(Caption(module.Title, description, brief: true));
         return Pair(details, controls);
     }
 

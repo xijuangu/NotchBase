@@ -85,7 +85,7 @@ public sealed partial class SettingsWindow : Window
             {
                 case Key.D1: case Key.D2: case Key.D3: SelectSection(e.Key - Key.D1); break;
                 case Key.K: host.OpenActions(); break;
-                case Key.O: host.ImportCard(null); break;
+                case Key.O: host.ImportModule(null); break;
                 case Key.Q: host.Quit(); break;
                 default: return;
             }
@@ -200,12 +200,12 @@ public sealed partial class SettingsWindow : Window
         {
             string path = DropFiles.Read(e.Data);
             e.Effects = DragDropEffects.Copy;
-            Dispatcher.InvokeAsync(() => host.ImportCard(path));
+            Dispatcher.InvokeAsync(() => host.ImportModule(path));
         }
         catch (InvalidDataException)
         {
             Dispatcher.InvokeAsync(() =>
-                host.Alert("请拖入一份 .notchmodule 文件，也可以点「导入…」选择原文件。"));
+                host.Alert(ModuleFiles.Help));
         }
     }
 
@@ -378,7 +378,7 @@ public sealed partial class SettingsWindow : Window
                 ButtonFor("查看更新", () => Open(Repository + "/releases"), "\uE8A7")),
             Pair(Label("使用与扩展"), Inline(
                 ButtonFor("使用指南", () => Open(Repository + "/blob/main/docs/WINDOWS.md"), style: "Quiet"),
-                ButtonFor("安装共享卡片", () => Open(Repository + "/blob/main/docs/INSTALL-MODULES.md"), style: "Quiet"),
+                ButtonFor("安装模块", () => Open(Repository + "/blob/main/docs/INSTALL-MODULES.md"), style: "Quiet"),
                 ButtonFor("开发模块", () => Open(Repository + "/blob/main/docs/WINDOWS-MODULES.md"), style: "Quiet")))
         ]));
     }

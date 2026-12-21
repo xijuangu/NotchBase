@@ -21,6 +21,7 @@ final class ModuleRegistry: ObservableObject {
         fileprivate let make: @MainActor () -> any NotchModule
     }
     private var catalog: [BundleEntry] = []
+    private var pluginIDs: Set<String> = []
     private var removed: Set<String>
     var removedBundles: [BundleEntry] { catalog.filter { removed.contains($0.id) } }
     var didChangeInstallation: (() -> Void)?
@@ -72,10 +73,36 @@ final class ModuleRegistry: ObservableObject {
         return true
     }
 
-    /// 共享卡片可以彻底移除，重新导入需要原文件。更新时保留顺序、可见性和开关。
+    func availableForPlugin(_ id: String) -> Bool {
+        !catalog.contains { $0.id == id } && !modules.contains { $0.id == id }
+    }
+
+    func isPlugin(_ module: any NotchModule) -> Bool {
+        pluginIDs.contains(module.id) && modules.contains { $0 === module }
+    }
+
+    func shouldLoadPlugin(_ id: String) -> Bool { enabledOverrides[id] ?? true }
+
+    func keepPluginDisabled(_ module: any NotchModule) {
+        guard module is any DeferredModule, isPlugin(module) else { return }
+        enabledOverrides[module.id] = false
+        defaults.set(enabledOverrides, forKey: Key.enabledOverrides)
+        objectWillChange.send()
+    }
+
     @discardableResult
-    func detach(_ module: any ImportedModule, replacingWith next: (any ImportedModule)? = nil) -> Bool {
+    func registerPlugin(_ module: any NotchModule) -> Bool {
+        guard availableForPlugin(module.id) else { return false }
+        pluginIDs.insert(module.id)
+        guard install(module) else { pluginIDs.remove(module.id); return false }
+        return true
+    }
+
+    /// 导入的模块按实例更新或移除。旧请求不能替换新实例或内置模块。
+    @discardableResult
+    func detach(_ module: any NotchModule, replacingWith next: (any NotchModule)? = nil) -> Bool {
         guard let index = modules.firstIndex(where: { $0 === module }),
+              module is any ImportedModule || pluginIDs.contains(module.id),
               !canRemove(module), next == nil || next?.id == module.id else { return false }
         saveOrder()
         if let next {
@@ -85,12 +112,14 @@ final class ModuleRegistry: ObservableObject {
                 didDisable?(module.id)
             }
             modules[index] = next
+            refreshEnabledIDs()
             didChangeInstallation?()
             updateActivation(of: next)
         } else {
             setEnabled(false, for: module)
             presentedIDs.remove(module.id)
             modules.remove(at: index)
+            pluginIDs.remove(module.id)
             order.removeAll { $0 == module.id }
             enabledOverrides[module.id] = nil
             defaults.set(order, forKey: Key.order)
@@ -138,7 +167,8 @@ final class ModuleRegistry: ObservableObject {
     }
 
     func setEnabled(_ enabled: Bool, for module: any NotchModule) {
-        guard modules.contains(where: { $0 === module }), isEnabled(module) != enabled else { return }
+        guard !(enabled && module is any DeferredModule), modules.contains(where: { $0 === module }),
+              isEnabled(module) != enabled else { return }
         if !enabled && presentedIDs.contains(module.id) {
             module.panelVisibilityDidChange(isVisible: false)
         }
@@ -198,6 +228,10 @@ final class ModuleRegistry: ObservableObject {
     }
 
     private func refreshEnabledIDs() {
-        enabledIDs = Set(modules.filter { enabledOverrides[$0.id] ?? $0.isEnabledByDefault }.map(\.id))
+        enabledIDs = Set(modules.filter { module in
+            guard !(module is any DeferredModule) else { return false }
+            if pluginIDs.contains(module.id) { return shouldLoadPlugin(module.id) }
+            return enabledOverrides[module.id] ?? module.isEnabledByDefault
+        }.map(\.id))
     }
 }

@@ -12,6 +12,10 @@ public sealed class Placement
     public int Page { get; set; }
     public bool Enabled { get; set; } = true;
     public bool Removed { get; set; }
+    // Retain a recoverable slot if the matching approval record is damaged.
+    // A slot alone never authorizes loading any code.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Imported { get; set; }
     [JsonIgnore] public bool Active => Enabled && !Removed;
 }
 
@@ -45,6 +49,8 @@ public sealed class Preferences
     public string Terminal { get; set; } = "auto";
     public List<string> Shortcuts { get; set; } = [];
     public List<Placement> Order { get; set; } = [];
+    [JsonConverter(typeof(PluginReceipts))]
+    public Dictionary<string, PluginReceipt> Plugins { get; set; } = [];
     public Dictionary<string, string> Cards { get; set; } = [];
     public Dictionary<string, Dictionary<string, string>> ExtensionData { get; set; } = [];
 
@@ -91,6 +97,7 @@ public sealed class Preferences
         Cards ??= [];
         Shortcuts ??= [];
         ExtensionData ??= [];
+        Plugins ??= [];
         // Fold only the original untouched two-page layout. Page indices
         // of custom layouts (including intentionally empty pages) stay as assigned.
         if (Pages == 2 && LastPage == 0 && !RememberPage && Cards.Count == 0 && ExtensionData.Count == 0 &&
@@ -104,6 +111,11 @@ public sealed class Preferences
         var ids = new HashSet<string>();
         repaired |= Order.RemoveAll(m => m == null || string.IsNullOrWhiteSpace(m.Id) || !ids.Add(m.Id)) > 0;
         Order.RemoveAll(m => m.Id is "file-shelf" or "text-shelf");
+        foreach (var (id, receipt) in Plugins.ToArray())
+        {
+            if (!receipt.Valid(id)) repaired |= Plugins.Remove(id);
+            else if (!ids.Contains(id)) Order.Add(new() { Id = id, Enabled = false, Imported = true });
+        }
         repaired |= Shortcuts.RemoveAll(path => !LocalPaths.ValidPath(path)) > 0;
         foreach (var (id, data) in ExtensionData.ToArray())
         {

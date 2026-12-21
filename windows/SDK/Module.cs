@@ -31,6 +31,6 @@ public interface INotchModule
 
 public interface IConfigurableModule : INotchModule
 {
-    /// <summary>Settings can open while disabled. Commit edits through the supplied context.</summary>
+    /// <summary>Imported settings are available while the module is active. Commit edits through the supplied context.</summary>
     FrameworkElement CreateSettingsView(IModuleContext context);
 }

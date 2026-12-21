@@ -18,13 +18,14 @@ internal sealed class App : Application
     public static int Main(string[] args)
     {
         var app = new App { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-        var startup = args.Length == 1 && args[0] == "--startup";
+        bool startup = args is ["--startup"];
+        bool safe = args is ["--safe-mode"];
         string request = "";
-        if (args.Length != 0 && !startup)
+        if (args.Length != 0 && !startup && !safe)
         {
-            if (args.Length != 1 || !CardFile.IsCardPath(args[0]))
+            if (args.Length != 1 || !ModuleFiles.Accepts(args[0]))
             {
-                MessageBox.Show("请选择本机的一份 .notchmodule 文件。", "NotchBase");
+                MessageBox.Show(ModuleFiles.Help, "NotchBase");
                 return 2;
             }
             request = args[0];
@@ -32,6 +33,11 @@ internal sealed class App : Application
         using var instance = new Mutex(true, @"Local\NotchBase.Desktop.2", out var first);
         if (!first)
         {
+            if (safe)
+            {
+                MessageBox.Show("请先从系统托盘退出 NotchBase，再启动安全模式。", "NotchBase");
+                return 1;
+            }
             if (startup || LaunchBroker.Forward(request)) return 0;
             MessageBox.Show("NotchBase 正在启动，请稍后再试。", "NotchBase");
             return 1;
@@ -40,17 +46,18 @@ internal sealed class App : Application
         {
             string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NotchBase");
             var fresh = !File.Exists(Path.Combine(root, "settings.json"));
-            using var host = new DesktopHost(new StateStore(root));
+            using var host = new DesktopHost(new StateStore(root), safeMode: safe);
             using var broker = new LaunchBroker(app.Dispatcher, path =>
             {
                 if (path.Length == 0) host.OpenSettings();
-                else host.ImportCard(path);
+                else host.ImportModule(path);
             });
             app.SessionEnding += (_, e) => e.Cancel = !host.CanExit();
             app.Startup += (_, _) =>
             {
-                host.Start(fresh && !startup && request.Length == 0);
-                if (request.Length != 0) host.ImportCard(request);
+                host.Start(fresh && !startup && !safe && request.Length == 0);
+                if (safe) host.OpenSettings();
+                if (request.Length != 0) host.ImportModule(request);
             };
             return app.Run();
         }
@@ -67,6 +74,7 @@ internal sealed class App : Application
 internal sealed class LaunchBroker : IDisposable
 {
     private const int Limit = 128 * 1024;
+    private static readonly UTF8Encoding Utf8 = new(false, true);
     private static readonly string Pipe = $"NotchBase-{System.Diagnostics.Process.GetCurrentProcess().SessionId}-2";
     private readonly CancellationTokenSource stop = new();
 
@@ -81,7 +89,7 @@ internal sealed class LaunchBroker : IDisposable
         {
             using var pipe = new NamedPipeClientStream(".", Pipe, PipeDirection.InOut, PipeOptions.CurrentUserOnly | PipeOptions.Asynchronous);
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-            var bytes = Encoding.UTF8.GetBytes(path);
+            var bytes = Utf8.GetBytes(path);
             if (bytes.Length > Limit) return false;
             pipe.Connect(3600);
             pipe.Write(BitConverter.GetBytes(bytes.Length));
@@ -113,8 +121,10 @@ internal sealed class LaunchBroker : IDisposable
                 if (size is < 0 or > Limit) continue;
                 byte[] bytes = new byte[size];
                 await pipe.ReadExactlyAsync(bytes, timeout.Token).ConfigureAwait(false);
-                var path = Encoding.UTF8.GetString(bytes);
-                if (path.Length != 0 && !CardFile.IsCardPath(path)) continue;
+                string path;
+                try { path = Utf8.GetString(bytes); }
+                catch (DecoderFallbackException) { continue; }
+                if (path.Length != 0 && !ModuleFiles.Accepts(path)) continue;
                 _ = ui.BeginInvoke(() => opened(path));
                 await pipe.WriteAsync(new byte[] { 1 }, timeout.Token).ConfigureAwait(false);
             }

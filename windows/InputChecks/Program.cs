@@ -30,7 +30,8 @@ internal static class Program
         var exe = Path.Combine(Env("GITHUB_WORKSPACE")!, "build", "windows", example ? "personal" : "publish", "NotchBase.exe");
         var profile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NotchBase");
         string[] records = ["settings.json", "text-shelf.json", "file-shelf.json"];
-        if (!File.Exists(exe) ||
+        var plugins = Path.Combine(profile, "Plugins");
+        if (!File.Exists(exe) || Directory.Exists(plugins) && Directory.EnumerateFileSystemEntries(plugins).Any() ||
             Process.GetProcessesByName("NotchBase").Length != 0 || records.Any(f => File.Exists(Path.Combine(profile, f))))
         {
             Console.Error.WriteLine("Expected a published host, clean settings and no running NotchBase instance.");
@@ -47,7 +48,11 @@ internal static class Program
         try
         {
             if (args[0] == "--island") IslandChecks.Run(pointer, exe, profile);
-            else ExerciseStandard(pointer, exe, profile);
+            else
+            {
+                ExerciseStandard(pointer, exe, profile);
+                PluginChecks.Run(pointer, exe, profile);
+            }
             return 0;
         }
         catch (Exception e)
@@ -156,7 +161,7 @@ internal static class Program
                     pointer.Slide(counter, button);
                     pointer.Press(button);
                     pointer.Release();
-                    Require(SpinWait.SpinUntil(() => SavedCount() == count, 5000),
+                    Require(SpinWait.SpinUntil(() => SavedCount(settings) == count, 5000),
                         $"real SDK counter stored {count} across launches");
                 }
                 finally
@@ -169,17 +174,18 @@ internal static class Program
         catch (Exception error) { Console.Error.WriteLine(error); return 1; }
         finally { File.Delete(settings); }
 
-        string? SavedCount()
+    }
+
+    internal static string? SavedCount(string settings)
+    {
+        try
         {
-            try
-            {
-                using var doc = ReadSettings(settings);
-                return doc.RootElement.TryGetProperty("ExtensionData", out var data) &&
-                    data.TryGetProperty("org.example.counter", out var counter) &&
-                    counter.TryGetProperty("count", out var saved) ? saved.GetString() : null;
-            }
-            catch (IOException) { return null; }
+            using var doc = ReadSettings(settings);
+            return doc.RootElement.TryGetProperty("ExtensionData", out var data) &&
+                data.TryGetProperty("org.example.counter", out var counter) &&
+                counter.TryGetProperty("count", out var saved) ? saved.GetString() : null;
         }
+        catch (IOException) { return null; }
     }
 
     // Polling can overlap a commit. Let the app atomically replace its previous settings.

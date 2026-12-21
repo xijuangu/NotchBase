@@ -2,8 +2,12 @@ namespace NotchBase.Core;
 
 public sealed partial class Workspace
 {
-    public void Install(Review request, StateStore store) =>
-        PersistChange(request.Card.ModuleId, store, () => Install(request));
+    public void Install(Review request, StateStore store, int page = 0) =>
+        PersistChange(request.Card.ModuleId, store, () =>
+        {
+            Install(request);
+            if (request.Previous == null) Assign(request.Card.ModuleId, page);
+        });
 
     public void Change(string id, bool? enable, StateStore store)
     {
@@ -17,9 +21,9 @@ public sealed partial class Workspace
     }
 
     // Roll back this module if saving fails. Other views keep their existing references.
-    private void PersistChange(string id, StateStore store, Action edit)
+    private void PersistChange(string id, StateStore store, Action edit, Action? persist = null)
     {
-        var before = Find(id);
+        var before = Settings.Order.Find(item => item.Id == id);
         var index = before == null ? -1 : Settings.Order.IndexOf(before);
         bool enabled = before?.Enabled ?? false, removed = before?.Removed ?? false;
         var descriptor = catalog.GetValueOrDefault(id);
@@ -28,7 +32,8 @@ public sealed partial class Workspace
         try
         {
             edit();
-            store.Save(Settings);
+            if (persist == null) store.Save(Settings);
+            else persist();
         }
         catch
         {

@@ -1,0 +1,88 @@
+using System.Reflection;
+using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
+
+namespace NotchBase.Core;
+
+// Read only PE and CLI metadata. Loading the assembly or running attribute constructors
+// belongs to the host after approval, never to the preview or the author's packer.
+internal sealed record PluginMetadata(string Id, string Title, string Summary)
+{
+    private const string Invalid = "请选择只包含一个公开 NotchBase 模块的 Windows x64 或 Any CPU DLL。";
+
+    public static PluginMetadata Read(byte[] dll)
+    {
+        try
+        {
+            using var pe = new PEReader(new MemoryStream(dll, writable: false));
+            var headers = pe.PEHeaders;
+            if ((headers.CoffHeader.Characteristics & Characteristics.Dll) == 0 ||
+                headers.CoffHeader.Machine is not (Machine.Amd64 or Machine.I386) ||
+                headers.CorHeader is not { } cor || (cor.Flags & (CorFlags.ILOnly | CorFlags.Requires32Bit)) != CorFlags.ILOnly ||
+                !pe.HasMetadata) throw new InvalidDataException(Invalid);
+            var data = pe.GetMetadataReader();
+            if (!data.IsAssembly || data.AssemblyFiles.Count > 0) throw new InvalidDataException(Invalid);
+            PluginMetadata? module = null;
+            foreach (var handle in data.TypeDefinitions)
+            {
+                var type = data.GetTypeDefinition(handle);
+                foreach (var attribute in type.GetCustomAttributes())
+                {
+                    var declaration = data.GetCustomAttribute(attribute);
+                    if (declaration.Constructor.Kind != HandleKind.MemberReference) continue;
+                    var constructor = data.GetMemberReference((MemberReferenceHandle)declaration.Constructor);
+                    if (!IsSdkType(data, constructor.Parent, "NotchModuleAttribute")) continue;
+                    if (module != null || !IsModule(data, type)) throw new InvalidDataException(Invalid);
+                    var blob = data.GetBlobReader(declaration.Value);
+                    if (blob.ReadUInt16() != 1) throw new InvalidDataException(Invalid);
+                    var id = blob.ReadSerializedString();
+                    var title = blob.ReadSerializedString();
+                    if (id == null || title == null) throw new InvalidDataException(Invalid);
+                    string summary = "";
+                    var count = blob.ReadUInt16();
+                    for (int i = 0; i < count; ++i)
+                    {
+                        // The SDK defines two optional string properties, Icon and Summary.
+                        if (blob.ReadByte() != 0x54 || blob.ReadByte() != 0x0e) throw new InvalidDataException(Invalid);
+                        var name = blob.ReadSerializedString();
+                        var value = blob.ReadSerializedString();
+                        if (name == "Summary") summary = value ?? "";
+                        else if (name != "Icon") throw new InvalidDataException(Invalid);
+                    }
+                    if (blob.RemainingBytes != 0) throw new InvalidDataException(Invalid);
+                    module = new(id, title, summary);
+                }
+            }
+            return module ?? throw new InvalidDataException(Invalid);
+        }
+        catch (Exception e) when (e is BadImageFormatException or IOException or InvalidOperationException or
+            ArgumentException or IndexOutOfRangeException or OverflowException or NotSupportedException)
+        {
+            throw new InvalidDataException(Invalid, e);
+        }
+    }
+
+    private static bool IsModule(MetadataReader data, TypeDefinition type) =>
+        (type.Attributes & (TypeAttributes.VisibilityMask | TypeAttributes.Abstract)) == TypeAttributes.Public &&
+        type.GetGenericParameters().Count == 0 && type.GetInterfaceImplementations().Any(handle =>
+        {
+            var contract = data.GetInterfaceImplementation(handle).Interface;
+            return IsSdkType(data, contract, "INotchModule") || IsSdkType(data, contract, "IConfigurableModule");
+        }) && type.GetMethods().Any(handle =>
+        {
+            var method = data.GetMethodDefinition(handle);
+            if (!data.StringComparer.Equals(method.Name, ".ctor") ||
+                (method.Attributes & MethodAttributes.MemberAccessMask) != MethodAttributes.Public) return false;
+            var signature = data.GetBlobReader(method.Signature);
+            return signature.ReadSignatureHeader().IsInstance && signature.ReadCompressedInteger() == 0;
+        });
+
+    private static bool IsSdkType(MetadataReader data, EntityHandle handle, string name)
+    {
+        if (handle.Kind != HandleKind.TypeReference) return false;
+        var type = data.GetTypeReference((TypeReferenceHandle)handle);
+        return data.StringComparer.Equals(type.Name, name) && data.StringComparer.Equals(type.Namespace, "NotchBase.SDK") &&
+            type.ResolutionScope.Kind == HandleKind.AssemblyReference && data.StringComparer.Equals(
+                data.GetAssemblyReference((AssemblyReferenceHandle)type.ResolutionScope).Name, "NotchBase.SDK");
+    }
+}

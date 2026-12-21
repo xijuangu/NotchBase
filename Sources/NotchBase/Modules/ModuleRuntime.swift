@@ -30,10 +30,12 @@ final class ModuleRuntime {
 
     private final class Host: ModuleHost {
         let id: String
+        weak var owner: (any NotchModule)?
         weak var runtime: ModuleRuntime?
 
-        init(_ id: String, runtime: ModuleRuntime) {
-            self.id = id
+        init(_ owner: any NotchModule, runtime: ModuleRuntime) {
+            id = owner.id
+            self.owner = owner
             self.runtime = runtime
         }
 
@@ -69,7 +71,7 @@ final class ModuleRuntime {
         registry.didChangeInstallation = { [weak self] in
             guard let self else { return }
             revision = UUID()
-            for id in hosts.keys where !registry.modules.contains(where: { $0.id == id }) {
+            for (id, host) in hosts where !registry.modules.contains(where: { $0 === host.owner }) {
                 hosts.removeValue(forKey: id)?.runtime = nil
             }
             connectInstalled()
@@ -79,7 +81,7 @@ final class ModuleRuntime {
 
     private func connectInstalled() {
         for case let module as any HostedModule in registry.modules where hosts[module.id] == nil {
-            let host = Host(module.id, runtime: self)
+            let host = Host(module, runtime: self)
             hosts[module.id] = host
             module.connect(to: host)
         }

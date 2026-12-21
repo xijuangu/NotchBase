@@ -1,0 +1,242 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Runtime.Loader;
+using System.Security.Cryptography;
+using System.Text;
+using System.Windows;
+using NotchBase.Core;
+using NotchBase.SDK;
+
+namespace NotchBase.Desktop;
+
+internal sealed class PluginReview(ExtensionCatalog owner, PluginIdentity info, string fileName, PluginFile? snapshot,
+    PluginReceipt? previous, bool installed)
+{
+    public string Id => info.Id;
+    public string Title => info.Title;
+    public string Author => info.Author;
+    public string Version => info.Version;
+    public string Summary => info.Summary;
+    public string Platform => PluginFile.Platform;
+    public string Sha256 => info.Sha256;
+    public string PackageHash => info.PackageHash;
+    public string FileName { get; } = fileName;
+    public string? PreviousVersion => Previous?.Info.Version;
+    public bool Installed { get; } = installed;
+    internal PluginFile? Snapshot { get; } = snapshot;
+    internal PluginReceipt? Previous { get; } = previous;
+    internal ExtensionCatalog Owner { get; } = owner;
+}
+
+internal sealed partial class ExtensionCatalog
+{
+    private readonly StateStore? store;
+    private StateStore Store => store ?? throw new InvalidOperationException("请重新打开 NotchBase。");
+    public bool SafeMode { get; }
+    public bool IsPlugin(string id) => entries.GetValueOrDefault(id)?.Plugin != null;
+
+    public PluginReview? InstalledPlugin(string id) => entries.GetValueOrDefault(id)?.Plugin is { } receipt
+        ? new(this, receipt.Info, receipt.FileName, null, null, true) : null;
+
+    private void RegisterPlugins()
+    {
+        foreach (var (id, receipt) in settings.Plugins)
+        {
+            // An explicitly compiled personal module takes precedence over an import.
+            if (!entries.TryAdd(id, new Entry(null, receipt.Info.Title) { Plugin = receipt }))
+            {
+                notify($"「{receipt.Info.Title}」与个人模块标识重复，已跳过导入版本。");
+                continue;
+            }
+            descriptors.Add(receipt.Descriptor);
+        }
+    }
+
+    public PluginReview Preview(Workspace workspace, string path)
+    {
+        RequireAvailable(workspace);
+        var package = PluginFile.Read(path);
+        var info = package.Info;
+        var previous = entries.GetValueOrDefault(info.Id)?.Plugin;
+        bool installed = false;
+        if (previous == null)
+        {
+            if (settings.Order.Any(m => m.Id == info.Id && !m.Imported) || workspace.Find(info.Id) != null)
+                throw new InvalidDataException("此标识已由其他模块使用，请联系作者。");
+            if (settings.Plugins.Count >= Workspace.MaxPlugins)
+                throw new InvalidDataException("最多安装 12 个原生模块，请先移除暂时不用的模块。");
+        }
+        else if (info.PackageHash == previous.Info.PackageHash)
+        {
+            // The same approved file can repair a missing or damaged local copy.
+            try { _ = ReadApproved(previous); installed = true; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException) { }
+        }
+        else
+        {
+            if (info.Author.Normalize() != previous.Info.Author.Normalize())
+                throw new InvalidDataException("同一模块更新时需要保持作者署名。");
+            if (Version.Parse(info.Version) <= Version.Parse(previous.Info.Version))
+                throw new InvalidDataException("请选择版本更高的模块包。");
+        }
+        var name = Path.GetFileName(path);
+        return new(this, info, name, package, previous, installed);
+    }
+
+    // Called only by the explicit trust action. Never derive approval from a path,
+    // a matching ID, a prior version or the presence of a file in the profile.
+    public void Install(Workspace workspace, PluginReview review, int page = 0)
+    {
+        RequireAvailable(workspace);
+        if (review.Owner != this || review.Installed || review.Snapshot is not { } package ||
+            review.Previous != settings.Plugins.GetValueOrDefault(review.Id) ||
+            review.Previous != entries.GetValueOrDefault(review.Id)?.Plugin)
+            throw new InvalidDataException("模块列表已更改，请重新预览。");
+        bool enabled = settings.Order.Find(m => m.Id == review.Id)?.Active ?? true;
+        // Repairing the same disabled package renews trust without treating the
+        // damaged copy as an earlier version.
+        var fallback = enabled ? null : review.Previous?.Previous ?? review.Previous;
+        if (fallback?.Info.PackageHash == review.PackageHash) fallback = null;
+        string proof;
+        try
+        {
+            var bytes = ProtectedData.Protect(Convert.FromHexString(review.PackageHash),
+                Purpose(review.Id), DataProtectionScope.CurrentUser);
+            proof = Convert.ToBase64String(bytes);
+        }
+        catch (CryptographicException e) { throw new InvalidDataException("无法为当前 Windows 账户保存授权。", e); }
+        var receipt = new PluginReceipt(package.Info, review.FileName, proof, fallback);
+        var entry = enabled ? Prepare(package, receipt, checkView: true) :
+            new Entry(null, review.Title) { Plugin = receipt };
+        CommitPlugin(workspace, entry, package, page);
+    }
+
+    public void Change(Workspace workspace, string id, bool? enabled)
+    {
+        RequireAvailable(workspace, allowRescue: enabled != true);
+        if (!entries.TryGetValue(id, out var entry) || entry.Plugin is not { } receipt)
+            throw new InvalidDataException("模块列表已更改，请重新选择。");
+        if (enabled == true)
+        {
+            if (!entry.Active || entry.Instance == null) StartInstalled(workspace, receipt, enabling: true);
+            return;
+        }
+        bool cleaned = workspace.SavePlugin(id, enabled == null ? null : receipt, null, false, Store);
+        Stop(entry);
+        if (enabled == null)
+        {
+            entries.Remove(id);
+            descriptors.RemoveAll(d => d.Id == id);
+        }
+        if (!cleaned) NotifyCleanup();
+    }
+
+    private void RequireAvailable(Workspace workspace, bool allowRescue = false)
+    {
+        if (disposed || workspace.Settings != settings) throw new InvalidOperationException("请重新打开模块列表。");
+        if (SafeMode && !allowRescue) throw new InvalidOperationException("请退出安全模式后安装或启用模块。");
+    }
+
+    private static byte[] Purpose(string id) => Encoding.UTF8.GetBytes("NotchBase/Plugin/v1/" + id);
+
+    private PluginFile ReadApproved(PluginReceipt receipt)
+    {
+        try
+        {
+            if (receipt.Proof is not { Length: > 0 and <= 4096 }) throw new CryptographicException();
+            var hash = ProtectedData.Unprotect(Convert.FromBase64String(receipt.Proof),
+                Purpose(receipt.Info.Id), DataProtectionScope.CurrentUser);
+            if (!hash.AsSpan().SequenceEqual(Convert.FromHexString(receipt.Info.PackageHash)))
+                throw new CryptographicException();
+        }
+        catch (Exception e) when (e is CryptographicException or FormatException)
+        {
+            throw new InvalidDataException("请在当前 Windows 账户中重新导入并确认此模块。", e);
+        }
+        return Store.ReadPlugin(receipt.Info);
+    }
+
+    private void StartInstalled(Workspace workspace, PluginReceipt receipt, bool enabling)
+    {
+        Entry prepared;
+        try
+        {
+            prepared = Prepare(ReadApproved(receipt), receipt with { Previous = null }, checkView: enabling);
+        }
+        catch (Exception e) when (receipt.Previous is { } previous)
+        {
+            CommitPlugin(workspace, new Entry(null, previous.Info.Title) { Plugin = previous });
+            throw new InvalidDataException("新版启动失败，已保留上个版本。请重新启用。", e);
+        }
+        if (enabling || prepared.Context!.Modified || receipt.Previous != null) CommitPlugin(workspace, prepared);
+        else Attach(prepared);
+    }
+
+    private void CommitPlugin(Workspace workspace, Entry candidate, PluginFile? package = null, int page = 0)
+    {
+        var receipt = candidate.Plugin!;
+        bool cleaned;
+        try
+        {
+            cleaned = workspace.SavePlugin(receipt.Info.Id, receipt, package, candidate.Active, Store,
+                page, candidate.Context?.Draft);
+        }
+        catch { Stop(candidate); throw; }
+        Attach(candidate);
+        if (!cleaned) NotifyCleanup();
+    }
+
+    private void NotifyCleanup() => notify("旧模块副本仍在使用，已取消它的运行授权。");
+
+    private void Attach(Entry candidate)
+    {
+        var receipt = candidate.Plugin!;
+        var id = receipt.Info.Id;
+        if (entries.TryGetValue(id, out var previous)) Stop(previous);
+        candidate.Context?.Attach();
+        entries[id] = candidate;
+        int index = descriptors.FindIndex(m => m.Id == id);
+        if (index >= 0) descriptors[index] = receipt.Descriptor;
+        else descriptors.Add(receipt.Descriptor);
+    }
+
+    private Entry Prepare(PluginFile package, PluginReceipt receipt, bool checkView)
+    {
+        var entry = new Entry(null, receipt.Info.Title) { Plugin = receipt, Loader = new ModuleLoader() };
+        try
+        {
+            using var stream = package.OpenPayload();
+            var assembly = entry.Loader.LoadFromStream(stream);
+            var type = assembly.ExportedTypes.Single(t => t.GetCustomAttribute<NotchModuleAttribute>() != null);
+            var info = type.GetCustomAttribute<NotchModuleAttribute>()!;
+            if (info.Id != receipt.Info.Id || info.Title != receipt.Info.Title ||
+                type.IsAbstract || type.ContainsGenericParameters || type.GetConstructor(Type.EmptyTypes) == null ||
+                !typeof(INotchModule).IsAssignableFrom(type)) throw new InvalidDataException();
+            entry.Type = type;
+            entry.Context = new Context(info.Id, settings, commit, notify);
+            entry.Context.Stage();
+            entry.Instance = entry.Construct();
+            entry.Instance.Activate(entry.Context);
+            if (checkView && entry.Instance.CreateView(entry.Context) is not ({ Parent: null } and not Window))
+                throw new InvalidDataException();
+            entry.Active = true;
+            return entry;
+        }
+        catch (Exception e)
+        {
+            Stop(entry);
+            throw new InvalidDataException($"「{receipt.Info.Title}」启动失败，请联系模块作者。", e);
+        }
+    }
+
+    // Each revision has a distinct collectible assembly scope. SDK and WPF types
+    // must keep the host's identity. No dependency discovery in a sender's folder.
+    private sealed class ModuleLoader() : AssemblyLoadContext(isCollectible: true)
+    {
+        protected override Assembly? Load(AssemblyName name) =>
+            name.Name == typeof(INotchModule).Assembly.GetName().Name ? typeof(INotchModule).Assembly : null;
+    }
+}

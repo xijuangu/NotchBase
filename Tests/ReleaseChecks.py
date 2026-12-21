@@ -69,12 +69,21 @@ with zipfile.ZipFile(zip_path) as archive:
             "缺少基础模块或宿主")
     for module in ("QuickAccess", "TextShelf", "FocusTimer", "Calendar"):
         require((module + "Module").encode() in binary, "缺少可选模块 " + module)
-    require(b"SharedCardModule" in binary and b"SharedCardLibrary" in binary, "缺少共享模块导入")
-    doc = info["CFBundleDocumentTypes"][0]
-    declared = info["UTExportedTypeDeclarations"][0]
-    require(doc["LSItemContentTypes"] == [declared["UTTypeIdentifier"]] == ["dev.notchbase.shared-card"]
-            and declared["UTTypeTagSpecification"]["public.filename-extension"] == ["notchmodule"],
-            "模块文件类型声明不匹配")
+    require(all(token in binary for token in [b"SharedCardModule", b"ModuleLibrary", b"NotchBasePluginCreateV1"]),
+            "缺少共享卡片或原生模块导入")
+    exported = subprocess.check_output(["xcrun", "nm", "-gUj", app / "Contents/MacOS/NotchBase"])
+    sdk = subprocess.check_output(["xcrun", "swift-demangle"], input=exported).decode()
+    for protocol in ("NotchModule", "ModuleHost", "HostedModule", "ConfigurableModule",
+                     "FileDropReceiving", "TextDropReceiving", "ModuleActionProviding"):
+        require(f"protocol descriptor for NotchBaseSDK.{protocol}" in sdk, "缺少 SDK 协议导出 " + protocol)
+    for item in ("ModuleSettingsStore.load", "ModuleSettingsStore.save", "ModuleAction.init"):
+        require(f"NotchBaseSDK.{item}(" in sdk, "缺少 SDK 接口导出 " + item)
+    for identifier, suffix in (("dev.notchbase.shared-card", "notchmodule"),
+                               ("dev.notchbase.native-plugin", "notchplugin")):
+        require(any(d["LSItemContentTypes"] == [identifier] for d in info["CFBundleDocumentTypes"])
+                and any(d["UTTypeIdentifier"] == identifier and
+                        d["UTTypeTagSpecification"]["public.filename-extension"] == [suffix]
+                        for d in info["UTExportedTypeDeclarations"]), "模块文件类型声明不匹配 " + suffix)
     require(not any(symbol in binary for symbol in [b"TerminalModule", b"SwiftTerm", b"MusicModule",
                                                     b"BatteryModule", b"InputSourceModule"]), "含有已下架或个人模块")
     require("NSAppleEventsUsageDescription" not in info and "NSCalendarsFullAccessUsageDescription" in info,

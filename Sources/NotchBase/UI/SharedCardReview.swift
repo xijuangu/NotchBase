@@ -2,12 +2,15 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 extension UTType {
+    static let notchBasePlugin = UTType(exportedAs: "dev.notchbase.native-plugin", conformingTo: .json)
     static let notchBaseCard = UTType(exportedAs: "dev.notchbase.shared-card", conformingTo: .json)
 }
 
 struct SharedCardReview: View {
-    let review: SharedCardLibrary.Review
-    let confirm: () -> Void
+    let review: ModuleLibrary.Review
+    let layout: PageLayout
+    let confirm: (Int) -> Void
+    @State private var placement = 0
     @Environment(\.dismiss) private var dismiss
     @State private var exportError: String?
 
@@ -31,7 +34,7 @@ struct SharedCardReview: View {
                     .background(.tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
                 VStack(alignment: .leading, spacing: 3) {
                     Text(card.title).font(.title2.bold()).lineLimit(2)
-                    Text("共享模块 · \(card.author) · 第 \(card.version) 版")
+                    Text("共享卡片 · \(card.author) · 第 \(card.version) 版")
                         .font(.callout).foregroundStyle(.secondary).lineLimit(2)
                         .help(card.id)
                         .accessibilityHint(card.id)
@@ -57,6 +60,9 @@ struct SharedCardReview: View {
                 Text(notice)
                     .font(.callout).fixedSize(horizontal: false, vertical: true).foregroundStyle(.secondary)
             }
+            if review.prior == nil {
+                ImportDestination(layout: layout, selection: $placement)
+            }
             HStack {
                 if review.installed {
                     Button { export() } label: { Label("导出副本…", systemImage: "square.and.arrow.up") }
@@ -65,7 +71,7 @@ struct SharedCardReview: View {
                 } else {
                     Spacer()
                     Button("取消") { dismiss() }.keyboardShortcut(.cancelAction)
-                    Button(review.prior == nil ? "安装并启用" : "确认更新", action: confirm)
+                    Button(review.prior == nil ? "安装并启用" : "确认更新") { confirm(placement) }
                         .buttonStyle(.borderedProminent)
                 }
             }

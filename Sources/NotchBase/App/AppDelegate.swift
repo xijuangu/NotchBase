@@ -18,7 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if !pendingFiles.isEmpty {
                 let alert = NSAlert()
                 alert.messageText = "另一份 NotchBase 已在运行"
-                alert.informativeText = "请在已打开的 NotchBase 中选择「设置 → 模块与页面 → 导入…」。"
+                alert.informativeText = "请在已打开的 NotchBase 中选择「设置 → 模块与页面 → 导入模块…」。"
                 alert.runModal()
             }
             NSApp.terminate(nil)
@@ -31,7 +31,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.environment = environment
         environment.start()
         if !pendingFiles.isEmpty {
-            environment.openSharedCards(pendingFiles)
+            environment.openModules(pendingFiles)
             pendingFiles = []
         }
     }
@@ -42,7 +42,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             pendingFiles = Array((pendingFiles + urls).prefix(2))
             return
         }
-        environment.openSharedCards(urls)
+        environment.openModules(urls)
     }
 
     /// 菜单栏图标隐藏时，也可从访达或聚焦搜索再次打开应用进入设置。

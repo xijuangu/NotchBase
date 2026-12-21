@@ -1,0 +1,153 @@
+using System;
+using System.Linq;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Media;
+using static NotchBase.Desktop.SettingsUi;
+
+namespace NotchBase.Desktop;
+
+internal static class ImportDestination
+{
+    internal static FrameworkElement Picker(int pages, Action<int> choose)
+    {
+        var picker = Choice("放到第几页", 0, Enumerable.Range(0, pages).Select(i => (i, $"第 {i + 1} 页")), choose, 112);
+        AutomationProperties.SetAutomationId(picker, "ImportPage");
+        picker.Margin = Gap;
+        var row = Inline(Label("放到"), picker);
+        row.Margin = new Thickness(0, 0, 0, 14);
+        return row;
+    }
+}
+
+/// The code package stays inert while its manifest and fingerprints are displayed.
+internal sealed class PluginReviewWindow : Window
+{
+    private readonly CheckBox trust = new() { Content = "我信任此模块的来源", IsChecked = false };
+    internal bool Trusted => trust.IsChecked == true;
+    internal int Page { get; private set; }
+
+    internal PluginReviewWindow(PluginReview review, int pages = 1)
+    {
+        bool update = review.PreviousVersion != null && !review.Installed;
+        string assembly = typeof(PluginReviewWindow).Assembly.GetName().Name!;
+        Resources = new ResourceDictionary
+        {
+            Source = new Uri($"/{assembly};component/Settings/SettingsTheme.xaml", UriKind.Relative)
+        };
+        SetResourceReference(StyleProperty, "Surface");
+        Title = review.Installed ? "模块信息" : update ? "更新模块" : "导入模块";
+        WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        SizeToContent = SizeToContent.Height;
+        Width = Math.Min(492, SystemParameters.WorkArea.Width - 24);
+        MaxHeight = Math.Min(730, SystemParameters.WorkArea.Height - 36);
+        ResizeMode = ResizeMode.NoResize;
+
+        var layout = new DockPanel { Background = Brushes.White };
+        var footer = new StackPanel { Margin = new Thickness(22, 10, 22, 20) };
+        DockPanel.SetDock(footer, Dock.Bottom);
+        layout.Children.Add(footer);
+        var dismiss = ButtonFor(review.Installed ? "关闭" : "取消", Close);
+        dismiss.IsCancel = dismiss.IsDefault = true;
+        AutomationProperties.SetAutomationId(dismiss, "DismissPlugin");
+        Loaded += (_, _) => dismiss.Focus();
+        var actions = Inline(dismiss);
+        actions.HorizontalAlignment = HorizontalAlignment.Right;
+        if (!review.Installed)
+        {
+            var permission = Label("此模块与 NotchBase 拥有相同的系统权限，可访问本机文件和网络。", 13);
+            permission.Foreground = new SolidColorBrush(Color.FromRgb(110, 65, 10));
+            footer.Children.Add(new Border
+            {
+                Child = permission, Background = new SolidColorBrush(Color.FromRgb(255, 245, 226)),
+                CornerRadius = new CornerRadius(9), Padding = new Thickness(13, 10, 13, 10)
+            });
+            trust.Margin = new Thickness(2, 14, 0, 18);
+            trust.FontWeight = FontWeights.SemiBold;
+            trust.VerticalContentAlignment = VerticalAlignment.Center;
+            trust.HorizontalAlignment = HorizontalAlignment.Left;
+            AutomationProperties.SetAutomationId(trust, "TrustPlugin");
+            AutomationProperties.SetName(trust, (string)trust.Content);
+            footer.Children.Add(trust);
+            var confirm = ButtonFor(update ? "信任并更新" : "信任并安装",
+                () => { if (Trusted) DialogResult = true; }, style: "Primary");
+            AutomationProperties.SetAutomationId(confirm, "ConfirmPlugin");
+            confirm.Margin = Gap;
+            confirm.IsEnabled = false;
+            trust.Checked += (_, _) => confirm.IsEnabled = true;
+            trust.Unchecked += (_, _) => confirm.IsEnabled = false;
+            actions.Children.Add(confirm);
+        }
+        footer.Children.Add(actions);
+
+        var body = new StackPanel { Margin = new Thickness(22, 21, 22, 4) };
+        var heading = new DockPanel();
+        var badge = Badge(new(review.Id, review.Title, review.Summary, "\uE74C"));
+        badge.Width = badge.Height = 44;
+        heading.Children.Add(badge);
+        var identity = new StackPanel();
+        identity.Children.Add(Label(review.Title, 19, strong: true));
+        string version = update && review.PreviousVersion != review.Version
+            ? $"{review.PreviousVersion} → {review.Version}" : review.Version;
+        string platform = review.Platform is "win-x64" or "windows-x64" ? "Windows x64" : review.Platform;
+        identity.Children.Add(Label($"{platform}  ·  {version}" + (review.Installed ? "  ·  已安装" : ""), 13, "Muted"));
+        heading.Children.Add(identity);
+        body.Children.Add(heading);
+
+        heading.Margin = new Thickness(0, 0, 0, 12);
+        if (review.Summary.Length > 0)
+        {
+            var summary = Label(review.Summary, 14);
+            summary.Margin = new Thickness(0, 0, 0, 8);
+            body.Children.Add(summary);
+        }
+        body.Children.Add(Group([Detail("作者（自填）", review.Author), Detail("来源文件", review.FileName)]));
+        if (review.PreviousVersion == null && !review.Installed && pages > 1)
+            body.Children.Add(ImportDestination.Picker(pages, page => Page = page));
+        if (update)
+        {
+            var note = Label("更新后保留所在页、排列顺序和启用状态。", 13, "Deep");
+            note.Margin = new Thickness(0, 0, 0, 12);
+            body.Children.Add(note);
+        }
+        var hashes = new StackPanel { Margin = new Thickness(0, 10, 0, 0) };
+        hashes.Children.Add(Detail("模块标识", review.Id));
+        hashes.Children.Add(Fingerprint("模块包 SHA-256", review.PackageHash, "PackageHash"));
+        hashes.Children.Add(Fingerprint("程序集 SHA-256", review.Sha256, "AssemblyHash"));
+        var details = new Expander { Header = "查看标识和校验值", Content = hashes, FontSize = 13 };
+        AutomationProperties.SetAutomationId(details, "PluginHashes");
+        body.Children.Add(details);
+        layout.Children.Add(new ScrollViewer
+        {
+            Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
+        });
+        Content = layout;
+    }
+
+    private static FrameworkElement Detail(string name, string text)
+    {
+        var row = new DockPanel();
+        var label = Label(name, 13, "Muted");
+        label.Width = 106;
+        row.Children.Add(label);
+        row.Children.Add(Label(text));
+        return row;
+    }
+
+    private static FrameworkElement Fingerprint(string name, string value, string id)
+    {
+        var box = new TextBox
+        {
+            Text = value, IsReadOnly = true, TextWrapping = TextWrapping.Wrap, BorderThickness = new Thickness(0),
+            FontSize = 12, FontFamily = new FontFamily("Cascadia Mono, Consolas"), Background = Brushes.Transparent
+        };
+        AutomationProperties.SetName(box, name);
+        AutomationProperties.SetAutomationId(box, id);
+        var block = new StackPanel { Margin = new Thickness(0, 10, 0, 0) };
+        block.Children.Add(Label(name, 12, "Muted"));
+        block.Children.Add(box);
+        return block;
+    }
+}

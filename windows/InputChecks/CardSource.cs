@@ -19,14 +19,23 @@ internal sealed class CardSource : IDisposable
     private Form Window => ready.Task.WaitAsync(TimeSpan.FromSeconds(8)).GetAwaiter().GetResult();
     public Point Position => (Point)Window.Invoke(() => Window.PointToScreen(new Point(60, 26)));
 
-    public CardSource()
+    public CardSource(string? plugin = null)
     {
-        var samples = Path.Combine(Environment.GetEnvironmentVariable("GITHUB_WORKSPACE")!, "Examples", "SharedCards");
-        const string extension = ".notchmodule";
-        string prefix = Path.Combine(folder.FullName, "同名卡片 ").PadRight(260 - extension.Length, 'a') + extension;
-        string path = prefix + "-原件" + extension;
-        File.Copy(Path.Combine(samples, "Markdown.notchmodule"), prefix);
-        File.Copy(Path.Combine(samples, "WorldClock.notchmodule"), path);
+        string path;
+        if (plugin == null)
+        {
+            var samples = Path.Combine(Environment.GetEnvironmentVariable("GITHUB_WORKSPACE")!, "Examples", "SharedCards");
+            const string extension = ".notchmodule";
+            string prefix = Path.Combine(folder.FullName, "同名卡片 ").PadRight(260 - extension.Length, 'a') + extension;
+            path = prefix + "-原件" + extension;
+            File.Copy(Path.Combine(samples, "Markdown.notchmodule"), prefix);
+            File.Copy(Path.Combine(samples, "WorldClock.notchmodule"), path);
+        }
+        else
+        {
+            path = Path.Combine(folder.FullName, "随手 计数.notchplugin");
+            File.Copy(plugin, path);
+        }
         ui = new Thread(() =>
         {
             try
@@ -72,21 +81,25 @@ internal sealed class CardSource : IDisposable
         finally { pointer.Release(); }
     }
 
-    public void DropOnSettings(Pointer pointer, Point destination, nint panel)
+    public void DropOnSettings(Pointer pointer, Point destination, nint panel = 0)
     {
         var source = Position;
         pointer.Press(source);
         try
         {
-            pointer.Slide(source, pointer.Top);
-            Thread.Sleep(700);
-            Require(!IslandChecks.IsWindowVisible(panel), "holding a file at the edge leaves the panel hidden");
-            pointer.Slide(pointer.Top, destination);
+            if (panel != 0)
+            {
+                pointer.Slide(source, pointer.Top);
+                Thread.Sleep(700);
+                Require(!IslandChecks.IsWindowVisible(panel), "holding a file at the edge leaves the panel hidden");
+                source = pointer.Top;
+            }
+            pointer.Slide(source, destination);
             Thread.Sleep(200);
         }
         finally { pointer.Release(); }
         Require(dropped.Task.WaitAsync(TimeSpan.FromSeconds(8)).GetAwaiter().GetResult() == DragDropEffects.Copy,
-            "settings accepted a shared card from another process");
+            "settings accepted a module file from another process");
     }
 
     public void Dispose()

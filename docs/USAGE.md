@@ -6,26 +6,26 @@
 
 ## 安装与升级
 
-- **下载应用**　从 [v2.1.0 发布页](https://github.com/xijuangu/NotchBase/releases/tag/v2.1.0) 获取标准版 ZIP 和同名的 `.sha256` 文件。解压后把 `NotchBase.app` 拖到「应用程序」并打开。保留旁边的 `SharedCards` 文件夹，稍后可以[导入世界时钟](INSTALL-MODULES.md#先试一张世界时钟)。
+- **下载应用**　从 [v2.2.0 发布页](https://github.com/xijuangu/NotchBase/releases/tag/v2.2.0) 获取标准版 ZIP 和同名的 `.sha256` 文件。解压后把 `NotchBase.app` 拖到「应用程序」并打开。保留旁边的 `SharedCards` 文件夹，稍后可以[导入世界时钟](INSTALL-MODULES.md#先试一张世界时钟)。
 - **体验当前源码**　按[本机构建步骤](../README.md#安装与构建)生成 `build/NotchBase.app`，退出运行中的版本，再打开新应用。
 - **从旧版升级**　先保存正在编辑的文字和日程。退出旧应用，保留一份副本，再打开新版。在「通用 → 关于」查看版本。
 
 <details>
 <summary>系统要求、签名和下载校验</summary>
 
-v2.1.0 标准版适用于 macOS 14 及以上的 Apple Silicon Mac。文件名中的 `arm64` 表示处理器架构，`adhoc` 表示临时签名。该版本未经 Apple 公证，macOS 可能会阻止打开。也可以[在本机编译](../README.md#安装与构建)。
+v2.2.0 标准版适用于 macOS 14 及以上的 Apple Silicon Mac。文件名中的 `arm64` 表示处理器架构，`adhoc` 表示临时签名。该版本未经 Apple 公证，macOS 可能会阻止打开。也可以[在本机编译](../README.md#安装与构建)。
 
 把 ZIP 和校验文件放进同一文件夹，在该目录打开终端，运行以下命令。看到 `OK` 表示下载文件与发布者提供的校验值一致。
 
 ```bash
-shasum -a 256 -c NotchBase-v2.1.0-macOS-arm64-adhoc.zip.sha256
+shasum -a 256 -c NotchBase-v2.2.0-macOS-arm64-adhoc.zip.sha256
 ```
 
 </details>
 
 新版沿用已保存的页面、排序、开关和移除记录。项目终端、音乐控制和电池状态已从随附模块中移除。要打开项目目录，请用[常用入口](EXTRAS.md#常用入口)选择 iTerm2 或 macOS 终端。
 
-标准版与个人版共用设置和暂存列表。使用个人扩展时，请保留 `LocalModules/` 并[重新构建个人版](INSTALL-MODULES.md#安装-swift-源码)。要回到旧版，退出新版后打开保留的副本。旧版会读取当前设置。
+标准版与个人版共用设置和暂存列表。通过设置导入的模块会随应用升级保留。若你还把扩展源码编进了个人版，请保留 `LocalModules/` 并[重新构建个人版](INSTALL-MODULES.md#安装-swift-源码)。要回到旧版，退出新版后打开保留的副本。旧版会读取当前设置。
 
 ## 第一次打开
 
@@ -65,6 +65,7 @@ shasum -a 256 -c NotchBase-v2.1.0-macOS-arm64-adhoc.zip.sha256
 | 专注计时 | 保留两种模式的默认时长。进行中的计时和本轮调整随退出结束。 |
 | 常用入口 | 保留入口列表、顺序、每页数量和首选终端。 |
 | 日历日程 | 保留周起始日和标题显示选项。已保存的日程在系统日历中，点「连接日程…」即可查看。 |
+| 共享卡片与原生模块 | 保留已安装的副本、开关和页码。原生模块的其他数据取决于作者的实现。 |
 
 开启恢复时，文件路径和暂存文字会随列表更新，以**未加密文件**保存在本机 `~/Library/Application Support/NotchBase/Shelves/`。密码和密钥请放在密码管理器里。正在编辑的文字和日程需要先点「保存」。
 
@@ -83,7 +84,7 @@ shasum -a 256 -c NotchBase-v2.1.0-macOS-arm64-adhoc.zip.sha256
 - **移动卡片**　点模块旁的页码选择目标页，点「…」在本页上移或下移。
 - **增减页数**　右上角页数菜单可选 1 到 6 页。空页可以点「移入模块」。减少页数时，多出的卡片会移到最后一页。
 - **停用或移除**　关掉开关，卡片会回到「未启用」。要移出列表，选「… → 移除模块…」。从「已移除」中选回即可重新启用。
-- **安装共享卡片**　双击 `.notchmodule` 文件，或点「导入…」。核对内容后点「安装并启用」。[查看更新、导出和移除步骤](INSTALL-MODULES.md)
+- **导入模块**　双击 `.notchmodule` 共享卡片或适用于 Mac 的 `.notchplugin`，也可以在「模块与页面」按 ⌘O 打开。选择安装页面，核对来源，原生模块还要勾选信任。点「安装并启用」，再点「查看模块」试用。[查看安装、更新与安全模式](INSTALL-MODULES.md)
 
 ## 快捷操作
 

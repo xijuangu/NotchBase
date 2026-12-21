@@ -1,0 +1,55 @@
+#!/bin/bash
+# 用可独立分发的作者工具打包模块。在六个独立进程内验证正式的安装、加载和恢复路径。
+set -euo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd)"
+if [[ "$#" -gt 1 ]]; then echo "用法：$0 [macOS SDK 目录]" >&2; exit 2; fi
+kit="$(cd "${1:-$root/SDK}" && pwd)"
+cd "$root"
+[[ "$(uname -m)" == arm64 ]] || { echo "请在 Apple 芯片 Mac 上运行原生模块测试。" >&2; exit 1; }
+[[ -x "$kit/build_plugin.sh" ]] || { echo "请检查模块工具包与 build_plugin.sh 的执行权限。" >&2; exit 1; }
+mkdir -p build/sdk-check
+stage="$(mktemp -d "$PWD/build/sdk-check/install.XXXXXX")"
+trap 'rm -rf "$stage"' EXIT
+export CLANG_MODULE_CACHE_PATH="${CLANG_MODULE_CACHE_PATH:-$PWD/build/sdk-check/cache}"
+export TMPDIR="$stage"
+
+# 先编译独立的优化宿主。下面安装和更新的 Swift 源码都不参与这次链接。
+target=(-swift-version 6 -target arm64-apple-macos14.0 -O -wmo -parse-as-library)
+swiftc "${target[@]}" -module-name NotchBaseSDK -emit-module \
+    -emit-module-path "$stage/NotchBaseSDK.swiftmodule" -emit-object -o "$stage/NotchBaseSDK.o" \
+    SDK/Sources/NotchBaseSDK/*.swift
+swiftc "${target[@]}" -I "$stage" "$stage/NotchBaseSDK.o" \
+    -Xlinker -exported_symbol -Xlinker '_$s12NotchBaseSDK*' -Xlinker -dead_strip \
+    Sources/NotchBase/Core/IslandMotion.swift \
+    Sources/NotchBase/Modules/{NotchModule,ModuleSettings,PageLayout,ModuleRegistry,SharedCard,SharedCardModule}.swift \
+    Sources/NotchBase/Modules/{PluginPackage,NativePluginLoader,PluginStore,ModuleLibrary}.swift \
+    Tests/PluginInstallChecks.swift -o "$stage/host"
+
+"$kit/build_plugin.sh" --example -o "$stage/Counter.notchplugin"
+sed 's/initial: 1, defaults:/initial: 5, defaults:/' "$kit/Examples/Counter.swift" > "$stage/Counter.swift"
+"$kit/build_plugin.sh" --type CounterModule --id org.example.counter --author NotchBase --title 随手计数 \
+    --version 1.1.0 --summary '点击计数，在模块设置里调整步长' -o "$stage/Counter2.notchplugin" "$stage/Counter.swift"
+
+# 当同一源码的标准版已经构建时，额外核对真实应用导出的 SDK 符号。
+app=build/NotchBase.app/Contents
+if [[ -f "$app/Resources/Source.sha256" && "$(cat "$app/Resources/Source.sha256")" == "$(python3 scripts/build_manifest.py)" ]]; then
+    python3 - "$app/MacOS/NotchBase" "$stage" <<'PY'
+import base64, json, subprocess, sys
+from pathlib import Path
+
+stage = Path(sys.argv[2])
+image = stage / "probe.dylib"
+image.write_bytes(base64.b64decode(json.loads((stage / "Counter.notchplugin").read_bytes())["payload"], validate=True))
+def names(flags, file):
+    lines = subprocess.check_output(["xcrun", "nm", flags, file], text=True).splitlines()
+    return {s for s in lines if s.startswith("_$s12NotchBaseSDK")}
+
+imports = names("-uj", image)
+if not imports or not imports.issubset(names("-gUj", sys.argv[1])):
+    raise SystemExit("标准应用缺少示例使用的 SDK 符号。")
+print(f"标准应用已导出全部 {len(imports)} 个示例所需 SDK 符号")
+PY
+fi
+for phase in first update enable safe remove gone; do
+    "$stage/host" "$stage" "$phase"
+done

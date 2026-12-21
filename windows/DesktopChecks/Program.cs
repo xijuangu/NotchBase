@@ -23,6 +23,7 @@ internal static class Program
         {
             PersistenceChecks.Run(Path.Combine(folder, "persistence"));
             DropChecks.Run();
+            PluginChecks.Run(Path.Combine(folder, "plugins"));
             var disk = new StateStore(folder);
             using var host = new DesktopHost(disk, testing: true);
             host.Workspace.Settings.ReduceMotion = true;
@@ -142,6 +143,9 @@ internal static class Program
         Dispatcher.PushFrame(frame);
         Pump();
     }
+
+    internal static T? Control<T>(DependencyObject root, string id) where T : FrameworkElement =>
+        SettingsChecks.Find<T>(root).SingleOrDefault(item => System.Windows.Automation.AutomationProperties.GetAutomationId(item) == id);
 
     internal static void Require(bool condition, string name)
     {

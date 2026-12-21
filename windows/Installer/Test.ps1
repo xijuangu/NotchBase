@@ -17,6 +17,8 @@ $shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'NotchBase.lnk'
 $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 $programId = 'HKCU:\Software\Classes\NotchBase.SharedCard'
 $extension = 'HKCU:\Software\Classes\.notchmodule'
+$pluginProgramId = 'HKCU:\Software\Classes\NotchBase.NativePlugin'
+$pluginExtension = 'HKCU:\Software\Classes\.notchplugin'
 $uninstall = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\dev.notchbase.desktop_is1'
 $autoStart = '"' + $program + '" --startup'
 $testDir = Join-Path $env:RUNNER_TEMP "nb-setup-$([guid]::NewGuid().ToString('N'))"
@@ -50,6 +52,12 @@ function Confirm-Installation {
     Confirm-Result ($open -eq ('"' + $program + '" "%1"')) 'quoted file activation'
     Confirm-Result ((Get-Item "$extension\OpenWithProgids").GetValueNames() -contains 'NotchBase.SharedCard') 'Open With registration'
     Confirm-Result ((Get-Item $extension).GetValue('') -eq 'Example.OtherApp') 'preserve pre-existing choice'
+    $nativeOpen = (Get-Item "$pluginProgramId\shell\open\command").GetValue('')
+    Confirm-Result ($nativeOpen -eq ('"' + $program + '" "%1"')) 'quoted plugin activation'
+    Confirm-Result ((Get-Item "$pluginExtension\OpenWithProgids").GetValueNames() -contains 'NotchBase.NativePlugin') 'Open With native module'
+    Confirm-Result ((Get-Item $pluginExtension).GetValue('') -eq 'NotchBase.NativePlugin') 'open unassigned plugin format by default'
+    $handlers = Get-Item 'HKCU:\Software\NotchBase\Capabilities\FileAssociations'
+    Confirm-Result ($handlers.GetValue('.notchplugin') -eq 'NotchBase.NativePlugin' -and $handlers.GetValue('.notchmodule') -eq 'NotchBase.SharedCard') 'both module formats in Windows default apps'
     Confirm-Result ((Get-ChildItem "$app/SharedCards" -File).Count -eq 3) 'only three sample cards'
     foreach ($file in 'LICENSE','NOTICE','Microsoft.NETCore.App-LICENSE.txt','Microsoft.WindowsDesktop.App-LICENSE.txt','Microsoft.NETCore.App-THIRD-PARTY-NOTICES.txt') {
         Confirm-Result ((Get-Item "$app/Licenses/$file").Length -gt 0) "license $file"
@@ -61,7 +69,7 @@ function Confirm-Installation {
 }
 
 # Refuse a dirty installation test profile, even if the runner label was accidentally set.
-foreach ($path in $app,$shortcut,$profileDir,$programId,$extension,$uninstall) {
+foreach ($path in $app,$shortcut,$profileDir,$programId,$extension,$pluginProgramId,$pluginExtension,$uninstall) {
     if (Test-Path -LiteralPath $path) { throw "Expected clean profile, found $path" }
 }
 if ((Test-Path $run) -and (Get-Item $run).GetValueNames() -contains 'NotchBase') { throw 'Run entry already exists' }
@@ -114,6 +122,7 @@ function Test-Upgrade([string] $FromVersion, [string] $Digest) {
         if (!$upgraded.HasExited) { $upgraded.Kill(); $upgraded.WaitForExit() }
     }
     Invoke-Installer "$app/unins000.exe" "uninstall-after-$FromVersion"
+    Confirm-Result (!(Test-Path $pluginExtension) -or !(Get-Item $pluginExtension).GetValue('')) 'remove own default handler'
     $settings = Get-Content -LiteralPath "$profileDir/settings.json" -Raw | ConvertFrom-Json
     Confirm-Result ($settings.Pages -eq 4 -and $settings.RememberPage -and $settings.LastPage -eq 1 -and
         ($settings.Order | Where-Object Id -eq 'focus-timer').Page -eq 1) 'custom layout survives upgrade and launch'
@@ -137,27 +146,48 @@ Confirm-Installation
 # Start the actual installed binary and forward a path with spaces and Chinese characters.
 $sharedFile = Join-Path $testDir '世界时钟 1.notchmodule'
 Copy-Item "$app/SharedCards/WorldClock.notchmodule" $sharedFile
-$first = Start-Process $program -ArgumentList '--startup' -PassThru
-try {
-    Confirm-Result ($first.WaitForInputIdle(20000) -and !$first.HasExited) 'installed app starts'
-    $second = Start-Process $program -ArgumentList ('"' + $sharedFile + '"') -PassThru
+$pluginFile = Join-Path $testDir '随手 计数.notchplugin'
+Copy-Item "$root/build/windows/plugins/Counter-v1.notchplugin" $pluginFile
+$pluginHash = (Get-FileHash -LiteralPath $pluginFile).Hash.ToLowerInvariant()
+$pluginDir = Join-Path $profileDir 'Plugins'
+$archive = Join-Path $pluginDir "$pluginHash.notchplugin"
+function Test-FileActivation([string] $Path, [switch] $VerifyMutex) {
+    $first = Start-Process $program -ArgumentList '--startup' -PassThru
     try {
-        Confirm-Result ($second.WaitForExit(20000) -and $second.ExitCode -eq 0 -and !$first.HasExited) 'second launch hands off to running app'
+        Confirm-Result ($first.WaitForInputIdle(20000) -and !$first.HasExited) 'installed app starts'
+        $second = Start-Process $program -ArgumentList ('"' + $Path + '"') -PassThru
+        try {
+            Confirm-Result ($second.WaitForExit(20000) -and $second.ExitCode -eq 0 -and !$first.HasExited) "running app accepts $(Split-Path $Path -Leaf)"
+        } finally {
+            if (!$second.HasExited) { $second.Kill() }
+        }
+        if ($VerifyMutex) {
+            Invoke-Installer $package 'prevent-upgrade-while-open' -Blocked
+            Invoke-Installer "$app/unins000.exe" 'prevent-uninstall-while-open' -Blocked
+            Confirm-Result (!$first.HasExited) 'installer leaves running instance open'
+        } else {
+            for ($i = 0; $i -lt 100 -and $first.MainWindowTitle -ne '导入模块'; $i++) {
+                Start-Sleep -Milliseconds 100
+                $first.Refresh()
+            }
+            Confirm-Result ($first.MainWindowTitle -eq '导入模块' -and !(Test-Path -LiteralPath $archive)) 'plugin activation opens preview and waits for consent'
+        }
     } finally {
-        if (!$second.HasExited) { $second.Kill() }
+        # Stop only the test instance started by this script.
+        if (!$first.HasExited) { $first.Kill(); $first.WaitForExit() }
     }
-    Invoke-Installer $package 'prevent-upgrade-while-open' -Blocked
-    Invoke-Installer "$app/unins000.exe" 'prevent-uninstall-while-open' -Blocked
-    Confirm-Result (!$first.HasExited) 'installer leaves running instance open'
-} finally {
-    # The runner has no interactive user. Stop only the test instance started by this script.
-    if (!$first.HasExited) { $first.Kill(); $first.WaitForExit() }
 }
+Test-FileActivation $sharedFile -VerifyMutex
+Test-FileActivation $pluginFile
 
 $uninstaller = Join-Path $app 'unins000.exe'
 $original = Join-Path $testDir '原文件.txt'
 Set-Content -LiteralPath $original -Value 'untouched'
 New-Item -ItemType Directory -Force $profileDir | Out-Null
+New-Item -ItemType Directory -Force $pluginDir | Out-Null
+Copy-Item -LiteralPath $pluginFile -Destination $archive
+$foreignArchive = Join-Path $pluginDir (('x' * 64) + '.notchplugin')
+Set-Content -LiteralPath $foreignArchive -Value 'unrelated'
 if (!(Test-Path $run)) { New-Item -Path $run | Out-Null }
 New-ItemProperty $run -Name NotchBase -Value $autoStart -PropertyType String -Force | Out-Null
 $records = @{
@@ -190,8 +220,10 @@ Confirm-Result ((Get-FileHash "$app/SharedCards/Markdown.notchmodule").Hash -eq
     (Get-FileHash "$root/Examples/SharedCards/Markdown.notchmodule").Hash) 'overwrite old sample'
 Confirm-Result ((Get-ItemPropertyValue $run NotchBase) -eq $autoStart) 'preserve startup setting'
 
+Set-Item -LiteralPath $pluginExtension -Value 'Example.OtherPlugin'
 foreach ($step in 'overwrite','uninstall') {
     if ($step -eq 'uninstall') { Invoke-Installer $uninstaller 'uninstall' }
+    Confirm-Result ((Get-FileHash -LiteralPath $archive).Hash -eq $pluginHash) "$step preserves installed plugin"
     foreach ($record in $records.GetEnumerator()) {
         Confirm-Result ((Get-Content "$profileDir/$($record.Key)" -Raw) -ceq $record.Value) "$step preserves $($record.Key)"
     }
@@ -200,6 +232,10 @@ foreach ($step in 'overwrite','uninstall') {
     }
 }
 Confirm-Result (!(Test-Path $program) -and !(Test-Path $shortcut) -and !(Test-Path $programId) -and !(Test-Path $uninstall)) 'remove program and registrations'
+Confirm-Result (!(Test-Path $pluginProgramId) -and (Get-Item $pluginExtension).GetValue('') -eq 'Example.OtherPlugin') 'uninstall preserves later plugin handler'
+if (Test-Path "$pluginExtension\OpenWithProgids") {
+    Confirm-Result ((Get-Item "$pluginExtension\OpenWithProgids").GetValueNames() -notcontains 'NotchBase.NativePlugin') 'unregister plugin candidate'
+}
 Confirm-Result ((Get-Item $run).GetValueNames() -notcontains 'NotchBase') 'remove startup registration'
 Confirm-Result ((Get-Item $extension).GetValue('') -eq 'Example.OtherApp') 'uninstall preserves existing file handler'
 if (Test-Path "$extension\OpenWithProgids") {
@@ -207,10 +243,13 @@ if (Test-Path "$extension\OpenWithProgids") {
 }
 
 Invoke-Installer $package 'reinstall'
+Confirm-Result ((Get-FileHash -LiteralPath $archive).Hash -eq $pluginHash) 'reinstall retains module package'
+Confirm-Result ((Get-Item $pluginExtension).GetValue('') -eq 'Example.OtherPlugin') 'reinstall preserves plugin handler'
 $lockPath = Join-Path $profileDir 'profile.lock'
 $lease = [IO.File]::Open($lockPath, 'OpenOrCreate', 'ReadWrite', 'None')
 try {
     Invoke-Installer $uninstaller 'busy-profile-cleanup' '/CLEANPROFILE=1'
+    Confirm-Result ((Get-FileHash -LiteralPath $archive).Hash -eq $pluginHash) 'busy profile retains module package'
     Confirm-Result ((Test-Path "$profileDir/settings.json") -and (Test-Path -LiteralPath $transactions[0])) 'preserve active profile'
 } finally {
     $lease.Dispose()
@@ -221,6 +260,10 @@ New-ItemProperty $run -Name NotchBase -Value $foreign -PropertyType ExpandString
 Invoke-Installer $uninstaller 'explicit-profile-cleanup' '/CLEANPROFILE=1'
 $unchanged = (Get-Item $run).GetValue('NotchBase', $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
 Confirm-Result ($unchanged -ceq $foreign) 'preserve another installation startup command'
+Confirm-Result (!(Test-Path -LiteralPath $archive) -and (Get-FileHash -LiteralPath $pluginFile).Hash -eq $pluginHash) 'explicit cleanup deletes only installed copy'
+Confirm-Result ((Get-Content -LiteralPath $foreignArchive) -eq 'unrelated') 'retain unrelated package'
+Remove-Item -LiteralPath $foreignArchive
+if (!(Get-ChildItem -LiteralPath $pluginDir -Force)) { [IO.Directory]::Delete($pluginDir) }
 foreach ($name in $records.Keys) {
     Confirm-Result (!(Test-Path "$profileDir/$name")) "explicitly delete $name"
 }

@@ -3,7 +3,6 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
 using Com = System.Runtime.InteropServices.ComTypes;
-using NotchBase.Core;
 
 namespace NotchBase.Desktop;
 
@@ -11,7 +10,7 @@ namespace NotchBase.Desktop;
 /// even if that prefix happens to name a different, existing file.
 internal static class DropFiles
 {
-    private const string Unavailable = "请拖入一份完整的 .notchmodule 文件。";
+    private const string Unavailable = ModuleFiles.Help;
 
     internal static string Read(IDataObject source)
     {
@@ -51,7 +50,7 @@ internal static class DropFiles
         if (query(0, buffer) != length || buffer[^1] != '\0')
             throw new InvalidDataException(Unavailable);
         string path = new(buffer, 0, (int)length);
-        if (!CardFile.IsCardPath(path)) throw new InvalidDataException(Unavailable);
+        if (!ModuleFiles.Accepts(path)) throw new InvalidDataException(Unavailable);
         return path;
     }
 

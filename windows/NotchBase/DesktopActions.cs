@@ -10,6 +10,12 @@ using NotchBase.Core;
 
 namespace NotchBase.Desktop;
 
+internal static class ModuleFiles
+{
+    public const string Help = "请选择或拖入一份本机的 .notchmodule 或 .notchplugin 文件。";
+    public static bool Accepts(string path) => CardFile.IsCardPath(path) || PluginFile.IsPluginPath(path);
+}
+
 internal sealed partial class DesktopHost
 {
     private ContextMenu? actions;
@@ -23,31 +29,83 @@ internal sealed partial class DesktopHost
         finally { editor = null; }
     }
 
-    public void ImportCard(string? path)
+    public void ImportModule(string? path)
     {
         if (Busy || editor != null)
         {
             editor?.Activate();
-            Notify("请先处理当前窗口，再打开另一张卡片。");
+            Notify("请先处理当前窗口，再导入另一个模块。");
             return;
         }
+
+        string? installed = null;
+        bool updated = false;
         Modal(() =>
         {
             if (path == null)
             {
-                var dialog = new OpenFileDialog { Title = "选择共享卡片", Filter = "NotchBase 共享卡片|*.notchmodule" };
+                var dialog = new OpenFileDialog
+                {
+                    Title = "导入模块", DereferenceLinks = false,
+                    Filter = "NotchBase 模块|*.notchmodule;*.notchplugin|共享卡片|*.notchmodule|Windows 原生模块|*.notchplugin"
+                };
                 if (dialog.ShowDialog() != true) return;
                 path = dialog.FileName;
             }
-            var request = Workspace.Preview(CardFile.Read(path));
-            if (!Prompt(new CardReviewWindow(request)) || request.Installed) return;
-            Workspace.Install(request, disk);
+            if (PluginFile.IsPluginPath(path))
+            {
+                if (SafeMode) throw new InvalidOperationException("安全模式已暂停原生模块。请退出并正常打开 NotchBase 后再安装。");
+                var review = Extensions.Preview(Workspace, path);
+                var preview = new PluginReviewWindow(review, Options.Pages);
+                if (!Prompt(preview) || review.Installed || !preview.Trusted) return;
+                Extensions.Install(Workspace, review, preview.Page);
+                installed = review.Id;
+                updated = review.PreviousVersion != null;
+            }
+            else
+            {
+                if (!CardFile.IsCardPath(path)) throw new InvalidDataException(ModuleFiles.Help);
+                var review = Workspace.Preview(CardFile.Read(path));
+                var preview = new CardReviewWindow(review, Options.Pages);
+                if (!Prompt(preview) || review.Installed) return;
+                Workspace.Install(review, disk, preview.Page);
+                installed = review.Card.ModuleId;
+                updated = review.Previous != null;
+            }
             ApplyChanges();
-            settingsWindow?.Refresh();
-            var entry = Workspace.Find(request.Card.ModuleId)!;
-            if (entry.Active && !Panel.Session.Pinned) Panel.Open(entry.Page, 3000);
-            else Notify($"已{(request.Previous == null ? "安装" : "更新")}「{request.Card.Title}」");
         });
+
+        if (installed == null) return;
+        if (VisibleSettings is { } window)
+        {
+            window.Activate();
+            window.ShowImported(installed, updated);
+            return;
+        }
+        settingsWindow?.Refresh();
+        if (Workspace.Active(installed) && !Panel.Session.Pinned)
+        {
+            RevealModule(installed);
+            Panel.Feedback(updated ? "已更新模块" : "已安装模块");
+        }
+        else Notify($"已{(updated ? "更新" : "安装")}「{Workspace.Info(installed).Title}」");
+    }
+
+    public void RevealModule(string id)
+    {
+        if (!Workspace.Active(id)) return;
+        if (PreviewPage != null)
+        {
+            EndPreview();
+            PreviewChanged();
+        }
+        Panel.Reveal(id);
+    }
+
+    public void InspectPlugin(string id)
+    {
+        if (Extensions.InstalledPlugin(id) is { } plugin)
+            Modal(() => Prompt(new PluginReviewWindow(plugin)));
     }
 
     public void ExportCard(string id)
@@ -200,7 +258,7 @@ internal sealed partial class DesktopHost
             show.Items.Add(ActionItem($"第 {module.Page + 1} 页    {Workspace.Info(module.Id).Title}", () => Panel.Open(module.Page, 3500)));
         if (show.HasItems) menu.Items.Add(show);
         if (menu.Items[^1] is not Separator) menu.Items.Add(new Separator());
-        menu.Items.Add(ActionItem("导入共享卡片…", () => ImportCard(null)));
+        menu.Items.Add(ActionItem("导入模块…", () => ImportModule(null)));
         menu.Items.Add(ActionItem("退出 NotchBase", Quit));
         actions = menu;
         Panel.HoldMenu(menu);

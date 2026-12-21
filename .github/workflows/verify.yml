@@ -27,11 +27,29 @@ jobs:
           python3 scripts/check_docs.py
           ./scripts/test.sh
           ./scripts/test_extras.sh
+      - name: Verify SDK exports in the SwiftPM host
+        run: |
+          NOTCHBASE_BUILD=swiftpm ./scripts/build_app.sh
+          nm -gU build/NotchBase.app/Contents/MacOS/NotchBase > build/swiftpm-exports.txt
+          grep -Fq '_$s12NotchBaseSDK' build/swiftpm-exports.txt
       - name: Build and verify the standard Mac archive
         run: |
           NOTCHBASE_BUILD=swiftc ./scripts/build_app.sh
           ./scripts/package_release.sh
           python3 Tests/ReleaseChecks.py
+      - name: Build a module with the standalone SDK and test the installed copy
+        run: |
+          python3 scripts/package_module_kit.py
+          kit="NotchBase-v$(cat VERSION)-ModuleKit"
+          (cd build/release && shasum -a 256 -c "$kit.zip.sha256")
+          unzip -q "build/release/$kit.zip" -d "$RUNNER_TEMP/Author Kit"
+          ./scripts/test_plugin_install.sh "$RUNNER_TEMP/Author Kit/$kit/macOS"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: NotchBase-ModuleKit
+          path: build/release/NotchBase-v*-ModuleKit.zip*
+          if-no-files-found: error
+          retention-days: 7
       - name: Exercise macOS windows and isolated drag targets
         timeout-minutes: 5
         run: |
@@ -58,6 +76,23 @@ jobs:
       - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
         with:
           dotnet-version: '10.0.x'
+      - name: Build two native module versions using the standalone SDK
+        run: |
+          python scripts/package_module_kit.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $version = (Get-Content -LiteralPath VERSION -Raw).Trim()
+          $kit = "NotchBase-v$version-ModuleKit"
+          $unpacked = Join-Path $env:RUNNER_TEMP 'Author Kit'
+          Expand-Archive -LiteralPath "build/release/$kit.zip" -DestinationPath $unpacked
+          $sdk = Join-Path $unpacked "$kit/Windows"
+          $example = Join-Path $sdk 'Examples/Counter/Counter.cs'
+          $output = Join-Path $PWD 'build/windows/plugins'
+          Push-Location $sdk
+          try {
+            ./Build-Plugin.ps1 -Source $example -Author NotchBase -Version 1.0.0 -Output (Join-Path $output 'Counter-v1.notchplugin')
+            ./Build-Plugin.ps1 -Source $example -Author NotchBase -Version 1.1.0 -Output (Join-Path $output 'Counter-v2.notchplugin')
+          } finally { Pop-Location }
+          if ((Get-ChildItem -LiteralPath $output -Filter 'Counter-v*.notchplugin').Count -ne 2) { throw 'Missing standalone plugins' }
       - name: Run shared contracts and Windows rules
         run: |
           python scripts/check_version.py
@@ -90,7 +125,7 @@ jobs:
         run: |
           $release = $env:GITHUB_EVENT_NAME -eq 'workflow_dispatch' -or $env:GITHUB_REF -like 'refs/heads/release/*' -or $env:GITHUB_REF -like 'refs/tags/v*'
           ./windows/Installer/Test.ps1 -FromPreviousReleases:$release
-      - name: Test collapse, window movement and shared card drag into settings
+      - name: Test collapse, window movement and both module formats in settings
         if: ${{ !cancelled() && hashFiles('build/windows/publish/NotchBase.exe') != '' }}
         timeout-minutes: 4
         run: |

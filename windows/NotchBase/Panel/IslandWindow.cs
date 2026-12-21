@@ -154,6 +154,15 @@ internal sealed partial class IslandWindow : Window, IDisposable
         Refresh();
     }
 
+    public void Reveal(string id)
+    {
+        if (Model.Find(id) is not { Active: true } entry) return;
+        Open(entry.Page, 3500);
+        if (scroller?.Content is not StackPanel stack) return;
+        var card = stack.Children.OfType<FrameworkElement>().FirstOrDefault(view => Equals(view.Tag, id));
+        if (card != null) Dispatcher.InvokeAsync(() => card.BringIntoView(), DispatcherPriority.Loaded);
+    }
+
     public void Collapse()
     {
         if (disposed) return;
@@ -457,6 +466,7 @@ internal sealed partial class IslandWindow : Window, IDisposable
             bool config = Workspace.BuiltIns.Any(item => item.Id == module.Id) || Model.Cards.ContainsKey(module.Id) ||
                           host.HasCustomSettings(module.Id);
             var card = Card(info.Icon, info.Title, view, config ? () => host.Configure(module.Id) : null);
+            card.Tag = module.Id;
             if (stack.Children.Count > 0) card.Margin = new Thickness(0, 8, 0, 0);
             stack.Children.Add(card);
         }

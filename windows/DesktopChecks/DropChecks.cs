@@ -14,12 +14,15 @@ internal static class DropChecks
         // path extends a complete .notchmodule name at the old MAX_PATH boundary.
         string prefix = (@"C:\文件 🗂\" + new string('a', 120) + @"\卡片").PadRight(260 - suffix.Length, 'b') + suffix;
         string full = prefix + "-另一份.NOTCHMODULE";
-        foreach (var path in new[] { prefix, full })
+        string plugin = prefix + "-独立模块.NOTCHPLUGIN";
+        foreach (var path in new[] { prefix, full, plugin })
         {
             var data = new DataObject(DataFormats.FileDrop, new[] { path });
-            Require(DropFiles.Read(data) == path, "native shared card path keeps all UTF-16 units");
+            Require(DropFiles.Read(data) == path, "native module path keeps all UTF-16 units");
         }
         Reject(() => DropFiles.Read(new DataObject(DataFormats.FileDrop, new[] { prefix, full })), "multiple cards");
+        Reject(() => DropFiles.Read(new DataObject(DataFormats.FileDrop, new[] { prefix, plugin })), "mixed card and plugin");
+        Reject(() => Read(plugin, prefix), "plugin truncated to a different valid card");
         Reject(() => DropFiles.ReadPath((_, _) => 0), "empty drop");
         Reject(() => DropFiles.ReadPath((_, _) => uint.MaxValue), "invalid count");
         Reject(() => DropFiles.ReadPath((i, _) => i == uint.MaxValue ? 1u : 32768u), "path length limit");

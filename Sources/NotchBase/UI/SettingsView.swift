@@ -17,7 +17,7 @@ private enum PreferencesPage: String, CaseIterable {
 struct SettingsView: View {
     @ObservedObject var settings: AppSettings
     @ObservedObject var registry: ModuleRegistry
-    @ObservedObject var sharedCards: SharedCardLibrary
+    @ObservedObject var library: ModuleLibrary
     @ObservedObject var pageLayout: PageLayout
     @ObservedObject var session: PanelSession
     @ObservedObject var launchAtLogin: LaunchAtLogin
@@ -72,7 +72,7 @@ struct SettingsView: View {
                                     Text(openingHint).id("module-list")
                                         .font(.callout).foregroundStyle(.secondary)
                                         .fixedSize(horizontal: false, vertical: true)
-                                    LayoutSettings(registry: registry, sharedCards: sharedCards, layout: pageLayout,
+                                    LayoutSettings(registry: registry, library: library, layout: pageLayout,
                                                    previewing: session.isPreviewing, onPreviewPage: { onPreview($0, nil) },
                                                    onPreviewModule: { module in
                                                        onPreview(pageLayout.pageIndex(forModuleID: module), module)
@@ -87,8 +87,8 @@ struct SettingsView: View {
                         }
                         .scrollBounceBehavior(.basedOnSize)
                         .id(page)
-                        .onChange(of: sharedCards.installedID) {
-                            if sharedCards.installedID != nil { proxy.scrollTo("module-list", anchor: .top) }
+                        .onChange(of: library.installedID) {
+                            if library.installedID != nil { proxy.scrollTo("module-list", anchor: .top) }
                         }
                     }
                     .transition(motion.pageTransition)
@@ -102,17 +102,31 @@ struct SettingsView: View {
         .toggleStyle(.switch)
         .frame(minWidth: 690, minHeight: 480)
         .ignoresSafeArea()
-        .onChange(of: sharedCards.review?.id) {
-            if sharedCards.review != nil { page = .modules }
+        .onChange(of: library.review?.id) {
+            if library.review != nil { page = .modules }
         }
-        .sheet(item: $sharedCards.review) { review in
-            SharedCardReview(review: review) { sharedCards.confirm(review) }
+        .onChange(of: library.pluginReview?.id) {
+            if library.pluginReview != nil { page = .modules }
         }
-        .alert("无法导入共享模块", isPresented: Binding(
-            get: { sharedCards.error != nil }, set: { if !$0 { sharedCards.error = nil } }
+        .sheet(item: $library.review) { review in
+            SharedCardReview(review: review, layout: pageLayout) { page in
+                if library.confirm(review), review.prior == nil {
+                    pageLayout.setPageIndex(page, forModuleID: review.card.moduleID)
+                }
+            }
+        }
+        .sheet(item: $library.pluginReview) { review in
+            PluginReview(review: review, layout: pageLayout) {
+                library.confirm(review, in: pageLayout)
+            }
+            .tint(accent)
+            .background(Color(nsColor: .windowBackgroundColor))
+        }
+        .alert("无法载入模块", isPresented: Binding(
+            get: { library.error != nil }, set: { if !$0 { library.error = nil } }
         )) {
             Button("好", role: .cancel) {}
-        } message: { Text(sharedCards.error ?? "") }
+        } message: { Text(library.error ?? "") }
     }
 
     private var openingHint: String {

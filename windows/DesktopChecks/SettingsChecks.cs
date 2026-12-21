@@ -70,6 +70,13 @@ internal static class SettingsChecks
                 "no retired modules in restore menu");
             Require(window.BrandIcon.Source != null, "application icon");
             snapshot(surface, "settings.png");
+            var import = Control<Button>(surface, "ImportModule");
+            Require(AutomationProperties.GetName(import) == "导入模块" &&
+                AutomationProperties.GetAcceleratorKey(import) == "Ctrl+O", "module import is discoverable");
+            Click(import);
+            window.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(window),
+                Environment.TickCount, Key.O) { RoutedEvent = Keyboard.PreviewKeyDownEvent });
+            Require(user.Imports == 1, "one click requests the picker, plain O does not");
             var gear = Control<Button>(surface, "Configure-focus-timer");
             Require(gear.Content is TextBlock { Text: "\uE713" }, "settings uses gear glyph");
             Click(gear);
@@ -322,7 +329,7 @@ internal static class SettingsChecks
         button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     }
 
-    private static IEnumerable<T> Find<T>(DependencyObject root) where T : FrameworkElement
+    internal static IEnumerable<T> Find<T>(DependencyObject root) where T : FrameworkElement
     {
         for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
         {
@@ -362,7 +369,12 @@ internal static class SettingsChecks
         public bool HasLegacyRecords { get; set; }
         public bool Revealed { get; private set; }
         public void ShowLegacyRecords() => Revealed = true;
-        public void ImportCard(string? path) => throw new NotSupportedException();
+        public int Imports { get; private set; }
+        public void ImportModule(string? path) => Imports++;
+        public bool SafeMode => false;
+        public bool IsPlugin(string id) => false;
+        public void InspectPlugin(string id) => throw new NotSupportedException();
+        public void RevealModule(string id) => throw new NotSupportedException();
         public void ExportCard(string id) => throw new NotSupportedException();
         public void OpenActions() => throw new NotSupportedException();
         public void Quit() => throw new NotSupportedException();

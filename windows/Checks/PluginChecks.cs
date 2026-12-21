@@ -1,0 +1,166 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using NotchBase.Core;
+
+internal static class PluginChecks
+{
+    private const string Id = "org.example.counter";
+
+    public static void Run(Action<bool, string> check)
+    {
+        var source = Path.GetFullPath("build/windows/plugins/Counter-v1.notchplugin");
+        var next = Path.GetFullPath("build/windows/plugins/Counter-v2.notchplugin");
+        check(PluginFile.IsPluginPath(source) && PluginFile.IsPluginPath(Path.ChangeExtension(source, ".NotchPlugin"))
+            && !PluginFile.IsPluginPath("relative.notchplugin") && !PluginFile.IsPluginPath(source + ".dll")
+            && !PluginFile.IsPluginPath("//host/share/remote.notchplugin"), "native package paths");
+        if (!File.Exists(source) || !File.Exists(next))
+        {
+            Console.WriteLine("Build both Counter examples to include native package fixtures.");
+            return;
+        }
+        var bytes = File.ReadAllBytes(source);
+        var first = PluginFile.Read(source);
+        var update = PluginFile.Read(next);
+        check(first.Info is { Id: Id, Title: "随手计数", Author: "NotchBase", Version: "1.0.0" } &&
+            first.Info.PackageHash == Convert.ToHexStringLower(SHA256.HashData(bytes)) &&
+            update.Info.Version == "1.1.0" && first.Info.PackageHash != update.Info.PackageHash,
+            "independent author build has a unique whole-package fingerprint");
+        var document = JsonNode.Parse(bytes)!.AsObject();
+        string encoded = (string)document["payload"]!;
+        byte[] dll = Convert.FromBase64String(encoded);
+        check(first.Info.Sha256 == Convert.ToHexStringLower(SHA256.HashData(dll)),
+            "payload and package have distinct digests");
+        check(PluginFile.Parse(PluginFile.Pack(dll, string.Concat(Enumerable.Repeat("🌏", 60)), "0.0.0"))
+            .Info.Version == "0.0.0" && PluginFile.Parse(PluginFile.Pack(dll, "A", "65535.65535.65535"))
+            .Info.Version == "65535.65535.65535", "scalar author limits and version boundaries");
+        var json = Encoding.UTF8.GetString(bytes);
+        void Bad(byte[] invalid, string why) => check(Rejects(() => PluginFile.Parse(invalid)), why);
+        void Replace(string name, JsonNode? replacement)
+        {
+            var changed = document.DeepClone().AsObject();
+            changed[name] = replacement;
+            Bad(JsonSerializer.SerializeToUtf8Bytes(changed), $"reject invalid {name}");
+        }
+
+        foreach (var name in document.Select(p => p.Key))
+        {
+            var copy = document.DeepClone().AsObject();
+            copy.Remove(name);
+            Bad(JsonSerializer.SerializeToUtf8Bytes(copy), "missing " + name);
+        }
+        Bad(Encoding.UTF8.GetBytes("{\"\\u0069d\":\"org.example.counter\"," + json[1..]), "escaped duplicate key");
+        Bad(Encoding.UTF8.GetBytes("{\"files\":[]," + json[1..]), "extra files");
+        Bad(Encoding.UTF8.GetBytes(json.Replace("\"format\":1", "\"format\":1.0", StringComparison.Ordinal)),
+            "decimal format");
+        Bad(new byte[PluginFile.MaxBytes + 1], "package limit");
+        Replace("format", 2);
+        Replace("id", "org.example.mismatch");
+        Replace("id", "shared.org.example");
+        Replace("id", "system-monitor");
+        Replace("title", "另一个模块");
+        Replace("author", null);
+        Replace("author", "隐\u202e藏");
+        Replace("author", new string('人', 61));
+        Replace("summary", new string('字', 161));
+        Replace("summary", "line\nbreak");
+        Replace("platform", "macos-arm64");
+        Replace("platform", "windows-arm64");
+        Replace("sha256", first.Info.Sha256.ToUpperInvariant());
+        Replace("sha256", new string('0', 64));
+        Replace("payload", encoded + " ");
+        Replace("payload", encoded[..30] + "\n" + encoded[30..]);
+        Replace("payload", "...!");
+        Replace("payload", new string('A', (PluginFile.MaxPayload / 3 + 2) * 4));
+        foreach (var version in new[] { "v1.0.0", "1.2", "1.2.3.0", "01.2.3", "0.00.0", "1.2.65536", "1.2.-1", "1.０.0" })
+            Replace("version", version);
+        check(Rejects(() => PluginFile.Pack([0, 1, 2], "Example", "1.0.0")) &&
+            Rejects(() => PluginFile.Pack(File.ReadAllBytes(typeof(Workspace).Assembly.Location), "Example", "1.0.0")),
+            "a .NET library with no SDK entry point cannot become a module");
+        var folder = Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, $"nb-plugins-{Guid.NewGuid():N}"));
+        try { Store(folder.FullName, check, bytes, update); }
+        finally { folder.Delete(true); }
+    }
+
+    private static bool Rejects(Action action)
+    {
+        try { action(); return false; }
+        catch (InvalidDataException) { return true; }
+    }
+
+    private static void Store(string folder, Action<bool, string> check, byte[] bytes, PluginFile update)
+    {
+        var snapshot = PluginFile.Parse(bytes);
+        var expected = bytes.ToArray();
+        Array.Clear(bytes);
+        var first = new PluginReceipt(snapshot.Info, "Counter.notchplugin", "test-record");
+        var next = new PluginReceipt(update.Info, "Counter-v2.notchplugin", "test-record");
+        var disk = new StateStore(folder);
+        var workspace = new Workspace(disk.Load());
+        workspace.Resize(4);
+        workspace.SavePlugin(Id, first, snapshot, true, disk, page: 3, stagedData: new() { ["count"] = "7" });
+        string Copy(PluginReceipt receipt) => Path.Combine(folder, "Plugins", receipt.Info.PackageHash + ".notchplugin");
+        check(File.ReadAllBytes(Copy(first)).AsSpan().SequenceEqual(expected) && disk.ReadPlugin(first.Info).Info == snapshot.Info &&
+            disk.Load().Order.Single(p => p.Id == Id).Page == 3, "only immutable preview bytes and the chosen page are committed");
+        var stale = new Workspace(disk.Load(), [first.Descriptor]);
+        workspace.SavePlugin(Id, first, null, false, disk);
+        bool failed = false;
+        try { stale.SavePlugin(Id, next, update, true, disk, stagedData: new() { ["count"] = "9" }); }
+        catch (IOException) { failed = true; }
+        check(failed && stale.Settings.Plugins[Id] == first && stale.Settings.ExtensionData[Id]["count"] == "7" &&
+            !File.Exists(Copy(next)) && disk.ReadPlugin(first.Info).Info == first.Info,
+            "stale update rolls back metadata, storage and staged settings");
+        var pending = next with { Previous = first };
+        workspace.SavePlugin(Id, pending, update, false, disk);
+        var restarted = disk.Load();
+        check(restarted.Plugins[Id].Previous == first && File.Exists(Copy(first)) && File.Exists(Copy(next))
+            && restarted.Order.Single(p => p.Id == Id) is { Page: 3, Enabled: false },
+            "disabled updates retain one last working version");
+        var restored = new Workspace(restarted, [pending.Descriptor]);
+        restored.SavePlugin(Id, first, null, false, disk);
+        check(!File.Exists(Copy(next)) && disk.Load().Plugins[Id] == first && File.Exists(Copy(first)),
+            "falling back revokes the failed update and survives relaunch");
+        File.WriteAllText(Copy(first), "damaged");
+        check(Rejects(() => disk.ReadPlugin(first.Info)), "read refuses changed bytes");
+        restored.SavePlugin(Id, first, snapshot, true, disk);
+        check(disk.ReadPlugin(first.Info).Info == first.Info, "reimport repairs a corrupted copy");
+        restored.SavePlugin(Id, next, update, true, disk, page: 0);
+        check(new Workspace(disk.Load(), [next.Descriptor]).Find(Id) is { Page: 3, Active: true } &&
+            !File.Exists(Copy(first)) && disk.ReadPlugin(next.Info).Info == next.Info,
+            "a successful update retains the assigned page and removes the old copy");
+        string settingsPath = Path.Combine(folder, "settings.json");
+        var damaged = JsonNode.Parse(File.ReadAllBytes(settingsPath))!;
+        damaged["Plugins"]![Id] = "damaged";
+        File.WriteAllBytes(settingsPath, JsonSerializer.SerializeToUtf8Bytes(damaged));
+        restored = new Workspace(disk.Load());
+        check(restored.Find(Id) == null && restored.Settings.Pages == 4, "lost approval cannot start a module");
+        restored.SavePlugin(Id, next, update, true, disk);
+        check(restored.Find(Id) is { Page: 3, Active: true } && disk.Load().ExtensionData[Id]["count"] == "7",
+            "approved repair restores an orphaned import's placement and settings");
+        var invalidName = Path.Combine(folder, "bad\u202ename.notchplugin");
+        check(Rejects(() => PluginFile.Read(invalidName)), "reject an unsafe display name before opening it");
+        restored.SavePlugin(Id, null, null, false, disk);
+        var removed = disk.Load();
+        check(!removed.Plugins.ContainsKey(Id) && !removed.ExtensionData.ContainsKey(Id) &&
+            removed.Order.All(m => m.Id != Id) && !File.Exists(Copy(next)), "remove installation, trust and module settings");
+        var card = CardFile.Read(Path.GetFullPath("Examples/SharedCards/WorldClock.notchmodule"));
+        restored.Install(restored.Preview(card), disk, page: 2);
+        restored.Install(restored.Preview(card with { Version = 2 }), disk, page: 0);
+        check(disk.Load().Order.Single(p => p.Id == card.ModuleId).Page == 2,
+            "shared card first install chooses page, updates retain page");
+        if (!OperatingSystem.IsWindows())
+        {
+            var folderName = Path.Combine(folder, "Plugins");
+            Directory.Delete(folderName);
+            var target = Directory.CreateDirectory(Path.Combine(folder, "other"));
+            Directory.CreateSymbolicLink(folderName, target.FullName);
+            failed = false;
+            try { restored.SavePlugin(Id, first, snapshot, true, disk); }
+            catch (IOException) { failed = true; }
+            check(failed && !target.EnumerateFileSystemInfos().Any() && restored.Find(Id) == null,
+                "a linked plugin directory cannot redirect an install");
+            Directory.Delete(folderName);
+        }
+    }
+}

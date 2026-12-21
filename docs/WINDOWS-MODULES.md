@@ -1,6 +1,6 @@
 # 在 Windows 上开发模块
 
-[首页](../README.md) · [安装共享卡片](INSTALL-MODULES.md) · [Swift 模块开发](MODULES.md)
+[首页](../README.md) · [安装别人分享的模块](INSTALL-MODULES.md) · [Swift 模块开发](MODULES.md)
 
 想分享时钟、文字模板和网页入口时，优先制作 [`.notchmodule` 卡片](INSTALL-MODULES.md#自己写一张卡片)。同一个文件可以在 macOS 和 Windows 标准版中预览、安装、升级和导出。
 
@@ -8,27 +8,23 @@
 
 ## 先试一张卡片
 
-在 Windows 11 x64 上准备 [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) 和 PowerShell。从仓库根目录运行以下命令。首次构建时，.NET 会下载所需的运行时包。
+在 Windows 11 x64 上准备 [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) 和 PowerShell。下载[独立模块开发包](NATIVE-MODULES.md)，在解压后的 `Windows` 目录打开 PowerShell。
 
 ```powershell
-.\windows\Build-Personal.ps1 -Example
+.\Build-Plugin.ps1 -Source .\Examples\Counter\Counter.cs -Author NotchBase -Version 1.0.0 -Output .\Counter.notchplugin
 ```
 
-看到 `Personal build` 和程序路径后，保存正在编辑的内容，从托盘退出已运行的 NotchBase，然后启动刚才生成的程序。
-
-```powershell
-.\build\windows\personal\NotchBase.exe
-```
+双击 `Counter.notchplugin`，核对内容，勾选信任来源并确认安装。
 
 1. 在「模块与页面」找到「随手计数」，确认开关已启用。把它移到常用页面。
 2. 在卡片上点两次加号，数字变成「2 / 8 次」。打开模块设置，选择目标 12 次，再次展开面板检查「2 / 12 次」。
-3. 翻页、停用再启用，或退出个人版后重新打开。结果仍为「2 / 12 次」。点「清零」即可重新开始。
+3. 翻页、停用再启用，或退出应用后重新打开。结果仍为「2 / 12 次」。点「清零」即可重新开始。
 
-[完整示例源码](../windows/Examples/Counter/Counter.cs)包含按钮、进度条、设置和本地保存。`-Example` 只编译这份示例。个人模块与宿主在同一进程运行，拥有相同的文件和系统访问权限，加入模块前请先检查源码。
+[完整示例源码](../windows/Examples/Counter/Counter.cs)包含按钮、进度条、设置和本地保存。原生模块与宿主在同一进程运行，拥有相同的文件和系统访问权限，加入模块前请先检查源码。
 
 ## 编写自己的模块
 
-在仓库根目录创建 `LocalModules\Windows\Greeting\Greeting.cs`，保存以下代码。
+在开发包的 `Windows` 目录创建 `Greeting.cs`，保存以下代码。
 
 ```csharp
 using System.Windows;
@@ -49,7 +45,17 @@ public sealed class Greeting : INotchModule
 }
 ```
 
-从托盘退出正在运行的个人版。在仓库根目录打开 PowerShell，运行以下命令。构建成功后会启动新版。
+将下面的作者名换成你的署名，执行命令后双击生成的 `Greeting.notchplugin`。
+
+```powershell
+.\Build-Plugin.ps1 -Source .\Greeting.cs -Author 'Example' -Version 1.0.0
+```
+
+更新时改用更高版本，预览中确认新旧版本。单个模块有多份源码时，可在自己的工程里引用 `SDK/NotchBase.SDK.csproj`，编译后将 `-Source` 指向模块的 DLL。
+
+### 随个人版编译的可选流程
+
+需要将多张卡片随应用一起维护时，把示例放入仓库的 `LocalModules\Windows\Greeting\Greeting.cs`。从托盘退出正在运行的应用，在仓库根目录打开 PowerShell。
 
 ```powershell
 .\windows\Build-Personal.ps1
@@ -62,11 +68,11 @@ if ($?) { .\build\windows\personal\NotchBase.exe }
 - 用 `public` 具体类实现 `INotchModule`，提供公开无参构造函数，添加 `[NotchModule]`。
 - 标识符遵循[共享卡片的标识规则](INSTALL-MODULES.md#自己写一张卡片)。总长最多 80 字节，每段最多 63 字节，均以小写字母开头。例如将 `org.example.2card` 写成 `org.example.card2`。首段 `shared` 保留给共享卡片。同一标识出现多次时，宿主按类型全名排序，保留第一项并提示。
 - 标题、说明和图标由宿主绘制。图标可以使用 Segoe Fluent Icons 的字符，例如 `Icon = "\uE8EF"`。卡片主体约 350 个设备无关像素宽，背景为深色。为纯图标按钮设置可访问名称，内容随可用宽度排列。
-- `LocalModules` 已列入仓库忽略规则。个人版将源码编译成 `NotchBase.Personal.dll` 并随宿主输出。标准版只展示随附模块和已安装的共享卡片。
+- `LocalModules` 已列入仓库忽略规则。个人版将源码编译成 `NotchBase.Personal.dll` 并随宿主输出。标准版和个人版均可导入共享卡片与原生模块。
 
 ## 生命周期与设置
 
-用户可以把已启用的个人模块放在[常驻灵动岛](WINDOWS.md#自定义常驻灵动岛)。收起时，宿主用 `NotchModule` 中的标题和图标显示入口。点击入口会展开对应页面，宿主在显示卡片时调用 `CreateView`。
+用户可以把已启用的原生模块放在[常驻灵动岛](WINDOWS.md#自定义常驻灵动岛)。收起时，宿主用 `NotchModule` 中的标题和图标显示入口。点击入口会展开对应页面，宿主在显示卡片时调用 `CreateView`。
 
 [SDK 接口](../windows/SDK/Module.cs)由宿主在 UI 线程调用。构造函数仅初始化状态，后台任务从激活时开始。需要持续刷新的内容，可使用 WPF 视图的 `Loaded` 和 `Unloaded` 控制订阅。
 
@@ -74,7 +80,7 @@ if ($?) { .\build\windows\personal\NotchBase.exe }
 | --- | --- | --- |
 | 启用或从移除列表恢复 | `Activate(context)` | 恢复状态，按需订阅事件。 |
 | 显示卡片、切页或更新布局 | `CreateView(context)` | 每次返回一个新的 WPF 元素。跨页状态保存在模块对象中。 |
-| 打开独立设置 | `IConfigurableModule.CreateSettingsView(context)` | 返回浅色设置内容，修改时即时保存。停用期间宿主可单独构造设置对象。 |
+| 打开独立设置 | `IConfigurableModule.CreateSettingsView(context)` | 返回浅色设置内容，修改时即时保存。文件导入的模块启用后可打开设置。 |
 | 停用、移除或退出 | `Deactivate()` | 取消后台任务、停止计时器、解除事件绑定。 |
 
 使用 `context.Read("goal")` 读取当前模块的值。键缺失时返回 `null`。`context.Write("goal", "12")` 成功时返回 `true`，传入 `null` 可删除该键。若写入失败，请把下拉框恢复到上次保存的值，方便直接重试。可用 `context.Notify("目标达成")` 提供简短反馈，计数器在向上达到目标时提醒一次。
@@ -89,6 +95,6 @@ if ($?) { .\build\windows\personal\NotchBase.exe }
 dotnet run --project windows/SdkChecks -c Release
 ```
 
-[SDK 检查](../windows/SdkChecks/Program.cs)在独立程序集里编译示例，用临时设置验证开关、重启恢复、设置窗口和异常处理。提交改动前，再用个人版试一次实际的翻页、开合和停用。
+[SDK 检查](../windows/SdkChecks/Program.cs)在独立程序集里编译示例，用临时设置验证开关、重启恢复、设置窗口和异常处理。提交改动前，再用标准版安装生成的文件，试一次实际的翻页、开合和停用。
 
-分享原生模块时，附上源文件、适用的 NotchBase 版本、权限与数据保存说明，以及一步可验证的试用操作。macOS 原生模块使用 [Swift SDK](MODULES.md)，两端通用的时钟、文字和链接可另附一份共享卡片。
+分享原生模块时，附上 `.notchplugin` 文件、SHA-256、适用的 NotchBase 版本、权限与数据保存说明，以及一步可验证的试用操作。macOS 原生模块使用 [Swift SDK](MODULES.md)，两端通用的时钟、文字和链接可另附一份共享卡片。

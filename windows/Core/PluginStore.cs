@@ -1,0 +1,171 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace NotchBase.Core;
+
+// The approval belongs to the exact package, including its manifest. A disabled
+// update keeps one previously approved version until the first successful start.
+public sealed record PluginReceipt(PluginIdentity Info, string FileName, string Proof, PluginReceipt? Previous = null)
+{
+    [JsonIgnore] public ModuleInfo Descriptor =>
+        new(Info.Id, Info.Title, Info.Summary.Length == 0 ? $"{Info.Author}  ·  v{Info.Version}" : Info.Summary, "\uE74C");
+
+    internal bool Valid(string id) => Info != null && Info.Id == id && PluginFile.Valid(Info) &&
+        PluginFile.ValidName(FileName) && (Previous == null || Previous.Previous == null && Previous.Valid(id) &&
+            Previous.Info.PackageHash != Info.PackageHash);
+}
+
+// Corruption in one approval must not reset the timer, placement or other modules.
+internal sealed class PluginReceipts : JsonConverter<Dictionary<string, PluginReceipt>>
+{
+    public override Dictionary<string, PluginReceipt> Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options)
+    {
+        var receipts = new Dictionary<string, PluginReceipt>();
+        if (reader.TokenType != JsonTokenType.StartObject) { reader.Skip(); return receipts; }
+        while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
+        {
+            string id = reader.GetString()!;
+            if (!reader.Read()) throw new JsonException();
+            if (receipts.Count >= Workspace.MaxPlugins || !CardFile.ValidId(id)) { reader.Skip(); continue; }
+            using var doc = JsonDocument.ParseValue(ref reader);
+            try
+            {
+                if (doc.RootElement.Deserialize<PluginReceipt>(options) is { } receipt)
+                    receipts.TryAdd(id, receipt);
+            }
+            catch (JsonException) { /* Skip this unreadable record. */ }
+        }
+        return receipts;
+    }
+
+    public override void Write(Utf8JsonWriter writer, Dictionary<string, PluginReceipt> value, JsonSerializerOptions options) =>
+        JsonSerializer.Serialize(writer, value, options);
+}
+
+public sealed partial class Workspace
+{
+    public const int MaxPlugins = 12;
+
+    // The caller prepares the new instance before committing. The old module
+    // stays live until both its replacement and the profile have been saved.
+    public bool SavePlugin(string id, PluginReceipt? next, PluginFile? package, bool enabled, StateStore store,
+        int page = 0, Dictionary<string, string>? stagedData = null)
+    {
+        var previous = Settings.Plugins.GetValueOrDefault(id);
+        var data = Settings.ExtensionData.GetValueOrDefault(id);
+        var slot = Settings.Order.Find(m => m.Id == id);
+        if (previous == null && (next == null || package == null || slot is { Imported: false } ||
+                catalog.ContainsKey(id) || Settings.Plugins.Count >= MaxPlugins) || next != null && !next.Valid(id) ||
+                package != null && package.Info != next?.Info)
+            throw new InvalidDataException("模块列表已更改，请重新预览。");
+        bool cleaned = true;
+        try
+        {
+            PersistChange(id, store, () =>
+            {
+                if (next == null)
+                {
+                    Settings.Order.RemoveAll(item => item.Id == id);
+                    Settings.ExtensionData.Remove(id);
+                    Settings.Plugins.Remove(id);
+                    catalog.Remove(id);
+                    return;
+                }
+
+                Settings.Plugins[id] = next;
+                catalog[id] = next.Descriptor;
+                if (slot == null)
+                {
+                    Settings.Order.Add(new Placement { Id = id, Imported = true, Page = Math.Clamp(page, 0, Settings.Pages - 1) });
+                }
+                SetEnabled(id, enabled);
+                if (stagedData?.Count == 0) Settings.ExtensionData.Remove(id);
+                else if (stagedData != null) Settings.ExtensionData[id] = stagedData;
+            }, () => cleaned = store.SavePlugin(Settings, package, previous));
+        }
+        catch
+        {
+            if (previous == null) Settings.Plugins.Remove(id);
+            else Settings.Plugins[id] = previous;
+            if (data == null) Settings.ExtensionData.Remove(id);
+            else Settings.ExtensionData[id] = data;
+            throw;
+        }
+        return cleaned;
+    }
+}
+
+public sealed partial class StateStore
+{
+    private string PluginDirectory => Path.Combine(DirectoryPath, "Plugins");
+
+    private string PluginPath(string hash)
+    {
+        if (!PluginFile.IsHash(hash)) throw new InvalidDataException("请重新导入模块。");
+        return Path.Combine(PluginDirectory, hash + ".notchplugin");
+    }
+
+    public PluginFile ReadPlugin(PluginIdentity installed)
+    {
+        var package = PluginFile.Read(PluginPath(installed.PackageHash), installed.PackageHash);
+        if (package.Info != installed) throw new InvalidDataException("模块信息发生变化，请重新导入。");
+        return package;
+    }
+
+    internal bool SavePlugin(Preferences settings, PluginFile? package, PluginReceipt? previous)
+    {
+        bool cleaned = true;
+        Update(() =>
+        {
+            CheckRevision(settings.Revision);
+            bool added = package != null && StoreCopy(package);
+            try { SaveSettings(settings); }
+            catch
+            {
+                if (added) DeleteCopy(package!.Info.PackageHash);
+                throw;
+            }
+            // Once settings are committed a stale copy can never authorize execution.
+            for (var old = previous; old != null; old = old.Previous)
+            {
+                var hash = old.Info.PackageHash;
+                if (!settings.Plugins.Values.Any(p => p.Info.PackageHash == hash || p.Previous?.Info.PackageHash == hash))
+                    cleaned &= DeleteCopy(hash);
+            }
+        });
+        return cleaned;
+    }
+
+    private bool StoreCopy(PluginFile package)
+    {
+        Directory.CreateDirectory(PluginDirectory);
+        var target = PluginPath(package.Info.PackageHash);
+        if (IsLink(PluginDirectory) || IsLink(target)) throw new IOException("请检查模块目录的链接。");
+        bool added = !File.Exists(target);
+        var temp = Path.Combine(PluginDirectory, $".{Guid.NewGuid():N}.tmp");
+        try
+        {
+            using (var file = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                package.CopyTo(file);
+                file.Flush(true);
+            }
+            File.Move(temp, target, true);
+            return added;
+        }
+        finally { if (File.Exists(temp)) File.Delete(temp); }
+    }
+
+    private bool DeleteCopy(string hash)
+    {
+        try
+        {
+            string file = PluginPath(hash);
+            if (!Directory.Exists(PluginDirectory)) return true;
+            if (IsLink(PluginDirectory) || IsLink(file)) return false;
+            File.Delete(file);
+            return true;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return false; }
+    }
+}

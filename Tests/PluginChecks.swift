@@ -1,0 +1,195 @@
+import CryptoKit
+import SwiftUI
+
+@MainActor
+private final class ExamplePlugin: HostedModule {
+    let id: String
+    let icon = "plus.circle"
+    let title = "随手计数"
+    var active = false
+    var visible = false
+    weak var host: (any ModuleHost)?
+    init(_ id: String) { self.id = id }
+    func makeExpandedView() -> AnyView { AnyView(Text("计数")) }
+    func connect(to host: any ModuleHost) { self.host = host }
+    func activationDidChange(isActive: Bool) { active = isActive }
+    func panelVisibilityDidChange(isVisible: Bool) { visible = isVisible }
+}
+
+@MainActor
+private final class Editor: ModuleEditorPresenting {
+    func open(owner: String, title: String, content: AnyView) -> Bool { false }
+    func close(owner: String) {}
+}
+
+@main @MainActor
+enum PluginChecks {
+    static func main() async throws {
+        let token = "dev.notchbase.plugin-checks." + UUID().uuidString
+        let defaults = UserDefaults(suiteName: token)!
+        let root = FileManager.default.temporaryDirectory.appending(path: token, directoryHint: .isDirectory)
+        defer {
+            defaults.removePersistentDomain(forName: token)
+            try? FileManager.default.removeItem(at: root)
+        }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let folder = root.appending(path: "Plugins")
+        let path = root.appending(path: "随手计数.notchplugin")
+        let id = "org.example.counter"
+        func sample(_ version: String = "1.0.0", _ fields: [String:Any] = [:]) throws -> Data {
+            let bytes = Data(version.utf8)
+            let body: [String:Any] = [
+                "format": 1, "platform": "macos-arm64", "id": id, "title": "随手计数",
+                "author": "NotchBase", "summary": "测试", "version": version,
+                "payload": bytes.base64EncodedString(),
+                "sha256": SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+            ]
+            return try JSONSerialization.data(withJSONObject: body.merging(fields) { _,new in new }, options: [.sortedKeys])
+        }
+        let original = try sample()
+        func invalid(_ data: Data) {
+            precondition((try? PluginPackage.parse(data)) == nil)
+        }
+        for (key, value): (String, Any) in [
+            ("platform","windows-x64"), ("version","01.0.0"), ("version","2.0"), ("version","2.2.65536"),
+            ("author"," A"), ("author","\u{202e}"), ("title",String(repeating:"a",count:41)),
+            ("summary","\n"), ("id","shared.bad"), ("id","../hello"), ("id","test.host-"),
+            ("payload","AA=="), ("payload","@@"), ("sha256","bad"), ("script", "ls"), ("format",true)
+        ] { invalid(try sample("1.0.0", [key:value])) }
+        let source = String(decoding: original, as: UTF8.self)
+        for extra in ["\"format\":1,", "\"payload\":\"YQ==\",", "\"x\":null,"] {
+            invalid(Data(("{" + extra + String(source.dropFirst())).utf8))
+        }
+        invalid(Data(source.replacingOccurrences(of: "\"format\":1", with: "\"format\":1.0").utf8))
+        invalid(Data((source.dropLast() + ",}").utf8))
+        invalid(Data(count: 12*1024*1024+1))
+        try original.write(to: path)
+        let shortcut = root.appending(path: "link.notchplugin")
+        try FileManager.default.createSymbolicLink(at: shortcut, withDestinationURL: path)
+        precondition((try? PluginPackage.read(shortcut)) == nil)
+        precondition((try? PluginPackage.read(URL(string:"https://example.org/card.notchplugin")!)) == nil)
+        precondition((try? SharedCard.parse(original)) == nil)
+
+        var requests = [String]()
+        var verified = [String]()
+        let backend = PluginStore.Backend(verify: { url in
+            let value = try String(contentsOf: url, encoding: .utf8)
+            if value == "8.0.0" { throw CocoaError(.fileReadCorruptFile) }
+            verified.append(value)
+        }, load: { url in
+            let value = try String(contentsOf: url, encoding: .utf8)
+            // The production loader verifies the signature before it executes the entry point.
+            if value == "8.0.0" { throw CocoaError(.fileReadCorruptFile) }
+            requests.append(value)
+            return ExamplePlugin(value == "9.0.0" ? "org.example.other" : id)
+        })
+        func make(_ registry: ModuleRegistry, safe: Bool = false) -> ModuleLibrary {
+            ModuleLibrary(registry: registry, defaults: defaults, pluginDirectory: folder, safeMode: safe, backend: backend)
+        }
+        func inspect(_ library: ModuleLibrary, _ data: Data) async throws {
+            try data.write(to: path)
+            precondition(library.open([path]))
+            let deadline = ContinuousClock.now + .seconds(5)
+            while library.reading && .now < deadline { try await Task.sleep(for: .milliseconds(5)) }
+            precondition(!library.reading)
+        }
+        let layout = PageLayout(defaults: defaults)
+        layout.setPageCount(3)
+        let first = ModuleRegistry(defaults: defaults)
+        first.register(ExamplePlugin("org.example.preinstalled"))
+        let runtime = ModuleRuntime(registry: first, editor: Editor()) { _,_,_ in true }
+        runtime.connect()
+        let library = make(first)
+        try await inspect(library, try sample("1.0.0",["id":"org.example.preinstalled"]))
+        precondition(library.error != nil && library.pluginReview == nil)
+        try await inspect(library, original)
+        let cancelled = library.pluginReview!
+        precondition(verified.isEmpty && requests.isEmpty && first.modules.count == 1)
+        precondition(!cancelled.trusted && !library.confirm(cancelled))
+        library.pluginReview = nil
+        try await inspect(library, original)
+        cancelled.trusted = true
+        precondition(!library.confirm(cancelled))
+        precondition(requests.isEmpty && verified.isEmpty)
+        let accepted = library.pluginReview!
+        try sample("2.0.0").write(to: path)
+        precondition(!accepted.trusted)
+        accepted.trusted = true
+        precondition(library.confirm(accepted))
+        precondition(requests == ["1.0.0"] && !library.confirm(accepted))
+        let installed = first.modules.last as! ExamplePlugin
+        precondition(installed.id == id && first.isEnabled(installed) && installed.active)
+        layout.setPageIndex(2, forModuleID: id)
+        first.present([id])
+        precondition(installed.visible && installed.host != nil)
+        let oldHost = installed.host!
+        for data in [try sample("0.9.0"), try sample("1.0.0",["summary":"不同内容"]), try sample("2.0.0",["author":"其他人"])] {
+            try await inspect(library, data)
+            precondition(library.error != nil && library.pluginReview == nil)
+        }
+        try await inspect(library, original)
+        precondition(library.pluginReview?.installed == true)
+        library.pluginReview = nil
+        for version in ["8.0.0", "9.0.0"] {
+            try await inspect(library, try sample(version))
+            library.pluginReview!.trusted = true
+            precondition(!library.confirm(library.pluginReview!))
+            precondition(first.isEnabled(installed) && installed.visible && library.error != nil)
+        }
+        try await inspect(library, try sample("1.1.0"))
+        library.pluginReview!.trusted = true
+        precondition(library.confirm(library.pluginReview!))
+        let updated = first.modules.last as! ExamplePlugin
+        precondition(updated !== installed && updated.visible && updated.active && updated.host != nil)
+        precondition(!oldHost.reveal(for: .seconds(1)) && !installed.active && !installed.visible)
+        precondition(layout.pageIndex(forModuleID: id) == 2)
+        first.setEnabled(false, for: updated)
+        first.shutdown()
+        let count = requests.count
+        let fresh = ModuleRegistry(defaults: defaults)
+        let reloaded = make(fresh)
+        reloaded.restore()
+        let hidden = fresh.modules[0]
+        precondition(!fresh.isEnabled(hidden) && requests.count == count)
+        try await inspect(reloaded, try sample("1.2.0"))
+        reloaded.pluginReview!.trusted = true
+        precondition(reloaded.confirm(reloaded.pluginReview!))
+        precondition(requests.count == count && !fresh.isEnabled(fresh.modules[0]))
+        reloaded.enablePlugin(fresh.modules[0])
+        precondition(requests.last == "1.2.0" && fresh.isEnabled(fresh.modules[0]))
+        fresh.shutdown()
+
+        let beforeSafeMode = requests.count
+        let recovery = ModuleRegistry(defaults: defaults)
+        let safe = make(recovery, safe: true)
+        safe.restore()
+        precondition(recovery.enabledModules.isEmpty && requests.count == beforeSafeMode)
+        safe.enablePlugin(recovery.modules[0])
+        precondition(requests.count == beforeSafeMode)
+        recovery.shutdown()
+
+        let normal = ModuleRegistry(defaults: defaults)
+        let reopened = make(normal)
+        reopened.restore()
+        precondition(requests.count == beforeSafeMode + 1 && normal.enabledModules.count == 1)
+        normal.shutdown()
+        let record = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+            .first { $0.pathExtension == "notchplugin" }!
+        try sample("5.0.0").write(to: record)
+        let damaged = ModuleRegistry(defaults: defaults)
+        let repair = make(damaged)
+        repair.restore()
+        precondition(requests.count == beforeSafeMode + 1 && damaged.enabledModules.isEmpty)
+        try await inspect(repair, try sample("1.2.0"))
+        repair.pluginReview!.trusted = true
+        precondition(repair.confirm(repair.pluginReview!))
+        precondition(damaged.enabledModules.count == 1)
+        repair.removePlugin(damaged.modules[0], from: layout)
+        precondition(damaged.modules.isEmpty && layout.pageIndex(forModuleID: id) == 0)
+        precondition(FileManager.default.fileExists(atPath: path.path))
+        let empty = ModuleRegistry(defaults: defaults)
+        make(empty).restore()
+        precondition(empty.modules.isEmpty)
+        print("原生模块通过 · 文件校验、预览不执行、同意快照、更新回滚、停用、安全模式、重启、篡改与移除")
+    }
+}

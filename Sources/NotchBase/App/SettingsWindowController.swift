@@ -10,7 +10,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     init(
         settings: AppSettings,
         registry: ModuleRegistry,
-        sharedCards: SharedCardLibrary,
+        library: ModuleLibrary,
         pageLayout: PageLayout,
         session: PanelSession,
         launchAtLogin: LaunchAtLogin,
@@ -22,7 +22,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         self.rootView = SettingsView(
             settings: settings,
             registry: registry,
-            sharedCards: sharedCards,
+            library: library,
             pageLayout: pageLayout,
             session: session,
             launchAtLogin: launchAtLogin,

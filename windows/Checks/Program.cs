@@ -95,6 +95,7 @@ finally { Directory.Delete(sandbox, true); }
 RecoveryChecks.Run(Check, clock);
 SharedCardChecks.Run(Check);
 FileSelectionChecks.Run(Check);
+PluginChecks.Run(Check);
 long now = 0;
 var focus = new Countdown(new Preferences(), () => now);
 focus.Select(true);

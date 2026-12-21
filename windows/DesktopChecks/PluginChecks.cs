@@ -1,0 +1,162 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Threading;
+using NotchBase.Core;
+using static NotchBase.Desktop.Program;
+
+namespace NotchBase.Desktop;
+
+/// Exercise the standard desktop app with packages built separately against the public SDK.
+internal static class PluginChecks
+{
+    private const string Counter = "org.example.counter";
+
+    internal static void Run(string folder)
+    {
+        var first = Path.GetFullPath("build/windows/plugins/Counter-v1.notchplugin");
+        var next = Path.GetFullPath("build/windows/plugins/Counter-v2.notchplugin");
+        string hash = Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(first)));
+        var disk = new StateStore(folder);
+        using (var app = new DesktopHost(disk, testing: true))
+        {
+            app.Options.ReduceMotion = true;
+            app.Start(false);
+            app.Panel.Session.Resize(2);
+            Require(app.Commit(), "two destination pages");
+            app.OpenSettings();
+            Pump();
+            Review(() => app.ImportModule(first), window =>
+            {
+                var cancel = Control<Button>(window, "DismissPlugin")!;
+                Require(cancel.IsCancel && cancel.IsDefault && !window.Trusted, "native package defaults to cancel");
+                Require(!Control<Button>(window, "ConfirmPlugin")!.IsEnabled, "consent gates installation");
+                Snapshot((FrameworkElement)window.Content, "plugin-preview.png");
+                Control<Expander>(window, "PluginHashes")!.IsExpanded = true;
+                window.UpdateLayout();
+                var fingerprint = Control<TextBox>(window, "PackageHash");
+                Require(fingerprint is { IsReadOnly: true } && fingerprint.Text == hash, "complete package hash available");
+                Click(cancel);
+            });
+            Require(!app.IsPlugin(Counter) && app.Workspace.Find(Counter) == null &&
+                !File.Exists(Path.Combine(folder, "Plugins", hash + ".notchplugin")), "cancel leaves package uninstalled");
+            app.TogglePreview(0);
+            app.PreviewChanged();
+            Review(() => app.ImportModule(first), window =>
+            {
+                var page = Control<ComboBox>(window, "ImportPage")!;
+                Require(page.SelectedIndex == 0 && page.Items.Count == 2, "initial page picker");
+                page.SelectedIndex = 1;
+                Approve(window, "信任并安装");
+            });
+            Require(app.Workspace.Find(Counter) is { Active: true, Page: 1 } && app.HasCustomSettings(Counter),
+                "approved module starts on selected page");
+            var settings = app.VisibleSettings!;
+            Snapshot((FrameworkElement)settings.Content, "plugin-installed.png");
+            Click(Control<Button>(settings, "ViewImportedModule")!);
+            Pump();
+            Require(app.Panel.Session is { Expanded: true, Page: 1, PreviewPage: null, Pinned: false } &&
+                AutomationProperties.GetName(Control<Button>(settings, "PreviewPanel")!) == "预览面板",
+                "success action ends previous preview and opens imported module");
+            Increment(app, "1");
+            app.Panel.Collapse();
+            Require(app.ChangeModule(Counter, false) && !app.HasCustomSettings(Counter), "disable removes active settings");
+            Review(() => app.ImportModule(next), window =>
+            {
+                Require(Control<ComboBox>(window, "ImportPage") == null, "updates keep placement");
+                Snapshot((FrameworkElement)window.Content, "plugin-update.png");
+                Approve(window, "信任并更新");
+            });
+            Require(app.Workspace.Find(Counter) is { Active: false, Page: 1 } &&
+                app.Extensions.InstalledPlugin(Counter) is { Version: "1.1.0", FileName: "Counter-v2.notchplugin" } &&
+                !app.HasCustomSettings(Counter), "disabled update keeps switch, page and source");
+            Review(() => app.InspectPlugin(Counter), ReadOnly);
+            Review(() => app.ImportModule(next), ReadOnly);
+            Require(app.ChangeModule(Counter, true) && app.HasCustomSettings(Counter), "re-enable updated module");
+            settings.Close();
+        }
+        using (var reopened = new DesktopHost(new StateStore(folder), testing: true))
+        {
+            reopened.Start(false);
+            reopened.RevealModule(Counter);
+            Pump();
+            Require(reopened.Panel.Session.Page == 1 && reopened.HasCustomSettings(Counter), "approved plugin restored");
+            Increment(reopened, "2");
+        }
+        using (var safe = new DesktopHost(new StateStore(folder), testing: true, safeMode: true))
+        {
+            safe.Start(false);
+            safe.Panel.Open(1);
+            Pump();
+            Require(safe.IsPlugin(Counter) && !safe.HasCustomSettings(Counter) &&
+                OverlayChecks.FindButton(safe.Panel.Surface, "加一次") == null, "safe mode skips native code");
+            safe.OpenSettings();
+            Pump();
+            Require(safe.ChangeModule(Counter, false), "safe mode allows disable");
+            safe.Extensions.Change(safe.Workspace, Counter, null);
+            Require(!safe.IsPlugin(Counter) && safe.Workspace.Find(Counter) == null &&
+                !safe.Options.ExtensionData.ContainsKey(Counter), "remove installed module and its settings");
+            safe.VisibleSettings?.Close();
+        }
+        var plugins = Path.Combine(folder, "Plugins");
+        Require(new StateStore(folder).Load().Plugins.Count == 0 &&
+            (!Directory.Exists(plugins) || !Directory.EnumerateFiles(plugins, "*.notchplugin").Any()) &&
+            File.Exists(first) && File.Exists(next), "uninstall retains original files only");
+        Console.WriteLine("PASS WPF module consent, page, update, restore, safe mode and removal");
+    }
+
+    private static void Increment(DesktopHost app, string count)
+    {
+        Click(OverlayChecks.FindButton(app.Panel.Surface, "加一次")!);
+        Require(app.Options.ExtensionData[Counter]["count"] == count, "SDK interaction " + count);
+    }
+
+    private static void ReadOnly(PluginReviewWindow window)
+    {
+        Require(Control<CheckBox>(window, "TrustPlugin") == null && Control<Button>(window, "ConfirmPlugin") == null,
+            "installed package is informational");
+        Click(Control<Button>(window, "DismissPlugin")!);
+    }
+
+    private static void Approve(PluginReviewWindow window, string action)
+    {
+        var confirm = Control<Button>(window, "ConfirmPlugin")!;
+        var trust = Control<CheckBox>(window, "TrustPlugin")!;
+        Require(!confirm.IsEnabled && !confirm.IsDefault && Equals(confirm.Content, action), action);
+        trust.IsChecked = true;
+        Require(confirm.IsEnabled && window.Trusted, "explicit consent enables action");
+        trust.IsChecked = false;
+        Require(!confirm.IsEnabled && !window.Trusted, "withdraw consent");
+        trust.IsChecked = true;
+        Click(confirm);
+    }
+
+    private static void Review(Action open, Action<PluginReviewWindow> inspect)
+    {
+        Exception? error = null;
+        bool visited = false;
+        Dispatcher.CurrentDispatcher.InvokeAsync(() =>
+        {
+            var window = Application.Current.Windows.OfType<PluginReviewWindow>().FirstOrDefault(w => w.IsVisible);
+            if (window == null) return;
+            try
+            {
+                visited = true;
+                window.UpdateLayout();
+                inspect(window);
+            }
+            catch (Exception e) { error = e; }
+            finally { if (window.IsVisible) window.Close(); }
+        }, DispatcherPriority.Background);
+        open();
+        if (error != null) throw new InvalidOperationException("Plugin review check failed", error);
+        Require(visited, "plugin review opened");
+        Pump();
+    }
+
+    private static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+}

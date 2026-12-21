@@ -35,12 +35,12 @@ internal static class CardChecks
                 ]
             };
             File.WriteAllBytes(source, CardFile.Encode(update));
+            workspace.Resize(2);
             Check(Review(original, "安装并启用"), "approve initial card");
-            workspace.Install(original);
+            workspace.Install(original, disk, 1);
             var id = original.Card.ModuleId;
             Check(workspace.Cards[id].Title == "世界时钟" && workspace.Active(id), "original snapshot");
-            workspace.Resize(2);
-            workspace.Assign(id, 1);
+            Check(workspace.Find(id)?.Page == 1, "initial card placed on chosen page");
             workspace.SetEnabled(id, false);
             var upgrade = workspace.Preview(CardFile.Read(source));
             Check(Review(upgrade, "确认更新", requireScroll: true), "approve update");
@@ -63,7 +63,7 @@ internal static class CardChecks
     private static bool Review(Workspace.Review review, string? action,
         Action<FrameworkElement, string>? snapshot = null, bool requireScroll = false)
     {
-        var window = new CardReviewWindow(review);
+        var window = new CardReviewWindow(review, pages: 2);
         Exception? error = null;
         bool visited = false;
         window.Dispatcher.InvokeAsync(() =>
@@ -72,6 +72,14 @@ internal static class CardChecks
             {
                 window.UpdateLayout();
                 var body = (FrameworkElement)window.Content;
+                var page = Program.Control<ComboBox>(window, "ImportPage");
+                if (review.Previous == null)
+                {
+                    Check(page?.Items.Count == 2, "initial card has page picker");
+                    page!.SelectedIndex = 1;
+                    Check(window.Page == 1, "selected page");
+                }
+                else Check(page == null, "card update keeps page");
                 var labels = Labels(body).ToList();
                 Check(labels.Contains(review.Card.Title) && labels.Any(s => s.Contains(review.Card.Author)),
                     "title and author");

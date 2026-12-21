@@ -10,19 +10,25 @@
 
 | 任务 | 验证内容 | 交付或复核 |
 | --- | --- | --- |
-| `macos` | Swift 规则、六模块组合、SDK、标准应用归档、真实窗口与隔离粘贴板 | `NotchBase-macOS` 内的 ZIP 和校验文件 |
-| `windows` | C# 规则、SDK、WPF 桌面截图、标准安装、启动转交、覆盖升级、启动项、卸载、常驻交互、拖入共享卡片与个人模块示例 | `NotchBase-Windows` 内的安装包和校验文件。`desktop-checks` 保存测试截图与导出的样例。 |
+| `macos` | Swift 规则、六模块组合、SDK 独立打包、原生模块安装与跨进程恢复、标准应用归档、真实窗口与隔离粘贴板 | `NotchBase-macOS` 与 `NotchBase-ModuleKit` 内的 ZIP 和校验文件 |
+| `windows` | C# 规则、SDK、WPF 桌面截图、标准安装、启动转交、覆盖升级、启动项、卸载、常驻交互、拖入共享卡片和原生模块、个人模块示例 | `NotchBase-Windows` 内的安装包和校验文件。`desktop-checks` 保存测试截图与导出的样例。 |
 | `interop` | 用 macOS 的读取器打开 Windows 安装、更新后导出的文件，再导出并读回。反方向由 Swift 核对[实际导出样例](../Tests/Contracts/MacExport.notchmodule)的字节，Windows 解析这份样例并逐项比对。 | 时钟、含换行和特殊字符的文字、HTTPS 链接及身份字段一致。 |
 
 手动运行工作流、推送发布分支或版本标签时，下载 Windows 正式版 2.0.0 和 2.0.1，核对各自的 SHA-256 后分别安装并覆盖升级。测试使用合成数据，比对原件、旧暂存列表和自定义布局。普通拉取请求覆盖新装、同版本覆盖和卸载。
 
-在 [Windows 输入检查](../windows/InputChecks/Program.cs) 中核对鼠标移窗、收起重开、全屏恢复、短按常驻倒计时，以及把长路径的共享卡片拖进设置。若进程返回 `77`，表示运行器缺少交互桌面。工作流会记录跳过的检查，请在可交互的桌面补测。发布时只取同一个标签提交的两套标准包，个人版示例与桌面检查文件留在测试区。
+在 [Windows 输入检查](../windows/InputChecks/Program.cs) 中核对鼠标移窗、收起重开、全屏恢复、短按常驻倒计时，以及把长路径的共享卡片和原生模块拖进设置。若进程返回 `77`，表示运行器缺少交互桌面。工作流会记录跳过的检查，请在可交互的桌面补测。发布时只取同一个标签提交的两套标准包与开发包，个人版示例与桌面检查文件留在测试区。
+
+## 模块开发包
+
+`python3 scripts/package_module_kit.py` 按[固定清单](../scripts/package_module_kit.py)生成 `build/release/NotchBase-v<版本>-ModuleKit.zip` 和同名 `.sha256`。清单收录两端 SDK、示例、打包工具及其依赖的源码。两端在独立目录解压后编译示例，核对日志中的 ZIP 摘要。Mac 用解压后的 `macOS` 子目录作为 `./scripts/test_plugin_install.sh` 的参数。Windows 构建两个版本，再运行桌面、装卸和指针测试。
 
 ## Windows 本地构建
 
 在 Windows 11 x64 上准备 .NET 10 SDK、PowerShell 7.2 以上和 Inno Setup 6.3 以上。先退出当前应用。在干净的源码目录中使用 PowerShell。
 
 ```powershell
+.\windows\Build-Plugin.ps1 -Source .\windows\Examples\Counter\Counter.cs -Author NotchBase -Version 1.0.0 -Output build/windows/plugins/Counter-v1.notchplugin
+.\windows\Build-Plugin.ps1 -Source .\windows\Examples\Counter\Counter.cs -Author NotchBase -Version 1.1.0 -Output build/windows/plugins/Counter-v2.notchplugin
 dotnet run --project windows/Checks -c Release
 dotnet run --project windows/SdkChecks -c Release
 dotnet run --project windows/DesktopChecks -c Release
@@ -42,6 +48,7 @@ dotnet publish windows/NotchBase -c Release -r win-x64 --self-contained true -o 
 ./scripts/test.sh
 ./scripts/test_extras.sh
 ./scripts/build_app.sh
+./scripts/test_plugin_install.sh
 ./scripts/test_file_drop.sh
 ./scripts/test_panel.sh
 ./scripts/benchmark.sh
@@ -50,7 +57,8 @@ dotnet publish windows/NotchBase -c Release -r win-x64 --self-contained true -o 
 | 脚本 | 覆盖范围 |
 | --- | --- |
 | `test.sh` | 分页、手势、选屏、模块生命周期、投放、暂存恢复、共享卡片和 Swift 自动注册。日历和常用入口的终端测试使用系统服务替身。 |
-| `test_sdk.sh` | 已包含在 `test.sh` 中。独立编译 SDK、字符统计示例和调用方。 |
+| `test_sdk.sh` | 已包含在 `test.sh` 中。独立编译 SDK、字符统计、随手计数和调用方。 |
+| `test_plugin_install.sh` | 校验标准版导出的 SDK 符号，分进程验证安装、更新、启用、安全模式、移除及重启。 |
 | `test_extras.sh` | 六张随附卡片的组合测试，覆盖注册、移除、重启、重新添加、快捷操作、投放和停用清理。 |
 | `build_app.sh` | 生成标准版 `build/NotchBase.app`。完整 Xcode 优先使用 SwiftPM，命令行工具使用 `swiftc`。用 `NOTCHBASE_BUILD=swiftpm` 或 `NOTCHBASE_BUILD=swiftc` 指定构建方式，实际结果见 `build/build-method`。 |
 | `test_file_drop.sh` | 用独立拖动粘贴板和模拟拖动信息验证窗口层级、延迟松手、移动请求、自投、重复回调、类型变化和文本大小限制。 |
@@ -66,10 +74,10 @@ dotnet publish windows/NotchBase -c Release -r win-x64 --self-contained true -o 
 ```bash
 ./scripts/package_release.sh
 python3 Tests/ReleaseChecks.py
-(cd build/release && shasum -a 256 -c NotchBase-v2.1.0-macOS-arm64-adhoc.zip.sha256)
+(cd build/release && shasum -a 256 -c NotchBase-v2.2.0-macOS-arm64-adhoc.zip.sha256)
 ```
 
-校验命令以 2.1.0 的 Apple Silicon 构建为例，执行时按实际版本与架构替换文件名。脚本检查标准构建的签名、版本、图标、资源、许可和源码摘要，读取应用架构后生成 ZIP 与同名 `.sha256` 文件。
+校验命令以 2.2.0 的 Apple Silicon 构建为例，执行时按实际版本与架构替换文件名。脚本检查标准构建的签名、版本、图标、资源、许可和源码摘要，读取应用架构后生成 ZIP 与同名 `.sha256` 文件。
 
 - **构建输入**　[build_manifest.py](../scripts/build_manifest.py) 汇总宿主和 SDK 源码、根清单、应用元数据、权限、图标及构建脚本，摘要写入 `Contents/Resources/Source.sha256`。改动这些输入后重新构建。
 - **交付文件**　选用 `build/release/` 下的 ZIP 和校验文件。ZIP 包含标准应用、`SharedCards/` 下的三张示例卡片、`LICENSE`、`NOTICE` 和 `THIRD_PARTY_NOTICES.txt`。每次重签或重新封装后都用最终 ZIP 的 SHA-256。
@@ -77,7 +85,7 @@ python3 Tests/ReleaseChecks.py
 
 ## Developer ID 签名与 Apple 公证
 
-本地测试使用临时签名。准备经 Apple 公证的下载包时，先完成离线检查，再配置 Developer ID。`--notarize` 会将标准应用的副本提交给 Apple，GitHub 发布由维护者单独执行。
+本地测试使用临时签名。切换到 Developer ID 前，需在开启强化运行时的分发副本上复测第三方原生模块的加载策略，单独验证签名、公证和模块兼容性。准备经 Apple 公证的下载包时，先完成离线检查，再配置 Developer ID。`--notarize` 会将标准应用的副本提交给 Apple，GitHub 发布由维护者单独执行。
 
 ### 第一次配置
 
@@ -97,7 +105,7 @@ xcrun notarytool store-credentials NotchBase-notary
 ```bash
 ./scripts/check_signing.sh
 ./scripts/package_release.sh --notarize
-(cd build/release && shasum -a 256 -c NotchBase-v2.1.0-macOS-arm64-notarized.zip.sha256)
+(cd build/release && shasum -a 256 -c NotchBase-v2.2.0-macOS-arm64-notarized.zip.sha256)
 ```
 
 1. 脚本核对标准构建并复制到项目内的临时目录。在副本上启用强化运行时，按 [NotchBase.entitlements](../App/NotchBase.entitlements) 声明日历能力，使用时间戳正式签名，再执行 `codesign --verify --deep --strict`。
@@ -149,6 +157,7 @@ xcrun notarytool store-credentials NotchBase-notary
 | 日历日程 | 检查连接前、拒绝和撤销权限时的月历。反复切换有多条日程和空白的相邻日期，检查背景与边框。验证新建、编辑、跨日全天、放弃草稿与确认删除。另查只读、重复、邀请日程和编辑期间的外部变更。 |
 | 专注计时 | 分别设置专注和休息的时分秒，核对暂停、收起后到期及按圆圈箭头恢复上次类型与时长。 |
 | 显示与交互 | 按[显示器清单](DISPLAYS.md)检查混合缩放、唤醒、热插拔和全屏。另测长短页切换、减弱动态效果和键盘操作。 |
+| 原生模块 | 使用开发包打出的计数器，检查取消、勾选信任、选择页面、停用更新、移走原件后重启和移除。 |
 | 共享卡片 | 从访达打开示例，检查预览、取消、导入、更新、导出和移除。核对原文件可以再次导入。 |
 
 发布前确认版本、构建号、更新记录、提交身份、第三方许可和个人源码隔离。对已验证的发布提交打附注标签。发布页注明架构、系统要求、签名、公证、SHA-256、实测范围和待验项。最后从下载地址取回文件，用随附的校验文件复核。

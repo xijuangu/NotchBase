@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
+using System.Runtime.Loader;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -10,7 +12,7 @@ using NotchBase.SDK;
 namespace NotchBase.Desktop;
 
 /// <summary>Owns module lifetimes. A page can freely discard and recreate a module's views.</summary>
-internal sealed class ExtensionCatalog : IDisposable
+internal sealed partial class ExtensionCatalog : IDisposable
 {
     private readonly Preferences settings;
     private readonly Action commit;
@@ -21,12 +23,23 @@ internal sealed class ExtensionCatalog : IDisposable
 
     public IReadOnlyList<ModuleInfo> Descriptors => descriptors;
 
-    public ExtensionCatalog(Preferences settings, Action commit, Action<string> notify)
+    public ExtensionCatalog(Preferences settings, Action commit, Action<string> notify,
+        StateStore? store = null, bool safeMode = false)
     {
         this.settings = settings;
         this.commit = commit;
         this.notify = notify;
+        this.store = store;
+        SafeMode = safeMode;
 #if NOTCHBASE_PERSONAL
+        if (!safeMode) RegisterCompiledModules();
+#endif
+        RegisterPlugins();
+    }
+
+#if NOTCHBASE_PERSONAL
+    private void RegisterCompiledModules()
+    {
         foreach (var type in Personal.CompiledModules.Types)
         {
             var info = type.GetCustomAttribute<NotchModuleAttribute>();
@@ -42,13 +55,13 @@ internal sealed class ExtensionCatalog : IDisposable
             }
             descriptors.Add(new ModuleInfo(info.Id, info.Title, info.Summary, info.Icon));
         }
-#endif
     }
+#endif
 
     public void Sync(Workspace workspace)
     {
-        if (disposed) return;
-        foreach (var (id, entry) in entries)
+        if (disposed || SafeMode) return;
+        foreach (var (id, entry) in entries.ToArray())
         {
             bool active = workspace.Active(id);
             if (entry.Active == active) continue;
@@ -58,6 +71,16 @@ internal sealed class ExtensionCatalog : IDisposable
                 continue;
             }
 
+            if (entry.Plugin != null)
+            {
+                try { StartInstalled(workspace, entry.Plugin, enabling: false); }
+                catch (Exception)
+                {
+                    entry.Active = true; // Retry only when explicitly re-enabled.
+                    notify($"「{entry.Title}」启动失败，请重新启用或导入原模块包。");
+                }
+                continue;
+            }
             entry.Active = true;
             entry.Context = new Context(id, settings, commit, notify);
             try
@@ -88,12 +111,12 @@ internal sealed class ExtensionCatalog : IDisposable
         }
         return new TextBlock
         {
-            Text = "卡片暂时无法显示，请检查模块后重新启用。",
+            Text = SafeMode ? "安全模式已暂停此模块。" : "卡片暂时无法显示，请检查模块后重新启用。",
             Foreground = Brushes.LightGray, TextWrapping = TextWrapping.Wrap
         };
     }
 
-    public bool HasSettings(string id) => !disposed && entries.TryGetValue(id, out var entry) &&
+    public bool HasSettings(string id) => !disposed && !SafeMode && entries.TryGetValue(id, out var entry) &&
         typeof(IConfigurableModule).IsAssignableFrom(entry.Type);
 
     public void Configure(string id, Window? owner)
@@ -138,6 +161,13 @@ internal sealed class ExtensionCatalog : IDisposable
         entry.Instance = null;
         try { instance?.Deactivate(); }
         catch (Exception) { notify($"「{entry.Title}」清理时遇到问题。"); }
+        if (entry.Loader != null)
+        {
+            entry.Type = null;
+            try { entry.Loader.Unload(); }
+            catch (Exception) { notify($"「{entry.Title}」将在应用退出时释放。"); }
+            entry.Loader = null;
+        }
     }
 
     public void Dispose()
@@ -147,11 +177,13 @@ internal sealed class ExtensionCatalog : IDisposable
         foreach (var entry in entries.Values) Stop(entry);
     }
 
-    private sealed class Entry(Type type, string title)
+    private sealed class Entry(Type? type, string title)
     {
-        public Type Type { get; } = type;
+        public Type? Type { get; set; } = type;
+        public PluginReceipt? Plugin { get; set; }
+        public AssemblyLoadContext? Loader { get; set; }
         public string Title { get; } = title;
-        public INotchModule Construct() => (INotchModule)Activator.CreateInstance(Type)!;
+        public INotchModule Construct() => (INotchModule)Activator.CreateInstance(Type!)!;
         public bool Active { get; set; }
         public Context? Context { get; set; }
         public INotchModule? Instance { get; set; }
@@ -164,18 +196,25 @@ internal sealed class ExtensionCatalog : IDisposable
         private bool open = true;
         private bool Current => open && Environment.CurrentManagedThreadId == thread;
 
-        public string? Read(string key) => Current && settings.ExtensionData.TryGetValue(id, out var data)
-            ? data.GetValueOrDefault(key) : null;
+        // An update can write during Activate. Publish those writes only with the
+        // matching version, after its activation and first view both succeed.
+        public Dictionary<string, string>? Draft { get; private set; }
+        public bool Modified { get; private set; }
+        public void Stage() => Draft = settings.ExtensionData.GetValueOrDefault(id) ?? [];
+        public void Attach() => Draft = null;
+        private Dictionary<string, string>? Values => Draft ?? settings.ExtensionData.GetValueOrDefault(id);
+        public string? Read(string key) => Current ? Values?.GetValueOrDefault(key) : null;
 
         public bool Write(string key, string? value)
         {
             if (!Current || string.IsNullOrWhiteSpace(key) || key.Length > 64 || value?.Length > 4096) return false;
-            var data = settings.ExtensionData.GetValueOrDefault(id);
+            var data = Values;
             if (data?.GetValueOrDefault(key) == value) return true;
             var next = data == null ? new Dictionary<string, string>() : new Dictionary<string, string>(data);
             if (value == null) next.Remove(key);
             else next[key] = value;
             if (next.Count > 32) return false;
+            if (Draft != null) { Draft = next; Modified = true; return true; }
             if (next.Count == 0) settings.ExtensionData.Remove(id);
             else settings.ExtensionData[id] = next;
             try { commit(); return true; }
@@ -190,7 +229,7 @@ internal sealed class ExtensionCatalog : IDisposable
 
         public void Notify(string message)
         {
-            if (Current && !string.IsNullOrWhiteSpace(message)) notify(message);
+            if (Current && Draft == null && !string.IsNullOrWhiteSpace(message)) notify(message);
         }
 
         public void Dispose() => open = false;

@@ -174,6 +174,7 @@ build_with_swiftc() {
     fi
     swiftc -O -swift-version 6 -target "$TARGET" \
         -I "$WORK_DIR" -L "$WORK_DIR" -l"$DEPS_NAME" "$WORK_DIR/NotchBaseSDK.o" \
+        -Xlinker -exported_symbol -Xlinker '_$s12NotchBaseSDK*' \
         "${SOURCES[@]}" \
         -o "$APP/Contents/MacOS/$APP_NAME"
 

@@ -1,5 +1,6 @@
 ﻿; Source paths, version and output folder come from Build.ps1.
 #define ProgId "NotchBase.SharedCard"
+#define PluginId "NotchBase.NativePlugin"
 #define AppMutexName "Local\NotchBase.Desktop.2"
 
 [Setup]
@@ -38,19 +39,26 @@ Source: "{#Payload}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
 Name: "{userprograms}\NotchBase"; Filename: "{app}\NotchBase.exe"
 
 [Registry]
-; Register as a candidate. Windows remembers the user's choice.
+; Register both formats. Supply a first handler only when no other application has claimed it.
 Root: HKCU; Subkey: "Software\Classes\{#ProgId}"; ValueType: string; ValueData: "NotchBase 共享卡片"; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Classes\{#ProgId}\DefaultIcon"; ValueType: string; ValueData: """{app}\NotchBase.exe"",0"
 Root: HKCU; Subkey: "Software\Classes\{#ProgId}\shell\open\command"; ValueType: string; ValueData: """{app}\NotchBase.exe"" ""%1"""
-Root: HKCU; Subkey: "Software\Classes\.notchmodule"; Flags: uninsdeletekeyifempty
+Root: HKCU; Subkey: "Software\Classes\.notchmodule"; ValueType: string; ValueData: "{#ProgId}"; Flags: createvalueifdoesntexist uninsdeletekeyifempty; Check: NoModuleHandler('.notchmodule')
 Root: HKCU; Subkey: "Software\Classes\.notchmodule\OpenWithProgids"; ValueType: string; ValueName: "{#ProgId}"; ValueData: ""; Flags: uninsdeletevalue uninsdeletekeyifempty
+Root: HKCU; Subkey: "Software\Classes\{#PluginId}"; ValueType: string; ValueData: "NotchBase 原生模块"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\{#PluginId}\DefaultIcon"; ValueType: string; ValueData: """{app}\NotchBase.exe"",0"
+Root: HKCU; Subkey: "Software\Classes\{#PluginId}\shell\open\command"; ValueType: string; ValueData: """{app}\NotchBase.exe"" ""%1"""
+Root: HKCU; Subkey: "Software\Classes\.notchplugin"; ValueType: string; ValueData: "{#PluginId}"; Flags: createvalueifdoesntexist uninsdeletekeyifempty; Check: NoModuleHandler('.notchplugin')
+Root: HKCU; Subkey: "Software\Classes\.notchplugin\OpenWithProgids"; ValueType: string; ValueName: "{#PluginId}"; ValueData: ""; Flags: uninsdeletevalue uninsdeletekeyifempty
 Root: HKCU; Subkey: "Software\Classes\Applications\NotchBase.exe"; ValueType: string; ValueName: "FriendlyAppName"; ValueData: "NotchBase"; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Classes\Applications\NotchBase.exe\SupportedTypes"; ValueType: string; ValueName: ".notchmodule"; ValueData: ""
+Root: HKCU; Subkey: "Software\Classes\Applications\NotchBase.exe\SupportedTypes"; ValueType: string; ValueName: ".notchplugin"; ValueData: ""
 Root: HKCU; Subkey: "Software\Classes\Applications\NotchBase.exe\shell\open\command"; ValueType: string; ValueData: """{app}\NotchBase.exe"" ""%1"""
 Root: HKCU; Subkey: "Software\NotchBase"; Flags: uninsdeletekeyifempty
 Root: HKCU; Subkey: "Software\NotchBase\Capabilities"; ValueType: string; ValueName: "ApplicationName"; ValueData: "NotchBase"; Flags: uninsdeletekey
-Root: HKCU; Subkey: "Software\NotchBase\Capabilities"; ValueType: string; ValueName: "ApplicationDescription"; ValueData: "预览、导入和管理 NotchBase 共享卡片"
+Root: HKCU; Subkey: "Software\NotchBase\Capabilities"; ValueType: string; ValueName: "ApplicationDescription"; ValueData: "预览、导入和管理 NotchBase 模块与共享卡片"
 Root: HKCU; Subkey: "Software\NotchBase\Capabilities\FileAssociations"; ValueType: string; ValueName: ".notchmodule"; ValueData: "{#ProgId}"
+Root: HKCU; Subkey: "Software\NotchBase\Capabilities\FileAssociations"; ValueType: string; ValueName: ".notchplugin"; ValueData: "{#PluginId}"
 Root: HKCU; Subkey: "Software\RegisteredApplications"; ValueType: string; ValueName: "NotchBase"; ValueData: "Software\NotchBase\Capabilities"; Flags: uninsdeletevalue
 
 [Run]
@@ -85,7 +93,7 @@ InstallingLabel=正在为当前账户安装 [name]。
 StatusCreateDirs=正在准备目录…
 StatusExtractFiles=正在复制文件…
 StatusCreateIcons=正在创建开始菜单入口…
-StatusCreateRegistryEntries=正在注册共享卡片…
+StatusCreateRegistryEntries=正在注册模块文件…
 StatusSavingUninstall=正在保存卸载信息…
 StatusRunProgram=正在完成安装…
 FinishedHeadingLabel=NotchBase 已安装
@@ -103,6 +111,22 @@ const
 
 function FileAttributes(Path: String): Cardinal;
   external 'GetFileAttributesW@kernel32.dll stdcall';
+
+function NoModuleHandler(Extension: String): Boolean;
+var
+  Handler: String;
+begin
+  Result := not RegQueryStringValue(HKCR, Extension, '', Handler);
+end;
+
+procedure RemoveHandler(Extension, ProgId: String);
+var
+  Path, Handler: String;
+begin
+  Path := 'Software\Classes\' + Extension;
+  if RegQueryStringValue(HKCU, Path, '', Handler) and (Handler = ProgId) then
+    RegDeleteValue(HKCU, Path, '');
+end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
@@ -133,6 +157,42 @@ begin
     OwnTransaction(Name, 'text-shelf.json');
 end;
 
+function OwnPlugin(Name: String): Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  if Length(Name) <> 64 + Length('.notchplugin') then exit;
+  if Copy(Name, 65, Length('.notchplugin')) <> '.notchplugin' then exit;
+  for I := 1 to 64 do
+    if Pos(Copy(Name, I, 1), '0123456789abcdef') = 0 then exit;
+  Result := True;
+end;
+
+{ Match the private package store. Avoid following junctions or sweeping other files. }
+function RemovePlugins(Folder: String): Boolean;
+var
+  Item: TFindRec;
+begin
+  Result := True;
+  if not DirExists(Folder) then exit;
+  if (FileAttributes(Folder) and $400) <> 0 then begin
+    Result := False;
+    exit;
+  end;
+  if FindFirst(Folder + '\*.notchplugin', Item) then begin
+    try
+      repeat
+        if ((Item.Attributes and $410) = 0) and OwnPlugin(Item.Name) then
+          if not DeleteFile(Folder + '\' + Item.Name) then Result := False;
+      until not FindNext(Item);
+    finally
+      FindClose(Item);
+    end;
+  end;
+  RemoveDir(Folder);
+end;
+
 function RemoveProfile: Boolean;
 var
   Folder, Guard: String;
@@ -159,7 +219,7 @@ begin
   end;
   try
     if Lease.Size <> 0 then exit;
-    Result := True;
+    Result := RemovePlugins(Folder + '\Plugins');
     if FindFirst(Folder + '\*', Item) then begin
       try
         repeat
@@ -236,6 +296,8 @@ var
 begin
   { This step follows the confirmation and AppMutex check, while the install path still exists. }
   if CurUninstallStep = usUninstall then begin
+    RemoveHandler('.notchmodule', '{#ProgId}');
+    RemoveHandler('.notchplugin', '{#PluginId}');
     RemoveStartup('HKCU64');
     RemoveStartup('HKCU32');
   end;
@@ -246,9 +308,9 @@ begin
   if UninstallSilent then
     Purge := ExpandConstant('{param:CLEANPROFILE|0}') = '1'
   else begin
-    Question := '同时清除本机设置和已安装的共享卡片吗？';
+    Question := '同时清除本机设置和已安装的模块吗？';
     if FileExists(Folder + '\file-shelf.json') or FileExists(Folder + '\text-shelf.json') then
-      Question := '同时清除本机设置、已安装的共享卡片和旧版暂存记录吗？' + #13#10 + '原文件会保留。';
+      Question := '同时清除本机设置、已安装的模块和旧版暂存记录吗？' + #13#10 + '原文件会保留。';
     Purge := MsgBox(Question + #13#10 + '选择「否」可在重装后沿用设置。',
       mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES;
   end;

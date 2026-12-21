@@ -1,0 +1,70 @@
+#!/usr/bin/env python3
+"""使用固定文件清单构建可独立使用的双平台 SDK。"""
+import hashlib
+from io import BytesIO
+from pathlib import Path
+import re
+import sys
+from zipfile import ZipFile, ZipInfo, ZIP_STORED
+
+ROOT = Path(__file__).resolve().parents[1]
+SOURCES = {
+    'README.md': 'SDK/README.md',
+    'LICENSE': 'LICENSE',
+    'VERSION': 'VERSION',
+    **{f'macOS/{name}': f'SDK/{name}' for name in (
+        'Examples/Counter.swift', 'build_plugin.sh', 'Package.swift',
+        'Sources/NotchBaseSDK/ModuleAPI.swift', 'Sources/NotchBaseSDK/SettingsStore.swift',
+    )},
+    **{f'Windows/{name}': f'windows/{name}' for name in (
+        'Build-Plugin.ps1', 'Directory.Build.props', 'Examples/Counter/Counter.cs',
+        'SDK/Module.cs', 'SDK/NotchBase.SDK.csproj', 'SDK/Pack/Program.cs',
+        'Core/CardFile.cs', 'Core/LocalPaths.cs', 'Core/PluginFile.cs', 'Core/PluginMetadata.cs',
+    )},
+}
+
+
+def package(root: Path, name: str) -> bytes:
+    output = BytesIO()
+    with ZipFile(output, 'w', compression=ZIP_STORED) as archive:
+        for target, source in sorted(SOURCES.items()):
+            path = root / source
+            if path.resolve() != path or not path.is_file():
+                raise ValueError(f'请检查开发包输入 {source}')
+            content = path.read_bytes().replace(b'\r\n', b'\n')
+            content.decode('utf-8')
+            if target == 'README.md':
+                content = content.replace(b'/blob/main/', f'/blob/v{(root / "VERSION").read_text().strip()}/'.encode())
+            item = ZipInfo(f'{name}/{target}', (2026, 1, 1, 0, 0, 0))
+            item.create_system = 3
+            item.external_attr = (0o100755 if target.endswith('.sh') else 0o100644) << 16
+            archive.writestr(item, content)
+    data = output.getvalue()
+    with ZipFile(BytesIO(data)) as check:
+        if check.testzip() or len(check.infolist()) != len(SOURCES):
+            raise ValueError('开发包校验失败')
+    return data
+
+
+def main():
+    sys.stdout.reconfigure(encoding='utf-8')
+    version = (ROOT / 'VERSION').read_text(encoding='utf-8').strip()
+    if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', version):
+        raise ValueError('请确认 VERSION')
+    name = f'NotchBase-v{version}-ModuleKit'
+    data = package(ROOT, name)
+    out = ROOT / 'build' / 'release'
+    out.mkdir(exist_ok=True, parents=True)
+    target = out / f'{name}.zip'
+    sidecar = target.with_suffix('.zip.sha256')
+    if out.resolve() != out or target.is_symlink() or sidecar.is_symlink():
+        raise ValueError('请检查开发包输出目录')
+    target.write_bytes(data)
+    checksum = f'{hashlib.sha256(data).hexdigest()}  {target.name}\n'
+    sidecar.write_bytes(checksum.encode('ascii'))
+    print(f'开发包 · {len(SOURCES)} 份文件 · {len(data)} 字节')
+    print(checksum, end='')
+
+
+if __name__ == '__main__':
+    main()

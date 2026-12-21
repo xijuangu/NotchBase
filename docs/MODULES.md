@@ -6,15 +6,30 @@
 
 要分享时钟、文字模板或网页入口，可直接[编写共享卡片](INSTALL-MODULES.md#自己写一张卡片)。下面用「字符统计」演示如何用 Swift 接收文字、打开编辑器并展示结果。
 
-**开发环境**　NotchBaseSDK 1.0 使用 Swift 6，最低支持 macOS 14。Swift 模块和宿主一起编译，在同一进程运行，共享应用的访问权限。接入第三方模块前请审阅源码。
+**编写可安装的模块**　使用 Swift 6 和 macOS 14 以上的 SDK。[下载独立开发包](NATIVE-MODULES.md)，把示例换成你的 Swift 文件。模块在 NotchBase 进程中运行，拥有相同权限。分享时请写明需要的权限和数据用途。
 
 ## 先运行示例
 
-在仓库根目录执行独立测试。脚本分别编译 SDK、[字符统计](../Examples/SelectionCard/Sources/SelectionCard/SelectionCard.swift) 和测试入口，通过模拟宿主检查公开接口。
+在仓库根目录可以直接打包「字符统计」。
+
+```sh
+bash SDK/build_plugin.sh --type SelectionCard --id example.selection-count \
+  --title 字符统计 --author NotchBase --version 1.0.0 \
+  --summary 统计拖入或手动输入的文字，仅保留字符数 -o SelectionCard.notchplugin \
+  Examples/SelectionCard/Sources/SelectionCard/SelectionCard.swift
+```
+
+双击 `SelectionCard.notchplugin`，按[安装指南](INSTALL-MODULES.md#安装原生模块)确认后输入文字试用。
+
+在仓库根目录也可以执行独立测试。脚本分别编译 SDK、[字符统计](../Examples/SelectionCard/Sources/SelectionCard/SelectionCard.swift) 和测试入口，通过模拟宿主检查公开接口。
 
 ```bash
 ./scripts/test_sdk.sh
 ```
+
+## 随个人版编译的可选流程
+
+拥有自定义构造参数或需要把多份依赖一起编入宿主时，可以使用个人版。已通过文件安装该模块的读者，可跳到[实现模块](#编写自己的卡片)。
 
 ### 自动注册
 
@@ -64,7 +79,7 @@ open build/local/NotchBase.app --args --settings
 
 ## 编写自己的卡片
 
-将下列代码存为 `LocalModules/Cards/ClockModule/ClockModule.swift`，按上面的步骤构建个人版。卡片通过 `TimelineView` 每分钟更新一次时间。
+将下列代码存为 `ClockModule.swift`，用独立开发包编译。沿用个人版的项目也可将文件放入 `LocalModules/Cards/ClockModule/`。卡片通过 `TimelineView` 每分钟更新一次时间。
 
 ```swift
 import SwiftUI
@@ -86,6 +101,13 @@ public final class ClockModule: NotchModule {
         })
     }
 }
+```
+
+在开发包的 `macOS` 目录打包这份文件。
+
+```sh
+bash build_plugin.sh --type ClockModule --id example.local-time --title 本地时间 \
+  --author Example --version 1.0.0 -o Clock.notchplugin ClockModule.swift
 ```
 
 ## 在独立包中开发
@@ -194,11 +216,11 @@ var moduleActions: [ModuleAction] {
 - 卡片按自然尺寸布局。面板内容宽 380 pt，卡片左右各留 13 pt。内容过高时由面板滚动。使用 `GeometryReader` 时指定高度。
 - 每侧紧凑指示占 16 × 16 pt。自动模式按用户顺序选择本侧首个可用指示。模块停用后回退到默认标记。用文字、图标或勾选显示状态，给纯图标按钮添加 `accessibilityLabel`。
 - 宿主管理开合、翻页和卡片高度变化。局部反馈用 SwiftUI 动画并尊重系统减弱动态效果。为列表项提供稳定标识，让业务更新独立于动画时序。
-- 1.x 的兼容目标是公开的 Swift 源码接口。升级时使用匹配的 SDK 和宿主重新编译。`FileDragHandle`、`PanelSession`、`ModuleRegistry`、`.animateChange` 属于应用内部实现，修改宿主时可参考[文件中转视图](../Sources/NotchBase/BuiltIn/FileShelfView.swift)。
+- 请用匹配目标宿主版本的 SDK 编译模块。使用其他版本前，先在目标版本验证二进制加载和可选能力。`FileDragHandle`、`PanelSession`、`ModuleRegistry`、`.animateChange` 属于应用内部实现，修改宿主时可参考[文件中转视图](../Sources/NotchBase/BuiltIn/FileShelfView.swift)。
 
 ## 分享给其他用户
 
-附上兼容版本、需要复制的文件、自动注册所需的类型名或手写注册行，再给出一个能验证安装成功的操作。说明所需权限、网络访问、本地存储及移除后的保留规则。有额外依赖或资源时，附上链接和打包步骤。可将[安装指南](INSTALL-MODULES.md)一并发给使用者。
+优先提供打包好的 `.notchplugin`、校验值、平台、兼容版本和一个可验证安装成功的操作。说明所需权限、网络访问、本地存储及移除后的保留规则。有额外依赖或资源时，附上链接和打包步骤。可将[安装指南](INSTALL-MODULES.md)一并发给使用者。
 
 ## 提交前检查
 

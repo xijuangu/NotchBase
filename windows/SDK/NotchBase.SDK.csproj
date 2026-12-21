@@ -5,6 +5,6 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Remove="Personal/**/*.cs" />
+    <Compile Remove="Personal/**/*.cs;Pack/**/*.cs" />
   </ItemGroup>
 </Project>

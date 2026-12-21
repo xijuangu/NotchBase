@@ -1,4 +1,4 @@
-"""Check in-repository documentation and the four public download targets offline."""
+"""Check in-repository documentation and the public download targets offline."""
 import pathlib
 import re
 import sys
@@ -12,10 +12,10 @@ version = (root / 'VERSION').read_text(encoding='utf-8').strip()
 prefix = 'https://github.com/xijuangu/NotchBase/releases/download/'
 downloads = {
     f'{prefix}v{version}/NotchBase-v{version}-{platform}{checksum}'
-    for platform in ('macOS-arm64-adhoc.zip', 'Windows-x64-Setup.exe')
+    for platform in ('macOS-arm64-adhoc.zip', 'Windows-x64-Setup.exe', 'ModuleKit.zip')
     for checksum in ('', '.sha256')
 }
-sources = sorted([*root.glob('*.md'), *(root / 'docs').glob('*.md')])
+sources = sorted([*root.glob('*.md'), *(root / 'docs').glob('*.md'), root / 'SDK/README.md'])
 pages = {}
 anchors = {}
 errors = []
@@ -34,7 +34,7 @@ for path, body in pages.items():
             if link.startswith(prefix) and path.name != 'CHANGELOG.md':
                 if link not in downloads:
                     errors.append(f'{path.name} 版本或包名与 VERSION 不匹配 {link}')
-                if path.name == 'README.md':
+                if path == root / 'README.md':
                     found.add(link)
             continue
         local, _, anchor = unquote(link).partition('#')
@@ -50,4 +50,4 @@ if f'## [{version}]' not in pages[root / 'CHANGELOG.md']:
     errors.append(f'请补充 {version} 更新记录')
 if errors:
     raise SystemExit('\n'.join(errors))
-print(f'文档检查通过 · {len(pages)} 份说明，{total} 个引用，4 个 v{version} 下载入口')
+print(f'文档检查通过 · {len(pages)} 份说明，{total} 个引用，{len(downloads)} 个 v{version} 下载入口')

@@ -3,7 +3,7 @@ import UniformTypeIdentifiers
 
 struct LayoutSettings: View {
     @ObservedObject var registry: ModuleRegistry
-    @ObservedObject var sharedCards: SharedCardLibrary
+    @ObservedObject var library: ModuleLibrary
     @State private var importing = false
     @State private var targeted = false
     @ObservedObject var layout: PageLayout
@@ -31,11 +31,12 @@ struct LayoutSettings: View {
                     .font(.system(size: 13, weight: .semibold))
                 Spacer()
                 Button { importing = true } label: {
-                    Label(sharedCards.reading ? "读取中" : "导入…", systemImage: "square.and.arrow.down")
+                    Label(library.reading ? "读取中" : "导入模块…", systemImage: "square.and.arrow.down")
                 }
-                .disabled(sharedCards.reading)
-                .help("选择 .notchmodule 文件，或直接拖到模块列表")
-                .accessibilityLabel("导入共享模块")
+                .disabled(library.busy)
+                .keyboardShortcut("o", modifiers: .command)
+                .help("打开或拖入 .notchmodule 共享卡片、.notchplugin 原生模块")
+                .accessibilityLabel("导入模块")
                 if !registry.removedBundles.isEmpty {
                     Menu {
                         Section("重新添加并启用") {
@@ -49,7 +50,11 @@ struct LayoutSettings: View {
                 }
                 if !registry.enabledIDs.isEmpty || layout.pageCount > 1 { pages }
             }
-            if let id = sharedCards.installedID,
+            if library.plugins.safeMode {
+                Label("安全模式 · 原生模块已暂停。可在「…」中停用或移除模块。", systemImage: "shield")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+            if let id = library.installedID,
                let module = registry.modules.first(where: { $0.id == id }) {
                 HStack(spacing: 8) {
                     Image(systemName: "checkmark.circle.fill").foregroundStyle(.tint)
@@ -57,15 +62,15 @@ struct LayoutSettings: View {
                         .lineLimit(1).truncationMode(.middle)
                     Spacer()
                     if registry.isEnabled(module) {
-                        Button("查看卡片") { onPreviewModule(id) }
+                        Button("查看模块") { onPreviewModule(id) }
                     }
-                    Button { sharedCards.installedID = nil } label: { Image(systemName: "xmark") }
+                    Button { library.installedID = nil } label: { Image(systemName: "xmark") }
                         .buttonStyle(.plain).accessibilityLabel("关闭提示")
                 }
                 .padding(10).background(.tint.opacity(0.08), in: RoundedRectangle(cornerRadius: 9))
                 .task(id: id) {
                     try? await Task.sleep(for: .seconds(10))
-                    if !Task.isCancelled, sharedCards.installedID == id { sharedCards.installedID = nil }
+                    if !Task.isCancelled, library.installedID == id { library.installedID = nil }
                 }
             }
             if registry.enabledIDs.isEmpty {
@@ -83,19 +88,26 @@ struct LayoutSettings: View {
         }
         .contentShape(Rectangle())
         .dropDestination(for: URL.self) { urls, _ in
-            guard !urls.isEmpty, !sharedCards.reading else { return false }
-            return sharedCards.open(urls)
+            guard !urls.isEmpty, !library.busy else { return false }
+            return library.open(urls)
         } isTargeted: { targeted = $0 }
         .overlay {
             if targeted {
                 RoundedRectangle(cornerRadius: 12).strokeBorder(.tint, style: StrokeStyle(lineWidth: 2, dash: [6]))
-                    .background(.tint.opacity(0.08)).allowsHitTesting(false)
+                    .background(.tint.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
+                    .overlay {
+                        Label("松开以预览模块", systemImage: "square.and.arrow.down")
+                            .font(.headline).padding(.horizontal, 18).padding(.vertical, 11)
+                            .background(.regularMaterial, in: Capsule())
+                            .shadow(color: .black.opacity(0.1), radius: 6, y: 2)
+                    }.allowsHitTesting(false)
             }
         }
-        .fileImporter(isPresented: $importing, allowedContentTypes: [.notchBaseCard]) { result in
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.notchBaseCard, .notchBasePlugin]) { result in
             switch result {
-            case .success(let url): sharedCards.open([url])
-            case .failure(let error): sharedCards.error = error.localizedDescription
+            case .success(let url): library.open([url])
+            case .failure(let error) where (error as NSError).code == NSUserCancelledError: break
+            case .failure(let error): library.error = error.localizedDescription
             }
         }
         .animateChange(.layout, for: registry.enabledIDs)
@@ -205,7 +217,14 @@ struct LayoutSettings: View {
                                     in: RoundedRectangle(cornerRadius: 9))
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(module.title).fontWeight(.medium)
+                        HStack(spacing: 5) {
+                            Text(verbatim: module.title).fontWeight(.medium)
+                            if registry.isPlugin(module) {
+                                Image(systemName: "puzzlepiece.extension").font(.caption)
+                                    .foregroundStyle(.secondary).help("已安装的原生模块")
+                                    .accessibilityLabel("原生模块")
+                            }
+                        }
                         if !module.summary.isEmpty {
                             Text(module.summary).font(.caption).foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -229,7 +248,8 @@ struct LayoutSettings: View {
                     Toggle(module.title, isOn: Binding(get: { registry.isEnabled(module) },
                                                        set: { change(module, to: $0) }))
                         .labelsHidden().accessibilityLabel(module.title)
-                    if module is SharedCardModule || registry.canRemove(module) || (enabled && modules.count > 1) {
+                        .disabled(library.plugins.safeMode && registry.isPlugin(module))
+                    if module is SharedCardModule || registry.isPlugin(module) || registry.canRemove(module) || (enabled && modules.count > 1) {
                         more(module, enabled: enabled, index: index, count: modules.count)
                     }
                 }
@@ -251,12 +271,27 @@ struct LayoutSettings: View {
             if let shared = module as? SharedCardModule {
                 if enabled && count > 1 { Divider() }
                 Button("查看与导出…", systemImage: "square.and.arrow.up") {
-                    sharedCards.inspect(shared.card)
+                    library.inspect(shared.card)
                 }
                 Button("移除共享模块…", systemImage: "trash", role: .destructive) {
                     pending = Confirmation(title: "移除“\(shared.title)”？",
                         detail: "将删除本机副本并保留原文件。以后可重新导入 .notchmodule 文件。",
-                        action: "移除") { sharedCards.remove(shared, from: layout) }
+                        action: "移除") { library.remove(shared, from: layout) }
+                }
+            } else if registry.isPlugin(module) {
+                if enabled && count > 1 { Divider() }
+                Button("来源与版本…", systemImage: "info.circle") {
+                    library.showPlugin(module.id)
+                }
+                if !enabled && registry.shouldLoadPlugin(module.id) {
+                    Button("下次启动时保持停用", systemImage: "pause.circle") {
+                        registry.keepPluginDisabled(module)
+                    }
+                }
+                Button("移除原生模块…", systemImage: "trash", role: .destructive) {
+                    pending = Confirmation(title: "移除“\(module.title)”？",
+                        detail: "删除安装副本并撤销信任。原文件保留，之后可以重新导入。",
+                        action: "移除") { library.removePlugin(module, from: layout) }
                 }
             } else if registry.canRemove(module) {
                 if enabled && count > 1 { Divider() }
@@ -277,7 +312,9 @@ struct LayoutSettings: View {
     }
 
     private func change(_ module: any NotchModule, to enabled: Bool) {
-        if !enabled, let warning = (module as? any ModuleWithTemporaryWork)?.disableWarning {
+        if enabled, registry.isPlugin(module) {
+            library.enablePlugin(module)
+        } else if !enabled, let warning = (module as? any ModuleWithTemporaryWork)?.disableWarning {
             pending = Confirmation(title: "停用“\(module.title)”？", detail: warning, action: "停用") {
                 registry.setEnabled(false, for: module)
             }
