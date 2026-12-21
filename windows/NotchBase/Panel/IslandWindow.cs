@@ -201,7 +201,7 @@ internal sealed partial class IslandWindow : Window, IDisposable
             if (Session.ShouldClose(inside, held || Native.OtherDown, now)) Collapse();
             return;
         }
-        bool hot = screen.Near(point, Options.Island ? 152 : 168, Options.Island ? 34 : 5);
+        bool hot = screen.Near(point, Options.Island ? compactWidth + 2 : 168, Options.Island ? 34 : 5);
         if (!hot) { hoverAt = null; waitForExit = false; }
         if (hot && !held && !waitForExit) hoverAt ??= now;
         if (held) hoverAt = null;
@@ -289,18 +289,18 @@ internal sealed partial class IslandWindow : Window, IDisposable
         }
         closing = null;
         Surface.Clip = null;
-        double width = expanded ? Wide : Math.Min(150, Wide);
         Surface.IsHitTestVisible = true;
         Surface.BeginAnimation(OpacityProperty, null);
         Surface.Opacity = expanded ? 1 : CompactOpacity;
         Surface.BeginAnimation(HeightProperty, null);
         Surface.BeginAnimation(WidthProperty, null);
-        Surface.Width = width;
         Surface.CornerRadius = new CornerRadius(0, 0, expanded ? 21 : 15, expanded ? 21 : 15);
         layer.Children.Clear();
         scroller = null;
         brand = null;
         FrameworkElement view = expanded ? ExpandedView() : Compact();
+        double width = expanded ? Wide : compactWidth;
+        Surface.Width = width;
         view.Width = width;
         view.Measure(new Size(width, MaxHeightDip));
         var height = Math.Min(MaxHeightDip, Math.Ceiling(view.DesiredSize.Height));

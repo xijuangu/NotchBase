@@ -227,7 +227,11 @@ public sealed partial class SettingsWindow : Window
         {
             Pair(Caption("常驻灵动岛", "收起时，在屏幕顶部保留紧凑提示。"), island)
         };
-        if (Options.Island) position.Add(IslandOpacity());
+        if (Options.Island)
+        {
+            position.Add(IslandModules());
+            position.Add(IslandOpacity());
+        }
         position.Add(Pair(Label("显示器"), Choice("显示器", Options.Display, screens,
             v => { Options.Display = v; host.Commit(); }, 220)));
         Body.Children.Add(Group(position));
@@ -249,6 +253,54 @@ public sealed partial class SettingsWindow : Window
         Body.Children.Add(Heading("鼠标与动画"));
         Body.Children.Add(Group(controls));
         Body.Children.Add(Label("点图钉可保持面板展开，再点一次取消固定。", 13, "Muted"));
+    }
+
+    private FrameworkElement IslandModules()
+    {
+        var saved = Options.IslandModules;
+        string first = saved.ElementAtOrDefault(0) ?? "";
+        string second = saved.ElementAtOrDefault(1) ?? "";
+        var active = Model.Modules.Where(module => module.Active).OrderBy(module => module.Page)
+            .Select(module => (module.Id, Model.Info(module.Id).Title)).ToList();
+
+        void Apply(string left, string right)
+        {
+            Options.IslandModules = left == "" ? [] : right == "" ? [left] : [left, right];
+            if (!host.Commit()) Options.IslandModules = saved;
+            Refresh();
+        }
+
+        ComboBox Picker(string selected, bool primary)
+        {
+            var choices = new List<(string Id, string Title)> { ("", primary ? "自动" : "仅此一项") };
+            choices.AddRange(active.Where(item => primary || item.Id != first));
+            if (selected != "" && !Model.Active(selected))
+            {
+                var state = Model.Find(selected) is { } module
+                    ? (module.Removed ? "已移除" : "已停用") + " · " + Model.Info(selected).Title
+                    : "暂不可用";
+                choices.Add((selected, state));
+            }
+
+            var picker = Choice(primary ? "常驻灵动岛第一个模块" : "常驻灵动岛第二个模块", selected, choices, id =>
+            {
+                // Picking the right module on the left swaps their order.
+                if (primary) Apply(id, id == second ? first : second);
+                else Apply(first, id);
+            }, first == "" ? 220 : 134);
+            Identify(picker, primary ? "IslandModule1" : "IslandModule2");
+            picker.ToolTip = first == "" ? "按计时状态自动切换" : picker.SelectedItem;
+            return picker;
+        }
+
+        var row = Inline(Picker(first, true));
+        if (first != "")
+        {
+            var next = Picker(second, false);
+            next.Margin = Gap;
+            row.Children.Add(next);
+        }
+        return Pair(Label("显示模块"), row);
     }
 
     private FrameworkElement IslandOpacity()

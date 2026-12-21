@@ -130,9 +130,13 @@ internal static class Program
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(settings)!);
-            // Ensure the example is above the fold even at a high desktop scale.
+            // A personal module pinned beside the timer must open its own page,
+            // even with hover disabled and a different default page.
             using (var file = new StreamWriter(new FileStream(settings, FileMode.CreateNew, FileAccess.Write)))
-                file.Write("""{"Order":[{"Id":"org.example.counter"}]}""");
+                file.Write("""
+                    {"Island":true,"Hover":false,"Pages":2,"Order":[{"Id":"org.example.counter","Page":1}],
+                     "IslandModules":["focus-timer","org.example.counter"]}
+                    """);
             var top = pointer.Top;
             foreach (var count in new[] { "1", "2" })
             {
@@ -141,10 +145,15 @@ internal static class Program
                 try
                 {
                     Require(app.WaitForInputIdle(15000) && !app.HasExited, "example personal build starts");
-                    pointer.Move(top);
-                    Thread.Sleep(1000);
+                    Thread.Sleep(600);
+                    var timer = FindControl(app.Id, "查看专注计时");
+                    var counter = FindControl(app.Id, "查看随手计数");
+                    Require(timer.X < counter.X && IslandChecks.Hit(counter, app.Id), "personal module is on the right");
+                    pointer.Press(counter);
+                    pointer.Release();
+                    Thread.Sleep(500);
                     var button = FindControl(app.Id, "加一次");
-                    pointer.Slide(top, button);
+                    pointer.Slide(counter, button);
                     pointer.Press(button);
                     pointer.Release();
                     Require(SpinWait.SpinUntil(() => SavedCount() == count, 5000),

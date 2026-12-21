@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace NotchBase.Core;
@@ -23,6 +24,12 @@ public sealed class Preferences
     public bool RememberPage { get; set; }
     public bool Island { get; set; }
     public int IslandOpacity { get; set; } = 80;
+    [JsonConverter(typeof(IslandSelection))]
+    public string[] IslandModules
+    {
+        get;
+        set => field = value is null or [] ? [] : value.Where(IslandId).Distinct().Take(2).ToArray();
+    } = [];
     public bool Hover { get; set; } = true;
     public int OpenDelay { get; set; } = 180;
     public int CloseDelay { get; set; } = 500;
@@ -40,6 +47,41 @@ public sealed class Preferences
     public List<Placement> Order { get; set; } = [];
     public Dictionary<string, string> Cards { get; set; } = [];
     public Dictionary<string, Dictionary<string, string>> ExtensionData { get; set; } = [];
+
+    // Validate IDs independently of the installed catalog. A personal build or a
+    // reinstalled shared card can make a saved choice available again.
+    private const int MaxIslandId = 80 + 7; // Card identifier plus the "shared." prefix.
+    private static bool IslandId(string? id) => id is Workspace.Monitor or Workspace.Timer or Workspace.Links ||
+        id is { Length: <= MaxIslandId } && CardFile.ValidId(id.StartsWith("shared.", StringComparison.Ordinal) ? id[7..] : id);
+
+    // A malformed selection should not reset unrelated preferences.
+    private sealed class IslandSelection : JsonConverter<string[]>
+    {
+        public override string[] Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options)
+        {
+            if (reader.TokenType != JsonTokenType.StartArray) { reader.Skip(); return []; }
+            var ids = new List<string>(2);
+            while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
+            {
+                // A valid ASCII character can occupy six bytes in an escaped JSON string.
+                if (ids.Count == 2 || reader.TokenType != JsonTokenType.String || reader.ValueSpan.Length > MaxIslandId * 6)
+                {
+                    reader.Skip();
+                    continue;
+                }
+                try
+                {
+                    var id = reader.GetString()!;
+                    if (IslandId(id) && !ids.Contains(id)) ids.Add(id);
+                }
+                catch (InvalidOperationException) { /* Ignore an unpaired UTF-16 escape. */ }
+            }
+            return [.. ids];
+        }
+
+        public override void Write(Utf8JsonWriter writer, string[] value, JsonSerializerOptions options) =>
+            JsonSerializer.Serialize(writer, value, options);
+    }
 
     internal bool Normalize()
     {
@@ -138,6 +180,23 @@ public sealed partial class Workspace
     public Placement? Find(string id) => Settings.Order.Find(m => m.Id == id && catalog.ContainsKey(id));
     public bool Active(string id) => Find(id)?.Active == true;
     public IEnumerable<Placement> OnPage(int page) => Settings.Order.Where(m => m.Active && m.Page == page && catalog.ContainsKey(m.Id));
+
+    public (string? First, string? Second) IslandContent(bool timerActive)
+    {
+        if (Settings.IslandModules.Length == 0)
+        {
+            if (timerActive && Active(Timer)) return (Timer, null);
+            return (Active(Monitor) ? Monitor : null, null);
+        }
+        string? first = null;
+        foreach (var id in Settings.IslandModules)
+        {
+            if (id == first || !Active(id)) continue;
+            if (first != null) return (first, id);
+            first = id;
+        }
+        return (first, null);
+    }
 
     public void Resize(int count)
     {

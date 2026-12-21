@@ -56,6 +56,62 @@ internal static class OverlayChecks
         Pump();
     }
 
+    public static void IslandModules(DesktopHost host, Action<FrameworkElement, string> snapshot)
+    {
+        var panel = host.Panel;
+        var surface = panel.Surface;
+        var single = surface.RenderSize;
+        var clock = host.Workspace.Cards.Single(c => c.Value.Id == "dev.notchbase.worldclock").Key;
+        void Pick(params string[] ids)
+        {
+            host.Options.IslandModules = ids;
+            panel.Refresh();
+            Pump();
+        }
+        void Visit(string name, int page)
+        {
+            var button = FindButton(surface, name) ?? throw new InvalidOperationException(name);
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Pump();
+            Require(panel.Session.Expanded && panel.Session.Page == page && surface.Opacity == 1, name + " opens its assigned page");
+            panel.Collapse();
+            Pump();
+        }
+
+        Pick(Workspace.Monitor);
+        Require(panel.SamplingActive && !panel.ClockActive && surface.RenderSize == single,
+            "fixed metrics resist automatic timer takeover");
+        Pick(Workspace.Monitor, Workspace.Timer);
+        var left = FindButton(surface, "查看CPU 与内存")!;
+        var right = FindButton(surface, "查看专注计时")!;
+        Require(left != null && right != null && panel.SamplingActive && panel.ClockActive &&
+                left.TranslatePoint(new Point(left.ActualWidth, 0), surface).X <= right.TranslatePoint(new Point(), surface).X + .1 &&
+                surface.ActualWidth > single.Width && surface.ActualHeight == single.Height,
+            "two compact modules have separate buttons and share one row");
+        snapshot(surface, "compact-dual.png");
+        Visit("查看CPU 与内存", 0);
+        Visit("查看专注计时", 1);
+        Pick(Workspace.Links, clock);
+        Require(!panel.SamplingActive && panel.ClockActive, "shared clock keeps minute updates without CPU sampling");
+        snapshot(surface, "compact-clock.png");
+        Visit("查看世界时钟", 2);
+        Visit("查看常用入口", 1);
+        Pick(Workspace.Links);
+        Require(!panel.SamplingActive && !panel.ClockActive && surface.RenderSize == single, "shortcut compact view has no polling");
+        host.Workspace.SetEnabled(Workspace.Links, false);
+        panel.Refresh();
+        Pump();
+        Require(FindButton(surface, "展开 NotchBase") != null && !panel.SamplingActive && !panel.ClockActive,
+            "an unavailable fixed module uses the brand without background work");
+        host.Workspace.SetEnabled(Workspace.Links, true);
+        panel.Refresh();
+        Pump();
+        Require(FindButton(surface, "查看常用入口") != null, "enabling restores the fixed module");
+        Pick();
+        Require(panel.ClockActive && !panel.SamplingActive && surface.RenderSize == single, "automatic timer restored");
+        Console.WriteLine("PASS single, paired, shared, unavailable and automatic island content");
+    }
+
     public static void OpenVisibleTimer(DesktopHost host)
     {
         var open = FindButton(host.Panel.Surface, "查看专注计时") ?? throw new InvalidOperationException("No compact timer button");

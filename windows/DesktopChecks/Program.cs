@@ -97,6 +97,7 @@ internal static class Program
             Pump();
             Require(!host.Panel.SamplingActive && host.Panel.ClockActive, "compact timer replaces monitor");
             Snapshot(host.Panel.Surface, "compact-timer.png");
+            OverlayChecks.IslandModules(host, Snapshot);
             OverlayChecks.OpenVisibleTimer(host);
             host.Timer.Pause();
             host.RefreshTimer();

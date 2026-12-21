@@ -137,13 +137,17 @@ internal static class SettingsChecks
             Click((Button)window.Navigation.Children[1]);
             Settle(window);
             Require(!window.AllowDrop && window.SectionTitle.Text == "面板与交互", "interaction page");
-            Require(!Find<Slider>(surface).Any(), "opacity hidden with the compact island off");
+            Require(!Find<Slider>(surface).Any() && !Find<ComboBox>(surface).Any(c =>
+                AutomationProperties.GetAutomationId(c) == "IslandModule1"), "compact options hidden while off");
             Control<CheckBox>(surface, "Island").IsChecked = true;
             Settle(window);
             var opacity = Control<Slider>(surface, "IslandOpacity");
             Require(opacity.Value == 80 && opacity.Minimum == 20 && opacity.Maximum == 100 &&
                 opacity.SmallChange == 5 && opacity.IsSnapToTickEnabled, "compact opacity range and default");
             Require(Find<TextBlock>(surface).Any(item => item.Text == "80%"), "current opacity shown");
+            Require(Control<ComboBox>(surface, "IslandModule1").SelectedItem is "自动" &&
+                !Find<ComboBox>(surface).Any(c => AutomationProperties.GetAutomationId(c) == "IslandModule2"),
+                "automatic mode needs one selector");
             snapshot(surface, "settings-interaction.png");
             void KeyEvent(RoutedEvent type) => opacity.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice,
                 PresentationSource.FromVisual(opacity), Environment.TickCount, Key.Left) { RoutedEvent = type });
@@ -229,7 +233,73 @@ internal static class SettingsChecks
             finally { if (editor.IsVisible) editor.Close(); }
         }
         Require(settings.ShortcutCount == 3, "cancel discards entry settings");
-        Console.WriteLine("PASS Windows settings, page preview, module placement and duration fields");
+        IslandModules(host.Displays, snapshot);
+        Console.WriteLine("PASS Windows settings, page preview, island modules, module placement and duration fields");
+    }
+
+    private static void IslandModules(IReadOnlyDictionary<string, string> displays, Action<FrameworkElement, string> snapshot)
+    {
+        var personal = new ModuleInfo("local.reports", "华东地区每日项目进度与最近任务汇总", "报告", "\uE734");
+        var user = new Profile(displays, [personal]);
+        var model = user.Workspace;
+        var settings = model.Settings;
+        settings.Island = true;
+        var card = new SharedCard(1, "sample.clock", "世界时钟", "NotchBase", 1, [new("clock", "巴黎", "Europe/Paris")]);
+        model.Install(model.Preview(card));
+        var window = new SettingsWindow(user);
+        try
+        {
+            window.Show();
+            Click((Button)window.Navigation.Children[1]);
+            Settle(window);
+            var surface = (FrameworkElement)window.Content;
+            ComboBox Pick(int slot) => Control<ComboBox>(surface, $"IslandModule{slot}");
+            void Select(int slot, string title)
+            {
+                var picker = Pick(slot);
+                Require(picker.Items.Contains(title) && picker.IsEnabled && picker.Focusable, "available module " + title);
+                FocusManager.SetFocusedElement(window, picker);
+                picker.SelectedItem = title;
+                Settle(window);
+            }
+
+            Select(1, "CPU 与内存");
+            Require(Pick(2).SelectedItem is "仅此一项" && !Pick(2).Items.Contains("CPU 与内存") &&
+                settings.IslandModules.SequenceEqual([Workspace.Monitor]), "single module, no duplicate choice");
+            Select(2, "专注计时");
+            Require(settings.IslandModules.SequenceEqual([Workspace.Monitor, Workspace.Timer]) &&
+                FocusManager.GetFocusedElement(window) == Pick(2), "ordered pair retains keyboard focus");
+            snapshot(surface, "settings-island-modules.png");
+            Select(1, "专注计时");
+            Require(settings.IslandModules.SequenceEqual([Workspace.Timer, Workspace.Monitor]), "swap the two sides");
+            user.SaveAllowed = false;
+            Select(1, "自动");
+            Require(Pick(1).SelectedItem is "专注计时" && Pick(2).SelectedItem is "CPU 与内存", "failed write keeps both choices");
+            user.SaveAllowed = true;
+
+            window.Width = window.MinWidth;
+            Select(1, personal.Title);
+            Select(2, card.Title);
+            Require(settings.IslandModules.SequenceEqual([personal.Id, card.ModuleId]) &&
+                Equals(Pick(1).ToolTip, personal.Title) && window.Scroller.ScrollableWidth == 0 &&
+                Pick(1).TranslatePoint(new Point(), window).Y == Pick(2).TranslatePoint(new Point(), window).Y,
+                "long personal title and shared card fit side by side");
+            model.SetEnabled(personal.Id, false);
+            model.Remove(card.ModuleId);
+            model.SetEnabled(Workspace.Links, false);
+            window.Refresh();
+            Settle(window);
+            Require(settings.IslandModules.SequenceEqual([personal.Id, card.ModuleId]) &&
+                Pick(1).Text.Contains("停用") && Pick(2).Text.Contains("不可用") &&
+                !Pick(1).Items.Contains("常用入口") && !Pick(2).Items.Contains(personal.Title),
+                "unavailable selections are explained and other disabled modules excluded");
+            Select(2, "仅此一项");
+            Require(settings.IslandModules.SequenceEqual([personal.Id]), "clear only the second selection");
+            Select(1, "自动");
+            Require(settings.IslandModules.Length == 0 && !Find<ComboBox>(surface).Any(c =>
+                AutomationProperties.GetAutomationId(c) == "IslandModule2"), "return to automatic");
+        }
+        finally { window.Close(); }
     }
 
     private static void Require(bool result, string name)
@@ -262,9 +332,9 @@ internal static class SettingsChecks
         }
     }
 
-    private sealed class Profile(IReadOnlyDictionary<string, string> displays) : ISettingsHost
+    private sealed class Profile(IReadOnlyDictionary<string, string> displays, IEnumerable<ModuleInfo>? personal = null) : ISettingsHost
     {
-        public Workspace Workspace { get; } = new(new Preferences());
+        public Workspace Workspace { get; } = new(new Preferences(), personal);
         public IReadOnlyDictionary<string, string> Displays => displays;
         public int? PreviewPage { get; private set; }
         public bool LaunchAtLogin { get; set; }

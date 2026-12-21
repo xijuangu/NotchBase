@@ -110,26 +110,47 @@ internal sealed partial class IslandWindow
         samples.Start();
     }
 
+    private double compactWidth = 150;
+
     private FrameworkElement Compact()
     {
-        var content = new Grid { Height = 31, Margin = new Thickness(12, 0, 12, 0) };
-        bool timer = Clock.Busy || Clock.Status == TimerStatus.Finished;
-        if (timer)
+        var (first, second) = Model.IslandContent(Clock.Status != TimerStatus.Ready);
+        compactWidth = Math.Min(second == null ? 150 : 208, Wide);
+        if (second == null) return CompactButton(first, false);
+
+        var pair = new Grid { Width = compactWidth, Height = 31 };
+        pair.Children.Add(Inline(CompactButton(first, true), CompactButton(second, true)));
+        var divider = Block(Edge, .5);
+        divider.Width = 1;
+        divider.Height = 14;
+        divider.IsHitTestVisible = false;
+        pair.Children.Add(divider);
+        return pair;
+    }
+
+    private Button CompactButton(string? id, bool paired)
+    {
+        var info = id == null ? null : Model.Info(id);
+        var content = new Grid { Height = 31, Margin = new Thickness(paired ? 8 : 12, 0, paired ? 8 : 12, 0) };
+        if (id == Workspace.Timer)
         {
-            var text = Caption(Clock.Status == TimerStatus.Finished ? "完成" : Countdown.Format(Clock.Seconds), 12, Accent, true);
+            var text = Caption(Clock.Status == TimerStatus.Finished ? "完成" : Countdown.Format(Clock.Seconds),
+                paired ? 11 : 12, Accent, true);
             if (Clock.Status == TimerStatus.Running)
                 updateTimer = () => text.Text = Countdown.Format(Clock.Seconds);
-            content.Children.Add(Line(Caption(Clock.Phase, 12, Soft, true), Glyph("\uE916", 13, Accent).Gap(0, 0, 5), text));
+            content.Children.Add(Line(Caption(Clock.Phase, 12, Soft, true),
+                paired ? null : Glyph("\uE916", 13, Accent).Gap(0, 0, 5), text));
         }
-        else if (Model.Active(Workspace.Monitor))
+        else if (id == Workspace.Monitor)
         {
             var cpu = Caption("…", 11, Ink, true);
             var mem = Caption("…", 11, Ink, true);
             var divider = Block(Edge, .5);
             divider.Height = 12;
-            divider.Width = 1;
-            content.Children.Add(Line(divider, Inline(Glyph("\uE950", 13, Accent).Gap(0, 0, 5), cpu),
-                Inline(Glyph("\uE977", 13, Paint(0x47C9FC)).Gap(0, 0, 5), mem)));
+            divider.Width = paired ? 0 : 1;
+            int gap = paired ? 2 : 5;
+            content.Children.Add(Line(divider, Inline(Glyph("\uE950", 12, Accent).Gap(0, 0, gap), cpu),
+                Inline(Glyph("\uE977", 12, Paint(0x47C9FC)).Gap(0, 0, gap), mem)));
             detailed = false;
             showUsage = data =>
             {
@@ -137,9 +158,27 @@ internal sealed partial class IslandWindow
                 mem.Text = $"{data.Memory * 100:0}%";
             };
         }
-        else content.Children.Add(Inline(Glyph("\uE8A9", 14, Accent).Gap(5, 0, 7), Caption("NotchBase", 12, Ink, true)));
-        var button = Tap(content, timer ? "查看专注计时" : "展开 NotchBase",
-            () => Open(timer ? Model.Find(Workspace.Timer)?.Page : null), Math.Min(150, Wide), 31, Brushes.Transparent);
+        else if (id != null && Model.Cards.TryGetValue(id, out var card) &&
+                 card.Items.FirstOrDefault(item => item.Kind == "clock") is { } item)
+        {
+            var zone = CardFile.Zone(item.Value)!;
+            var time = Caption("", 12, Accent, true);
+            timeLabels.Add(local => time.Text = WorldClock.At(local, zone).Time);
+            content.Children.Add(Line(Caption(item.Title, 12, Ink, true),
+                Glyph("\uE909", 12, Soft).Gap(0, 0, 5), time));
+        }
+        else
+        {
+            // Personal modules and shared actions get a launcher. The island
+            // never constructs the full page or displays a saved text payload.
+            var count = id == Workspace.Links ? Caption(Options.Shortcuts.Count.ToString(), 11, Soft) : null;
+            content.Children.Add(Line(Caption(info?.Title ?? "NotchBase", 12, Ink, true),
+                Glyph(info?.Icon ?? "\uE8A9", 13, Accent).Gap(0, 0, 6), count));
+        }
+        bool targeted = id != null && (Options.IslandModules.Length > 0 || id == Workspace.Timer);
+        var button = Tap(content, targeted ? "查看" + info!.Title : "展开 NotchBase",
+            () => Open(targeted ? Model.Find(id!)?.Page : null), paired ? compactWidth / 2 : compactWidth,
+            31, Brushes.Transparent);
         button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
         return button;
     }
