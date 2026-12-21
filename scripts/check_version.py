@@ -5,6 +5,9 @@ import re
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 version = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
+license_text = (ROOT / "LICENSE").read_text(encoding="utf-8")
+if not license_text.startswith("MIT License\n\nCopyright (c) 2026 xijuangu\n"):
+    raise SystemExit("请核对 MIT 授权和署名")
 if not re.fullmatch(r"(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)", version):
     raise SystemExit("VERSION 需填入三段版本号")
 with (ROOT / "App/Info.plist").open("rb") as stream:

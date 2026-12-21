@@ -1,5 +1,7 @@
 NotchBase
-Copyright 2026 xijuangu
+Copyright (c) 2026 xijuangu
+Released under the MIT License. See LICENSE.
 
-This product includes DynamicNotchKit, developed by Kai Azim.
-See THIRD_PARTY_NOTICES.txt for its license and attribution.
+The macOS app includes DynamicNotchKit by Kai Azim. See THIRD_PARTY_NOTICES.txt.
+The Windows app includes .NET and WPF. The installer supplies the respective
+licenses and third-party notices in the Licenses directory.

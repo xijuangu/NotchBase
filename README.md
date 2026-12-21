@@ -78,4 +78,4 @@ open build/NotchBase.app --args --settings
 
 [架构](docs/ARCHITECTURE.md) · [测试与发布](docs/RELEASING.md) · [更新记录](CHANGELOG.md) · [路线图](docs/ROADMAP.md) · [反馈问题](https://github.com/xijuangu/NotchBase/issues)
 
-© 2026 xijuangu · [Apache License 2.0](LICENSE) · [署名](NOTICE) · [第三方许可](THIRD_PARTY_NOTICES.txt)
+© 2026 xijuangu · [MIT License](LICENSE) · [署名](NOTICE) · [第三方许可](THIRD_PARTY_NOTICES.txt)

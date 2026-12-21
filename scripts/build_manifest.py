@@ -17,6 +17,7 @@ def check(condition, message):
 
 def manifest():
     inputs = [INFO, ROOT / "Package.swift", ROOT / "App/NotchBase.icns",
+              ROOT / "VERSION", ROOT / "LICENSE", ROOT / "NOTICE", ROOT / "THIRD_PARTY_NOTICES.txt",
               ROOT / "scripts/build_app.sh", ROOT / "scripts/local_cards.py",
               ROOT / "App/NotchBase.entitlements", ROOT / "scripts/build_manifest.py"]
     for folder in ("Sources/NotchBase", "SDK/Sources/NotchBaseSDK"):
