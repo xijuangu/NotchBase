@@ -1,10 +1,38 @@
 # 测试与发布
 
-[首页](../README.md) · [使用指南](USAGE.md) · [架构](ARCHITECTURE.md) · [模块开发](MODULES.md) · [路线图](ROADMAP.md)
+[首页](../README.md) · [Mac 使用指南](USAGE.md) · [Windows 使用指南](WINDOWS.md) · [架构](ARCHITECTURE.md) · [模块开发](MODULES.md) · [路线图](ROADMAP.md)
 
-本文供维护者复测、打包和发布。源码版本与构建号以 [Info.plist](../App/Info.plist) 为准，版本变更见[更新记录](../CHANGELOG.md)。下载安装请前往 [GitHub Releases](https://github.com/xijuangu/NotchBase/releases)。
+[VERSION](../VERSION) 定义双端版本号。[Info.plist](../App/Info.plist) 同步 macOS 的版本和递增的构建号，[Directory.Build.props](../windows/Directory.Build.props) 直接读取版本文件。更新记录见 [CHANGELOG](../CHANGELOG.md)。
 
-## 本地构建
+## 双端发布检查
+
+在项目根目录运行 `python3 scripts/check_version.py` 和 `python3 scripts/check_docs.py`。推送到 `release/` 下的分支后，[GitHub Actions](../.github/workflows/verify.yml) 在独立的 macOS 和 Windows 桌面运行检查。涉及安装、注册表和模拟系统鼠标的脚本限定在一次性的 GitHub 托管 Windows 环境中。
+
+| 任务 | 验证内容 | 交付或复核 |
+| --- | --- | --- |
+| `macos` | Swift 规则、六模块组合、SDK、标准应用归档、真实窗口与隔离粘贴板 | `NotchBase-macOS` 内的 ZIP 和校验文件 |
+| `windows` | C# 规则、SDK、WPF 桌面截图、标准安装、启动转交、覆盖升级、启动项、卸载、跨应用拖放与个人模块示例 | `NotchBase-Windows` 内的安装包和校验文件。`desktop-checks` 保存测试截图与导出的样例。 |
+| `interop` | 用 macOS 的读取器打开 Windows 安装、更新后导出的文件，再导出并读回。反方向由 Swift 核对[实际导出样例](../Tests/Contracts/MacExport.notchmodule)的字节，Windows 解析这份样例并逐项比对。 | 时钟、含换行和特殊字符的文字、HTTPS 链接及身份字段一致。 |
+
+核对日志里拖入、拖出、原件完整和文字保真各项结果。若测试进程返回 `77`，表示运行器没有可交互桌面。工作流会单独标记，实机复测后再记录拖放结论。发布时只取同一个标签提交构建的两套标准包，个人版示例与桌面检查文件留在测试区。
+
+## Windows 本地构建
+
+在 Windows 11 x64 上准备 .NET 10 SDK、PowerShell 7.2 以上和 Inno Setup 6.3 以上。先退出当前应用。在干净的源码目录中使用 PowerShell。
+
+```powershell
+dotnet run --project windows/Checks -c Release
+dotnet run --project windows/SdkChecks -c Release
+dotnet run --project windows/DesktopChecks -c Release
+dotnet publish windows/NotchBase -c Release -r win-x64 --self-contained true -o build/windows/publish
+.\windows\Installer\Build.ps1
+```
+
+[Build.ps1](../windows/Installer/Build.ps1) 核对 PE 的标准版标记、版本、x64 运行时和文件清单，收集 MIT 与 .NET 许可，再调用 Inno Setup。安装包与同名 `.sha256` 写入 `build/release/`。校验方法见 [Windows 安装指南](WINDOWS.md#安装与升级)。仅核对发布目录可加 `-ValidateOnly`。编译器路径可用 `-Compiler` 指定。
+
+`windows/Checks` 使用纯 .NET 规则，可在 Mac 或 Windows 上运行。WPF 界面、运行时行为和当前用户安装流程在 Windows 验证。`windows/Build-Personal.ps1 -Example` 在独立目录编译「随手计数」，标准版清单会拦截个人程序集。
+
+## macOS 本地构建
 
 准备 macOS 14 或以上、Swift 6、macOS SDK、Git 和 Python 3。首次构建会获取 DynamicNotchKit 1.1.0，固定提交为 `cd0b3e52d537db115ad3a9d89601f20e0bee8d27`。在仓库根目录依次执行以下命令。
 
@@ -19,7 +47,7 @@
 
 | 脚本 | 覆盖范围 |
 | --- | --- |
-| `test.sh` | 分页、手势、选屏、模块生命周期、投放、暂存恢复、共享卡片和 Swift 自动注册。日历和终端测试使用系统服务替身。 |
+| `test.sh` | 分页、手势、选屏、模块生命周期、投放、暂存恢复、共享卡片和 Swift 自动注册。日历和常用入口的终端测试使用系统服务替身。 |
 | `test_sdk.sh` | 已包含在 `test.sh` 中。独立编译 SDK、字符统计示例和调用方。 |
 | `test_extras.sh` | 六张随附卡片的组合测试，覆盖注册、移除、重启、重新添加、快捷操作、投放和停用清理。 |
 | `build_app.sh` | 生成标准版 `build/NotchBase.app`。完整 Xcode 优先使用 SwiftPM，命令行工具使用 `swiftc`。用 `NOTCHBASE_BUILD=swiftpm` 或 `NOTCHBASE_BUILD=swiftc` 指定构建方式，实际结果见 `build/build-method`。 |
@@ -31,15 +59,15 @@
 
 测试个人模块时，再执行 `./scripts/build_app.sh --local`，产物为 `build/local/NotchBase.app`。个人版与标准版共享偏好和暂存列表。切换前保存正在编辑的内容，退出旧实例。详见[构建边界](ARCHITECTURE.md#构建边界)。
 
-## 离线打包
+## macOS 离线打包
 
 ```bash
 ./scripts/package_release.sh
 python3 Tests/ReleaseChecks.py
-(cd build/release && shasum -a 256 -c NotchBase-v1.9.3-macOS-arm64-adhoc.zip.sha256)
+(cd build/release && shasum -a 256 -c NotchBase-v2.0.0-macOS-arm64-adhoc.zip.sha256)
 ```
 
-校验命令以 1.9.3 的 Apple Silicon 构建为例，执行时按实际版本与架构替换文件名。脚本检查标准构建的签名、版本、图标、资源、许可和源码摘要，读取应用架构后生成 ZIP 与同名 `.sha256` 文件。
+校验命令以 2.0.0 的 Apple Silicon 构建为例，执行时按实际版本与架构替换文件名。脚本检查标准构建的签名、版本、图标、资源、许可和源码摘要，读取应用架构后生成 ZIP 与同名 `.sha256` 文件。
 
 - **构建输入**　[build_manifest.py](../scripts/build_manifest.py) 汇总宿主和 SDK 源码、根清单、应用元数据、权限、图标及构建脚本，摘要写入 `Contents/Resources/Source.sha256`。改动这些输入后重新构建。
 - **交付文件**　选用 `build/release/` 下的 ZIP 和校验文件。ZIP 包含标准应用、`SharedCards/` 下的三张示例卡片、`LICENSE`、`NOTICE` 和 `THIRD_PARTY_NOTICES.txt`。每次重签或重新封装后都用最终 ZIP 的 SHA-256。
@@ -67,7 +95,7 @@ xcrun notarytool store-credentials NotchBase-notary
 ```bash
 ./scripts/check_signing.sh
 ./scripts/package_release.sh --notarize
-(cd build/release && shasum -a 256 -c NotchBase-v1.9.3-macOS-arm64-notarized.zip.sha256)
+(cd build/release && shasum -a 256 -c NotchBase-v2.0.0-macOS-arm64-notarized.zip.sha256)
 ```
 
 1. 脚本核对标准构建并复制到项目内的临时目录。在副本上启用强化运行时，按 [NotchBase.entitlements](../App/NotchBase.entitlements) 声明日历能力，使用时间戳正式签名，再执行 `codesign --verify --deep --strict`。
@@ -77,27 +105,37 @@ xcrun notarytool store-credentials NotchBase-notary
 
 ## 性能基线
 
-[性能探针](../Tests/PerformanceProbe.swift) 独立运行 CPU 与内存、文件中转两张卡片，使用临时目录并关闭文件列表恢复，以测量内存中的路径去重和投放路由。下面是 1.9.3 在 Apple Silicon、macOS 26.7、Swift 6.3.3、`-O` 下的一次记录。CPU 时间为进程在观察区间消耗的用户和系统时间之和。RSS 包含 Swift 运行时，发布次数来自监控模块的采样快照。
+[性能探针](../Tests/PerformanceProbe.swift) 独立运行 CPU 与内存、文件中转两张卡片，使用临时目录并关闭文件列表恢复，以测量内存中的路径去重和投放路由。下面是 2.0.0 在 Apple Silicon、macOS 26.7、Swift 6.3.3、`-O` 下的一次记录。CPU 时间为进程在观察区间消耗的用户和系统时间之和。RSS 包含 Swift 运行时，发布次数来自监控模块的采样快照。
 
 | 阶段 | 观察时长（秒） | CPU 时间（秒） | RSS 起止（MiB） | 发布次数 |
 | --- | ---: | ---: | ---: | ---: |
-| 全部停用 | 2.131 | 0.000423 | 9.38 → 9.50 | 0 |
-| 启用但隐藏 | 2.128 | 0.000081 | 9.55 → 9.58 | 0 |
-| 两张可见 | 2.039 | 0.000424 | 9.69 → 9.77 | 3 |
-| 收起后 | 2.004 | 0.000133 | 9.77 → 9.78 | 0 |
+| 全部停用 | 2.127 | 0.000369 | 9.30 → 9.48 | 0 |
+| 启用但隐藏 | 2.128 | 0.000205 | 9.58 → 9.61 | 0 |
+| 两张可见 | 2.130 | 0.001060 | 9.81 → 9.86 | 3 |
+| 收起后 | 2.133 | 0.000342 | 9.86 → 9.89 | 0 |
 
-同次测试中，投放目标选择 10,000 次用时 10.483 ms，2,000 个合成文件地址去重为 1,000 条并清空用时 6.732 ms。两项均在内存中执行，预热一次后取 7 轮中位数。
+同次测试中，投放目标选择 10,000 次用时 11.631 ms，2,000 个合成文件地址去重为 1,000 条并清空用时 6.312 ms。两项均在内存中执行，预热一次后取 7 轮中位数。
 
 回归检查关注三个结果。隐藏和停用时采样发布为零，可见时持续更新，收起后采样任务停止。评估六张卡片的整体资源占用、暂存写盘、长期能耗、动画帧率和访达拖动延迟时，请在目标设备上运行完整应用并单独记录。
 
 ## 人工验收与发布
 
-使用独立测试环境，准备可丢弃的文件、文字和日程。
+使用独立测试环境，准备可丢弃的文件、文字和日程。记录系统版本、架构、显示器和缩放比例。下表适用于两端的共同操作，涉及系统日历和访达的部分在 Mac 验证。
+
+### Windows 实机复核
+
+1. 在普通账户安装，从开始菜单启动。将鼠标停在顶部中央，再把它移开。打开常驻灵动岛，切换前台应用并观察焦点。拖动浏览器窗口到顶部时应能正常使用系统贴靠。
+2. 先用资源管理器拖入含空格和中文名的文件与文件夹，再从卡片拖到新建的空目录。取消一次拖出并重试。确认原件仍在，列表符合「成功拖出后从列表移除」的设置。
+3. 从浏览器拖入多行文字，在另一应用粘贴。退出后重开，核对文件路径与文字。关闭其中一份退出恢复测试两份列表相互独立。
+4. 在第二页启动短计时，锁屏或睡眠后恢复，核对完成提醒和重置。用常用入口打开项目目录，验证 Windows Terminal 和 PowerShell 的工作目录。
+5. 把共享卡片拖到设置列表，取消、重新导入、调整页码后导出，再用 Mac 打开。若有外接屏，在 100% 和 150% 缩放之间换屏，检查面板中心、点击位置、长页面和全屏应用。
+
+### 页面、模块和升级
 
 | 场景 | 核对结果 |
 | --- | --- |
-| 首次启动 | 六张卡片全部启用。第 1 页为 CPU 与内存、文件中转、文字暂存，第 2 页为专注计时、常用入口，第 3 页为日历日程。 |
-| 升级 | 保留用户的分页、顺序、开关、移除记录和模块偏好。旧版项目终端、音乐控制和电池状态已退出随附目录。 |
+| 首次启动 | 第 1 页为 CPU 与内存、文件中转、文字暂存，第 2 页为专注计时、常用入口。Mac 第 3 页为日历日程。 |
+| 升级 | 保留用户的分页、顺序、开关、移除记录和模块偏好。Windows 另测当前用户覆盖安装、保留数据卸载和明确清理后重装。 |
 | 分组与预览 | 新增空页并移入模块，组内排序只影响本页。再次点同页结束预览。原先固定的面板回到原页，其余面板收起。记住的浏览页保持原样。 |
 | 暂存恢复 | 文件路径与已保存文字默认随重启恢复。分别关闭恢复并重启，核对开关仍关闭。重置默认值会保存当前列表，移除后重新添加得到空列表。检查未保存草稿的退出提示。 |
 | 文件与文字 | 从访达拖入单项、多项、文件夹，取消后再拖出。图标在面板上方，松手交付一次，取消保留条目和原件。检查文字的拖入、编辑、复制和清空。 |

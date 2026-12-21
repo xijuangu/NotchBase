@@ -1,6 +1,6 @@
-# 在多台显示器上使用 NotchBase
+# 在 Mac 的多台显示器上使用 NotchBase
 
-[使用指南](USAGE.md) · [架构与决策](ARCHITECTURE.md) · [测试与发布](RELEASING.md)
+[Mac 使用指南](USAGE.md) · [Windows 面板设置](WINDOWS.md#打开面板与退出) · [架构与决策](ARCHITECTURE.md) · [测试与发布](RELEASING.md)
 
 在「设置 → 刘海与交互 → 显示器」选择面板位置。所有屏幕共用一个面板，换屏后沿用原来的模块、分页和文件列表。
 

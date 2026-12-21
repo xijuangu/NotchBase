@@ -1,0 +1,49 @@
+"""Check in-repository documentation and the four public download targets offline."""
+import pathlib
+import re
+from urllib.parse import unquote
+
+root = pathlib.Path(__file__).resolve().parents[1]
+version = (root / 'VERSION').read_text(encoding='utf-8').strip()
+prefix = 'https://github.com/xijuangu/NotchBase/releases/download/'
+downloads = {
+    f'{prefix}v{version}/NotchBase-v{version}-{platform}{checksum}'
+    for platform in ('macOS-arm64-adhoc.zip', 'Windows-x64-Setup.exe')
+    for checksum in ('', '.sha256')
+}
+sources = sorted([*root.glob('*.md'), *(root / 'docs').glob('*.md')])
+pages = {}
+anchors = {}
+errors = []
+for path in sources:
+    body = path.read_text(encoding='utf-8')
+    pages[path] = re.sub(r'^(```|~~~).*?^\1', '', body, flags=re.M | re.S)
+    headings = re.findall(r'^#{1,6} (.+)$', pages[path], re.M)
+    anchors[path] = {re.sub(r'[^\w\- ]', '', h.lower()).replace(' ', '-') for h in headings}
+
+found = set()
+total = 0
+for path, body in pages.items():
+    for link in re.findall(r'\]\(([^)\s]+)\)', body) + re.findall(r'<img\s+[^>]*src="([^"]+)"', body):
+        total += 1
+        if link.startswith(('https://', 'http://')):
+            if link.startswith(prefix) and path.name != 'CHANGELOG.md':
+                if link not in downloads:
+                    errors.append(f'{path.name} 版本或包名与 VERSION 不匹配 {link}')
+                if path.name == 'README.md':
+                    found.add(link)
+            continue
+        local, _, anchor = unquote(link).partition('#')
+        target = (path.parent / local).resolve() if local else path
+        if not target.is_relative_to(root) or not target.exists():
+            errors.append(f'{path.name} 缺失文件 {link}')
+        elif target in anchors and anchor and anchor not in anchors[target]:
+            errors.append(f'{path.name} 标题不存在 {link}')
+
+for link in sorted(downloads - found):
+    errors.append(f'首页缺少下载 {link}')
+if f'## [{version}]' not in pages[root / 'CHANGELOG.md']:
+    errors.append(f'请补充 {version} 更新记录')
+if errors:
+    raise SystemExit('\n'.join(errors))
+print(f'文档检查通过 · {len(pages)} 份说明，{total} 个引用，4 个 v{version} 下载入口')

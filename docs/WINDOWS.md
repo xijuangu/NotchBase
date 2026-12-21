@@ -4,6 +4,11 @@
 
 把几份文件从资源管理器拖到屏幕顶部中央，看到「松开，暂存文件」后放手。切到邮件窗口，再展开 NotchBase，把文件拖进邮件即可添加附件。
 
+<p align="center">
+  <img src="windows-shelves.png" width="45%" align="top" alt="第一页显示 CPU 与内存、文件中转和文字暂存">
+  <img src="windows-modules.png" width="45%" align="top" alt="第二页可以调整计时、添加常用入口">
+</p>
+
 ## 安装与升级
 
 1. 从 [v2.0.0 发布页](https://github.com/xijuangu/NotchBase/releases/tag/v2.0.0) 下载 [Windows 11 x64 安装包](https://github.com/xijuangu/NotchBase/releases/download/v2.0.0/NotchBase-v2.0.0-Windows-x64-Setup.exe)和 [SHA-256 校验文件](https://github.com/xijuangu/NotchBase/releases/download/v2.0.0/NotchBase-v2.0.0-Windows-x64-Setup.exe.sha256)。
@@ -56,6 +61,8 @@ $expected = ((Get-Content -LiteralPath "$file.sha256" -Raw) -split '\s+')[0]
 - **试用世界时钟**　把 `%LOCALAPPDATA%\Programs\NotchBase\SharedCards` 粘贴到资源管理器地址栏，找到 `WorldClock.notchmodule`。把它拖到「模块与页面」预览，核对内容后确认安装。拖到屏幕顶部则会进入文件中转。
 - **分享卡片**　macOS 和 Windows 都能打开同一份 [`.notchmodule` 文件](INSTALL-MODULES.md)。在共享卡片旁点「… → 查看与导出」即可导出副本。需要自定义交互时，可[开发 Windows 模块](WINDOWS-MODULES.md)。
 
+<p align="center"><img src="windows-settings.png" width="750" alt="窗口中按页管理五个随附模块"></p>
+
 ## 退出后保留什么
 
 配置和已安装的共享卡片保存在 `%LOCALAPPDATA%\NotchBase`。文件中转和文字暂存默认开启退出恢复，文件路径和保存过的文字以明文留在本机。两份列表可在各自的模块设置里单独关闭恢复，关闭时清理对应的本机副本。计时器保留两种默认时长，当前计时随退出结束。
@@ -63,6 +70,8 @@ $expected = ((Get-Content -LiteralPath "$file.sha256" -Raw) -split '\s+')[0]
 **升级**时先保存正在编辑的文字，从托盘退出应用，再运行新版安装包。**卸载**时在 Windows「设置 → 应用 → 已安装的应用」找到 NotchBase。卸载程序询问是否清理个人数据时，选择「否」可在重装后继续使用。
 
 ## 常见问题
+
+- **看到无法读取记录的提示**　先打开提示中的文件夹，取回需要的文字或路径。若配置损坏，原始设置会保留在 `settings.recovered.json` 中。暂存列表无法读取时，原文件留在原处。可恢复正确的记录后重启，或取回内容后，在对应的模块设置中关闭再开启「退出后恢复」。
 
 - **移到顶部没有展开**　从开始菜单再次打开 NotchBase，在「面板与交互」检查「悬停展开」和所选显示器。使用全屏应用时可先退出全屏再试。
 - **中转文件找不到了**　文件移动或改名后，请从新位置重新拖入。外接磁盘上的文件需要接回磁盘后使用。

@@ -1,71 +1,79 @@
 # NotchBase
 
-**把常用工具放在 Mac 屏幕顶端。**
+**屏幕顶端，留给随手要用的东西。**
 
-从访达拖几份文件到刘海，切到邮件再一起拖进去。写作时存下几段引文，整理好思路后点一下就能复制。移开鼠标，面板自动收起，继续用刚才的窗口。
+从几个文件夹挑出附件，先拖到屏幕顶部。打开邮件，再把它们一起拖进去。写到一半想留段原文、开个计时，或在项目目录里打开终端，也只要把鼠标往上一移。移开鼠标，面板自动收起。
 
-NotchBase 是一个高性能、可自定义的 macOS 刘海面板。你可以把常用卡片排在一起，移除用不到的模块，也可以导入朋友分享的卡片。没有刘海的 Mac 和外接显示器也能用。
+NotchBase 是一款高性能、可自定义的 macOS 和 Windows 顶部面板。你可以只留一张卡片，也可以把常用工具分成几页，导入朋友分享的卡片，或编写自己的模块。
 
-[**下载 v1.9.3 标准版**](https://github.com/xijuangu/NotchBase/releases/download/v1.9.3/NotchBase-v1.9.3-macOS-arm64-adhoc.zip) · [SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v1.9.3/NotchBase-v1.9.3-macOS-arm64-adhoc.zip.sha256) · [使用指南](docs/USAGE.md) · [安装共享模块](docs/INSTALL-MODULES.md)
+| 下载 2.0.0 标准版 | 适用设备 | 安装说明 |
+| --- | --- | --- |
+| [**macOS ZIP**](https://github.com/xijuangu/NotchBase/releases/download/v2.0.0/NotchBase-v2.0.0-macOS-arm64-adhoc.zip) · [SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.0.0/NotchBase-v2.0.0-macOS-arm64-adhoc.zip.sha256) | Apple Silicon，macOS 14 及以上 | [解压后拖入「应用程序」](docs/USAGE.md#安装与升级)。临时签名，未经 Apple 公证。 |
+| [**Windows 安装包**](https://github.com/xijuangu/NotchBase/releases/download/v2.0.0/NotchBase-v2.0.0-Windows-x64-Setup.exe) · [SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.0.0/NotchBase-v2.0.0-Windows-x64-Setup.exe.sha256) | Windows 11 x64 | [为当前账户安装](docs/WINDOWS.md#安装与升级)，已包含运行环境。安装包未签名。 |
 
-下载版适用于 macOS 14 及以上的 Apple Silicon Mac，采用临时签名，未经 Apple 公证。[安装与校验](docs/USAGE.md#安装与升级)
-
-## 三页，六张卡片
-
-首次打开时，六张卡片分布在三页。你可以按习惯重新排列，或只留下常用的几张。从旧版升级会保留已有布局。
+[更新记录](CHANGELOG.md) · [Mac 使用指南](docs/USAGE.md) · [Windows 使用指南](docs/WINDOWS.md) · [安装共享模块](docs/INSTALL-MODULES.md)
 
 <p align="center">
-  <img src="docs/notchbase-default.png" width="32%" align="top" alt="第 1 页显示 CPU 与内存、文件中转和文字暂存">
-  <img src="docs/notchbase-modules.png" width="32%" align="top" alt="第 2 页显示专注计时和常用入口，图中为示例项目和应用">
-  <img src="docs/notchbase-calendar.png" width="32%" align="top" alt="第 3 页显示月历，点连接日程即可管理系统日程">
+  <img src="docs/notchbase-modules.png" width="46%" align="top" alt="Mac 上的专注计时和常用入口，图中为示例项目和应用">
+  <img src="docs/windows-shelves.png" width="46%" align="top" alt="Windows 上的 CPU 与内存、文件中转和文字暂存，图中为示例文件">
 </p>
-
-| 页面 | 可以做什么 |
-| --- | --- |
-| 第 1 页 | 看一眼 [CPU 与内存](docs/USAGE.md#cpu-与内存)，在应用之间[中转文件](docs/USAGE.md#文件中转)，[暂存文字](docs/EXTRAS.md#文字暂存)供稍后复制。 |
-| 第 2 页 | 直接调整[专注和休息时长](docs/EXTRAS.md#专注计时)。把项目目录加到[常用入口](docs/EXTRAS.md#常用入口)，用 iTerm2 或 macOS 终端打开。 |
-| 第 3 页 | 浏览[月历](docs/EXTRAS.md#日历日程)。连接系统日历后，选一天就能添加、修改或删除日程。 |
-
-**退出后接着用。** 文件中转记住路径，原件留在原处。文字暂存保留已加入列表的原文。两份列表默认以明文保存在这台 Mac 上，你可以在各自的模块设置中[单独关闭恢复](docs/USAGE.md#重启后保留什么)。
+<p align="center"><sub>左图为 macOS 的第二页，右图为 Windows 的第一页。</sub></p>
 
 ## 第一次打开
 
-1. 将鼠标移到屏幕顶部中央。看到刘海两侧的提示后点一下，面板就会展开。没有刘海的屏幕会直接展开面板。
-2. 从访达拖入一个文件，看到「松开」后放手。切换到目标应用，再从卡片上拖出文件名。多份文件可以按住「拖出全部」一起带走。
-3. 点顶部圆点或用触控板左右轻扫翻页。想让面板留在屏幕上，点图钉。再点一次就能取消固定。
-4. 点齿轮打开「模块与页面」。用开关选择卡片，点页码换页，点「…」排序或移除。每个模块都有自己的设置。点页标题旁的「预览」看看效果。
+1. **把鼠标移到屏幕顶部中央。** 带刘海的 Mac 出现紧凑提示后，点一下展开。其他 Mac 屏幕和 Windows 会在短暂停留后展开。Windows 默认隐藏面板，也可以在「面板与交互」打开「常驻灵动岛」。
+2. **拖一个文件试试。** 从访达或资源管理器拖到顶部，看到「松开」后放手。切到目标应用，再从文件名拖出。多份文件可以按住「拖出全部」一起带走。
+3. **点顶部圆点翻页。** 想让面板留在屏幕上，点图钉。再点一次就能取消固定。右键点面板可以打开快捷操作。
+4. **点齿轮进入「模块与页面」。** 按页整理卡片，用开关启停，点页码换页，用「…」调整顺序或移除。点「预览」查看效果，再点一次结束预览。
 
-<p align="center">
-  <img src="docs/notchbase-settings.png" width="760" alt="模块与页面设置，六个模块按所在页分组，每页可以单独预览">
-</p>
+## 按自己的习惯安排
 
-面板上点右键，或在设置窗口按 **⌘K**，可以直接添加文件、开始计时、打开常用入口。使用多台显示器时，可让面板[跟随鼠标或留在指定屏幕](docs/DISPLAYS.md)。
+| 出厂布局 | 卡片 | 用法 |
+| --- | --- | --- |
+| 第 1 页 | CPU 与内存、文件中转、文字暂存 | 看一眼电脑负载。跨应用拖文件，保存几段原文，点一下即可复制。 |
+| 第 2 页 | 专注计时、常用入口 | 直接调整专注和休息的时分秒。把应用、文件和项目目录放在手边，用喜欢的终端打开目录。 |
+| 第 3 页 · macOS | 日历日程 | 浏览月历，按需连接系统日历，选一天添加、编辑或删除日程。 |
 
-[查看全部操作](docs/USAGE.md) · [调整模块设置](docs/EXTRAS.md) · [了解每个模块会保留什么](docs/USAGE.md#重启后保留什么)
+两端的随附模块都可单独设置、停用、移除和重新添加。Windows 首次打开有两页五张卡片，Mac 有三页六张。Mac 从旧版升级会保留已有布局。
 
-## 怎样安装别人分享的模块
+**退出后接着用。** 文件中转保存路径，原件留在原处。文字暂存保留已加入列表的原文。两份列表默认以明文保存在本机，可在各自的模块设置中单独关闭恢复。[Mac 数据说明](docs/USAGE.md#重启后保留什么) · [Windows 数据说明](docs/WINDOWS.md#退出后保留什么)
 
-从 v1.7.0 起，**双击 `.notchmodule` 文件就能预览和安装**。试试下载包里 `SharedCards` 文件夹中的世界时钟。
+<details>
+<summary>查看两端的「模块与页面」设置</summary>
 
-1. 双击 `WorldClock.notchmodule`，或拖到「设置 → 模块与页面」的列表里。
-2. 核对分享者和卡片内容，点「安装并启用」，再点「查看卡片」。现在就能同时查看上海、伦敦和纽约的时间。
-3. 想分享给朋友，点卡片所在行的「… → 查看与导出… → 导出副本…」。
+**macOS**
 
-<p align="center">
-  <img src="docs/shared-cards.png" width="410" alt="可导入的世界时钟、Markdown 速记和 NotchBase 手册">
-</p>
+<img src="docs/notchbase-settings.png" width="760" alt="macOS 上的模块分组、排序与预览">
 
-[下载示例](Examples/SharedCards) · [安装、更新和移除](docs/INSTALL-MODULES.md) · [自己做一张卡片](docs/INSTALL-MODULES.md#自己写一张卡片) · [安装 Swift 源码模块](docs/INSTALL-MODULES.md#安装-swift-源码)
+**Windows**
 
-## 性能与自定义
+<img src="docs/windows-settings.png" width="760" alt="Windows 上的模块分组、排序与预览">
 
-面板按需显示当前页，收起后释放窗口。CPU 卡片和紧凑指示都隐藏时，监控暂停采样。日历按月读取，在同一个月内选日期可以直接查看当天的安排。[性能测试与结果](docs/RELEASING.md#性能基线)
+</details>
 
-要把自己的工具放到刘海上，可以用 [SwiftUI 模块开发指南](docs/MODULES.md)和[独立 SDK](SDK/Package.swift)接入卡片、设置、拖放和快捷操作。[字符统计](Examples/SelectionCard/Sources/SelectionCard/SelectionCard.swift)展示了怎样从拖入的文字生成结果。
+## 安装别人分享的模块
+
+**同一份 `.notchmodule` 文件可以在 Mac 和 Windows 上使用。** 先试试随安装包提供的[世界时钟](Examples/SharedCards/WorldClock.notchmodule)。
+
+1. 在「设置 → 模块与页面」点「导入…」，或把文件拖到设置里的模块列表。拖到屏幕顶部会把它放进「文件中转」。
+2. 核对卡片的署名、文字、时区和网址。点「安装并启用」，就能同时查看上海、伦敦和纽约的时间。
+3. 需要分享时，从卡片所在行的「… → 查看与导出…」导出副本，发给使用另一平台的朋友。
+
+[示例在哪儿](docs/INSTALL-MODULES.md#先试一张世界时钟) · [更新与移除](docs/INSTALL-MODULES.md#更新分享和移除) · [写一张自己的卡片](docs/INSTALL-MODULES.md#自己写一张卡片)
+
+## 性能与扩展
+
+面板按需显示当前页。CPU 卡片和紧凑指示都隐藏时，监控暂停采样。Mac 日历按月读取，同月切换日期直接复用缓存。[性能测试与结果](docs/RELEASING.md#性能基线)
+
+- **两端分享**　用一份 JSON 组合时钟、文字模板和 HTTPS 链接。参考[共享卡片示例](Examples/SharedCards)。
+- **macOS 原生模块**　用 [SwiftUI 和 Swift SDK](docs/MODULES.md) 接入独立设置、拖放和快捷操作。[字符统计](Examples/SelectionCard/Sources/SelectionCard/SelectionCard.swift)展示了怎样处理拖入的文字。
+- **Windows 原生模块**　用 [C#、WPF 和 Windows SDK](docs/WINDOWS-MODULES.md) 编写可交互的卡片。[随手计数](windows/Examples/Counter)展示了怎样保存进度和目标。
 
 ## 安装与构建
 
-使用下载版请看[安装与升级指南](docs/USAGE.md#安装与升级)。要运行当前源码，请在 Mac 上准备 Swift 6、macOS SDK、Git 和 Python 3。首次构建会获取指定版本的 DynamicNotchKit。
+日常使用可直接下载[标准版](https://github.com/xijuangu/NotchBase/releases/latest)。从源码构建时，先克隆仓库，在项目根目录执行对应的命令。运行前请先退出正在使用的版本。
+
+**macOS**　准备 Swift 6、macOS SDK、Git 和 Python 3。首次构建会获取指定版本的 DynamicNotchKit。
 
 ```bash
 git clone https://github.com/xijuangu/NotchBase.git
@@ -74,8 +82,14 @@ cd NotchBase
 open build/NotchBase.app --args --settings
 ```
 
-构建结果在 `build/NotchBase.app`。打开前请先退出运行中的 NotchBase。标准版和[含个人模块的构建](docs/INSTALL-MODULES.md#安装-swift-源码)共用本机设置。
+**Windows 11 x64**　准备 .NET 10 SDK、Git 和 PowerShell。
 
-[架构](docs/ARCHITECTURE.md) · [测试与发布](docs/RELEASING.md) · [更新记录](CHANGELOG.md) · [路线图](docs/ROADMAP.md) · [反馈问题](https://github.com/xijuangu/NotchBase/issues)
+```powershell
+git clone https://github.com/xijuangu/NotchBase.git
+cd NotchBase
+dotnet run --project windows/NotchBase -c Release
+```
+
+[贡献指南](CONTRIBUTING.md) · [架构](docs/ARCHITECTURE.md) · [测试与发布](docs/RELEASING.md) · [路线图](docs/ROADMAP.md) · [反馈问题](https://github.com/xijuangu/NotchBase/issues)
 
 © 2026 xijuangu · [MIT License](LICENSE) · [署名](NOTICE) · [第三方许可](THIRD_PARTY_NOTICES.txt)

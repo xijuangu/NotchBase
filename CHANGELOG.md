@@ -1,6 +1,14 @@
 # 更新记录
 
-[首页](README.md) · [使用指南](docs/USAGE.md) · [公开下载](https://github.com/xijuangu/NotchBase/releases) · [路线图](docs/ROADMAP.md)
+[首页](README.md) · [Mac 使用指南](docs/USAGE.md) · [Windows 使用指南](docs/WINDOWS.md) · [公开下载](https://github.com/xijuangu/NotchBase/releases) · [路线图](docs/ROADMAP.md)
+
+## [2.0.0](https://github.com/xijuangu/NotchBase/releases/tag/v2.0.0) · 2026-12-21
+
+- **Windows 11 x64 加入。** 安装包面向当前账户。鼠标移到屏幕顶部中央即可展开，平时隐藏，也可以切换为常驻灵动岛。左键点任务栏托盘图标展开，右键打开快捷操作。
+- **五个随附模块，分成两页。** Windows 首页显示 CPU 与内存、文件中转和文字暂存。下一页可调整专注与休息时长、打开常用入口，也能在项目目录启动 Windows Terminal、PowerShell 或命令提示符。可独立设置、关闭、移除和重新添加模块。
+- **Mac 保留三页六个模块。** 继续使用已有的页面、日历日程、暂存列表和模块偏好。Mac 下载包采用临时签名，未经 Apple 公证。Windows 安装包未签名。
+- **一张卡片，两端使用。** 在「模块与页面」导入、预览和更新同一份 [`.notchmodule` 文件](docs/INSTALL-MODULES.md)。也可以在 Mac 上用 [SwiftUI](docs/MODULES.md)，在 Windows 上用 [C# 和 WPF](docs/WINDOWS-MODULES.md)，把交互模块编入自己的应用。
+- **开源许可改为 [MIT](LICENSE)。** 保留 xijuangu 署名及各平台依赖的第三方许可说明。两端共用版本号、共享格式用例和[构建检查](.github/workflows/verify.yml)。
 
 ## [1.9.3](https://github.com/xijuangu/NotchBase/releases/tag/v1.9.3) · 2026-12-21
 

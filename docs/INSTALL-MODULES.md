@@ -1,22 +1,28 @@
 # 安装别人分享的模块
 
-[首页](../README.md) · [使用指南](USAGE.md) · [开发 Swift 模块](MODULES.md)
+[首页](../README.md) · [Mac 使用指南](USAGE.md) · [Windows 使用指南](WINDOWS.md) · [Swift 模块](MODULES.md) · [C# 模块](WINDOWS-MODULES.md)
 
-**收到 `.notchmodule` 文件，双击即可预览。** NotchBase v1.7.0 起，标准版和个人版都支持直接安装。收到 ZIP 时请先解压。
+**收到 `.notchmodule` 文件，在「设置 → 模块与页面」点「导入…」即可预览。** 同一份文件适用于 macOS 和 Windows 的标准版和个人版。收到 ZIP 时请先解压。
 
 | 你想添加的内容 | 安装方式 |
 | --- | --- |
 | 随应用提供的模块 | 在「设置 → 模块与页面」打开开关。移除过的模块可从「已移除」中选回。 |
-| `.notchmodule` 共享卡片 | 双击文件，或在「模块与页面」点「导入…」。 |
+| `.notchmodule` 共享卡片 | 拖到设置里的模块列表，或在「模块与页面」点「导入…」。 |
 | `.swift` 源码 | 核对来源后[编入个人版](#安装-swift-源码)。 |
-| 其他格式 | 向分享者索取 `.notchmodule` 文件或兼容的 Swift 源码。 |
+| `.cs` 源码 | 在 Windows 审阅后[编入个人版](WINDOWS-MODULES.md)。 |
 
 ## 先试一张世界时钟
 
-1. 解压[标准版 ZIP](https://github.com/xijuangu/NotchBase/releases/download/v1.9.3/NotchBase-v1.9.3-macOS-arm64-adhoc.zip)，在 `NotchBase.app` 旁找到 `SharedCards` 文件夹。也可以打开 [WorldClock.notchmodule](../Examples/SharedCards/WorldClock.notchmodule)，点 GitHub 的 **Download raw file**。
-2. 双击 `WorldClock.notchmodule`，或把文件拖到**设置里的模块列表**。拖到屏幕顶部会把文件放进「文件中转」。
-3. 核对名称、署名、版本和三行内容。点「安装并启用」，再点「查看卡片」，就能看到上海、伦敦和纽约的时间。
-4. 回到「模块与页面」，点卡片旁的页码换页，点「…」调整顺序。
+从 [GitHub 示例](../Examples/SharedCards/WorldClock.notchmodule) 选择 **Download raw file**。安装包中也有同一份文件。
+
+- **Mac**　解压后，在 `NotchBase.app` 旁找到 `SharedCards` 文件夹。
+- **Windows**　把 `%LOCALAPPDATA%\Programs\NotchBase\SharedCards` 粘贴到资源管理器地址栏，按回车。
+
+1. 将 `WorldClock.notchmodule` 拖到**设置里的模块列表**。拖到屏幕顶部会把文件放进「文件中转」。
+2. 核对名称、署名、版本和三行内容。点「安装并启用」，在面板里查看上海、伦敦和纽约的时间。
+3. 回到「模块与页面」，点卡片旁的页码换页，点「…」调整顺序。
+
+也可以在 Mac 上双击卡片文件。Windows 上可右键选「打开方式 → NotchBase」。如果已选定 NotchBase 为默认应用，也能双击打开。
 
 <p align="center">
   <img src="shared-import.png" width="444" alt="安装世界时钟前，预览显示上海、伦敦和纽约对应的时区">
@@ -31,17 +37,17 @@
 
 ## 更新、分享和移除
 
-- **更新**　打开分享者发来的新版文件。预览会显示即将替换的版本。点「确认更新」后，原来的开关、排序和页码都会保留。应用通过标识匹配卡片，更新需要相同的署名和更高的版本号。
+- **更新**　打开分享者发来的新版文件。预览会显示即将替换的版本。确认更新后，原来的开关、排序和页码都会保留。应用通过标识匹配卡片，更新需要相同的署名和更高的版本号。
 - **分享**　选「… → 查看与导出… → 导出副本…」。导出的文件包含这张卡片的名称、署名、版本和全部内容。卡片以明文保存，分享前请检查文字和完整网址，移除密码、令牌及私人链接。
-- **移除**　选「… → 移除共享模块…」。应用会清理已安装的副本，原文件保留。想在以后重新导入，请留好原文件或先导出一份。
+- **移除**　在卡片的「…」菜单中选择移除。应用会清理已安装的副本，原文件保留。想在以后重新导入，请留好原文件或先导出一份。
 
-如果双击后没有出现预览，请在「通用 → 关于」确认版本，再用正在运行的 NotchBase 选择「导入…」。每次选择一个保存在本机的原文件，并确认扩展名为 `.notchmodule`。有些浏览器下载时会在末尾附加 `.txt`。
+如果双击后没有出现预览，请打开 NotchBase 的「模块与页面」选择「导入…」。每次选择一个保存在本机的原文件，并确认扩展名为 `.notchmodule`。有些浏览器下载时会在末尾附加 `.txt`。
 
 ---
 
 ## 自己写一张卡片
 
-用纯文本编辑器复制下面的示例，存成 UTF-8 文件 `Time.notchmodule`，双击就能预览。先试着把城市换成团队成员所在的时区。更新时将 `version` 加一，再次导入。
+用纯文本编辑器复制下面的示例，存成 UTF-8 文件 `Time.notchmodule`，拖到设置列表即可预览。先试着把城市换成团队成员所在的时区。更新时将 `version` 加一，再次导入。
 
 ```json
 {
@@ -73,7 +79,11 @@
 | `copy` | `value` 填有实际内容的纯文本，最多 512 个 UTF-8 字节。换行和制表符可写为 `\n` 和 `\t`。 |
 | `link` | `value` 填完整的 `https://` 网址，最多 1024 字节。例如 `https://example.org/guide`。使用普通 ASCII 域名，省略账号和端口，中文路径先做 URL 编码。 |
 
-应用在本机校验网址格式。浏览器负责域名解析和后续跳转。详细规则见[格式校验代码](../Sources/NotchBase/Modules/SharedCard.swift)。需要自定义交互、拖放或系统服务时，可用 [Swift SDK](MODULES.md)。
+跨平台分享时，时钟请使用大小写准确的 IANA 名称，例如 `Europe/London`。旧别名的支持范围因系统不同而异，例如 `SystemV/EST5`。
+
+应用在本机校验网址格式。浏览器负责域名解析和后续跳转。可对照 [Swift 读取器](../Sources/NotchBase/Modules/SharedCard.swift)、[C# 读取器](../windows/Core/CardFile.cs) 和[两端共用的格式用例](../Tests/Contracts/cards.json)。
+
+需要自定义交互和系统服务时，可按目标系统编写 [Swift 模块](MODULES.md) 或 [C# 模块](WINDOWS-MODULES.md)。两套原生模块各自随个人版编译。
 
 </details>
 

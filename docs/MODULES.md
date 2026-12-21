@@ -1,6 +1,6 @@
 # Swift 模块开发指南
 
-[首页](../README.md) · [架构与决策](ARCHITECTURE.md) · [测试与发布](RELEASING.md)
+[首页](../README.md) · [Windows 模块开发](WINDOWS-MODULES.md) · [架构与决策](ARCHITECTURE.md) · [测试与发布](RELEASING.md)
 
 一张卡片对应一个 Swift 对象。提供稳定的 ID、标题、SF Symbols 图标和 SwiftUI 视图，就能在面板上展示内容。宿主处理外观、窗口、排序和分页。按需实现其他协议，就能添加独立设置、拖放、快捷操作和编辑窗口。
 

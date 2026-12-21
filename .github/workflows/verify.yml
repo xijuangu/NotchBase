@@ -24,6 +24,7 @@ jobs:
       - name: Verify app identity and test macOS
         run: |
           python3 scripts/check_version.py
+          python3 scripts/check_docs.py
           ./scripts/test.sh
           ./scripts/test_extras.sh
       - name: Build and verify the standard Mac archive
@@ -59,6 +60,8 @@ jobs:
       - name: Run shared contracts and Windows rules
         run: |
           python scripts/check_version.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python scripts/check_docs.py
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           dotnet run --project windows/Checks -c Release
       - name: Test extension lifecycle
