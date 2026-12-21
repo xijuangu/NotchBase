@@ -102,8 +102,9 @@ internal sealed partial class IslandWindow
         var content = new Grid { Height = 31, Margin = new Thickness(12, 0, 12, 0) };
         if (Clock.Busy || Clock.Status == TimerStatus.Finished)
         {
-            var text = Caption("", 12, Accent, true);
-            timeLabels.Add(() => text.Text = Clock.Status == TimerStatus.Finished ? "完成" : Countdown.Format(Clock.Seconds));
+            var text = Caption(Clock.Status == TimerStatus.Finished ? "完成" : Countdown.Format(Clock.Seconds), 12, Accent, true);
+            if (Clock.Status == TimerStatus.Running)
+                timeLabels.Add(() => text.Text = Countdown.Format(Clock.Seconds));
             content.Children.Add(Line(Caption(Clock.Phase, 12, Soft, true), Glyph("\uE916", 13, Accent).Gap(0, 0, 5), text));
         }
         else if (Model.Active(Workspace.Monitor))

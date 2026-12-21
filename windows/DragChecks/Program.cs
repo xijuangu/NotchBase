@@ -50,7 +50,8 @@ internal static class Program
         {
             string[] files = [Path.Combine(folder.FullName, "第一份 draft.txt"), Path.Combine(folder.FullName, "second.txt")];
             foreach (var f in files) File.WriteAllText(f, Path.GetFileName(f));
-            using var fixture = new DropFixture(files);
+            const string sample = "会议纪要\r\n\t第一项\r\n    待确认  ";
+            using var fixture = new DropFixture(files, sample);
             var source = fixture.Location.WaitAsync(TimeSpan.FromSeconds(10)).GetAwaiter().GetResult();
             pointer.Move(source);
             started = host.Start();
@@ -59,21 +60,7 @@ internal static class Program
             var target = pointer.Top;
             var shelf = Path.Combine(profile, "file-shelf.json");
 
-            pointer.Press(source);
-            try
-            {
-                Require(fixture.Started.Wait(5000), "external window started its OLE file drag");
-                pointer.Slide(source, target);
-                // Continue moving within the target while the edge turns into a drop window.
-                for (int i = 0; i < 7; i++)
-                {
-                    Thread.Sleep(105);
-                    pointer.Move(new Point(target.X + i % 2, target.Y));
-                }
-            }
-            finally { pointer.Release(); }
-            var effect = fixture.Sent.WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
-            Require(effect == DragDropEffects.Copy, $"external source received Copy (actual {effect})");
+            DragIn(target, "file", fixture.FilesSent);
             Require(SpinWait.SpinUntil(() => File.Exists(shelf), 5000), "drop reached the file shelf");
             VerifyShelf(shelf, files);
 
@@ -81,8 +68,7 @@ internal static class Program
             Thread.Sleep(1200);
             pointer.Move(target);
             Thread.Sleep(1000);
-            var item = Task.Run(() => FirstRow(host.Id, Path.GetFileName(files[0])))
-                .WaitAsync(TimeSpan.FromSeconds(10)).GetAwaiter().GetResult();
+            var item = FindControl(host.Id, Path.GetFileName(files[0]), "FileShelfItem-0");
             pointer.Slide(target, item);
             pointer.Press(item);
             try
@@ -95,8 +81,43 @@ internal static class Program
             Require(received.SequenceEqual(files.Take(1), StringComparer.OrdinalIgnoreCase), "dragged first file to external window");
             Thread.Sleep(300);
             VerifyShelf(shelf, files);
+
+            // Pin the expanded panel before returning to the external source. Use the bottom
+            // card's visible button as a DPI-independent anchor, well below the edge prompt.
+            pointer.Move(target);
+            Thread.Sleep(1000);
+            pointer.Press(FindControl(host.Id, "固定面板"));
+            pointer.Release();
+            FindControl(host.Id, "取消固定");
+            var lower = new Point(target.X, FindControl(host.Id, "新建").Y);
+            Require(lower.Y > item.Y, $"text target {lower} below the first file row {item}");
+            DragIn(lower, "UnicodeText", fixture.TextSent);
+            var textShelf = Path.Combine(profile, "text-shelf.json");
+            Require(SpinWait.SpinUntil(() => File.Exists(textShelf), 5000), "drop reached the text shelf");
+            var saved = JsonSerializer.Deserialize<string[]>(File.ReadAllBytes(textShelf));
+            Require(saved is [sample], "text shelf preserved Chinese, CRLF, tabs and spaces exactly");
+            VerifyShelf(shelf, files);
             Require(files.All(f => File.ReadAllText(f) == Path.GetFileName(f)) && !host.HasExited, "originals intact and host running");
             return 0;
+
+            void DragIn(Point destination, string format, Task<DragDropEffects> sent)
+            {
+                pointer.Press(source);
+                try
+                {
+                    Require(fixture.Started.Wait(5000), $"external window started its OLE {format} drag");
+                    pointer.Slide(source, destination);
+                    // Force repeated hit tests while the host changes to its drop prompt.
+                    for (int i = 0; i < 7; i++)
+                    {
+                        Thread.Sleep(105);
+                        pointer.Move(new Point(destination.X + i % 2, destination.Y));
+                    }
+                }
+                finally { pointer.Release(); }
+                var effect = sent.WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
+                Require(effect == DragDropEffects.Copy, $"{format} source received Copy (actual {effect})");
+            }
         }
         catch (Exception e)
         {
@@ -122,11 +143,12 @@ internal static class Program
             "ordered file shelf persisted both files");
     }
 
-    private static Point FirstRow(int process, string fileName)
+    private static Point FindControl(int process, string name, string? id = null) => Task.Run(() =>
     {
         // UI Automation runs on a worker so neither WPF message loop is blocked.
         var root = new PropertyCondition(AutomationElement.ProcessIdProperty, process);
-        var row = new PropertyCondition(AutomationElement.AutomationIdProperty, "FileShelfItem-0");
+        var row = id == null ? new PropertyCondition(AutomationElement.NameProperty, name)
+            : new PropertyCondition(AutomationElement.AutomationIdProperty, id);
         for (int i = 0; i < 20; i++)
         {
             foreach (AutomationElement window in AutomationElement.RootElement.FindAll(TreeScope.Children, root))
@@ -137,15 +159,15 @@ internal static class Program
                     if (item == null) continue;
                     var bounds = item.Current.BoundingRectangle;
                     if (bounds.IsEmpty || item.Current.IsOffscreen) continue;
-                    Require(item.Current.Name == fileName, "accessible first row has original filename");
+                    Require(item.Current.Name == name, $"found visible host control {name}");
                     return new Point((int)(bounds.Left + bounds.Width / 2), (int)(bounds.Top + bounds.Height / 2));
                 }
                 catch (ElementNotAvailableException) { /* The panel is switching views. */ }
             }
             Thread.Sleep(100);
         }
-        throw new InvalidOperationException("Visible FileShelfItem-0 not found in the host after top-edge hover.");
-    }
+        throw new InvalidOperationException($"Visible {id ?? name} not found in the host panel.");
+    }).WaitAsync(TimeSpan.FromSeconds(10)).GetAwaiter().GetResult();
 
     private static void Require(bool valid, string message)
     {

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -189,10 +190,25 @@ internal sealed partial class IslandWindow
         return Block(Row, 9, Line(open, null, more.Gap(4, 0, 6)));
     }
 
+    internal static string PreviewLine(string text)
+    {
+        // The card has room for a single line. Copy and edit still use the original.
+        var line = new StringBuilder(100);
+        bool space = false;
+        foreach (var rune in text.EnumerateRunes())
+        {
+            if (Rune.IsWhiteSpace(rune)) { space = line.Length > 0; continue; }
+            if (line.Length >= 96) { line.Append('…'); break; }
+            if (space) { line.Append(' '); space = false; }
+            if (rune.IsBmp) line.Append((char)rune.Value);
+            else line.Append(rune.ToString());
+        }
+        return line.ToString();
+    }
+
     private FrameworkElement TextRow(string text)
     {
-        string preview = Options.TextPreview ? string.Join(" ", text.Split((char[]?)null,
-            StringSplitOptions.RemoveEmptyEntries)) : "暂存文字";
+        string preview = Options.TextPreview ? PreviewLine(text) : "暂存文字";
         var icon = Glyph("\uE8C8", 15, Accent);
         var copy = Tap(Line(Caption(preview, 13, Ink), icon.Gap(12, 0, 10)), "复制原文",
             () => host.Copy(text, true), height: 42, fill: Brushes.Transparent, radius: 9);

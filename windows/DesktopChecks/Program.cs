@@ -25,6 +25,9 @@ internal static class Program
             var disk = new StateStore(folder);
             using var host = new DesktopHost(disk, testing: true);
             host.Workspace.Settings.ReduceMotion = true;
+            Require(IslandWindow.PreviewLine(" \n 你好 \t 🐚 \r\n 再见  ") == "你好 🐚 再见", "preview keeps words intact");
+            var longPreview = IslandWindow.PreviewLine(new string('字', 95) + "🦊" + new string('x', 60000));
+            Require(longPreview.EndsWith("🦊…", StringComparison.Ordinal) && longPreview.Length < 100, "bounded Unicode preview");
             host.Start(false);
             host.Panel.Open(0, 5000);
             Pump();
@@ -130,7 +133,25 @@ internal static class Program
         int height = (int)Math.Ceiling(view.ActualHeight * 2);
         Require(width is > 50 and <= 4200 && height is > 20 and <= 3600, $"{name} {width}x{height}");
         var image = new RenderTargetBitmap(width, height, 192, 192, PixelFormats.Pbgra32);
-        image.Render(view);
+        // Rendering a centered child directly includes its offset within the overlay.
+        // Draw its local rectangle so even the narrow, collapsed island is captured.
+        var visual = new DrawingVisual();
+        using (var target = visual.RenderOpen())
+        {
+            var bounds = new Rect(view.RenderSize);
+            var brush = new VisualBrush(view) { ViewboxUnits = BrushMappingMode.Absolute, Viewbox = bounds };
+            target.DrawRectangle(brush, null, bounds);
+        }
+        image.Render(visual);
+        if (name == "compact.png")
+        {
+            var pixels = new byte[width * height * 4];
+            image.CopyPixels(pixels, width * 4, 0);
+            int lit = 0;
+            for (int i = 1; i < pixels.Length; i += 4)
+                if (pixels[i] > 100) lit++;
+            Require(lit > 100, "compact island displays foreground content");
+        }
         var encoder = new PngBitmapEncoder();
         encoder.Frames.Add(BitmapFrame.Create(image));
         using var file = File.Create(Path.Combine(Output, name));

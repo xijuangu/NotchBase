@@ -25,11 +25,17 @@ jobs:
         run: |
           python3 scripts/check_version.py
           ./scripts/test.sh
+          ./scripts/test_extras.sh
       - name: Build and verify the standard Mac archive
         run: |
           NOTCHBASE_BUILD=swiftc ./scripts/build_app.sh
           ./scripts/package_release.sh
           python3 Tests/ReleaseChecks.py
+      - name: Exercise macOS windows and isolated drag targets
+        timeout-minutes: 5
+        run: |
+          ./scripts/test_file_drop.sh
+          ./scripts/test_panel.sh
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: NotchBase-macOS
@@ -78,7 +84,7 @@ jobs:
         timeout-minutes: 5
         if: ${{ !cancelled() && hashFiles('build/release/*-Setup.exe') != '' }}
         run: ./windows/Installer/Test.ps1
-      - name: Test native cross-process file drop and drag-out
+      - name: Test native file and text drag across applications
         if: ${{ !cancelled() && hashFiles('build/windows/publish/NotchBase.exe') != '' }}
         timeout-minutes: 4
         run: |

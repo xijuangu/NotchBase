@@ -9,28 +9,29 @@ using Point = System.Drawing.Point;
 
 namespace NotchBase.DragChecks;
 
-/// An independent OLE source and destination window. The test uses the same file drop
-/// format as Explorer and has no reference to any product assembly.
+/// An independent OLE source and destination window with no reference to any product assembly.
 internal sealed class DropFixture : IDisposable
 {
     private readonly TaskCompletionSource<Point> location = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    private readonly TaskCompletionSource<DragDropEffects> sent = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource<DragDropEffects> filesSent = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource<DragDropEffects> textSent = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource<string[]> received = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly Thread ui;
     private Dispatcher? dispatcher;
     public Task<Point> Location => location.Task;
-    public Task<DragDropEffects> Sent => sent.Task;
+    public Task<DragDropEffects> FilesSent => filesSent.Task;
+    public Task<DragDropEffects> TextSent => textSent.Task;
     public Task<string[]> Received => received.Task;
-    public ManualResetEventSlim Started { get; } = new();
+    public SemaphoreSlim Started { get; } = new(0, 1);
 
-    public DropFixture(string[] files)
+    public DropFixture(string[] files, string text)
     {
-        ui = new Thread(() => Show(files)) { IsBackground = true };
+        ui = new Thread(() => Show(files, text)) { IsBackground = true };
         ui.SetApartmentState(ApartmentState.STA);
         ui.Start();
     }
 
-    private void Show(string[] files)
+    private void Show(string[] files, string text)
     {
         try
         {
@@ -42,7 +43,7 @@ internal sealed class DropFixture : IDisposable
                 Background = Brushes.WhiteSmoke,
                 Child = new TextBlock
                 {
-                    Text = "File drop test",
+                    Text = "OLE drop test",
                     HorizontalAlignment = HorizontalAlignment.Center,
                     VerticalAlignment = VerticalAlignment.Center
                 }
@@ -61,9 +62,12 @@ internal sealed class DropFixture : IDisposable
             zone.PreviewMouseLeftButtonDown += (_, e) =>
             {
                 e.Handled = true;
-                Started.Set();
-                var data = new DataObject(DataFormats.FileDrop, files);
-                sent.TrySetResult(DragDrop.DoDragDrop(zone, data, DragDropEffects.Copy));
+                bool sendText = filesSent.Task.IsCompleted;
+                var data = sendText ? new DataObject(DataFormats.UnicodeText, text, false)
+                    : new DataObject(DataFormats.FileDrop, files);
+                Started.Release();
+                var effect = DragDrop.DoDragDrop(zone, data, DragDropEffects.Copy);
+                (sendText ? textSent : filesSent).TrySetResult(effect);
             };
             static void AcceptFiles(object sender, DragEventArgs e)
             {
@@ -86,7 +90,8 @@ internal sealed class DropFixture : IDisposable
         catch (Exception e)
         {
             location.TrySetException(e);
-            sent.TrySetException(e);
+            filesSent.TrySetException(e);
+            textSent.TrySetException(e);
             received.TrySetException(e);
         }
     }
