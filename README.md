@@ -41,6 +41,12 @@ NotchBase 是一款高性能、可自定义的 macOS 和 Windows 顶部面板。
 
 **Windows**　在「设置 → 面板与交互」打开常驻灵动岛。可以只看计时，也可以把电脑负载和倒计时并排放在顶部。点任一项进入它所在的页面。[选择显示模块和不透明度](docs/WINDOWS.md#自定义常驻灵动岛) · [查看升级后保留的数据](docs/WINDOWS.md#退出后保留什么)
 
+<p align="center">
+  <img src="docs/windows-compact-dual.png" width="208" alt="并排显示 CPU 与内存和专注倒计时">
+  &nbsp;&nbsp;&nbsp;
+  <img src="docs/windows-compact-clock.png" width="208" alt="常用入口与共享卡片中的上海时间">
+</p>
+
 **macOS**　从访达把文件拖到顶部，切到目标应用再拖出。文字也能直接拖入，点一下就能复制。两份列表默认在本机保存文件路径和原文，可按需关闭恢复。[了解暂存方式](docs/USAGE.md#重启后保留什么)
 
 <details>
