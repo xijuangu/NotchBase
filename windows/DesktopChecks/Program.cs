@@ -34,20 +34,21 @@ internal static class Program
             host.Panel.Open(0, 5000);
             Pump();
             Require(host.Panel.IsVisible && host.Panel.Session.Page == 0, "first page");
+            Require(host.Options.Pages == 1 && host.Workspace.OnPage(0).Select(p => p.Id)
+                .SequenceEqual([Workspace.Monitor, Workspace.Timer, Workspace.Links]), "three modules on the first page");
+            Require(!host.Panel.Surface.AllowDrop && OverlayChecks.FindButton(host.Panel.Surface, "开始") != null,
+                "compact product has no drop target and the timer is ready");
             WaitForSample();
             Snapshot(host.Panel.Surface, "panel.png");
             Require(host.Panel.SamplingActive && !host.Panel.ClockActive, "sampling only for visible metrics");
             OverlayChecks.EditorOverPreview(host);
             host.Panel.Open(0, 5000);
             Pump();
-            var bounds = host.Panel.Surface.RenderSize;
-            host.Panel.PreviewTransfer(Workspace.Files);
+            host.Panel.Session.Resize(2);
+            host.Workspace.Assign(Workspace.Timer, 1);
+            host.Workspace.Assign(Workspace.Links, 1);
+            host.Panel.Refresh();
             Pump();
-            Require(host.Panel.Surface.RenderSize == bounds, "drag prompt keeps the whole expanded drop zone");
-            Snapshot(host.Panel.Surface, "drop-expanded.png");
-            host.Panel.Disarm();
-            Pump();
-            Require(host.Panel.Session.Expanded && !host.Panel.Interacting, "cancelling drop keeps the open panel");
             host.Panel.Navigate(1);
             Pump();
             Require(host.Panel.Session.Page == 1, "navigate");
@@ -66,15 +67,6 @@ internal static class Program
             host.TogglePreview(0);
             host.TogglePreview(0);
             Require(!host.Panel.Session.Pinned, "end preview");
-            host.Shelves.PutText("项目说明\n保留换行与缩进");
-            var travel = Directory.CreateDirectory(Path.Combine(folder, "旅行计划")).FullName;
-            var packing = Path.Combine(travel, "旅行清单.txt");
-            File.WriteAllText(packing, "充电线");
-            host.Shelves.AddFiles([packing, Directory.CreateDirectory(Path.Combine(travel, "Design")).FullName]);
-            host.Panel.Open(0, 4000);
-            Pump();
-            WaitForSample();
-            Snapshot(host.Panel.Surface, "shelves.png");
             foreach (var file in new[] { "WorldClock", "Markdown", "NotchBase" })
             {
                 var card = CardFile.Read(Path.GetFullPath($"Examples/SharedCards/{file}.notchmodule"));
@@ -92,12 +84,7 @@ internal static class Program
             Require(!host.Panel.IsVisible, "fully hidden");
             Require(!host.Panel.ClockActive && !host.Panel.SamplingActive, "hidden overlay stops all visible updates");
             Require(((Panel)host.Panel.Surface.Child).Children.Count == 0, "hidden panel releases module views");
-            host.Panel.PreviewTransfer(Workspace.Text);
-            Pump();
-            Require(host.Panel.Surface.ActualHeight >= 80 && host.Panel.Surface.ActualWidth == bounds.Width,
-                "drag prompt covers entire edge target");
-            Snapshot(host.Panel.Surface, "drop.png");
-            OverlayChecks.DismissTransfer(host);
+            OverlayChecks.CollapseAndReopen(host);
             OverlayChecks.PageFooters(host);
             host.Workspace.Settings.Island = true;
             host.Commit();
@@ -121,6 +108,7 @@ internal static class Program
             host.Commit();
             var clean = new StateStore(Path.Combine(folder, "clean"));
             using var settingsHost = new DesktopHost(clean, testing: true);
+            settingsHost.Options.ReduceMotion = true;
             SettingsChecks.Run(settingsHost, Snapshot);
             SettingsChecks.PreviewFromSamePosition(settingsHost);
             CardChecks.Run(Snapshot);
@@ -142,11 +130,12 @@ internal static class Program
 
     internal static void Pump() => Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
 
-    private static void WaitForSample()
+    private static void WaitForSample() => PumpFor(850);
+
+    internal static void PumpFor(int milliseconds)
     {
-        // Capture a real CPU delta, which needs two reads, without blocking the UI thread.
         var frame = new DispatcherFrame();
-        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(850) };
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(milliseconds) };
         timer.Tick += (_, _) => { timer.Stop(); frame.Continue = false; };
         timer.Start();
         Dispatcher.PushFrame(frame);

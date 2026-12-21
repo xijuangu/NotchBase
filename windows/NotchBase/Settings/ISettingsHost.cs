@@ -14,12 +14,15 @@ public interface ISettingsHost
     void TogglePreview(int page);
     void EndPreview();
     bool Commit();
+    bool Save();
+    void PreviewIslandOpacity();
     bool ChangeModule(string id, bool? enabled);
     void ImportCard(string? path);
     void ExportCard(string id);
     void OpenActions();
     void Quit();
-    void SetRestoration(string id, bool enabled);
+    bool HasLegacyRecords { get; }
+    void ShowLegacyRecords();
     bool HasCustomSettings(string id);
     void Configure(string id);
     void Guard(Action work);

@@ -22,8 +22,7 @@ internal sealed class App : Application
         string request = "";
         if (args.Length != 0 && !startup)
         {
-            if (args.Length != 1 || !Shelves.ValidPath(args[0]) ||
-                !string.Equals(Path.GetExtension(args[0]), ".notchmodule", StringComparison.OrdinalIgnoreCase))
+            if (args.Length != 1 || !CardFile.IsCardPath(args[0]))
             {
                 MessageBox.Show("请选择本机的一份 .notchmodule 文件。", "NotchBase");
                 return 2;
@@ -115,8 +114,7 @@ internal sealed class LaunchBroker : IDisposable
                 byte[] bytes = new byte[size];
                 await pipe.ReadExactlyAsync(bytes, timeout.Token).ConfigureAwait(false);
                 var path = Encoding.UTF8.GetString(bytes);
-                if (path.Length != 0 && (!Shelves.ValidPath(path) ||
-                    !string.Equals(Path.GetExtension(path), ".notchmodule", StringComparison.OrdinalIgnoreCase))) continue;
+                if (path.Length != 0 && !CardFile.IsCardPath(path)) continue;
                 _ = ui.BeginInvoke(() => opened(path));
                 await pipe.WriteAsync(new byte[] { 1 }, timeout.Token).ConfigureAwait(false);
             }

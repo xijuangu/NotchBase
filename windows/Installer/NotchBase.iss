@@ -74,7 +74,7 @@ ButtonFinish=完成
 ButtonNext=下一步
 ButtonBack=上一步
 WizardReady=安装 NotchBase
-ReadyLabel1=安装到当前 Windows 账户。升级会保留你的模块、布局和暂存列表。
+ReadyLabel1=安装到当前 Windows 账户。升级会保留你的布局、模块设置和本机记录。
 ReadyLabel2a=点击「安装」继续。
 ReadyLabel2b=点击「安装」继续。
 ReadyMemoDir=安装位置
@@ -232,6 +232,7 @@ end;
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   Purge: Boolean;
+  Folder, Question: String;
 begin
   { This step follows the confirmation and AppMutex check, while the install path still exists. }
   if CurUninstallStep = usUninstall then begin
@@ -240,13 +241,17 @@ begin
   end;
   if CurUninstallStep <> usPostUninstall then exit;
   Log('NotchBase profile: post-uninstall');
-  if not DirExists(ExpandConstant('{localappdata}\NotchBase')) then exit;
+  Folder := ExpandConstant('{localappdata}\NotchBase');
+  if not DirExists(Folder) then exit;
   if UninstallSilent then
     Purge := ExpandConstant('{param:CLEANPROFILE|0}') = '1'
-  else
-    Purge := MsgBox('同时清除本机设置、已安装的共享卡片和两份暂存列表吗？' + #13#10 +
-      '选择「否」可在重新安装后继续使用。原文件会保留。', mbConfirmation,
-      MB_YESNO or MB_DEFBUTTON2) = IDYES;
+  else begin
+    Question := '同时清除本机设置和已安装的共享卡片吗？';
+    if FileExists(Folder + '\file-shelf.json') or FileExists(Folder + '\text-shelf.json') then
+      Question := '同时清除本机设置、已安装的共享卡片和旧版暂存记录吗？' + #13#10 + '原文件会保留。';
+    Purge := MsgBox(Question + #13#10 + '选择「否」可在重装后沿用设置。',
+      mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES;
+  end;
   if Purge then begin
     if RemoveProfile then
       Log('NotchBase profile: cleanup complete')
@@ -254,7 +259,7 @@ begin
       Log('NotchBase profile: cleanup incomplete');
       if not UninstallSilent then
         MsgBox('部分本机记录仍在使用或需要访问权限。请关闭其他会话中的 NotchBase，再检查此目录。' + #13#10 +
-          ExpandConstant('{localappdata}\NotchBase'), mbInformation, MB_OK);
+          Folder, mbInformation, MB_OK);
     end;
   end else
     Log('NotchBase profile: retained');

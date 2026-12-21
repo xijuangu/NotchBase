@@ -39,6 +39,7 @@ internal static class CardChecks
             workspace.Install(original);
             var id = original.Card.ModuleId;
             Check(workspace.Cards[id].Title == "世界时钟" && workspace.Active(id), "original snapshot");
+            workspace.Resize(2);
             workspace.Assign(id, 1);
             workspace.SetEnabled(id, false);
             var upgrade = workspace.Preview(CardFile.Read(source));

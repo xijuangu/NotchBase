@@ -1,6 +1,6 @@
 namespace NotchBase.Core;
 
-public enum EdgeAction { None, ArmDrop, Open }
+public enum EdgeAction { None, Open }
 public readonly record struct EdgeInput(bool Hot, bool Holding, bool MovingWindow, bool OtherButton,
     bool FullScreen, bool Hover, bool Dwelled, bool Suppressed, bool Captured = false);
 
@@ -8,9 +8,8 @@ public static class EdgePolicy
 {
     public static EdgeAction Decide(EdgeInput state)
     {
-        if (!state.Hot || !state.Hover || state.Captured || state.OtherButton || state.MovingWindow ||
+        if (!state.Hot || !state.Hover || state.Holding || state.Captured || state.OtherButton || state.MovingWindow ||
             state.FullScreen || state.Suppressed) return EdgeAction.None;
-        if (state.Holding) return EdgeAction.ArmDrop;
         return state.Dwelled ? EdgeAction.Open : EdgeAction.None;
     }
 }
@@ -95,11 +94,5 @@ public sealed class PanelSession(Workspace workspace)
         if (!Expanded || inside || interacting || Pinned) { leftAt = null; return false; }
         leftAt ??= now;
         return now >= holdUntil && now - leftAt >= Settings.CloseDelay;
-    }
-
-    public string? Target(bool files, bool text)
-    {
-        var id = files ? Workspace.Files : text ? Workspace.Text : null;
-        return id != null && workspace.Active(id) ? id : null;
     }
 }

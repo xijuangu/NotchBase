@@ -1,0 +1,213 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Automation;
+using System.Linq;
+using System.Text.Json;
+using Point = System.Drawing.Point;
+
+namespace NotchBase.InputChecks;
+
+internal static class Program
+{
+    private const int NoDesktop = 77;
+    private static string? Env(string name) => Environment.GetEnvironmentVariable(name);
+
+    // Only the ephemeral Windows job for this repository may issue real cursor events.
+    [MTAThread]
+    public static int Main(string[] args)
+    {
+        if (Env("GITHUB_ACTIONS") != "true" || Env("RUNNER_ENVIRONMENT") != "github-hosted" ||
+            Env("RUNNER_OS") != "Windows" || string.IsNullOrEmpty(Env("GITHUB_WORKSPACE")) ||
+            string.IsNullOrEmpty(Env("RUNNER_TEMP")) || args is not ["--standard" or "--island" or "--example"])
+        {
+            Console.Error.WriteLine("InputChecks only runs on an isolated GitHub-hosted Windows runner.");
+            return 2;
+        }
+        bool example = args[0] == "--example";
+        var exe = Path.Combine(Env("GITHUB_WORKSPACE")!, "build", "windows", example ? "personal" : "publish", "NotchBase.exe");
+        var profile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NotchBase");
+        string[] records = ["settings.json", "text-shelf.json", "file-shelf.json"];
+        if (!File.Exists(exe) ||
+            Process.GetProcessesByName("NotchBase").Length != 0 || records.Any(f => File.Exists(Path.Combine(profile, f))))
+        {
+            Console.Error.WriteLine("Expected a published host, clean settings and no running NotchBase instance.");
+            return 2;
+        }
+        if (!Pointer.TryOpen(out var mouse, out var reason))
+        {
+            Console.WriteLine($"::warning::SKIP native input check — {reason}");
+            return NoDesktop;
+        }
+
+        using var pointer = mouse!;
+        if (example) return ExerciseCounter(pointer, exe, Path.Combine(profile, "settings.json"));
+        try
+        {
+            if (args[0] == "--island") IslandChecks.Run(pointer, exe, profile);
+            else ExerciseStandard(pointer, exe, profile);
+            return 0;
+        }
+        catch (Exception e)
+        {
+            Console.Error.WriteLine(e);
+            return 1;
+        }
+    }
+
+    private static void ExerciseStandard(Pointer pointer, string exe, string profile)
+    {
+        var settings = Path.Combine(profile, "settings.json");
+        using var fixture = new CardSource();
+        var source = fixture.Position;
+        pointer.Move(source);
+        using var host = Process.Start(new ProcessStartInfo(exe, "--startup") { UseShellExecute = false })!;
+        try
+        {
+            Require(host.WaitForInputIdle(15000) && !host.HasExited, "published host started");
+            // Observe the shipped process in hidden mode. Avoid a threshold tied to VM load.
+            Thread.Sleep(1800);
+            var startCpu = host.TotalProcessorTime;
+            var interval = Stopwatch.StartNew();
+            Thread.Sleep(5000);
+            host.Refresh();
+            var cpu = host.TotalProcessorTime - startCpu;
+            Console.WriteLine($"HIDDEN: {interval.Elapsed.TotalSeconds:F2} s, CPU {cpu.TotalMilliseconds:F2} ms, working set {host.WorkingSet64 / 1048576.0:F1} MiB");
+            var top = pointer.Top;
+            Require(!IslandChecks.Hit(top, host.Id), "hidden panel leaves the top edge available");
+
+            pointer.Move(top);
+            Thread.Sleep(1000);
+            Require(IslandChecks.Hit(FindControl(host.Id, "开始"), host.Id), "the timer is visible on the default page");
+            var close = FindControl(host.Id, "收起");
+            Require(IslandChecks.Hit(close, host.Id), "the header can receive input");
+            var panel = IslandChecks.WindowFromPoint(close);
+            pointer.Press(close);
+            pointer.Release();
+            pointer.Move(source);
+            Require(SpinWait.SpinUntil(() => !IslandChecks.IsWindowVisible(panel), 2500), "collapse hides the whole panel");
+            fixture.MoveWindow(pointer, panel);
+            Thread.Sleep(350);
+            pointer.Move(top);
+            Thread.Sleep(1000);
+            pointer.Press(FindControl(host.Id, "设置"));
+            pointer.Release();
+            var destination = FindControl(host.Id, "预览面板");
+            Thread.Sleep(500);
+            fixture.DropOnSettings(pointer, destination, panel);
+            var install = FindControl(host.Id, "安装并启用");
+            Require(!Installed(), "card import waits for confirmation");
+            pointer.Press(install);
+            pointer.Release();
+            Require(SpinWait.SpinUntil(Installed, 5000), "installed the selected long-path card, not its 260-character prefix");
+            Require(!File.Exists(Path.Combine(profile, "file-shelf.json")) &&
+                    !File.Exists(Path.Combine(profile, "text-shelf.json")), "no legacy lists created");
+        }
+        finally
+        {
+            pointer.Release();
+            if (!host.HasExited) { host.Kill(); host.WaitForExit(5000); }
+            File.Delete(settings);
+        }
+
+        bool Installed()
+        {
+            try
+            {
+                using var doc = ReadSettings(settings);
+                return doc.RootElement.TryGetProperty("Cards", out var cards) &&
+                       cards.TryGetProperty("shared.dev.notchbase.worldclock", out _);
+            }
+            catch (IOException) { return false; }
+        }
+    }
+
+    // Exercise the compiled personal app twice, independent of the SDK unit-test host.
+    private static int ExerciseCounter(Pointer pointer, string exe, string settings)
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(settings)!);
+            // Ensure the example is above the fold even at a high desktop scale.
+            using (var file = new StreamWriter(new FileStream(settings, FileMode.CreateNew, FileAccess.Write)))
+                file.Write("""{"Order":[{"Id":"org.example.counter"}]}""");
+            var top = pointer.Top;
+            foreach (var count in new[] { "1", "2" })
+            {
+                pointer.Move(new Point(top.X, top.Y + 140));
+                using var app = Process.Start(new ProcessStartInfo(exe, "--startup") { UseShellExecute = false })!;
+                try
+                {
+                    Require(app.WaitForInputIdle(15000) && !app.HasExited, "example personal build starts");
+                    pointer.Move(top);
+                    Thread.Sleep(1000);
+                    var button = FindControl(app.Id, "加一次");
+                    pointer.Slide(top, button);
+                    pointer.Press(button);
+                    pointer.Release();
+                    Require(SpinWait.SpinUntil(() => SavedCount() == count, 5000),
+                        $"real SDK counter stored {count} across launches");
+                }
+                finally
+                {
+                    if (!app.HasExited) { app.Kill(); app.WaitForExit(5000); }
+                }
+            }
+            return 0;
+        }
+        catch (Exception error) { Console.Error.WriteLine(error); return 1; }
+        finally { File.Delete(settings); }
+
+        string? SavedCount()
+        {
+            try
+            {
+                using var doc = ReadSettings(settings);
+                return doc.RootElement.TryGetProperty("ExtensionData", out var data) &&
+                    data.TryGetProperty("org.example.counter", out var counter) &&
+                    counter.TryGetProperty("count", out var saved) ? saved.GetString() : null;
+            }
+            catch (IOException) { return null; }
+        }
+    }
+
+    // Polling can overlap a commit. Let the app atomically replace its previous settings.
+    private static JsonDocument ReadSettings(string path)
+    {
+        using var file = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        return JsonDocument.Parse(file);
+    }
+
+    internal static Point FindControl(int process, string name) => Task.Run(() =>
+    {
+        // UI Automation runs on a worker so neither WPF message loop is blocked.
+        var root = new PropertyCondition(AutomationElement.ProcessIdProperty, process);
+        var row = new PropertyCondition(AutomationElement.NameProperty, name);
+        for (int i = 0; i < 20; i++)
+        {
+            foreach (AutomationElement window in AutomationElement.RootElement.FindAll(TreeScope.Children, root))
+            {
+                try
+                {
+                    var item = window.FindFirst(TreeScope.Descendants, row);
+                    if (item == null) continue;
+                    var bounds = item.Current.BoundingRectangle;
+                    if (bounds.IsEmpty || item.Current.IsOffscreen) continue;
+                    Require(item.Current.Name == name, $"found visible host control {name}");
+                    return new Point((int)(bounds.Left + bounds.Width / 2), (int)(bounds.Top + bounds.Height / 2));
+                }
+                catch (ElementNotAvailableException) { /* The panel is switching views. */ }
+            }
+            Thread.Sleep(100);
+        }
+        throw new InvalidOperationException($"Visible {name} not found in the host panel.");
+    }).WaitAsync(TimeSpan.FromSeconds(10)).GetAwaiter().GetResult();
+
+    internal static void Require(bool valid, string message)
+    {
+        if (!valid) throw new InvalidOperationException("FAIL " + message);
+        Console.WriteLine("PASS " + message);
+    }
+}

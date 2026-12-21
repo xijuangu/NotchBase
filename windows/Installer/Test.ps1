@@ -1,5 +1,5 @@
 #requires -Version 7.2
-param([switch] $FromFirstRelease)
+param([switch] $FromPreviousReleases)
 # Use only a fresh GitHub-hosted Windows VM. Never exercise the real user's registry or workspace.
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -69,36 +69,70 @@ $checksum = (Get-FileHash $package -Algorithm SHA256).Hash.ToLowerInvariant()
 Confirm-Result ((Get-Content "$package.sha256" -Raw).Trim() -ceq "$checksum  $base") 'published SHA-256'
 
 New-Item -Path $extension -Value 'Example.OtherApp' | Out-Null
-# Test upgrade from the original public installer on release builds. Keep the old
-# executable outside the artifact directory and verify its bytes before launching it.
-if ($FromFirstRelease) {
-    $previous = Join-Path $testDir 'NotchBase-v2.0.0-Windows-x64-Setup.exe'
-    $url = 'https://github.com/xijuangu/NotchBase/releases/download/v2.0.0/NotchBase-v2.0.0-Windows-x64-Setup.exe'
+# Exercise each upgrade directly. Only launch a public build after verifying its pinned digest.
+function Test-Upgrade([string] $FromVersion, [string] $Digest) {
+    $name = "NotchBase-v$FromVersion-Windows-x64-Setup.exe"
+    $previous = Join-Path $testDir $name
+    $url = "https://github.com/xijuangu/NotchBase/releases/download/v$FromVersion/$name"
     Invoke-WebRequest -Uri $url -OutFile $previous -MaximumRetryCount 3 -RetryIntervalSec 3 -TimeoutSec 90
-    Confirm-Result ((Get-FileHash $previous).Hash -eq '7b57175f34f1cebaa638ca6be48e21a517a4fba77b764164c379961341c4112c') 'v2.0.0 release SHA-256'
-    Invoke-Installer $previous 'install-v2.0.0'
-    Confirm-Result ((Get-ItemPropertyValue $uninstall DisplayVersion) -eq '2.0.0') 'original installation'
+    Confirm-Result ((Get-FileHash $previous).Hash -eq $Digest) "v$FromVersion release SHA-256"
+    Invoke-Installer $previous "install-v$FromVersion"
+    Confirm-Result ((Get-ItemPropertyValue $uninstall DisplayVersion) -eq $FromVersion) "installed v$FromVersion"
+
+    # 2.0.0 could retain a 260-character prefix. Preserve both files and the actual
+    # legacy record, including uncommitted writes, without trying to resolve paths.
     New-Item -ItemType Directory -Force $profileDir | Out-Null
-    $legacy = (Join-Path $testDir '旧记录').PadRight(256,'a') + '.txt'
-    [IO.File]::WriteAllText($legacy, 'different contents')
-    [IO.File]::WriteAllText($legacy + '-original.txt', 'original contents')
-    $previousData = @{
-        'settings.json' = '{"Schema":1,"Pages":4,"RememberPage":true,"LastPage":1,"RestoreFiles":true,"RestoreText":false,"FileFolders":false}'
-        'file-shelf.json' = ConvertTo-Json -InputObject @($legacy)
+    $prefix = (Join-Path $testDir "旧记录 $FromVersion").PadRight(256,'a') + '.txt'
+    $full = $prefix + '-original.txt'
+    [IO.File]::WriteAllText($prefix, 'different contents')
+    [IO.File]::WriteAllText($full, 'original contents')
+    $recorded = if ($FromVersion -eq '2.0.0') { $prefix } else { $full }
+    $snapshot = @{
+        'settings.json' = '{"Schema":1,"Pages":4,"RememberPage":true,"LastPage":1,"RestoreFiles":true,"RestoreText":true,"Order":[{"Id":"file-shelf","Page":2},{"Id":"text-shelf","Page":3},{"Id":"focus-timer","Page":1}]}'
+        'file-shelf.json' = ConvertTo-Json -InputObject @($recorded)
+        'text-shelf.json' = '["  海边日记  ","会议\r\n\t记录"]'
     }
-    foreach ($record in $previousData.GetEnumerator()) {
-        [IO.File]::WriteAllText((Join-Path $profileDir $record.Key), $record.Value)
+    foreach ($id in 'file-shelf','text-shelf') {
+        $snapshot["$id.json.$([guid]::NewGuid().ToString('N')).tmp"] = 'unfinished write'
     }
+    $hashes = @{}
+    foreach ($entry in $snapshot.GetEnumerator()) {
+        $path = Join-Path $profileDir $entry.Key
+        [IO.File]::WriteAllText($path, $entry.Value)
+        $hashes[$path] = (Get-FileHash -LiteralPath $path).Hash
+    }
+
+    Invoke-Installer $package "upgrade-from-$FromVersion"
+    Confirm-Installation
+    foreach ($path in $hashes.Keys) {
+        Confirm-Result ((Get-FileHash -LiteralPath $path).Hash -eq $hashes[$path]) "installer preserves $(Split-Path $path -Leaf)"
+    }
+    $upgraded = Start-Process $program -ArgumentList '--startup' -PassThru
+    try {
+        Confirm-Result ($upgraded.WaitForInputIdle(20000) -and !$upgraded.HasExited) "starts after upgrade from $FromVersion"
+    } finally {
+        if (!$upgraded.HasExited) { $upgraded.Kill(); $upgraded.WaitForExit() }
+    }
+    Invoke-Installer "$app/unins000.exe" "uninstall-after-$FromVersion"
+    $settings = Get-Content -LiteralPath "$profileDir/settings.json" -Raw | ConvertFrom-Json
+    Confirm-Result ($settings.Pages -eq 4 -and $settings.RememberPage -and $settings.LastPage -eq 1 -and
+        ($settings.Order | Where-Object Id -eq 'focus-timer').Page -eq 1) 'custom layout survives upgrade and launch'
+    foreach ($path in $hashes.Keys) {
+        if ((Split-Path $path -Leaf) -ne 'settings.json') {
+            Confirm-Result ((Get-FileHash -LiteralPath $path).Hash -eq $hashes[$path]) "launch and uninstall preserve $(Split-Path $path -Leaf)"
+        }
+        Remove-Item -LiteralPath $path
+    }
+    Confirm-Result ([IO.File]::ReadAllText($prefix) -ceq 'different contents' -and
+        [IO.File]::ReadAllText($full) -ceq 'original contents') 'upgrade and launch preserve both originals'
+}
+
+if ($FromPreviousReleases) {
+    Test-Upgrade '2.0.0' '7b57175f34f1cebaa638ca6be48e21a517a4fba77b764164c379961341c4112c'
+    Test-Upgrade '2.0.1' 'b51df5761f1020fdbe980a8e13c31f72d65df8aeba779012e9e58371b696c159'
 }
 Invoke-Installer $package 'install'
 Confirm-Installation
-if ($FromFirstRelease) {
-    foreach ($record in $previousData.GetEnumerator()) {
-        Confirm-Result ([IO.File]::ReadAllText((Join-Path $profileDir $record.Key)) -ceq $record.Value) "upgrade from 2.0.0 preserves $($record.Key)"
-    }
-    Confirm-Result ([IO.File]::ReadAllText($legacy) -ceq 'different contents' -and
-        [IO.File]::ReadAllText($legacy + '-original.txt') -ceq 'original contents') 'upgrade preserves both originals'
-}
 
 # Start the actual installed binary and forward a path with spaces and Chinese characters.
 $sharedFile = Join-Path $testDir '世界时钟 1.notchmodule'

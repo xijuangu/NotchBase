@@ -11,10 +11,9 @@ namespace NotchBase.Desktop;
 /// even if that prefix happens to name a different, existing file.
 internal static class DropFiles
 {
-    private const int MaxItems = 16384;
-    private const string Unavailable = "无法读取完整路径。请重新选择文件或文件夹。";
+    private const string Unavailable = "请拖入一份完整的 .notchmodule 文件。";
 
-    internal static string[] Read(IDataObject source, int maxItems = MaxItems)
+    internal static string Read(IDataObject source)
     {
         if (source is not Com.IDataObject data) throw new InvalidDataException(Unavailable);
         var format = new Com.FORMATETC
@@ -30,8 +29,8 @@ internal static class DropFiles
             {
                 if (medium.tymed != Com.TYMED.TYMED_HGLOBAL || medium.unionmember == 0)
                     throw new InvalidDataException(Unavailable);
-                return ReadList((index, buffer) => DragQueryFileW(medium.unionmember, index, buffer,
-                    (uint)(buffer?.Length ?? 0)), maxItems);
+                return ReadPath((index, buffer) => DragQueryFileW(medium.unionmember, index, buffer,
+                    (uint)(buffer?.Length ?? 0)));
             }
             finally { ReleaseStgMedium(ref medium); }
         }
@@ -42,26 +41,18 @@ internal static class DropFiles
         }
     }
 
-    internal static string[] ReadList(Func<uint, char[]?, uint> query, int maxItems = MaxItems)
+    internal static string ReadPath(Func<uint, char[]?, uint> query)
     {
-        uint count = query(uint.MaxValue, null);
-        if (count == 0 || count > maxItems) throw new InvalidDataException(Unavailable);
-        var paths = new string[count];
-        long remaining = 4 * 1024 * 1024; // UTF-16 units across the entire selection
-        for (uint i = 0; i < count; i++)
-        {
-            uint length = query(i, null);
-            if (length is 0 or >= 32768 || (remaining -= length) < 0)
-                throw new InvalidDataException(Unavailable);
-            var buffer = new char[length + 1];
-            buffer[^1] = '\uFFFF';
-            if (query(i, buffer) != length || buffer[^1] != '\0')
-                throw new InvalidDataException(Unavailable);
-            string path = new(buffer, 0, (int)length);
-            if (!Shelves.ValidPath(path)) throw new InvalidDataException(Unavailable);
-            paths[i] = path;
-        }
-        return paths;
+        if (query(uint.MaxValue, null) != 1) throw new InvalidDataException(Unavailable);
+        uint length = query(0, null);
+        if (length is 0 or >= 32768) throw new InvalidDataException(Unavailable);
+        var buffer = new char[length + 1];
+        buffer[^1] = '\uFFFF';
+        if (query(0, buffer) != length || buffer[^1] != '\0')
+            throw new InvalidDataException(Unavailable);
+        string path = new(buffer, 0, (int)length);
+        if (!CardFile.IsCardPath(path)) throw new InvalidDataException(Unavailable);
+        return path;
     }
 
     [DllImport("shell32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]

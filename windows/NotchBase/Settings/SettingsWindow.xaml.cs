@@ -198,9 +198,7 @@ public sealed partial class SettingsWindow : Window
         if (!CanImport(e)) return;
         try
         {
-            string path = DropFiles.Read(e.Data, 1)[0];
-            if (!string.Equals(Path.GetExtension(path), ".notchmodule", StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException();
+            string path = DropFiles.Read(e.Data);
             e.Effects = DragDropEffects.Copy;
             Dispatcher.InvokeAsync(() => host.ImportCard(path));
         }
@@ -218,17 +216,27 @@ public sealed partial class SettingsWindow : Window
         if (!screens.Any(s => s.Key == Options.Display)) screens.Add((Options.Display, "已断开的显示器"));
 
         Body.Children.Add(Heading("面板位置"));
-        Body.Children.Add(Group([
-            Pair(Caption("常驻灵动岛", "收起时，在屏幕顶部保留紧凑提示。"),
-                Switch("常驻灵动岛", Options.Island, v => { Options.Island = v; host.Commit(); })),
-            Pair(Label("显示器"), Choice("显示器", Options.Display, screens, v => { Options.Display = v; host.Commit(); }, 220))
-        ]));
+        var island = Switch("常驻灵动岛", Options.Island, value =>
+        {
+            Options.Island = value;
+            if (!host.Commit()) Options.Island = !value;
+            Refresh();
+        });
+        Identify(island, "Island");
+        var position = new List<FrameworkElement>
+        {
+            Pair(Caption("常驻灵动岛", "收起时，在屏幕顶部保留紧凑提示。"), island)
+        };
+        if (Options.Island) position.Add(IslandOpacity());
+        position.Add(Pair(Label("显示器"), Choice("显示器", Options.Display, screens,
+            v => { Options.Display = v; host.Commit(); }, 220)));
+        Body.Children.Add(Group(position));
 
         var hover = Switch("悬停展开", Options.Hover, v => { Options.Hover = v; Commit(); });
         Identify(hover, "Hover");
         var controls = new List<FrameworkElement>
         {
-            Pair(Caption("悬停展开", Options.Hover ? "将鼠标移到屏幕顶部中央。" : "从任务栏的 NotchBase 图标打开面板。"), hover)
+            Pair(Caption("悬停展开", Options.Hover ? "将鼠标移到屏幕顶部中央。" : "可从任务栏的 NotchBase 图标打开面板。"), hover)
         };
         if (Options.Hover)
             controls.Add(Delay("悬停后展开", Options.OpenDelay, [0, 100, 180, 300, 500, 750, 1000], v => Options.OpenDelay = v));
@@ -241,6 +249,47 @@ public sealed partial class SettingsWindow : Window
         Body.Children.Add(Heading("鼠标与动画"));
         Body.Children.Add(Group(controls));
         Body.Children.Add(Label("点图钉可保持面板展开，再点一次取消固定。", 13, "Muted"));
+    }
+
+    private FrameworkElement IslandOpacity()
+    {
+        int saved = Options.IslandOpacity;
+        var value = Label($"{saved}%", 13, "Deep", strong: true);
+        value.Width = 50;
+        value.TextAlignment = TextAlignment.Right;
+        var slider = new Slider
+        {
+            Minimum = 20, Maximum = 100, Value = saved, Width = 170,
+            SmallChange = 5, LargeChange = 10, TickFrequency = 5,
+            IsSnapToTickEnabled = true, IsMoveToPointEnabled = true
+        };
+        Identify(slider, "IslandOpacity");
+        slider.SetResourceReference(StyleProperty, "OpacitySlider");
+        AutomationProperties.SetName(slider, "常驻灵动岛不透明度");
+
+        // Pointer capture and key repeat can produce many changes per gesture.
+        // Update the compact surface in place and save once at the end.
+        bool keyHeld = false;
+        void SaveValue()
+        {
+            if (Options.IslandOpacity == saved) return;
+            int previous = saved;
+            saved = Options.IslandOpacity;
+            if (!host.Save()) slider.Value = saved = previous;
+        }
+        slider.ValueChanged += (_, _) =>
+        {
+            Options.IslandOpacity = (int)Math.Round(slider.Value);
+            value.Text = $"{Options.IslandOpacity}%";
+            host.PreviewIslandOpacity();
+            if (!slider.IsMouseCaptureWithin && !keyHeld) SaveValue();
+        };
+        slider.IsMouseCaptureWithinChanged += (_, _) => { if (!slider.IsMouseCaptureWithin) SaveValue(); };
+        slider.PreviewKeyDown += (_, _) => keyHeld = true;
+        slider.PreviewKeyUp += (_, _) => { keyHeld = false; SaveValue(); };
+        slider.LostKeyboardFocus += (_, _) => { keyHeld = false; SaveValue(); };
+        slider.Unloaded += (_, _) => SaveValue();
+        return Pair(Label("不透明度"), Inline(slider, value));
     }
 
     private FrameworkElement Delay(string title, int current, int[] values, Action<int> save)
@@ -261,11 +310,16 @@ public sealed partial class SettingsWindow : Window
         toggle.IsEnabled = launch.HasValue;
         Identify(toggle, "LaunchAtLogin");
         Body.Children.Add(Heading("启动与访问"));
-        Body.Children.Add(Group([
+        var access = new List<FrameworkElement>
+        {
             Pair(Label("登录时启动"), toggle),
             Pair(Caption("快捷操作", "在设置中按 Ctrl+K，快速访问已启用的模块。"),
                 ButtonFor("打开", host.OpenActions, "\uE945"))
-        ]));
+        };
+        if (host.HasLegacyRecords)
+            access.Add(Pair(Caption("旧版暂存", "用记事本查看以前保存的文字或文件路径。"),
+                ButtonFor("打开文件夹", host.ShowLegacyRecords, "\uE8B7", name: "打开旧版暂存文件夹")));
+        Body.Children.Add(Group(access));
         Body.Children.Add(Heading("关于"));
         Body.Children.Add(Group([
             Pair(Caption("NotchBase", VersionLabel.Text),

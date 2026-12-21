@@ -28,7 +28,6 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
     private int modalDepth;
     public Workspace Workspace { get; }
     public Preferences Options => Workspace.Settings;
-    public Shelves Shelves { get; }
     public Countdown Timer { get; }
     public ExtensionCatalog Extensions { get; }
     public IslandWindow Panel { get; }
@@ -66,7 +65,6 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
         Extensions = new ExtensionCatalog(settings, () => disk.Save(settings),
             text => App.Current.Dispatcher.InvokeAsync(() => { if (!disposed) Notify(text); }));
         Workspace = new Workspace(settings, Extensions.Descriptors);
-        Shelves = new Shelves(settings, store);
         Timer = new Countdown(settings);
         Panel = new IslandWindow(this, testing);
         alarm.Tick += (_, _) => RefreshTimer();
@@ -156,6 +154,7 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
         Panel.Refresh();
     }
 
+    public void PreviewIslandOpacity() => Panel.PreviewIslandOpacity();
     public void PreviewChanged() => settingsWindow?.Refresh();
 
     public void OpenSettings()
@@ -221,10 +220,17 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
         Guard(() => { disk.Save(Options); written = true; });
         return written;
     }
-    public void SetRestoration(string id, bool enabled)
+
+    // The legacy lists stay where the old version saved them. Probe filenames only
+    // when the user views General settings and reveal a record in Explorer on request.
+    private string? LegacyRecord =>
+        new[] { "text-shelf.json", "file-shelf.json" }.Select(name => Path.Combine(disk.DirectoryPath, name))
+            .FirstOrDefault(File.Exists);
+
+    public bool HasLegacyRecords => LegacyRecord != null;
+    public void ShowLegacyRecords()
     {
-        Shelves.SetRestoration(id, enabled);
-        Panel.Refresh();
+        if (LegacyRecord is { } path) Guard(() => Launch(path, reveal: true));
     }
 
     public bool ChangeModule(string id, bool? enabled)
@@ -236,17 +242,13 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
             var warning = id switch
             {
                 Workspace.Timer when Timer.Busy => "本轮计时将结束。",
-                Workspace.Files when enabled == null => "文件列表将清空，原件会保留。",
-                Workspace.Text when enabled == null || !Options.RestoreText => "暂存文字将清空。",
                 _ when Workspace.Cards.ContainsKey(id) && enabled == null => "已安装的副本将移除，原文件会保留。",
                 _ => ""
             };
             if ((enabled == null || warning.Length > 0) &&
                 !Ask($"{(enabled == null ? "移除" : "停用")}「{name}」？", warning)) return false;
         }
-        bool clear = enabled == null && id == Workspace.Files ||
-            enabled != true && id == Workspace.Text && (enabled == null || !Options.RestoreText);
-        Workspace.Change(id, enabled, disk, clear ? () => Shelves.Clear(id) : null);
+        Workspace.Change(id, enabled, disk);
         if (id == Workspace.Timer && enabled != true) { alarm.Stop(); Timer.Cancel(); announced = false; }
         ApplyChanges();
         return true;
@@ -318,8 +320,6 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
         if (editor?.IsVisible == true) { editor.Activate(); return false; }
         if (Busy) return false;
         if (Timer.Busy && !Ask("退出 NotchBase？", "本轮计时将结束。")) return false;
-        if ((!Options.RestoreText && Shelves.Texts.Count > 0 || !Options.RestoreFiles && Shelves.Paths.Count > 0)
-            && !Ask("退出 NotchBase？", "关闭了退出恢复的暂存列表将清空。")) return false;
         return true;
     }
 

@@ -38,16 +38,19 @@ Check(fromMac.Id == "org.example.card-1" && fromMac.Title == "我的卡片" && f
           new CardItem("copy", "引文", "\t引号 \"，冒号 :，反斜杠 \\，括号 [},]\n第二行 ☕")
       ]), "open Swift export with clock, escaped text and HTTPS link");
 var profile = new Workspace(new Preferences());
-Check(profile.OnPage(0).Select(m => m.Id).SequenceEqual(["system-monitor", "file-shelf", "text-shelf"]), "first page");
-Check(profile.OnPage(1).Select(m => m.Id).SequenceEqual(["focus-timer", "quick-access"]), "second page");
-Check(profile.Settings.Pages == 2 && profile.Modules.Count == 5 && !profile.Settings.Island, "first launch");
-profile.Assign("text-shelf", 1);
-profile.Move("text-shelf", -1);
-Check(profile.OnPage(1).Select(m => m.Id).SequenceEqual(["focus-timer", "text-shelf", "quick-access"]), "move inside page");
-profile.SetEnabled("text-shelf", false);
+Check(profile.OnPage(0).Select(m => m.Id).SequenceEqual([Workspace.Monitor, Workspace.Timer, Workspace.Links]),
+    "one page with monitor, timer and shortcuts");
+Check(profile.Settings.Pages == 1 && profile.Modules.Count == 3 && Workspace.BuiltIns.Count == 3 && !profile.Settings.Island,
+    "first launch");
+profile.Resize(2);
+profile.Assign(Workspace.Timer, 1);
+profile.Assign(Workspace.Links, 1);
+profile.Move(Workspace.Links, -1);
+Check(profile.OnPage(1).Select(m => m.Id).SequenceEqual([Workspace.Links, Workspace.Timer]), "move inside page");
+profile.SetEnabled(Workspace.Timer, false);
 profile.Resize(1);
-profile.SetEnabled("text-shelf", true);
-Check(profile.OnPage(0).Count() == 5, "resize covers inactive modules too");
+profile.SetEnabled(Workspace.Timer, true);
+Check(profile.OnPage(0).Count() == 3, "resize covers inactive modules too");
 profile.Resize(3);
 profile.Remove("focus-timer");
 Check(profile.Find("focus-timer")!.Removed && !profile.OnPage(0).Any(m => m.Id == "focus-timer"), "removed timer");
@@ -78,50 +81,15 @@ try
 {
     var disk = new StateStore(sandbox);
     var prefs = disk.Load();
-    var shelves = new Shelves(prefs, disk);
-    var first = Path.Combine(sandbox, "新 项目");
-    var second = Path.Combine(sandbox, "备忘.txt");
-    Directory.CreateDirectory(first);
-    File.WriteAllText(second, "keep");
-    shelves.AddFiles([first, second, first]);
-    shelves.AddFiles([second]);
-    Check(shelves.Paths.SequenceEqual([second, first]), "ordered deduplication");
-    shelves.EndDrag([second], copied: false);
-    Check(shelves.Paths.Count == 2, "cancel drag");
-    shelves.EndDrag([second], copied: true);
-    Check(shelves.Paths.Count == 2, "keep default on success");
-    string original = "  引文\n\tindented\r\n";
-    shelves.PutText(original);
-    shelves.PutText("abc");
-    shelves.PutText(original);
-    Check(shelves.Texts.SequenceEqual([original, "abc"]), "preserve text, move duplicate first");
-    shelves.Undo();
-    Check(shelves.Texts.SequenceEqual(["abc", original]), "undo duplicate move");
-    shelves.PutText("revised", "abc");
-    Reject(() => shelves.PutText(new string('好', 22000)), "exceeds text byte limit");
     var saved = new Workspace(prefs);
     saved.Install(saved.Preview(clock));
     saved.Resize(5);
-    saved.Assign(Workspace.Text, 4);
-    saved.SetEnabled(Workspace.Text, false);
+    saved.Assign(Workspace.Links, 4);
+    saved.SetEnabled(Workspace.Links, false);
     disk.Save(prefs);
     var again = new Workspace(new StateStore(sandbox).Load());
-    Check(again.Settings.Pages == 5 && again.Find(Workspace.Text) is { Page: 4, Active: false } && again.Cards.ContainsKey(clock.ModuleId), "load layout and clock");
-    var recovered = new Shelves(again.Settings, disk);
-    Check(recovered.Paths.SequenceEqual([second, first]) && recovered.Texts.SequenceEqual(["revised", original]), "relaunch");
-    recovered.SetRestoration(Workspace.Text, false);
-    recovered.SetRestoration(Workspace.Files, false);
-    recovered.PutText("never persist");
-    Check(recovered.Texts.Count == 3, "opt out keeps live list");
-    var next = new Shelves(disk.Load(), disk);
-    Check(next.Texts.Count == 0 && next.Paths.Count == 0, "opt out forgets records at relaunch");
-    recovered.SetRestoration(Workspace.Files, true);
-    again.Settings.ConsumeFiles = true;
-    recovered.EndDrag([second], copied: true);
-    Check(recovered.Paths.SequenceEqual([first]), "consume after success");
-    recovered.Clear(Workspace.Files);
-    Check(File.ReadAllText(second) == "keep" && Directory.Exists(first), "clear preserves originals");
-    Reject(() => recovered.AddFiles(["relative.txt"]), "relative path");
+    Check(again.Settings.Pages == 5 && again.Find(Workspace.Links) is { Page: 4, Active: false } &&
+        again.Cards.ContainsKey(clock.ModuleId), "load layout and clock");
 }
 finally { Directory.Delete(sandbox, true); }
 RecoveryChecks.Run(Check, clock);
@@ -162,6 +130,7 @@ focus.SetSeconds(0);
 focus.Start();
 Check(focus.Status == TimerStatus.Ready, "zero stays ready");
 var layout = new Workspace(new Preferences());
+layout.Resize(2);
 var session = new PanelSession(layout);
 session.Open(1, 0);
 session.TogglePin();
@@ -182,14 +151,9 @@ session.Navigate(-1, 5000);
 Check(session.Page == 1, "wrap backwards");
 session.Resize(1);
 Check(session.Page == 0, "clamp shown page");
-Check(session.Target(true, true) == Workspace.Files, "drag files before text");
-layout.SetEnabled(Workspace.Files, false);
-Check(session.Target(true, true) == null && session.Target(false, true) == Workspace.Text, "no path text fallback");
-layout.SetEnabled(Workspace.Text, false);
-Check(session.Target(false, true) == null, "no disabled recipients");
 PanelChecks.Run(Check);
 Check(EdgePolicy.Decide(new(true, true, true, false, false, true, false, false)) == EdgeAction.None, "window snap passes through");
-Check(EdgePolicy.Decide(new(true, true, false, false, false, true, false, false)) == EdgeAction.ArmDrop, "held at top arms target");
+Check(EdgePolicy.Decide(new(true, true, false, false, false, true, false, false)) == EdgeAction.None, "held at top leaves drag to other apps");
 Check(EdgePolicy.Decide(new(true, false, false, false, true, true, false, false)) == EdgeAction.None, "fullscreen stays untouched");
 Check(EdgePolicy.Decide(new(true, false, false, false, false, true, true, false)) == EdgeAction.Open, "hover opens after dwell");
 foreach (string zone in new[] { "asia/shanghai", "ASIA/SHANGHAI", "Asia//Shanghai", "Asia/Shanghai/" })

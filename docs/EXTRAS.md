@@ -1,6 +1,6 @@
 # macOS 的六个随附模块
 
-[首页](../README.md) · [Windows 模块](WINDOWS.md#两页五个模块) · [快速上手](USAGE.md) · [安装共享模块](INSTALL-MODULES.md) · [重启后保留什么](USAGE.md#重启后保留什么)
+[首页](../README.md) · [Windows 模块](WINDOWS.md#三个随附模块) · [快速上手](USAGE.md) · [安装共享模块](INSTALL-MODULES.md) · [重启后保留什么](USAGE.md#重启后保留什么)
 
 首次打开时，Mac 上的六个模块分布在三页。点齿轮进入「模块与页面」，点模块旁的调节按钮修改设置。你可以随时换页、调整顺序，或关掉用不到的卡片。
 

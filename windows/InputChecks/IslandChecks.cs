@@ -6,45 +6,13 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
-using static NotchBase.DragChecks.Program;
+using static NotchBase.InputChecks.Program;
 
-namespace NotchBase.DragChecks;
+namespace NotchBase.InputChecks;
 
-// Run on the same disposable interactive desktop as the external OLE fixture.
-// A direct Button.Click never exercises the edge observer while a button is held.
+// Native input keeps the real pointer observer active during every press.
 internal static class IslandChecks
 {
-    // Sample just the glyph and heading on the disposable runner, to the left of
-    // the drag cursor. Compare to the same window's pixels; no screenshots leave memory.
-    internal static int[] PromptPixels(Point top)
-    {
-        using var image = new Bitmap(120, 40);
-        using (var g = Graphics.FromImage(image))
-            g.CopyFromScreen(top.X - 178, top.Y + 19, 0, 0, image.Size);
-        var pixels = new int[image.Width * image.Height / 4];
-        for (int y = 0, i = 0; y < image.Height; y += 2)
-            for (int x = 0; x < image.Width; x += 2)
-                pixels[i++] = image.GetPixel(x, y).ToArgb();
-        return pixels;
-    }
-
-    internal static bool ObserveReopen(Pointer pointer, int[] prompt)
-    {
-        var top = pointer.Top;
-        bool distinct = !PromptPixels(top).AsSpan().SequenceEqual(prompt);
-        pointer.Move(top);
-        var watch = Stopwatch.StartNew();
-        int sampled = 0, stale = 0;
-        while (watch.ElapsedMilliseconds < 1000)
-        {
-            if (PromptPixels(top).AsSpan().SequenceEqual(prompt)) stale++;
-            sampled++;
-            Thread.Sleep(6);
-        }
-        Console.WriteLine($"REOPEN: {sampled} samples, {stale} prompt matches, distinct from background: {distinct}");
-        return distinct && sampled >= 8 && stale == 0;
-    }
-
     public static void Run(Pointer pointer, string exe, string profile)
     {
         var settings = Path.Combine(profile, "settings.json");
@@ -71,7 +39,6 @@ internal static class IslandChecks
 
             pointer.Move(top);
             Thread.Sleep(1000);
-            Click("第 2 页");
             Click("开始");
             FindControl(host.Id, "暂停");
             foreach (int hold in new[] { 25, 65, 165 })
@@ -142,13 +109,14 @@ internal static class IslandChecks
         }
     }
 
-    private static bool Hit(Point point, int process)
+    internal static bool Hit(Point point, int process)
     {
         GetWindowThreadProcessId(WindowFromPoint(point), out var id);
         return id == process;
     }
 
-    [DllImport("user32.dll")] private static extern nint WindowFromPoint(Point point);
+    [DllImport("user32.dll")] internal static extern nint WindowFromPoint(Point point);
+    [DllImport("user32.dll")] internal static extern bool IsWindowVisible(nint window);
     [DllImport("user32.dll")] private static extern nint GetForegroundWindow();
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(nint window, out uint process);
 }

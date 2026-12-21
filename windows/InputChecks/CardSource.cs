@@ -1,0 +1,98 @@
+using System;
+using System.Drawing;
+using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using static NotchBase.InputChecks.Program;
+
+namespace NotchBase.InputChecks;
+
+// A separate input window to exercise a real title-bar drag and native CF_HDROP.
+internal sealed class CardSource : IDisposable
+{
+    private readonly DirectoryInfo folder = Directory.CreateTempSubdirectory("nb-import-");
+    private readonly TaskCompletionSource<Form> ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource moving = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource<DragDropEffects> dropped = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly Thread ui;
+    private Form Window => ready.Task.WaitAsync(TimeSpan.FromSeconds(8)).GetAwaiter().GetResult();
+    public Point Position => (Point)Window.Invoke(() => Window.PointToScreen(new Point(60, 26)));
+
+    public CardSource()
+    {
+        var samples = Path.Combine(Environment.GetEnvironmentVariable("GITHUB_WORKSPACE")!, "Examples", "SharedCards");
+        const string extension = ".notchmodule";
+        string prefix = Path.Combine(folder.FullName, "同名卡片 ").PadRight(260 - extension.Length, 'a') + extension;
+        string path = prefix + "-原件" + extension;
+        File.Copy(Path.Combine(samples, "Markdown.notchmodule"), prefix);
+        File.Copy(Path.Combine(samples, "WorldClock.notchmodule"), path);
+        ui = new Thread(() =>
+        {
+            try
+            {
+                var area = Screen.PrimaryScreen!.WorkingArea;
+                using var form = new Form
+                {
+                    Text = "Card", FormBorderStyle = FormBorderStyle.FixedSingle, ControlBox = false,
+                    TopMost = true, ShowInTaskbar = false, StartPosition = FormStartPosition.Manual,
+                    ClientSize = new Size(128, 58), Location = new Point(area.Left + 10, area.Bottom - 125)
+                };
+                form.Shown += (_, _) => ready.TrySetResult(form);
+                form.ResizeBegin += (_, _) => moving.TrySetResult();
+                form.MouseDown += (_, _) =>
+                {
+                    var file = new DataObject(DataFormats.FileDrop, new[] { path });
+                    dropped.TrySetResult(form.DoDragDrop(file, DragDropEffects.Copy));
+                };
+                Application.Run(form);
+            }
+            catch (Exception e) { ready.TrySetException(e); dropped.TrySetException(e); }
+        }) { IsBackground = true };
+        ui.SetApartmentState(ApartmentState.STA);
+        ui.Start();
+    }
+
+    public void MoveWindow(Pointer pointer, nint panel)
+    {
+        var title = (Point)Window.Invoke(() =>
+        {
+            var client = Window.PointToScreen(Point.Empty);
+            return new Point(client.X + 60, (Window.Top + client.Y) / 2);
+        });
+        pointer.Press(title);
+        try
+        {
+            pointer.Slide(title, pointer.Top);
+            Require(moving.Task.Wait(2000), "Windows entered its native move loop");
+            Thread.Sleep(700);
+            Require(!IslandChecks.IsWindowVisible(panel), "moving a window to the top keeps the panel hidden");
+            pointer.Slide(pointer.Top, title);
+        }
+        finally { pointer.Release(); }
+    }
+
+    public void DropOnSettings(Pointer pointer, Point destination, nint panel)
+    {
+        var source = Position;
+        pointer.Press(source);
+        try
+        {
+            pointer.Slide(source, pointer.Top);
+            Thread.Sleep(700);
+            Require(!IslandChecks.IsWindowVisible(panel), "holding a file at the edge leaves the panel hidden");
+            pointer.Slide(pointer.Top, destination);
+            Thread.Sleep(200);
+        }
+        finally { pointer.Release(); }
+        Require(dropped.Task.WaitAsync(TimeSpan.FromSeconds(8)).GetAwaiter().GetResult() == DragDropEffects.Copy,
+            "settings accepted a shared card from another process");
+    }
+
+    public void Dispose()
+    {
+        if (ready.Task.IsCompletedSuccessfully) Window.BeginInvoke((Action)Window.Close);
+        ui.Join(3000);
+        folder.Delete(true);
+    }
+}

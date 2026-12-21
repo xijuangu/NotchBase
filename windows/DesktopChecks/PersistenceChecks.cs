@@ -10,8 +10,6 @@ internal static class PersistenceChecks
     {
         var disk = new StateStore(folder);
         var model = new Workspace(new Preferences());
-        var shelf = new Shelves(model.Settings, disk);
-        shelf.PutText("  非空白草稿  ");
         var file = Path.Combine(folder, "settings.json");
         Directory.CreateDirectory(file); // A real replacement error, even on a privileged worker.
 
@@ -20,16 +18,32 @@ internal static class PersistenceChecks
         ExpectFailure(() => model.Install(request, disk));
         Program.Require(model.Find(card.ModuleId) == null && model.Cards.Count == 0, "failed import does not claim success");
 
-        ExpectFailure(() => model.Change(Workspace.Text, null, disk, () => shelf.Clear(Workspace.Text)));
-        Program.Require(model.Active(Workspace.Text) && shelf.Texts.Count == 1, "failed removal preserves shelf");
+        ExpectFailure(() => model.Change(Workspace.Links, null, disk));
+        Program.Require(model.Active(Workspace.Links), "failed removal preserves active module");
         Directory.Delete(file);
         model.Install(request, disk);
         Program.Require(new Workspace(disk.Load()).Active(card.ModuleId), "retry installs reviewed copy");
-        ExpectFailure(() => model.Change(Workspace.Text, null, disk, () => throw new IOException("busy")));
-        Program.Require(model.Active(Workspace.Text) && new Workspace(disk.Load()).Active(Workspace.Text),
-            "cleanup failure restores module visibility on disk and in memory");
-        model.Change(Workspace.Text, null, disk, () => shelf.Clear(Workspace.Text));
-        Program.Require(!model.Active(Workspace.Text) && new Shelves(disk.Load(), disk).Texts.Count == 0, "removal clears local copy");
+        model.Change(Workspace.Links, null, disk);
+        Program.Require(new Workspace(disk.Load()).Find(Workspace.Links) is { Removed: true }, "removal persists");
+
+        // Upgrade access is conditional on the original records. Check with the
+        // files locked so an accidental read, rewrite or deletion would fail.
+        using var host = new DesktopHost(disk, testing: true);
+        Program.Require(!host.HasLegacyRecords, "no records for fresh installs");
+        foreach (var name in new[] { "text-shelf.json", "file-shelf.json" })
+        {
+            var path = Path.Combine(folder, name);
+            byte[] bytes = "[\"旧版记录\"]"u8.ToArray();
+            File.WriteAllBytes(path, bytes);
+            using (File.Open(path, FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                Program.Require(host.HasLegacyRecords, "legacy record visible from file metadata only");
+                Program.Require(host.Commit(), "saving preferences leaves the locked record untouched");
+            }
+            Program.Require(File.ReadAllBytes(path).AsSpan().SequenceEqual(bytes), "original record retained");
+            File.Delete(path);
+            Program.Require(!host.HasLegacyRecords, "no action after records are moved");
+        }
     }
 
     private static void ExpectFailure(Action operation)

@@ -16,12 +16,13 @@ public sealed class Placement
 
 public sealed class Preferences
 {
-    internal StoredFile Source { get; set; } = new("settings");
+    internal string? Revision { get; set; }
     public int Schema { get; init; } = 1;
-    public int Pages { get; set; } = 2;
+    public int Pages { get; set; } = 1;
     public int LastPage { get; set; }
     public bool RememberPage { get; set; }
     public bool Island { get; set; }
+    public int IslandOpacity { get; set; } = 80;
     public bool Hover { get; set; } = true;
     public int OpenDelay { get; set; } = 180;
     public int CloseDelay { get; set; } = 500;
@@ -29,13 +30,6 @@ public sealed class Preferences
     public bool ReduceMotion { get; set; }
     public int SampleSeconds { get; set; } = 2;
     public bool ShowCores { get; set; } = true;
-    public bool FileFolders { get; set; } = true;
-    public bool ConsumeFiles { get; set; }
-    public bool RestoreFiles { get; set; } = true;
-    public bool FullFilePaths { get; set; }
-    public bool RestoreText { get; set; } = true;
-    public bool TextPreview { get; set; } = true;
-    public int TextCapacity { get; set; } = 12;
     public int FocusSeconds { get; set; } = 1500;
     public int RestSeconds { get; set; } = 300;
     public int ShortcutCount { get; set; } = 3;
@@ -55,9 +49,20 @@ public sealed class Preferences
         Cards ??= [];
         Shortcuts ??= [];
         ExtensionData ??= [];
+        // Fold only the original untouched two-page layout. Page indices
+        // of custom layouts (including intentionally empty pages) stay as assigned.
+        if (Pages == 2 && LastPage == 0 && !RememberPage && Cards.Count == 0 && ExtensionData.Count == 0 &&
+            Order is [
+                { Id: Workspace.Monitor, Page: 0, Active: true },
+                { Id: "file-shelf", Page: 0, Active: true },
+                { Id: "text-shelf", Page: 0, Active: true },
+                { Id: Workspace.Timer, Page: 1, Active: true },
+                { Id: Workspace.Links, Page: 1, Active: true }
+            ]) Pages = 1;
         var ids = new HashSet<string>();
         repaired |= Order.RemoveAll(m => m == null || string.IsNullOrWhiteSpace(m.Id) || !ids.Add(m.Id)) > 0;
-        repaired |= Shortcuts.RemoveAll(path => !Shelves.ValidPath(path)) > 0;
+        Order.RemoveAll(m => m.Id is "file-shelf" or "text-shelf");
+        repaired |= Shortcuts.RemoveAll(path => !LocalPaths.ValidPath(path)) > 0;
         foreach (var (id, data) in ExtensionData.ToArray())
         {
             if (data == null) repaired |= ExtensionData.Remove(id);
@@ -70,26 +75,23 @@ public sealed class Preferences
         ShortcutCount = Math.Clamp(ShortcutCount, 1, 10);
         FocusSeconds = Math.Clamp(FocusSeconds, 1, 359999);
         RestSeconds = Math.Clamp(RestSeconds, 1, 359999);
-        TextCapacity = TextCapacity is 6 or 12 or 24 ? TextCapacity : 12;
+        IslandOpacity = Math.Clamp(IslandOpacity, 20, 100);
         SampleSeconds = SampleSeconds is 1 or 2 or 5 or 10 ? SampleSeconds : 2;
         OpenDelay = Math.Clamp(OpenDelay, 0, 1500);
         CloseDelay = Math.Clamp(CloseDelay, 100, 3000);
         Display ??= "pointer";
         Terminal ??= "auto";
-        Shortcuts = Shortcuts.Distinct(Shelves.PathComparer).ToList();
+        Shortcuts = Shortcuts.Distinct(LocalPaths.PathComparer).ToList();
         return repaired;
     }
 }
 
 public sealed partial class Workspace
 {
-    public const string Monitor = "system-monitor", Files = "file-shelf", Text = "text-shelf",
-        Timer = "focus-timer", Links = "quick-access";
+    public const string Monitor = "system-monitor", Timer = "focus-timer", Links = "quick-access";
     public static IReadOnlyList<ModuleInfo> BuiltIns { get; } =
     [
         new(Monitor, "CPU 与内存", "查看各核心负载和内存用量", "\uE950"),
-        new(Files, "文件中转", "拖入文件或文件夹，稍后拖到其他应用", "\uE896"),
-        new(Text, "文字暂存", "保存多段原文，点一下即可复制", "\uE8C8"),
         new(Timer, "专注计时", "分别安排专注与休息，到点提醒", "\uE916"),
         new(Links, "常用入口", "打开应用、文件或项目文件夹", "\uE734")
     ];
@@ -104,32 +106,32 @@ public sealed partial class Workspace
     {
         settings.Normalize();
         Settings = settings;
-        foreach (var module in BuiltIns) Register(module, module.Id is Timer or Links ? 1 : 0);
+        foreach (var module in BuiltIns) Register(module);
         foreach (var module in extensions ?? [])
         {
             if (!CardFile.ValidId(module.Id) || module.Id.StartsWith("shared.", StringComparison.Ordinal) ||
                 !catalog.TryAdd(module.Id, module)) throw new InvalidDataException("请检查个人模块标识和重复项。");
-            Place(module.Id, 0);
+            Place(module.Id);
         }
         foreach (var (id, json) in settings.Cards)
         {
             var card = CardFile.Parse(Encoding.UTF8.GetBytes(json));
             if (id != card.ModuleId) throw new InvalidDataException("卡片标识与记录不符。");
-            Register(Info(card), 0);
+            Register(Info(card));
             cards.Add(id, card);
         }
     }
 
     private static ModuleInfo Info(SharedCard card) => new(card.ModuleId, card.Title, $"{card.Author}  ·  v{card.Version}", "\uE8A9");
-    private void Register(ModuleInfo module, int page)
+    private void Register(ModuleInfo module)
     {
         catalog.Add(module.Id, module);
-        Place(module.Id, page);
+        Place(module.Id);
     }
 
-    private void Place(string id, int page)
+    private void Place(string id)
     {
-        if (Find(id) == null) Settings.Order.Add(new Placement { Id = id, Page = Math.Min(Settings.Pages - 1, page) });
+        if (Find(id) == null) Settings.Order.Add(new Placement { Id = id });
     }
 
     public ModuleInfo Info(string id) => catalog[id];
@@ -214,7 +216,7 @@ public sealed partial class Workspace
         if (review.Installed || review.Previous != Settings.Cards.GetValueOrDefault(id) || Preview(card).Installed)
             throw new InvalidDataException("模块列表已变化，请重新预览。");
         var json = Encoding.UTF8.GetString(CardFile.Encode(card));
-        if (review.Previous == null) Register(Info(card), 0);
+        if (review.Previous == null) Register(Info(card));
         else catalog[id] = Info(card);
         cards[id] = card;
         Settings.Cards[id] = json;

@@ -67,7 +67,7 @@ internal static class OverlayChecks
         Pump();
     }
 
-    private static Button? FindButton(DependencyObject root, string name)
+    internal static Button? FindButton(DependencyObject root, string name)
     {
         if (root is Button button && AutomationProperties.GetName(button) == name) return button;
         for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
@@ -75,29 +75,76 @@ internal static class OverlayChecks
         return null;
     }
 
-    public static void DismissTransfer(DesktopHost host)
+    public static void CollapseAndReopen(DesktopHost host)
     {
         var panel = host.Panel;
-        bool cleared = false;
-        void VisibilityChanged(object _, DependencyPropertyChangedEventArgs args)
-        {
-            if (!panel.IsVisible)
-                cleared = ((Panel)panel.Surface.Child).Children.Count == 0 &&
-                    !panel.Surface.IsHitTestVisible && panel.Surface.Opacity == 0;
-        }
-        panel.IsVisibleChanged += VisibilityChanged;
-        panel.Disarm();
+        var surface = panel.Surface;
+        var layer = (Panel)surface.Child;
+        var options = host.Options;
+        // The two pages have different heights. A returning pointer can interrupt either close.
+        panel.Open(0);
         Pump();
-        panel.IsVisibleChanged -= VisibilityChanged;
-        Require(cleared && !panel.IsVisible, "drop prompt is cleared before the reusable window is hidden");
-        panel.PreviewTransfer(Workspace.Files);
-        panel.Disarm();
+        options.ReduceMotion = false;
+        var expanded = surface.RenderSize;
+        panel.Collapse();
+        Require(surface.Clip is RectangleGeometry { HasAnimatedProperties: true } && !surface.IsHitTestVisible &&
+                !panel.SamplingActive && !panel.ClockActive, "hide clips the existing view and stops work immediately");
+        Require(surface.RenderSize == expanded && !DependencyPropertyHelper.GetValueSource(surface, FrameworkElement.WidthProperty).IsAnimated &&
+                !DependencyPropertyHelper.GetValueSource(surface, FrameworkElement.HeightProperty).IsAnimated,
+            "close does not resize the layout every frame");
+        panel.Open(1);
+        PumpFor(450);
+        Require(panel.IsVisible && surface.IsHitTestVisible && surface.Clip == null && surface.Opacity == 1 &&
+                FindButton(surface, "开始") != null, "a cancelled close cannot remove the new page");
+
+        panel.Collapse();
+        PumpFor(450);
+        Require(!panel.IsVisible && layer.Children.Count == 0 && surface.Opacity == 0 && surface.Clip == null,
+            "hide finishes transparent with no retained page");
+
+        options.Island = true;
+        options.IslandOpacity = 35;
+        options.ReduceMotion = true;
+        panel.Refresh();
+        Pump();
+        var compact = surface.RenderSize;
+        Require(surface.Opacity == .35 && compact.Height < expanded.Height, "island opacity on first display");
+        options.IslandOpacity = 65;
+        var content = layer.Children[0];
+        panel.PreviewIslandOpacity();
+        Require(surface.Opacity == .65 && ReferenceEquals(content, layer.Children[0]), "live opacity keeps content");
         panel.Open(1);
         Pump();
-        Require(panel.IsVisible && panel.Surface.IsHitTestVisible && FindButton(panel.Surface, "开始") != null,
-            "a pending dismissal cannot hide the new timer page");
+        options.IslandOpacity = 40;
+        panel.PreviewIslandOpacity();
+        Require(surface.Opacity == 1, "expanded panel ignores island opacity");
+        options.ReduceMotion = false;
+        panel.Collapse();
+        Require(surface.Clip is RectangleGeometry { HasAnimatedProperties: true }, "return to island uses the same curve");
+        options.IslandOpacity = 25;
+        panel.PreviewIslandOpacity();
+        PumpFor(450);
+        Require(panel.IsVisible && surface.RenderSize == compact && layer.Children.Count == 1 &&
+                surface.IsHitTestVisible && surface.Clip == null && surface.Opacity == .25,
+            "dock uses current opacity and releases old views");
+        panel.Open(1);
+        PumpFor(330);
+        panel.Collapse();
+        panel.Open(0);
+        PumpFor(450);
+        Require(panel.Session.Expanded && surface.Opacity == 1 && surface.Clip == null &&
+                panel.SamplingActive && layer.Children.Count == 1, "interrupting a dock keeps the new page");
+        options.ReduceMotion = true;
         panel.Collapse();
         Pump();
+        Require(surface.Clip == null && surface.Opacity == .25 && surface.RenderSize == compact,
+            "reduced motion docks immediately");
+        options.Island = false;
+        options.IslandOpacity = 80;
+        panel.Refresh();
+        Pump();
+        Require(!panel.IsVisible && surface.Opacity == 0 && layer.Children.Count == 0, "leaving island releases content");
+        Console.WriteLine("PASS animated close, interrupted dock, live compact opacity and reduced motion");
     }
 
     public static void PageFooters(DesktopHost host)
@@ -111,7 +158,7 @@ internal static class OverlayChecks
         {
             options.ShortcutFolders = folders;
             options.ShortcutCount = per;
-            panel.ResetList(Workspace.Links);
+            panel.ResetShortcuts();
             Pump();
             var first = Measure();
             Press("上一页");

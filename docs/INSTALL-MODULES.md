@@ -18,7 +18,7 @@
 - **Mac**　解压后，在 `NotchBase.app` 旁找到 `SharedCards` 文件夹。
 - **Windows**　把 `%LOCALAPPDATA%\Programs\NotchBase\SharedCards` 粘贴到资源管理器地址栏，按回车。
 
-1. 将 `WorldClock.notchmodule` 拖到**设置里的模块列表**。拖到屏幕顶部会把文件放进「文件中转」。
+1. 将 `WorldClock.notchmodule` 拖到**设置里的模块列表**。在 Mac 上拖到顶部面板可用「文件中转」暂存卡片文件。
 2. 核对名称、署名、版本和三行内容。点「安装并启用」，在面板里查看上海、伦敦和纽约的时间。
 3. 回到「模块与页面」，点卡片旁的页码换页，点「…」调整顺序。
 

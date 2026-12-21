@@ -1,14 +1,10 @@
 using System;
-using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
-using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
-using System.Windows.Input;
-using System.Windows.Threading;
 using Microsoft.Win32;
 using NotchBase.Core;
 
@@ -70,7 +66,7 @@ internal sealed partial class DesktopHost
         });
     }
 
-    public void Choose(bool shortcuts, bool folder)
+    public void Choose(bool folder)
     {
         Modal(() =>
         {
@@ -85,33 +81,16 @@ internal sealed partial class DesktopHost
             {
                 var selector = new OpenFileDialog
                 {
-                    Multiselect = true, CheckFileExists = true, DereferenceLinks = !shortcuts,
-                    Title = shortcuts ? "添加应用或文件" : "选择文件"
+                    Multiselect = true, CheckFileExists = true, DereferenceLinks = false,
+                    Title = "添加应用或文件"
                 };
                 if (selector.ShowDialog() != true) return;
                 items = selector.FileNames;
             }
-            if (!items.All(Shelves.ValidPath)) throw new InvalidDataException("请选择本机文件或文件夹。");
-            if (shortcuts)
-            {
-                Options.Shortcuts = items.Concat(Options.Shortcuts).Distinct(Shelves.PathComparer).ToList();
-                Save();
-                Panel.ResetList(Workspace.Links);
-            }
-            else
-            {
-                Shelves.AddFiles(items);
-                Panel.ResetList(Workspace.Files);
-            }
-        });
-    }
-
-    public void EditText(string? item = null)
-    {
-        Modal(() =>
-        {
-            var dialog = new TextEditorWindow(item) { SaveText = value => Shelves.PutText(value, item) };
-            if (Prompt(dialog)) Panel.ResetList(Workspace.Text);
+            if (!items.All(LocalPaths.ValidPath)) throw new InvalidDataException("请选择本机文件或文件夹。");
+            Options.Shortcuts = items.Concat(Options.Shortcuts).Distinct(LocalPaths.PathComparer).ToList();
+            Save();
+            Panel.ResetShortcuts();
         });
     }
 
@@ -127,17 +106,12 @@ internal sealed partial class DesktopHost
         });
     }
 
-    public void Copy(string text, bool fromShelf = false)
+    public void Copy(string text)
     {
         Guard(() =>
         {
             var content = new DataObject(DataFormats.UnicodeText, text);
             Clipboard.SetDataObject(content, true);
-            if (fromShelf && Shelves.CanUndo)
-            {
-                Shelves.ForgetUndo();
-                Panel.Refresh();
-            }
             Panel.Feedback("已复制");
         });
     }
@@ -197,8 +171,6 @@ internal sealed partial class DesktopHost
         menu.Items.Add(ActionItem(Panel.Session.Expanded ? "收起面板" : "展开面板", TogglePanel));
         menu.Items.Add(ActionItem("模块与页面…", OpenSettings));
         menu.Items.Add(new Separator());
-        if (Workspace.Active(Workspace.Files)) menu.Items.Add(ActionItem("添加文件…", () => Choose(false, false)));
-        if (Workspace.Active(Workspace.Text)) menu.Items.Add(ActionItem("新建文字…", () => EditText()));
         if (Workspace.Active(Workspace.Timer))
         {
             string label = Timer.Status switch
@@ -219,15 +191,15 @@ internal sealed partial class DesktopHost
             if (Options.ShortcutActions)
                 foreach (var path in Options.Shortcuts.Take(6))
                     links.Items.Add(ActionItem(Path.GetFileName(path) is { Length: > 0 } name ? name : path, () => Launch(path)));
-            links.Items.Add(ActionItem("添加入口…", () => Choose(true, false)));
-            links.Items.Add(ActionItem("添加文件夹…", () => Choose(true, true)));
+            links.Items.Add(ActionItem("添加入口…", () => Choose(false)));
+            links.Items.Add(ActionItem("添加文件夹…", () => Choose(true)));
             menu.Items.Add(links);
         }
         var show = new MenuItem { Header = "在面板中显示" };
         foreach (var module in Workspace.Modules.Where(m => m.Active).OrderBy(m => m.Page))
             show.Items.Add(ActionItem($"第 {module.Page + 1} 页    {Workspace.Info(module.Id).Title}", () => Panel.Open(module.Page, 3500)));
         if (show.HasItems) menu.Items.Add(show);
-        menu.Items.Add(new Separator());
+        if (menu.Items[^1] is not Separator) menu.Items.Add(new Separator());
         menu.Items.Add(ActionItem("导入共享卡片…", () => ImportCard(null)));
         menu.Items.Add(ActionItem("退出 NotchBase", Quit));
         actions = menu;

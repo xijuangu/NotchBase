@@ -64,19 +64,6 @@ internal sealed partial class ModulePreferences : Window
                     Toggle("显示各核心负载", draft.ShowCores, v => draft.ShowCores = v));
                 Note("卡片和紧凑提示都隐藏时暂停采样。");
                 break;
-            case Workspace.Files:
-                Rows(Toggle("显示所在文件夹", draft.FileFolders, v => draft.FileFolders = v),
-                    Toggle("成功拖出后从列表移除", draft.ConsumeFiles, v => draft.ConsumeFiles = v),
-                    Toggle("退出后恢复文件列表", draft.RestoreFiles, v => draft.RestoreFiles = v));
-                Note("列表只记录路径。文件移动或改名后，请重新拖入。");
-                break;
-            case Workspace.Text:
-                Rows(Pair(Label("最多保留"), Choice("最多保留", draft.TextCapacity,
-                        new[] { 6, 12, 24 }.Select(n => (n, $"{n} 段")), n => draft.TextCapacity = n)),
-                    Toggle("显示文字预览", draft.TextPreview, v => draft.TextPreview = v),
-                    Toggle("退出后恢复暂存文字", draft.RestoreText, v => draft.RestoreText = v));
-                Note("开启恢复后，文字以明文保存在本机。调小容量会在下次添加时移除超出上限的旧文字。");
-                break;
             case Workspace.Timer:
                 var hint = Label("", 13, "Muted");
                 void Validate()
@@ -114,22 +101,6 @@ internal sealed partial class ModulePreferences : Window
             draft.FocusSeconds = f;
             draft.RestSeconds = r;
         }
-        if (id is Workspace.Files or Workspace.Text)
-        {
-            bool file = id == Workspace.Files;
-            bool restore = file ? draft.RestoreFiles : draft.RestoreText;
-            bool previous = file ? Settings.RestoreFiles : Settings.RestoreText;
-            if (previous != restore)
-            {
-                var detail = file ? "本机记录的文件路径将被清除，原件和当前列表保留。"
-                                  : "本机保存的文字副本将被清除，当前列表可用到停用或退出。";
-                if (!restore && MessageBox.Show(this, detail, "关闭退出恢复？", MessageBoxButton.OKCancel,
-                        MessageBoxImage.Question, MessageBoxResult.Cancel) != MessageBoxResult.OK)
-                    return;
-                host.SetRestoration(id, restore);
-                if (restore != (file ? Settings.RestoreFiles : Settings.RestoreText)) return;
-            }
-        }
         var previousOptions = new Preferences();
         CopyOptions(Settings, previousOptions);
         CopyOptions(draft, Settings);
@@ -145,16 +116,6 @@ internal sealed partial class ModulePreferences : Window
             case Workspace.Monitor:
                 to.SampleSeconds = from.SampleSeconds;
                 to.ShowCores = from.ShowCores;
-                break;
-            case Workspace.Files:
-                to.FileFolders = from.FileFolders;
-                to.ConsumeFiles = from.ConsumeFiles;
-                to.RestoreFiles = from.RestoreFiles;
-                break;
-            case Workspace.Text:
-                to.TextCapacity = from.TextCapacity;
-                to.TextPreview = from.TextPreview;
-                to.RestoreText = from.RestoreText;
                 break;
             case Workspace.Timer:
                 to.FocusSeconds = from.FocusSeconds;

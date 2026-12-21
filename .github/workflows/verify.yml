@@ -85,19 +85,19 @@ jobs:
         if: ${{ !cancelled() && hashFiles('build/windows/publish/NotchBase.exe') != '' }}
         run: ./windows/Installer/Build.ps1
       - name: Test install, handoff, upgrade and uninstall
-        timeout-minutes: 5
+        timeout-minutes: 8
         if: ${{ !cancelled() && hashFiles('build/release/*-Setup.exe') != '' }}
         run: |
-          $release = $env:GITHUB_REF -like 'refs/heads/release/*' -or $env:GITHUB_REF -like 'refs/tags/v*'
-          ./windows/Installer/Test.ps1 -FromFirstRelease:$release
-      - name: Test native file and text drag across applications
+          $release = $env:GITHUB_EVENT_NAME -eq 'workflow_dispatch' -or $env:GITHUB_REF -like 'refs/heads/release/*' -or $env:GITHUB_REF -like 'refs/tags/v*'
+          ./windows/Installer/Test.ps1 -FromPreviousReleases:$release
+      - name: Test collapse, window movement and shared card drag into settings
         if: ${{ !cancelled() && hashFiles('build/windows/publish/NotchBase.exe') != '' }}
         timeout-minutes: 4
         run: |
-          dotnet run --project windows/DragChecks -c Release -- build/windows/publish/NotchBase.exe
+          dotnet run --project windows/InputChecks -c Release -- --standard
           if ($LASTEXITCODE -eq 77) {
-            Write-Host '::warning::No interactive input desktop. Native mouse drag remains unverified.'
-            'Native desktop drag test skipped. Check on a physical display.' >> $env:GITHUB_STEP_SUMMARY
+            Write-Host '::warning::No interactive input desktop. Native input remains unverified.'
+            'Native desktop input test skipped. Check on a physical display.' >> $env:GITHUB_STEP_SUMMARY
             exit 0
           }
           exit $LASTEXITCODE
@@ -105,7 +105,7 @@ jobs:
         if: ${{ !cancelled() && hashFiles('build/windows/publish/NotchBase.exe') != '' }}
         timeout-minutes: 3
         run: |
-          dotnet run --project windows/DragChecks -c Release -- --island
+          dotnet run --project windows/InputChecks -c Release -- --island
           if ($LASTEXITCODE -eq 77) {
             Write-Host '::warning::No interactive desktop for the fullscreen and timer input checks.'
             exit 0
@@ -123,7 +123,7 @@ jobs:
             if ($_.Exception.Message -notlike '*Standard*') { throw }
             Write-Host 'PASS installer rejects the personal distribution'
           }
-          dotnet run --project windows/DragChecks -c Release -- --example
+          dotnet run --project windows/InputChecks -c Release -- --example
           if ($LASTEXITCODE -eq 77) {
             Write-Host '::warning::No interactive input desktop for the personal example.'
             exit 0

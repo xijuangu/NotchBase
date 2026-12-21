@@ -1,6 +1,4 @@
 using System;
-using System.IO;
-using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -13,40 +11,6 @@ internal static class EditorChecks
 {
     public static void Run(Action<FrameworkElement, string> snapshot)
     {
-        const string draft = "项目安排\n\t1. 核对两端的共享卡片\n\t2. 整理会议记录  ";
-        string? stored = null;
-        var text = new TextEditorWindow(null) { SaveText = _ => throw new IOException("Simulated write error") };
-        Check(Open(text, () =>
-        {
-            Check(!text.Save.IsEnabled && text.Body.AcceptsTab && text.Body.AcceptsReturn, "new entry");
-            text.Body.Text = "  \t ";
-            Check(!text.Save.IsEnabled, "whitespace");
-            text.Body.Text = new string('中', 21846);
-            Check(!text.Save.IsEnabled && text.Body.Text.Length == 21846, "oversized draft kept");
-            text.Body.Text = draft;
-            Check(text.Save.IsEnabled, "valid entry");
-            snapshot((FrameworkElement)text.Content, "text-editor.png");
-            Click(text.Save);
-            Check(text.IsVisible && text.Value == draft && text.Notice.IsVisible, "failed write keeps draft");
-            text.SaveText = value => stored = value;
-            var binding = text.Body.InputBindings.OfType<KeyBinding>().Single(b =>
-                b.Key == Key.Enter && b.Modifiers == ModifierKeys.Control);
-            ((RoutedCommand)binding.Command!).Execute(null, text.Body);
-        }) && stored == draft, "Ctrl+Enter saves verbatim");
-
-        var editing = new TextEditorWindow(draft);
-        Check(!Open(editing, () =>
-        {
-            Check(editing.Value == draft, "original line endings");
-            editing.Body.AppendText("附注");
-            editing.Close();
-            Check(editing.IsVisible && editing.Discard.IsVisible, "protect unsaved edits");
-            Click(editing.Resume);
-            Check(editing.Value.EndsWith("附注", StringComparison.Ordinal), "continue editing");
-            Click(editing.Cancel);
-            Click(editing.Discard);
-        }), "explicit discard");
-
         long now = 0;
         var timer = new Countdown(new Preferences(), () => now);
         var time = new TimeEditorWindow(timer);
@@ -96,7 +60,7 @@ internal static class EditorChecks
         now = 300_000;
         Check(timer.Tick(), "end reached");
         CheckRejectsEditing(timer);
-        Console.WriteLine("PASS Windows text drafts, editing safeguards, duration and presets");
+        Console.WriteLine("PASS Windows timer editing safeguards, duration and presets");
     }
 
     private static void CheckRejectsEditing(Countdown timer)
@@ -114,11 +78,7 @@ internal static class EditorChecks
         {
             try { window.UpdateLayout(); inspect(); visited = true; }
             catch (Exception ex) { error = ex; }
-            finally
-            {
-                if (window.IsVisible) window.Close();
-                if (window is TextEditorWindow { IsVisible: true } draft) Click(draft.Discard);
-            }
+            finally { if (window.IsVisible) window.Close(); }
         }, DispatcherPriority.Background);
         var result = window.ShowDialog();
         if (error != null) throw new InvalidOperationException("Editor check failed", error);

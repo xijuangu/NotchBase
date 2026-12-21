@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -26,16 +25,13 @@ internal sealed partial class IslandWindow : Window, IDisposable
     private readonly DispatcherTimer feedback = new(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(1.5) };
     private readonly Grid root = new();
     private readonly Grid layer = new() { VerticalAlignment = VerticalAlignment.Top, ClipToBounds = true };
-    private readonly Dictionary<string, int> pages = [];
     private Display[] screens = Display.All();
     private Display current;
     private long? hoverAt;
     private long lastScroll, lastDisplayCheck;
-    private bool waitForExit, disposed, outgoing, armed;
+    private bool waitForExit, disposed;
     private object? closing;
     private int menuCount;
-    private string? recipient;
-    private long leaveDragAt;
     private bool wasExpanded;
     private TextBlock? brand;
     private string? message;
@@ -43,18 +39,18 @@ internal sealed partial class IslandWindow : Window, IDisposable
     private int lastPage = -1;
     private double Wide => Math.Min(412, current.Width);
     private double MaxHeightDip => Math.Max(130, Math.Min(820, current.Height - 16));
-    private bool Motion => !Options.ReduceMotion && SystemParameters.ClientAreaAnimation && !testing;
+    private bool Motion => !Options.ReduceMotion && (testing || SystemParameters.ClientAreaAnimation);
     private Preferences Options => host.Options;
     private Workspace Model => host.Workspace;
     private Countdown Clock => host.Timer;
-    private Shelves Shelf => host.Shelves;
+    private double CompactOpacity => Options.IslandOpacity / 100d;
     public PanelSession Session { get; }
     public Border Surface { get; } = new()
     {
         VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Center,
         ClipToBounds = true, Background = Brushes.Black, RenderTransformOrigin = new Point(.5, 0)
     };
-    public bool Interacting => outgoing || armed || recipient != null || menuCount > 0;
+    public bool Interacting => menuCount > 0;
     public bool InFullScreen => Native.FullScreen(current, handle);
 
     public IslandWindow(DesktopHost owner, bool testing)
@@ -81,11 +77,6 @@ internal sealed partial class IslandWindow : Window, IDisposable
         Content = root;
         root.Children.Add(Surface);
         Surface.Child = layer;
-        Surface.AllowDrop = true;
-        Surface.PreviewDragEnter += DragUpdate;
-        Surface.PreviewDragOver += DragUpdate;
-        Surface.PreviewDragLeave += (_, _) => { if (recipient != null) leaveDragAt = Native.Now + 100; };
-        Surface.PreviewDrop += Accept;
         Surface.PreviewMouseRightButtonUp += (_, e) => { e.Handled = true; host.OpenActions(); };
         Surface.PreviewMouseWheel += Wheel;
         handle = new WindowInteropHelper(this).EnsureHandle();
@@ -147,7 +138,6 @@ internal sealed partial class IslandWindow : Window, IDisposable
 
     public void Navigate(int delta)
     {
-        Shelf.ForgetUndo();
         Session.Navigate(delta, Native.Now);
         if (Options.RememberPage && Session.PreviewPage == null) host.Save();
         Refresh();
@@ -158,7 +148,7 @@ internal sealed partial class IslandWindow : Window, IDisposable
     {
         if (disposed) return;
         if (!Session.Expanded) current = SelectedDisplay();
-        waitForExit = armed = false;
+        waitForExit = false;
         hoverAt = null;
         Session.Open(page, Native.Now, hold);
         Refresh();
@@ -170,7 +160,6 @@ internal sealed partial class IslandWindow : Window, IDisposable
         bool preview = Session.PreviewPage != null;
         Session.Collapse();
         WaitOutside();
-        Shelf.ForgetUndo();
         Refresh();
         if (preview) host.PreviewChanged();
     }
@@ -188,10 +177,10 @@ internal sealed partial class IslandWindow : Window, IDisposable
         Refresh();
     }
 
-    public void ResetList(string id)
+    public void PreviewIslandOpacity()
     {
-        pages[id] = 0;
-        Refresh();
+        if (!disposed && IsVisible && Options.Island && !Session.Expanded && closing == null)
+            Surface.Opacity = CompactOpacity;
     }
 
     public void HoldMenu(ContextMenu menu)
@@ -202,17 +191,10 @@ internal sealed partial class IslandWindow : Window, IDisposable
 
     private void Observe()
     {
-        if (disposed || host.Busy || menuCount > 0 || outgoing || !Native.Cursor(out var point)) return;
+        if (disposed || host.Busy || Interacting || !Native.Cursor(out var point)) return;
         long now = Native.Now;
         bool held = Native.LeftDown;
-        var screen = Session.Expanded || armed ? current : Display.Select(screens, Options.Display, point);
-        if (recipient != null && (leaveDragAt > 0 && now >= leaveDragAt || !held && now - lastDrag > 220))
-        {
-            Disarm();
-            return;
-        }
-        if (recipient != null) return;
-
+        var screen = Session.Expanded ? current : Display.Select(screens, Options.Display, point);
         if (Session.Expanded)
         {
             bool inside = screen.Near(point, Surface.ActualWidth + 5, Surface.ActualHeight + 3);
@@ -220,12 +202,6 @@ internal sealed partial class IslandWindow : Window, IDisposable
             return;
         }
         bool hot = screen.Near(point, Options.Island ? 152 : 168, Options.Island ? 34 : 5);
-        bool dragZone = held && screen.Near(point, Wide, 78);
-        if (armed)
-        {
-            if (!dragZone || Native.IsMoving()) Disarm();
-            return;
-        }
         if (!hot) { hoverAt = null; waitForExit = false; }
         if (hot && !held && !waitForExit) hoverAt ??= now;
         if (held) hoverAt = null;
@@ -239,20 +215,12 @@ internal sealed partial class IslandWindow : Window, IDisposable
                 Refresh();
             }
         }
-        if (!Options.Hover || !hot && !dragZone) return;
-        bool dragAvailable = Model.Active(Workspace.Files) || Model.Active(Workspace.Text);
+        if (!Options.Hover || !hot) return;
         bool moving = Native.IsMoving();
-        if (held && hot && moving) WaitOutside();
-        var action = EdgePolicy.Decide(new(held ? dragZone && dragAvailable : hot, held, moving,
-            Native.OtherDown, Native.FullScreen(screen, handle), Options.Hover,
-            hoverAt.HasValue && now - hoverAt >= Options.OpenDelay, !held && waitForExit, IsMouseCaptureWithin));
+        if (held && moving) WaitOutside();
+        var action = EdgePolicy.Decide(new(hot, held, moving, Native.OtherDown, Native.FullScreen(screen, handle),
+            Options.Hover, hoverAt.HasValue && now - hoverAt >= Options.OpenDelay, waitForExit, IsMouseCaptureWithin));
         if (action == EdgeAction.Open) Open(null);
-        if (action == EdgeAction.ArmDrop)
-        {
-            current = screen;
-            armed = true;
-            Refresh();
-        }
     }
 
     public void Feedback(string text)
@@ -272,9 +240,9 @@ internal sealed partial class IslandWindow : Window, IDisposable
 
     private void IdleRate()
     {
-        pointer.Interval = TimeSpan.FromMilliseconds(Session.Expanded || armed || recipient != null ? 40 : 85);
+        pointer.Interval = TimeSpan.FromMilliseconds(Session.Expanded ? 40 : 85);
         bool hidden = !Options.Island && !Options.Hover && !Session.Expanded;
-        if (!testing && (hidden || Session.Pinned) && !armed && recipient == null)
+        if (!testing && (hidden || Session.Pinned))
             pointer.Stop();
         else if (!testing && !pointer.IsEnabled) pointer.Start();
     }
@@ -287,58 +255,63 @@ internal sealed partial class IslandWindow : Window, IDisposable
             pointer.Stop();
             StopUpdates();
             closing = null;
+            Surface.Clip = null;
             if (IsVisible) Hide();
             return;
         }
         IdleRate();
-        double oldHeight = Surface.ActualHeight;
-        double oldWidth = Surface.ActualWidth;
+        var clip = (Surface.Clip as RectangleGeometry)?.Rect;
+        double oldHeight = clip?.Bottom ?? Surface.ActualHeight;
+        double oldWidth = clip?.Width ?? Surface.ActualWidth;
+        double oldOpacity = Surface.Opacity;
         double scroll = Session.Page == lastPage && wasExpanded ? scroller?.VerticalOffset ?? 0 : 0;
-        bool visible = IsVisible && closing == null;
-        bool expanded = Session.Expanded && !armed;
+        bool visible = IsVisible && (closing == null || clip != null && oldOpacity > 0);
+        bool expanded = Session.Expanded;
         BeginRender();
-        if (!expanded && !armed && recipient == null && (!Options.Island || InFullScreen))
+        if (!expanded)
         {
-            EndRender();
-            HidePanel();
-            return;
+            bool dock = Options.Island && !InFullScreen;
+            if (visible && wasExpanded && Motion && layer.Children.Count == 1 && oldHeight > 31)
+            {
+                CollapseView(dock);
+                EndRender();
+                return;
+            }
+            if (!dock)
+            {
+                EndRender();
+                if (IsVisible && closing == null)
+                {
+                    wasExpanded = false;
+                    ReleaseView(closing = new object());
+                }
+                return;
+            }
         }
         closing = null;
-        bool invisibleTarget = armed && recipient == null;
-        // The drop prompt must never shrink away from the cursor that triggered it.
-        var width = expanded || armed || recipient != null ? Wide : Math.Min(150, Wide);
+        Surface.Clip = null;
+        double width = expanded ? Wide : Math.Min(150, Wide);
         Surface.IsHitTestVisible = true;
         Surface.BeginAnimation(OpacityProperty, null);
-        Surface.Opacity = 1;
+        Surface.Opacity = expanded ? 1 : CompactOpacity;
         Surface.BeginAnimation(HeightProperty, null);
         Surface.BeginAnimation(WidthProperty, null);
         Surface.Width = width;
         Surface.CornerRadius = new CornerRadius(0, 0, expanded ? 21 : 15, expanded ? 21 : 15);
-        Surface.Background = invisibleTarget ? new SolidColorBrush(Color.FromArgb(1, 0, 0, 0)) : Brushes.Black;
         layer.Children.Clear();
-        layer.IsHitTestVisible = recipient == null;
         scroller = null;
         brand = null;
-        FrameworkElement view = expanded ? ExpandedView() : recipient != null ? DropPrompt() :
-            invisibleTarget ? new Grid { Height = 80 } : Compact();
+        FrameworkElement view = expanded ? ExpandedView() : Compact();
         view.Width = width;
         view.Measure(new Size(width, MaxHeightDip));
         var height = Math.Min(MaxHeightDip, Math.Ceiling(view.DesiredSize.Height));
         Surface.Height = height;
         layer.Children.Add(view);
-        if (recipient != null && expanded)
-        {
-            var prompt = DropPrompt();
-            prompt.VerticalAlignment = VerticalAlignment.Center;
-            layer.Children.Add(new Border
-            {
-                Background = new SolidColorBrush(Color.FromArgb(194, 0, 0, 0)),
-                Height = height, Width = width, CornerRadius = Surface.CornerRadius, Child = prompt
-            });
-        }
         if (expanded && wasExpanded && height + 1 < oldHeight) Session.ProtectResize(Native.Now);
-        if (Motion && !armed && recipient == null)
+        if (Motion)
         {
+            if (visible && expanded && oldOpacity < 1)
+                Surface.BeginAnimation(OpacityProperty, Ease(oldOpacity, 1, 130));
             bool entering = !visible || !wasExpanded && expanded;
             if (Math.Abs(height - oldHeight) > .9 || entering)
                 Surface.BeginAnimation(HeightProperty, Ease(visible ? oldHeight : Math.Min(height, 16), height, entering ? 280 : 220));
@@ -385,25 +358,76 @@ internal sealed partial class IslandWindow : Window, IDisposable
         Native.Position(handle, current, Wide, MaxHeightDip, center);
     }
 
-    private void HidePanel()
+    private void CollapseView(bool dock)
     {
-        if (!IsVisible || closing != null) return;
         var transition = closing = new object();
-        bool animate = Motion && wasExpanded;
         wasExpanded = false;
-        Surface.IsHitTestVisible = false;
-        if (!animate) { ReleaseView(transition); return; }
-        var fade = Ease(1, 0, 165, true);
-        fade.Completed += (_, _) => ReleaseView(transition);
-        Surface.BeginAnimation(OpacityProperty, fade);
-        Surface.BeginAnimation(HeightProperty, Ease(Surface.ActualHeight, 8, 185, true));
+        scroller = null;
+        brand = null;
+        Surface.IsHitTestVisible = dock;
+        var previous = layer.Children[0];
+        previous.IsHitTestVisible = false;
+
+        // Freeze an interrupted opening at its current size. Only the clip and
+        // opacity change while closing, so the module tree keeps its layout.
+        double width = Surface.ActualWidth, height = Surface.ActualHeight;
+        Surface.Width = width;
+        Surface.Height = height;
+        Surface.BeginAnimation(WidthProperty, null);
+        Surface.BeginAnimation(HeightProperty, null);
+        var island = dock ? Compact() : null;
+        if (island != null)
+        {
+            island.VerticalAlignment = VerticalAlignment.Top;
+            layer.Children.Add(island);
+            island.Opacity = 0;
+            Fade(island, 1, 135, 145);
+        }
+        Fade(previous, 0, 110);
+        Fade(Surface, dock ? CompactOpacity : 0, 155, 125);
+
+        double endWidth = island?.Width ?? Math.Min(width, 140);
+        double endHeight = island?.Height ?? 16;
+        // Keep the top edge square and the two bottom corners rounded.
+        var mask = new RectangleGeometry(new Rect(0, -15, width, height + 15), 15, 15);
+        Surface.Clip = mask;
+        var end = new Rect((width - endWidth) / 2, -15, endWidth, endHeight + 15);
+        var shrink = new RectAnimationUsingKeyFrames();
+        shrink.KeyFrames.Add(new SplineRectKeyFrame(end, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(280)),
+            new KeySpline(.32, 0, .20, 1)));
+        shrink.Completed += (_, _) =>
+        {
+            if (disposed || closing != transition) return;
+            if (island == null) { ReleaseView(transition); return; }
+            closing = null;
+            layer.Children.Remove(previous);
+            Surface.Width = endWidth;
+            Surface.Height = endHeight;
+            Surface.CornerRadius = new CornerRadius(0, 0, 15, 15);
+            Surface.Clip = null;
+            Surface.Opacity = CompactOpacity;
+            Surface.BeginAnimation(OpacityProperty, null);
+            island.Opacity = 1;
+            island.BeginAnimation(OpacityProperty, null);
+            PositionPanel();
+        };
+        mask.BeginAnimation(RectangleGeometry.RectProperty, shrink);
+
+        static void Fade(UIElement view, double to, int duration, int delay = 0)
+        {
+            var fade = Ease(view.Opacity, to, duration, true);
+            fade.BeginTime = TimeSpan.FromMilliseconds(delay);
+            fade.FillBehavior = FillBehavior.HoldEnd;
+            view.BeginAnimation(OpacityProperty, fade);
+        }
     }
 
     private void ReleaseView(object transition)
     {
         if (disposed || closing != transition) return;
-        // A layered window can retain its last pixels while hidden. Submit an empty
-        // surface first so the previous drop prompt cannot flash on the next Show.
+        // Submit an empty surface before hiding the reusable layered window.
+        Surface.IsHitTestVisible = false;
+        Surface.Clip = null;
         Surface.Opacity = 0;
         Surface.BeginAnimation(OpacityProperty, null);
         layer.Children.Clear();

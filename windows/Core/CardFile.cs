@@ -26,12 +26,13 @@ public static class CardFile
     private static readonly UTF8Encoding Strict = new(false, true);
     private const string BadFile = "请检查卡片格式，选择完整的 .notchmodule 文件。";
 
+    public static bool IsCardPath(string path) => LocalPaths.ValidPath(path) &&
+        string.Equals(Path.GetExtension(path), ".notchmodule", StringComparison.OrdinalIgnoreCase) &&
+        !path.StartsWith(@"\\", StringComparison.Ordinal) && !path.StartsWith("//", StringComparison.Ordinal);
+
     public static SharedCard Read(string path)
     {
-        if (!Path.IsPathFullyQualified(path) ||
-            !string.Equals(Path.GetExtension(path), ".notchmodule", StringComparison.OrdinalIgnoreCase) ||
-            path.StartsWith(@"\\", StringComparison.Ordinal) || path.StartsWith("//", StringComparison.Ordinal))
-            throw new InvalidDataException("请先把卡片保存为本机文件。");
+        if (!IsCardPath(path)) throw new InvalidDataException("请先把卡片保存为本机文件。");
 
         path = Path.GetFullPath(path);
         if (OperatingSystem.IsWindows() && (path.AsSpan(2).Contains(':') ||

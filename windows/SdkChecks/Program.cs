@@ -75,6 +75,7 @@ internal static class Program
             using var host = new ExtensionCatalog(prefs, () => store.Save(prefs), Console.WriteLine);
             var workspace = new Workspace(prefs, host.Descriptors);
             workspace.SetEnabled("test.roundtrip", false);
+            workspace.Resize(2);
             workspace.Assign(id, 1);
             host.Sync(workspace);
             Check(host.HasSettings(id), "counter settings registered");

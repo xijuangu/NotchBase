@@ -63,7 +63,11 @@ internal static class SettingsChecks
             window.Show();
             Settle(window);
             var surface = (FrameworkElement)window.Content;
-            Require(Find<CheckBox>(surface).Count() == 5 && window.AllowDrop, "default modules");
+            Require(settings.Pages == 1 && window.AllowDrop && Find<CheckBox>(surface).Count() == 3 &&
+                user.Workspace.OnPage(0).Select(m => m.Id).SequenceEqual([Workspace.Monitor, Workspace.Timer, Workspace.Links]),
+                "one page of three built-ins with shared card import");
+            Require(!Find<Button>(surface).Any(b => AutomationProperties.GetAutomationId(b) == "RestoreModules"),
+                "no retired modules in restore menu");
             Require(window.BrandIcon.Source != null, "application icon");
             snapshot(surface, "settings.png");
             var gear = Control<Button>(surface, "Configure-focus-timer");
@@ -79,12 +83,6 @@ internal static class SettingsChecks
                 "preview keeps keyboard focus");
             Preview();
             Require(user.PreviewPage == null, "second click restores the panel");
-            Click(Control<Button>(surface, "PageTitle2"));
-            Require(user.PreviewPage == 1, "preview page by title");
-            window.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(window),
-                Environment.TickCount, Key.Escape) { RoutedEvent = Keyboard.PreviewKeyDownEvent });
-            Require(window.IsVisible && user.PreviewPage == null, "Escape ends preview before closing settings");
-
             var picker = Control<Button>(surface, "PageCount");
             Click(picker);
             Settle(window);
@@ -94,15 +92,21 @@ internal static class SettingsChecks
             pages[2].RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             window.UpdateLayout();
             Require(settings.Pages == 3, "add page");
-            Control<ComboBox>(surface, "Page-file-shelf").SelectedIndex = 2;
+            Click(Control<Button>(surface, "PageTitle2"));
+            Require(user.PreviewPage == 1, "preview page by title");
+            window.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(window),
+                Environment.TickCount, Key.Escape) { RoutedEvent = Keyboard.PreviewKeyDownEvent });
+            Require(window.IsVisible && user.PreviewPage == null, "Escape ends preview before closing settings");
+
+            Control<ComboBox>(surface, "Page-quick-access").SelectedIndex = 2;
             window.UpdateLayout();
-            Require(user.Workspace.OnPage(2).Single().Id == Workspace.Files, "new page receives a module");
-            Control<CheckBox>(surface, "Enable-file-shelf").IsChecked = false;
+            Require(user.Workspace.OnPage(2).Single().Id == Workspace.Links, "new page receives a module");
+            Control<CheckBox>(surface, "Enable-quick-access").IsChecked = false;
             window.UpdateLayout();
-            Require(!user.Workspace.Active(Workspace.Files), "module switch");
-            Control<CheckBox>(surface, "Enable-file-shelf").IsChecked = true;
+            Require(!user.Workspace.Active(Workspace.Links), "module switch");
+            Control<CheckBox>(surface, "Enable-quick-access").IsChecked = true;
             window.UpdateLayout();
-            Require(user.Workspace.OnPage(2).Single().Id == Workspace.Files, "reactivation keeps page");
+            Require(user.Workspace.OnPage(2).Single().Id == Workspace.Links, "reactivation keeps page");
 
             void MenuAction(string button, string action)
             {
@@ -112,12 +116,12 @@ internal static class SettingsChecks
                 option.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
                 window.UpdateLayout();
             }
-            MenuAction("More-text-shelf", "上移");
-            Require(user.Workspace.OnPage(0).First().Id == Workspace.Text, "reorder within page");
-            MenuAction("More-file-shelf", "移除模块…");
-            Require(user.Workspace.Find(Workspace.Files) is { Removed: true }, "remove module");
-            MenuAction("RestoreModules", "重新添加 文件中转");
-            Require(user.Workspace.OnPage(2).Single().Id == Workspace.Files, "restore keeps assigned page");
+            MenuAction("More-focus-timer", "上移");
+            Require(user.Workspace.OnPage(0).First().Id == Workspace.Timer, "reorder within page");
+            MenuAction("More-quick-access", "移除模块…");
+            Require(user.Workspace.Find(Workspace.Links) is { Removed: true }, "remove module");
+            MenuAction("RestoreModules", "重新添加 常用入口");
+            Require(user.Workspace.OnPage(2).Single().Id == Workspace.Links, "restore keeps assigned page");
 
             double width = window.Width, height = window.Height;
             window.Width = window.MinWidth;
@@ -125,7 +129,7 @@ internal static class SettingsChecks
             Settle(window);
             Require(window.Scroller.ScrollableHeight > 0 && window.Scroller.ScrollableWidth == 0,
                 "narrow window keeps a single scroll direction");
-            Require(Find<TextBlock>(surface).Where(t => t.Text == "文件中转").Any(t => t.ActualWidth >= 56),
+            Require(Find<TextBlock>(surface).Where(t => t.Text == "常用入口").Any(t => t.ActualWidth >= 56),
                 "narrow window retains module title");
             snapshot(surface, "settings-narrow.png");
             window.Width = width;
@@ -133,11 +137,51 @@ internal static class SettingsChecks
             Click((Button)window.Navigation.Children[1]);
             Settle(window);
             Require(!window.AllowDrop && window.SectionTitle.Text == "面板与交互", "interaction page");
+            Require(!Find<Slider>(surface).Any(), "opacity hidden with the compact island off");
+            Control<CheckBox>(surface, "Island").IsChecked = true;
+            Settle(window);
+            var opacity = Control<Slider>(surface, "IslandOpacity");
+            Require(opacity.Value == 80 && opacity.Minimum == 20 && opacity.Maximum == 100 &&
+                opacity.SmallChange == 5 && opacity.IsSnapToTickEnabled, "compact opacity range and default");
+            Require(Find<TextBlock>(surface).Any(item => item.Text == "80%"), "current opacity shown");
             snapshot(surface, "settings-interaction.png");
+            void KeyEvent(RoutedEvent type) => opacity.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice,
+                PresentationSource.FromVisual(opacity), Environment.TickCount, Key.Left) { RoutedEvent = type });
+            KeyEvent(Keyboard.PreviewKeyDownEvent);
+            opacity.Value = 75;
+            opacity.Value = 70;
+            Require(user.Previews == 2 && user.Saves == 0 && settings.IslandOpacity == 70 &&
+                Find<TextBlock>(surface).Any(item => item.Text == "70%"), "live preview through key repeat");
+            KeyEvent(Keyboard.PreviewKeyUpEvent);
+            Require(user.Saves == 1 && Control<Slider>(surface, "IslandOpacity") == opacity,
+                "one write at end of adjustment without rebuilding the slider");
+            user.SaveAllowed = false;
+            opacity.Value = 40;
+            Require(user.Saves == 2 && settings.IslandOpacity == 70 && opacity.Value == 70,
+                "failed opacity write rolls back the preview");
+            user.SaveAllowed = true;
+            Control<CheckBox>(surface, "Island").IsChecked = false;
+            Settle(window);
+            Require(settings.IslandOpacity == 70 && !Find<Slider>(surface).Any(), "hiding preserves the value");
+            Control<CheckBox>(surface, "Hover").IsChecked = false;
+            Settle(window);
+            Require(Find<TextBlock>(surface).Any(item => item.Text == "可从任务栏的 NotchBase 图标打开面板。"),
+                "tray hint when hover is off");
             Click((Button)window.Navigation.Children[2]);
-            Require(window.SectionTitle.Text == "通用", "general page");
+            Settle(window);
+            Button? LegacyButton() => Find<Button>(surface)
+                .SingleOrDefault(button => AutomationProperties.GetName(button) == "打开旧版暂存文件夹");
+            Require(window.SectionTitle.Text == "通用" && LegacyButton() == null, "clean profile has no legacy entry");
+            user.HasLegacyRecords = true;
+            window.Refresh();
+            Settle(window);
+            Require(!user.Revealed, "entering General never opens a folder");
+            Click(LegacyButton() ?? throw new InvalidOperationException("Missing legacy folder action"));
+            Require(user.Revealed, "manual access to previous records");
             Click((Button)window.Navigation.Children[0]);
             window.UpdateLayout();
+            Require(Find<TextBlock>(surface).Any(item => item.Text.StartsWith("可从任务栏的 NotchBase 图标展开面板。", StringComparison.Ordinal)),
+                "module list shows the tray hint when hover is off");
             Preview();
             Require(user.PreviewPage == 0, "return to module page");
         }
@@ -228,6 +272,10 @@ internal static class SettingsChecks
         public void EndPreview() => PreviewPage = null;
         public bool SaveAllowed { get; set; } = true;
         public bool Commit() => SaveAllowed;
+        public int Previews { get; private set; }
+        public int Saves { get; private set; }
+        public void PreviewIslandOpacity() => Previews++;
+        public bool Save() { Saves++; return SaveAllowed; }
         public bool ChangeModule(string id, bool? enabled)
         {
             if (enabled == null) Workspace.Remove(id);
@@ -241,7 +289,9 @@ internal static class SettingsChecks
         public void Guard(Action work) => work();
         public void Alert(string message) => throw new InvalidOperationException(message);
         public bool Ask(string title, string details) => true;
-        public void SetRestoration(string id, bool enabled) => throw new NotSupportedException();
+        public bool HasLegacyRecords { get; set; }
+        public bool Revealed { get; private set; }
+        public void ShowLegacyRecords() => Revealed = true;
         public void ImportCard(string? path) => throw new NotSupportedException();
         public void ExportCard(string id) => throw new NotSupportedException();
         public void OpenActions() => throw new NotSupportedException();

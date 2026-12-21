@@ -6,12 +6,12 @@ NotchBase 在所有屏幕间共用一组模块，同一时间显示一个面板�
 
 ## 2.0 的跨平台边界
 
-两个客户端各用系统原生窗口。Mac 沿用 SwiftUI、AppKit 和 DynamicNotchKit 的动画、刘海几何与日历授权。Windows 采用 .NET 10、WPF 和 Win32，直接接入系统托盘、OLE 文件拖放、前台窗口与显示器缩放。日历日程由 macOS 独立提供。两端的第一、二页保持相同的卡片顺序。
+两个客户端各用系统原生窗口。Mac 沿用 SwiftUI、AppKit 和 DynamicNotchKit 的动画、刘海几何与日历授权。Windows 采用 .NET 10、WPF 和 Win32，直接接入系统托盘、前台窗口与显示器缩放。两个平台共享 CPU 与内存、专注计时和常用入口。macOS 另有文件中转、文字暂存和日历日程。
 
 | 可以共用的部分 | 实现与验证 |
 | --- | --- |
 | 共享卡片 | 同一份 UTF-8 JSON 只描述时钟、复制文字和 HTTPS 链接。[格式用例](../Tests/Contracts/cards.json) 和[三个示例](../Examples/SharedCards)由两端读取。[Mac 导出文件](../Tests/Contracts/MacExport.notchmodule)交给 Windows 解析，Windows 安装、升级后导出的实际文件交给 [Swift 读取器](../Tests/WindowsExportChecks.swift)复核。 |
-| 交互规则 | 对照[验收清单](RELEASING.md#人工验收与发布)，保持预览、收起保护、确认导入、暂存清空和计时重置的行为一致。指针坐标、窗口与系统服务在各端实现。 |
+| 交互规则 | 对照[验收清单](RELEASING.md#人工验收与发布)，保持预览、收起保护、确认导入和计时重置的行为一致。指针坐标、窗口与系统服务在各端实现。 |
 | 版本和分发 | [VERSION](../VERSION) 统一两端版本号。CI 分开构建标准版、验证 SDK 与个人版示例，发布包仅取标准版。 |
 
 共享卡片通过文件传递。开关、页码、暂存和模块数据保留在各自设备。需要运行代码时，按平台选择 [Swift SDK](MODULES.md) 或 [Windows C# SDK](WINDOWS-MODULES.md)，经审阅后编译进个人版。
@@ -20,17 +20,18 @@ NotchBase 在所有屏幕间共用一组模块，同一时间显示一个面板�
 
 ```text
 App → LaunchBroker → DesktopHost
-  ├─ StateStore → Workspace / Shelves / Countdown
-  ├─ IslandWindow → PanelSession / Display / Sampling / DragTransfer
+  ├─ StateStore → Workspace / Countdown
+  ├─ IslandWindow → PanelSession / Display / Sampling
   ├─ SettingsWindow → ModulePreferences / CardReviewWindow
   └─ ExtensionCatalog → NotchBase.SDK
 ```
 
 - [App](../windows/NotchBase/App.cs) 用会话互斥锁维持单实例。第二次打开时，同账户的命名管道将设置请求或单个卡片路径交给原实例，导入仍需确认。
 - [DesktopHost](../windows/NotchBase/DesktopHost.cs) 负责托盘、菜单和独立编辑窗口。[IslandWindow](../windows/NotchBase/Panel/IslandWindow.cs) 不激活前台窗口，使用物理屏幕位置判断指针，按目标屏幕的缩放换算布局。缩短页面时立即调整可见高度，[PanelSession](../windows/Core/PanelSession.cs) 单独延后收起判断。
-- [拖放](../windows/NotchBase/Panel/DragTransfer.cs) 在拖到屏幕顶部时临时准备接收区。以 OLE 实际提供的类型选择已启用的接收方，文件优先于文字。悬停只判断格式，松手后由 [DropFiles](../windows/NotchBase/Platform/DropFiles.cs) 读取原生 `CF_HDROP`，按实际长度逐项分配空间，整批校验完成后交给模块。向外拖动提供复制操作，按系统回报的成功结果决定是否移出列表。2.0.0 存下的 260 个 UTF-16 单元的路径可能被截短，[Shelves](../windows/Core/Shelves.cs) 在用户重新选择前会拦下相关拖出请求。
+- 收起前固定当前布局，以顶部中央为锚点裁剪面板。内容淡出后，面板完全隐藏或收回常驻岛。重新展开时从当前可见尺寸继续，结束回调只处理自己启动的过渡。常驻不透明度采用百分比，展开状态保持完整显示。
+- [共享卡片导入](../windows/NotchBase/Platform/DropFiles.cs) 位于设置里的模块列表。拖入时从原生 `CF_HDROP` 读取完整路径，再与文件选择器和启动参数共用卡片校验。顶部面板在按住鼠标时让出系统贴靠操作。
 - [CPU 与内存](../windows/NotchBase/Platform/Sampling.cs) 只在可见时读取。收起后释放卡片视图，暂停相应的采样和绘制。[计时](../windows/Core/Countdown.cs) 使用单调时间的截止值，暂停保留毫秒，隐藏时仅安排完成提醒，系统唤醒后复查。
-- [StateStore](../windows/Core/StateStore.cs) 在当前账户的数据目录分别写入设置、文件路径和原文。写入前持有 `profile.lock`，比对加载时的文件摘要，在同目录写入临时副本后替换。冲突时保留已提交的记录，部分读入的列表保持只读。启动时检查未完成的临时副本，并补做已确认模块移除的清理。导入或删除失败时[恢复原卡片与顺序](../windows/Core/WorkspaceChanges.cs)。遇到无法解析的配置会备份 `settings.recovered.json`，暂停两份退出恢复，待用户分别开启后合并数据。
+- [StateStore](../windows/Core/StateStore.cs) 使用 `profile.lock` 串行提交设置，写入前核对加载时的文件摘要，通过同目录临时文件替换原记录。解析失败时保留 `settings.recovered.json`。[Workspace](../windows/Core/Workspace.cs) 迁移旧布局时只移除两项暂存模块标识，保留自定义分页。旧版列表与其临时文件留在原处。导入或删除失败时[恢复原卡片与顺序](../windows/Core/WorkspaceChanges.cs)。
 - [ExtensionCatalog](../windows/NotchBase/Extensions/ExtensionCatalog.cs) 按启用状态管理个人模块。卡片可见时创建 WPF 视图，停用时释放上下文。视图自己的事件和后台工作由模块在卸载时解除。
 
 以下各节说明 macOS 的具体实现。

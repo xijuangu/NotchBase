@@ -2,7 +2,7 @@
 
 **屏幕顶端，留给随手要用的东西。**
 
-从几个文件夹挑出附件，先拖到屏幕顶部。打开邮件，再把它们一起拖进去。写到一半想留段原文、开个计时，或在项目目录里打开终端，也只要把鼠标往上一移。移开鼠标，面板自动收起。
+把鼠标移到屏幕顶部，看看电脑负载，开一轮计时，或在项目目录里打开终端。移开鼠标，面板自动收起。
 
 NotchBase 是一款高性能、可自定义的 macOS 和 Windows 顶部面板。你可以只留一张卡片，也可以把常用工具分成几页，导入朋友分享的卡片，或编写自己的模块。
 
@@ -11,34 +11,37 @@ NotchBase 是一款高性能、可自定义的 macOS 和 Windows 顶部面板。
 | [**macOS ZIP**](https://github.com/xijuangu/NotchBase/releases/download/v2.0.1/NotchBase-v2.0.1-macOS-arm64-adhoc.zip) · [SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.0.1/NotchBase-v2.0.1-macOS-arm64-adhoc.zip.sha256) | Apple Silicon，macOS 14 及以上 | [解压后拖入「应用程序」](docs/USAGE.md#安装与升级)。临时签名，未经 Apple 公证。 |
 | [**Windows 安装包**](https://github.com/xijuangu/NotchBase/releases/download/v2.0.1/NotchBase-v2.0.1-Windows-x64-Setup.exe) · [SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.0.1/NotchBase-v2.0.1-Windows-x64-Setup.exe.sha256) | Windows 11 x64 | [为当前账户安装](docs/WINDOWS.md#安装与升级)，已包含运行环境。安装包未签名。 |
 
-**从 Windows 2.0.0 升级**　如果中转列表提示「旧版路径」，请从原目录重新选择文件。[了解原因和处理步骤](docs/WINDOWS.md#安装与升级)
+下文介绍本分支的 Windows 版本。上表提供已发布的 2.0.1 下载，对应操作请看 [2.0.1 使用指南](https://github.com/xijuangu/NotchBase/blob/v2.0.1/docs/WINDOWS.md)。
 
 [更新记录](CHANGELOG.md) · [Mac 使用指南](docs/USAGE.md) · [Windows 使用指南](docs/WINDOWS.md) · [安装共享模块](docs/INSTALL-MODULES.md)
 
 <p align="center">
   <img src="docs/notchbase-modules.png" width="46%" align="top" alt="Mac 上的专注计时和常用入口，图中为示例项目和应用">
-  <img src="docs/windows-shelves.png" width="46%" align="top" alt="Windows 上的 CPU 与内存、文件中转和文字暂存，图中为示例文件">
+  <img src="docs/windows-modules.png" width="46%" align="top" alt="Windows 上的专注计时和常用入口">
 </p>
-<p align="center"><sub>左图为 macOS 的第二页，右图为 Windows 的第一页。</sub></p>
+<p align="center"><sub>左图为 macOS 的第二页，右图为 Windows 面板。</sub></p>
 
 ## 第一次打开
 
 1. **把鼠标移到屏幕顶部中央。** 带刘海的 Mac 出现紧凑提示后，点一下展开。其他 Mac 屏幕和 Windows 会在短暂停留后展开。Windows 默认隐藏面板，也可以在「面板与交互」打开「常驻灵动岛」。
-2. **拖一个文件试试。** 从访达或资源管理器拖到顶部，看到「松开」后放手。切到目标应用，再从文件名拖出。多份文件可以按住「拖出全部」一起带走。
-3. **点顶部圆点翻页。** 想让面板留在屏幕上，点图钉。再点一次就能取消固定。右键点面板可以打开快捷操作。
+2. **加一个常用入口。** 在「常用入口」点「添加」或「＋」，选一个项目文件夹。点文件夹可以打开它，点旁边的「…」可以选择在终端中打开。
+3. **点图钉保持展开。** 再点一次就能取消固定。右键点面板可以打开快捷操作。分成多页后，点顶部圆点就能翻页。
 4. **点齿轮进入「模块与页面」。** 按页整理卡片，用开关启停，点页码换页，用「…」调整顺序或移除。点「预览」查看效果，再点一次结束预览。
 
 ## 按自己的习惯安排
 
-| 出厂布局 | 卡片 | 用法 |
-| --- | --- | --- |
-| 第 1 页 | CPU 与内存、文件中转、文字暂存 | 看一眼电脑负载。跨应用拖文件，保存几段原文，点一下即可复制。 |
-| 第 2 页 | 专注计时、常用入口 | 直接调整专注和休息的时分秒。把应用、文件和项目目录放在手边，用喜欢的终端打开目录。 |
-| 第 3 页 · macOS | 日历日程 | 浏览月历，按需连接系统日历，选一天添加、编辑或删除日程。 |
+| 首次打开 | 随附卡片 |
+| --- | --- |
+| Windows · 一页 | CPU 与内存、专注计时、常用入口 |
+| macOS · 第 1 页 | CPU 与内存、文件中转、文字暂存 |
+| macOS · 第 2 页 | 专注计时、常用入口 |
+| macOS · 第 3 页 | 日历日程 |
 
-两端的随附模块都可单独设置、停用、移除和重新添加。Windows 首次打开有两页五张卡片，Mac 有三页六张。Mac 从旧版升级会保留已有布局。
+每张随附卡片都能单独设置、停用、移除和重新添加。
 
-**退出后接着用。** 文件中转保存路径，原件留在原处。文字暂存保留已加入列表的原文。两份列表默认以明文保存在本机，可在各自的模块设置中单独关闭恢复。[Mac 数据说明](docs/USAGE.md#重启后保留什么) · [Windows 数据说明](docs/WINDOWS.md#退出后保留什么)
+**Windows**　想一直看到计时进度，可以在「设置 → 面板与交互」打开常驻灵动岛，把不透明度调到合适的位置。展开时面板会恢复清晰。[查看升级后保留的数据](docs/WINDOWS.md#退出后保留什么)
+
+**macOS**　从访达把文件拖到顶部，切到目标应用再拖出。文字也能直接拖入，点一下就能复制。两份列表默认在本机保存文件路径和原文，可按需关闭恢复。[了解暂存方式](docs/USAGE.md#重启后保留什么)
 
 <details>
 <summary>查看两端的「模块与页面」设置</summary>
@@ -57,7 +60,7 @@ NotchBase 是一款高性能、可自定义的 macOS 和 Windows 顶部面板。
 
 **同一份 `.notchmodule` 文件可以在 Mac 和 Windows 上使用。** 先试试随安装包提供的[世界时钟](Examples/SharedCards/WorldClock.notchmodule)。
 
-1. 在「设置 → 模块与页面」点「导入…」，或把文件拖到设置里的模块列表。拖到屏幕顶部会把它放进「文件中转」。
+1. 在「设置 → 模块与页面」点「导入…」，或把文件拖到设置里的模块列表。
 2. 核对卡片的署名、文字、时区和网址。点「安装并启用」，就能同时查看上海、伦敦和纽约的时间。
 3. 需要分享时，从卡片所在行的「… → 查看与导出…」导出副本，发给使用另一平台的朋友。
 

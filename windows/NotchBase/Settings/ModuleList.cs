@@ -16,7 +16,7 @@ public sealed partial class SettingsWindow
     {
         var modules = Model.Modules;
         var hint = Label(Options.Hover ? "将鼠标移到屏幕顶部中央展开面板。点「…」可排序或移除模块。"
-                                      : "从任务栏的 NotchBase 图标展开面板。点「…」可排序或移除模块。", 13, "Muted");
+                                      : "可从任务栏的 NotchBase 图标展开面板。点「…」可排序或移除模块。", 13, "Muted");
         hint.Margin = new(0, 0, 0, 15);
         Body.Children.Add(hint);
         var disabled = modules.Where(m => !m.Enabled && !m.Removed).ToArray();

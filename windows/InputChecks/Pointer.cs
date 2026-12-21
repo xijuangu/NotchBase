@@ -6,7 +6,7 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
 
-namespace NotchBase.DragChecks;
+namespace NotchBase.InputChecks;
 
 internal sealed class Pointer : IDisposable
 {

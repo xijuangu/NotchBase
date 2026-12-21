@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -17,7 +18,6 @@ internal sealed partial class IslandWindow
     private readonly Sampling sampler = new();
     private readonly DispatcherTimer samples = new(DispatcherPriority.Background);
     private readonly DispatcherTimer ticks = new(DispatcherPriority.Background);
-    private readonly DispatcherTimer undo = new(DispatcherPriority.Background);
     private readonly List<Action<DateTimeOffset>> timeLabels = [];
     private Action? updateTimer;
     private long displayedMinute = -1;
@@ -31,10 +31,8 @@ internal sealed partial class IslandWindow
     private FrameworkElement BuildModule(string id) => id switch
     {
         Workspace.Monitor => MonitorView(),
-        Workspace.Files => ShelfView(Workspace.Files, Shelf.Paths),
-        Workspace.Text => ShelfView(Workspace.Text, Shelf.Texts),
         Workspace.Timer => TimerView(),
-        Workspace.Links => ShelfView(Workspace.Links, Options.Shortcuts),
+        Workspace.Links => ShortcutsView(),
         _ => Model.Cards.TryGetValue(id, out var card) ? SharedView(card) : host.Extensions.CreateView(id)
     };
 
@@ -42,18 +40,12 @@ internal sealed partial class IslandWindow
     {
         samples.Tick += (_, _) => Sample();
         ticks.Tick += (_, _) => UpdateClocks();
-        undo.Tick += (_, _) =>
-        {
-            undo.Stop();
-            if (!Shelf.CanUndo && Session.Expanded) { Shelf.ForgetUndo(); Refresh(); }
-        };
     }
 
     private void StopUpdates()
     {
         ticks.Stop();
         samples.Stop();
-        undo.Stop();
     }
 
     private void BeginRender()
@@ -222,6 +214,22 @@ internal sealed partial class IslandWindow
             return box.Gap(0, 0, 12);
         }
         return Stack(Line(cores, Label("CPU", cpu)), Line(track, Label("内存", memory)).Gap(0, 5), summary.Gap(0, 7));
+    }
+
+    internal static string PreviewLine(string text)
+    {
+        // The card has room for a single line. Shared cards copy the original.
+        var line = new StringBuilder(100);
+        bool space = false;
+        foreach (var rune in text.EnumerateRunes())
+        {
+            if (Rune.IsWhiteSpace(rune)) { space = line.Length > 0; continue; }
+            if (line.Length >= 96) { line.Append('…'); break; }
+            if (space) { line.Append(' '); space = false; }
+            if (rune.IsBmp) line.Append((char)rune.Value);
+            else line.Append(rune.ToString());
+        }
+        return line.ToString();
     }
 
     private FrameworkElement SharedView(SharedCard card)
