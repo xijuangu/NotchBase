@@ -29,6 +29,7 @@ jobs:
         run: |
           NOTCHBASE_BUILD=swiftc ./scripts/build_app.sh
           ./scripts/package_release.sh
+          python3 Tests/ReleaseChecks.py
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: NotchBase-macOS
@@ -54,3 +55,64 @@ jobs:
           python scripts/check_version.py
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           dotnet run --project windows/Checks -c Release
+      - name: Test extension lifecycle
+        run: dotnet run --project windows/SdkChecks -c Release
+      - name: Publish the self-contained standard build
+        run: dotnet publish windows/NotchBase -c Release -r win-x64 --self-contained true -o build/windows/publish
+      - name: Exercise WPF windows and user flows
+        timeout-minutes: 5
+        run: dotnet run --project windows/DesktopChecks -c Release
+      - name: Save UI checks and the exported card
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: desktop-checks
+          path: |
+            build/windows/screens/*.png
+            build/windows/contracts/*.notchmodule
+          retention-days: 7
+      - name: Package the current-user installer
+        if: ${{ !cancelled() && hashFiles('build/windows/publish/NotchBase.exe') != '' }}
+        run: ./windows/Installer/Build.ps1
+      - name: Test install, handoff, upgrade and uninstall
+        timeout-minutes: 5
+        if: ${{ !cancelled() && hashFiles('build/release/*-Setup.exe') != '' }}
+        run: ./windows/Installer/Test.ps1
+      - name: Test native cross-process file drop and drag-out
+        if: ${{ !cancelled() && hashFiles('build/windows/publish/NotchBase.exe') != '' }}
+        timeout-minutes: 4
+        run: |
+          dotnet run --project windows/DragChecks -c Release -- build/windows/publish/NotchBase.exe
+          if ($LASTEXITCODE -eq 77) {
+            Write-Host '::warning::No interactive input desktop. Native mouse drag remains unverified.'
+            'Native desktop drag test skipped. Check on a physical display.' >> $env:GITHUB_STEP_SUMMARY
+            exit 0
+          }
+          exit $LASTEXITCODE
+      - name: Verify the example personal build separately
+        if: ${{ !cancelled() }}
+        run: ./windows/Build-Personal.ps1 -Example
+      - name: Save only the standard installer and checksum
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: NotchBase-Windows
+          path: build/release/NotchBase-v*-Windows-x64-Setup.exe*
+          if-no-files-found: error
+          retention-days: 7
+
+  interop:
+    needs: windows
+    runs-on: macos-15
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: desktop-checks
+          path: build/desktop-checks
+      - name: Open the Windows export using the macOS reader
+        run: |
+          swiftc -swift-version 6 Sources/NotchBase/Modules/SharedCard.swift Tests/WindowsExportChecks.swift -o build/check-card
+          build/check-card build/desktop-checks/contracts/Counterpart.notchmodule

@@ -1,0 +1,52 @@
+<Window x:Class="NotchBase.Desktop.SettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="NotchBase 设置" Width="868" Height="684" MinWidth="648" MinHeight="360"
+        WindowStartupLocation="CenterScreen" Style="{DynamicResource Surface}">
+    <Window.Resources>
+        <ResourceDictionary Source="SettingsTheme.xaml"/>
+    </Window.Resources>
+    <Grid Background="White">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="180"/>
+            <ColumnDefinition/>
+        </Grid.ColumnDefinitions>
+        <Border Background="#F3F6F6" BorderThickness="0,0,1,0" BorderBrush="{StaticResource Edge}" Padding="12,26,12,14">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="5,0,0,28">
+                    <Image x:Name="BrandIcon" Width="36" Height="36" Margin="0,0,8,0" RenderOptions.BitmapScalingMode="HighQuality"/>
+                    <TextBlock Text="NotchBase" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                </StackPanel>
+                <DockPanel DockPanel.Dock="Bottom" Margin="11,0,2,0">
+                    <Button x:Name="ExitButton" Style="{StaticResource Quiet}" DockPanel.Dock="Right" ToolTip="退出 NotchBase"
+                            AutomationProperties.Name="退出 NotchBase" FontFamily="{StaticResource Symbols}" Content="&#xE7E8;" FontSize="16"/>
+                    <TextBlock x:Name="VersionLabel" FontSize="12" VerticalAlignment="Center" Foreground="{StaticResource Muted}"/>
+                </DockPanel>
+                <StackPanel x:Name="Navigation"/>
+            </DockPanel>
+        </Border>
+
+        <Grid Grid.Column="1">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition/>
+            </Grid.RowDefinitions>
+            <DockPanel Margin="26,24,26,16">
+                <StackPanel x:Name="Commands" Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center"/>
+                <TextBlock x:Name="SectionTitle" FontWeight="SemiBold" FontSize="23" VerticalAlignment="Center"/>
+            </DockPanel>
+            <ScrollViewer x:Name="Scroller" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                          Focusable="False">
+                <StackPanel x:Name="Body" Margin="26,0,26,12"/>
+            </ScrollViewer>
+            <Border x:Name="DropTarget" Grid.RowSpan="2" IsHitTestVisible="False" Margin="14" Visibility="Collapsed"
+                    CornerRadius="16" BorderBrush="{StaticResource Accent}" BorderThickness="2" Background="#F4F0FAF8">
+                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                    <TextBlock FontFamily="{StaticResource Symbols}" FontSize="30" Foreground="{StaticResource Accent}"
+                               Text="&#xE896;" HorizontalAlignment="Center" Margin="0,0,0,12"/>
+                    <TextBlock Text="松开预览共享卡片" FontSize="17" FontWeight="SemiBold"/>
+                </StackPanel>
+            </Border>
+        </Grid>
+    </Grid>
+</Window>

@@ -140,7 +140,9 @@ public static class CardFile
     public static TimeZoneInfo? Zone(string value)
     {
         if (value is "UTC" or "GMT") return TimeZoneInfo.Utc;
-        if (value.Length > 64 || !value.Contains('/') || value[0] == '/' ||
+        if (value.Length > 64 || !value.Contains('/') ||
+            value.Split('/').Any(part => part.Length == 0 || !char.IsAsciiLetterUpper(part[0])) ||
+            !value.Any(char.IsAsciiLetterLower) ||
             !value.All(c => char.IsAsciiLetterOrDigit(c) || "_+-/".Contains(c))) return null;
         return TimeZoneInfo.TryFindSystemTimeZoneById(value, out var zone) ? zone : null;
     }

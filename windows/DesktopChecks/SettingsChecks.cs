@@ -1,0 +1,184 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Threading;
+using NotchBase.Core;
+
+namespace NotchBase.Desktop;
+
+internal static class SettingsChecks
+{
+    // Real WPF windows and controls, with new in-memory preferences for every run.
+    public static void Run(ISettingsHost host, Action<FrameworkElement, string> snapshot)
+    {
+        var user = new Profile(host.Displays);
+        var settings = user.Workspace.Settings;
+        var window = new SettingsWindow(user);
+        try
+        {
+            window.Show();
+            Settle(window);
+            var surface = (FrameworkElement)window.Content;
+            Require(Find<CheckBox>(surface).Count() == 5 && window.AllowDrop, "default modules");
+            Require(window.BrandIcon.Source != null, "application icon");
+            snapshot(surface, "settings.png");
+            Click(Control<Button>(surface, "Configure-focus-timer"));
+            Require(user.Configured == Workspace.Timer, "settings button routes to one module");
+
+            void Preview() => Click(Control<Button>(surface, "PreviewPage1"));
+            Preview();
+            Require(user.PreviewPage == 0, "preview first page");
+            Preview();
+            Require(user.PreviewPage == null, "second click restores the panel");
+
+            var picker = Control<Button>(surface, "PageCount");
+            Click(picker);
+            Settle(window);
+            var pages = picker.ContextMenu.Items.OfType<MenuItem>().Take(6).ToList();
+            Require(picker.ContextMenu.IsOpen && pages.Count == 6 && pages.All(p => p.IsEnabled), "page menu is usable");
+            picker.ContextMenu.IsOpen = false;
+            pages[2].RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            window.UpdateLayout();
+            Require(settings.Pages == 3, "add page");
+            Control<ComboBox>(surface, "Page-file-shelf").SelectedIndex = 2;
+            window.UpdateLayout();
+            Require(user.Workspace.OnPage(2).Single().Id == Workspace.Files, "new page receives a module");
+            Control<CheckBox>(surface, "Enable-file-shelf").IsChecked = false;
+            window.UpdateLayout();
+            Require(!user.Workspace.Active(Workspace.Files), "module switch");
+            Control<CheckBox>(surface, "Enable-file-shelf").IsChecked = true;
+            window.UpdateLayout();
+            Require(user.Workspace.OnPage(2).Single().Id == Workspace.Files, "reactivation keeps page");
+
+            void MenuAction(string button, string action)
+            {
+                var menu = Control<Button>(surface, button).ContextMenu;
+                var option = menu.Items.OfType<MenuItem>().Single(i => AutomationProperties.GetName(i) == action);
+                Require(option.IsEnabled, action);
+                option.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                window.UpdateLayout();
+            }
+            MenuAction("More-text-shelf", "上移");
+            Require(user.Workspace.OnPage(0).First().Id == Workspace.Text, "reorder within page");
+            MenuAction("More-file-shelf", "移除模块…");
+            Require(user.Workspace.Find(Workspace.Files) is { Removed: true }, "remove module");
+            MenuAction("RestoreModules", "重新添加 文件中转");
+            Require(user.Workspace.OnPage(2).Single().Id == Workspace.Files, "restore keeps assigned page");
+
+            double width = window.Width, height = window.Height;
+            window.Width = window.MinWidth;
+            window.Height = window.MinHeight;
+            Settle(window);
+            Require(window.Scroller.ScrollableHeight > 0 && window.Scroller.ScrollableWidth == 0,
+                "narrow window keeps a single scroll direction");
+            window.Width = width;
+            window.Height = height;
+            Click((Button)window.Navigation.Children[1]);
+            Settle(window);
+            Require(!window.AllowDrop && window.SectionTitle.Text == "面板与交互", "interaction page");
+            snapshot(surface, "settings-interaction.png");
+            Click((Button)window.Navigation.Children[2]);
+            Require(window.SectionTitle.Text == "通用", "general page");
+            Click((Button)window.Navigation.Children[0]);
+            window.UpdateLayout();
+            Preview();
+            Require(user.PreviewPage == 0, "return to module page");
+        }
+        finally { window.Close(); }
+        Require(user.PreviewPage == null, "closing preferences ends preview");
+
+        foreach (var module in Workspace.BuiltIns)
+        {
+            var editor = new ModulePreferences(user, module.Id);
+            try
+            {
+                editor.Show();
+                Settle(editor);
+                var surface = (FrameworkElement)editor.Content;
+                Require(editor.Body.ActualWidth > 0 && editor.Body.ActualHeight > 0, "module form " + module.Id);
+                if (module.Id == Workspace.Timer)
+                {
+                    snapshot(surface, "settings-timer.png");
+                    var controls = Find<TextBox>(surface).ToDictionary(AutomationProperties.GetName);
+                    Require(controls.Count == 6, "two time editors");
+                    controls["休息时"].Text = "01";
+                    controls["休息分"].Text = "02";
+                    controls["休息秒"].Text = "03";
+                    Require(settings.RestSeconds == 300, "editing preserves active preferences");
+                    Click(editor.Save);
+                    Require(settings.RestSeconds == 3723 && settings.FocusSeconds == 1500, "save all three units");
+                }
+                else if (module.Id == Workspace.Links)
+                {
+                    var count = Find<ComboBox>(surface).Single(c => AutomationProperties.GetName(c) == "每页最多显示");
+                    Require(count.Items.Count == 10, "entry page sizes");
+                    count.SelectedIndex = 7;
+                }
+            }
+            finally { if (editor.IsVisible) editor.Close(); }
+        }
+        Require(settings.ShortcutCount == 3, "cancel discards entry settings");
+        Console.WriteLine("PASS Windows settings, page preview, module placement and duration fields");
+    }
+
+    private static void Require(bool result, string name)
+    {
+        if (!result) throw new InvalidOperationException($"Settings check failed: {name}");
+    }
+
+    private static void Settle(Window window)
+    {
+        window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+        window.UpdateLayout();
+    }
+
+    private static T Control<T>(FrameworkElement root, string id) where T : FrameworkElement =>
+        Find<T>(root).Single(element => AutomationProperties.GetAutomationId(element) == id);
+
+    private static void Click(Button button)
+    {
+        Require(button.IsEnabled, AutomationProperties.GetName(button));
+        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    }
+
+    private static IEnumerable<T> Find<T>(DependencyObject root) where T : FrameworkElement
+    {
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is T control) yield return control;
+            foreach (var nested in Find<T>(child)) yield return nested;
+        }
+    }
+
+    private sealed class Profile(IReadOnlyDictionary<string, string> displays) : ISettingsHost
+    {
+        public Workspace Workspace { get; } = new(new Preferences());
+        public IReadOnlyDictionary<string, string> Displays => displays;
+        public int? PreviewPage { get; private set; }
+        public bool LaunchAtLogin { get; set; }
+        public void TogglePreview(int page) => PreviewPage = page;
+        public void EndPreview() => PreviewPage = null;
+        public void Commit() { }
+        public bool ChangeModule(string id, bool? enabled)
+        {
+            if (enabled == null) Workspace.Remove(id);
+            else if (enabled.Value) Workspace.Restore(id);
+            else Workspace.SetEnabled(id, false);
+            return true;
+        }
+        public bool HasCustomSettings(string id) => false;
+        public string? Configured { get; private set; }
+        public void Configure(string id) => Configured = id;
+        public void Guard(Action work) => work();
+        public void SetRestoration(string id, bool enabled) => throw new NotSupportedException();
+        public void ImportCard(string? path) => throw new NotSupportedException();
+        public void ExportCard(string id) => throw new NotSupportedException();
+        public void OpenActions() => throw new NotSupportedException();
+        public void Quit() => throw new NotSupportedException();
+    }
+}

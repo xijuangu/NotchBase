@@ -1,0 +1,312 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Threading;
+using Microsoft.Win32;
+using NotchBase.Core;
+using Forms = System.Windows.Forms;
+using Drawing = System.Drawing;
+
+namespace NotchBase.Desktop;
+
+/// One host per desktop session. The overlay never has to own a modal or editable window.
+internal sealed partial class DesktopHost : ISettingsHost, IDisposable
+{
+    private readonly StateStore disk;
+    private readonly bool testing;
+    private readonly DispatcherTimer alarm = new(DispatcherPriority.Normal);
+    private Forms.NotifyIcon? tray;
+    private Drawing.Icon? trayIcon;
+    private SettingsWindow? settingsWindow;
+    private Window? editor;
+    private bool canClose, disposed, started;
+    private int modalDepth;
+    public Workspace Workspace { get; }
+    public Preferences Options => Workspace.Settings;
+    public Shelves Shelves { get; }
+    public Countdown Timer { get; }
+    public ExtensionCatalog Extensions { get; }
+    public IslandWindow Panel { get; }
+    public bool Busy => modalDepth > 0;
+    public int? PreviewPage => Panel.Session.PreviewPage;
+    public IReadOnlyDictionary<string, string> Displays => Display.All().Select((s, i) =>
+        (s.Id, Text: $"显示器 {i + 1}  ·  {s.Bounds.Width} × {s.Bounds.Height}" + (s.Primary ? "  主屏" : "")))
+        .ToDictionary(s => s.Id, s => s.Text);
+
+    private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    private static string RunValue => $"\"{Environment.ProcessPath}\" --startup";
+    public bool LaunchAtLogin
+    {
+        get
+        {
+            if (testing) return false;
+            using var key = Registry.CurrentUser.OpenSubKey(RunKey);
+            return string.Equals(key?.GetValue("NotchBase") as string, RunValue, StringComparison.OrdinalIgnoreCase);
+        }
+        set
+        {
+            if (testing || value == LaunchAtLogin) return;
+            using var key = Registry.CurrentUser.CreateSubKey(RunKey);
+            if (value) key.SetValue("NotchBase", RunValue);
+            else key.DeleteValue("NotchBase", false);
+        }
+    }
+
+    public DesktopHost(StateStore store, bool testing = false)
+    {
+        disk = store;
+        this.testing = testing;
+        var settings = disk.Load();
+        Extensions = new ExtensionCatalog(settings, () => disk.Save(settings),
+            text => App.Current.Dispatcher.InvokeAsync(() => { if (!disposed) Notify(text); }));
+        Workspace = new Workspace(settings, Extensions.Descriptors);
+        Shelves = new Shelves(settings, store);
+        Timer = new Countdown(settings);
+        Panel = new IslandWindow(this, testing);
+        alarm.Tick += (_, _) => RefreshTimer();
+    }
+
+    public void Start(bool welcome)
+    {
+        if (started) return;
+        started = true;
+        Extensions.Sync(Workspace);
+        if (!testing)
+        {
+            trayIcon = Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!) ?? Drawing.SystemIcons.Application;
+            tray = new Forms.NotifyIcon { Text = "NotchBase", Icon = trayIcon, Visible = true };
+            tray.MouseUp += (_, e) => App.Current.Dispatcher.InvokeAsync(() =>
+            {
+                if (disposed) return;
+                if (e.Button == Forms.MouseButtons.Left) TogglePanel();
+                if (e.Button == Forms.MouseButtons.Right) OpenActions();
+            });
+            SystemEvents.PowerModeChanged += OnPower;
+        }
+        Panel.Start();
+        if (welcome)
+        {
+            Save();
+            Panel.Open(0, 4800);
+            Notify("鼠标停在屏幕顶部中央，即可展开面板。");
+        }
+    }
+
+    private void OnPower(object sender, PowerModeChangedEventArgs e)
+    {
+        if (e.Mode == PowerModes.Resume) App.Current.Dispatcher.InvokeAsync(() =>
+        {
+            if (disposed) return;
+            Panel.DisplaysChanged();
+            RefreshTimer();
+        });
+    }
+
+    private bool announced;
+    public void RefreshTimer()
+    {
+        alarm.Stop();
+        Timer.Tick();
+        if (Timer.Status == TimerStatus.Finished)
+        {
+            if (!Workspace.Active(Workspace.Timer) || announced) return;
+            announced = true;
+            var page = Workspace.Find(Workspace.Timer)!.Page;
+            if (!Busy && !Panel.Interacting && !Panel.Session.Pinned && !Panel.InFullScreen)
+                Panel.Open(page, 3800);
+            else Panel.Refresh();
+            Notify($"{Timer.Phase}完成  ·  {Countdown.Format(Timer.Total)}");
+        }
+        else
+        {
+            announced = false;
+            Panel.Refresh();
+            if (Timer.Status == TimerStatus.Running)
+            {
+                alarm.Interval = TimeSpan.FromMilliseconds(Math.Max(1, Timer.Milliseconds));
+                alarm.Start();
+            }
+        }
+    }
+
+    private void TogglePanel()
+    {
+        if (Panel.Session.Expanded) Panel.Collapse();
+        else Panel.Open(null, 3000);
+    }
+
+    public void TogglePreview(int page)
+    {
+        Panel.Session.TogglePreview(page);
+        Panel.Refresh();
+    }
+
+    public void EndPreview()
+    {
+        if (PreviewPage == null) return;
+        Panel.Session.EndPreview();
+        Panel.Refresh();
+    }
+
+    public void PreviewChanged() => settingsWindow?.Refresh();
+
+    public void OpenSettings()
+    {
+        if (editor?.IsVisible == true) { editor.Activate(); return; }
+        if (settingsWindow == null)
+        {
+            var window = new SettingsWindow(this);
+            settingsWindow = window;
+            window.Closed += (_, _) => { EndPreview(); settingsWindow = null; };
+        }
+        if (settingsWindow.WindowState == WindowState.Minimized) settingsWindow.WindowState = WindowState.Normal;
+        settingsWindow.Refresh();
+        settingsWindow.Show();
+        settingsWindow.Activate();
+    }
+
+    public void Configure(string id)
+    {
+        if (Workspace.Find(id) is not { Removed: false }) return;
+        Modal(() =>
+        {
+            if (Extensions.Descriptors.Any(m => m.Id == id)) CustomSettings(id);
+            else
+            {
+                var dialog = new ModulePreferences(this, id);
+                if (settingsWindow?.IsVisible == true) dialog.Owner = settingsWindow;
+                dialog.ShowDialog();
+            }
+            settingsWindow?.Refresh();
+        });
+    }
+
+    public bool HasCustomSettings(string id) => Extensions.HasSettings(id);
+    public void CustomSettings(string id) => Extensions.Configure(id, settingsWindow);
+
+    public void Commit()
+    {
+        Extensions.Sync(Workspace);
+        Panel.Session.Resize(Options.Pages);
+        Save();
+        if (started) Panel.PreferencesChanged();
+    }
+
+    public void Save() => Guard(() => disk.Save(Options));
+    public void SetRestoration(string id, bool enabled)
+    {
+        Shelves.SetRestoration(id, enabled);
+        Panel.Refresh();
+    }
+
+    public bool ChangeModule(string id, bool? enabled)
+    {
+        if (Workspace.Find(id) is not { } item) return false;
+        var name = Workspace.Info(id).Title;
+        if (enabled == true) Workspace.Restore(id);
+        else
+        {
+            var warning = id switch
+            {
+                Workspace.Timer when Timer.Busy => "本轮计时将结束。",
+                Workspace.Files when enabled == null => "文件列表将清空，原件会保留。",
+                Workspace.Text when enabled == null || !Options.RestoreText => "暂存文字将清空。",
+                _ when Workspace.Cards.ContainsKey(id) && enabled == null => "已安装的副本将移除，原文件会保留。",
+                _ => ""
+            };
+            if ((enabled == null || warning.Length > 0) &&
+                !Ask($"{(enabled == null ? "移除" : "停用")}「{name}」？", warning)) return false;
+            if (id == Workspace.Timer) { alarm.Stop(); Timer.Cancel(); announced = false; }
+            if (enabled == null || id == Workspace.Text && !Options.RestoreText) Shelves.Clear(id);
+            if (enabled == null) Workspace.Remove(id);
+            else Workspace.SetEnabled(id, false);
+        }
+        Commit();
+        return true;
+    }
+
+    public void Guard(Action work)
+    {
+        try { work(); }
+        catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or
+                ArgumentException or System.ComponentModel.Win32Exception or InvalidOperationException or
+                System.Runtime.InteropServices.ExternalException or NotSupportedException or System.Security.SecurityException)
+        {
+            Alert(e.Message);
+        }
+    }
+
+    public void Modal(Action work)
+    {
+        modalDepth++;
+        try { Guard(work); }
+        finally
+        {
+            modalDepth--;
+            if (started && !disposed) Panel.Session.ProtectResize(Native.Now);
+        }
+    }
+
+    public bool Ask(string title, string details = "")
+    {
+        modalDepth++;
+        try
+        {
+            string text = details.Length == 0 ? title : title + "\n\n" + details;
+            var answer = settingsWindow?.IsActive == true
+                ? MessageBox.Show(settingsWindow, text, "NotchBase", MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel)
+                : MessageBox.Show(text, "NotchBase", MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel);
+            return answer == MessageBoxResult.OK;
+        }
+        finally { modalDepth--; }
+    }
+
+    public void Notify(string message)
+    {
+        if (tray == null) return;
+        tray.ShowBalloonTip(2400, "NotchBase", message, Forms.ToolTipIcon.Info);
+    }
+
+    public void Alert(string message)
+    {
+        if (testing) throw new InvalidOperationException(message);
+        MessageBox.Show(message, "NotchBase", MessageBoxButton.OK, MessageBoxImage.Warning);
+    }
+
+    public bool CanExit()
+    {
+        if (canClose) return true;
+        if (editor?.IsVisible == true) { editor.Activate(); return false; }
+        if (Busy) return false;
+        if (Timer.Busy && !Ask("退出 NotchBase？", "本轮计时将结束。")) return false;
+        if ((!Options.RestoreText && Shelves.Texts.Count > 0 || !Options.RestoreFiles && Shelves.Paths.Count > 0)
+            && !Ask("退出 NotchBase？", "关闭了退出恢复的暂存列表将清空。")) return false;
+        return true;
+    }
+
+    public void Quit()
+    {
+        if (testing || !CanExit()) return;
+        canClose = true;
+        Save();
+        Dispose();
+        Application.Current.Shutdown();
+    }
+
+    public void Dispose()
+    {
+        if (disposed) return;
+        disposed = true;
+        alarm.Stop();
+        if (!testing && started) SystemEvents.PowerModeChanged -= OnPower;
+        if (tray != null) { tray.Visible = false; tray.Dispose(); }
+        trayIcon?.Dispose();
+        Panel.Dispose();
+        Extensions.Dispose();
+    }
+}

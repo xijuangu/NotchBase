@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../SDK/NotchBase.SDK.csproj" />
+    <Compile Include="../../SDK/Personal/CompiledModules.cs" />
+    <Compile Include="../../Examples/Counter/*.cs" LinkBase="Sample" />
+  </ItemGroup>
+</Project>

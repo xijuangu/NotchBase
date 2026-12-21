@@ -1,0 +1,135 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using Fixtures;
+using NotchBase.Core;
+using NotchBase.Desktop;
+
+internal static class Program
+{
+    private static int passed;
+    private static void Check(bool condition, string name)
+    {
+        if (!condition) throw new InvalidOperationException(name);
+        passed++;
+    }
+
+    [STAThread]
+    private static void Main()
+    {
+        var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        CheckExample(app);
+        const string id = "test.roundtrip";
+        var settings = new Preferences();
+        var messages = new List<string>();
+        var saves = 0;
+        bool fail = false;
+        using var host = new ExtensionCatalog(settings, () =>
+        {
+            if (fail) throw new IOException("Failed to save");
+            saves++;
+        }, messages.Add);
+        var workspace = new Workspace(settings, host.Descriptors);
+        Check(workspace.Info(id).Title == "临时模块" && workspace.Find("shared.module") == null, "duplicate and reserved identifiers");
+        workspace.SetEnabled(id, false);
+        host.Sync(workspace);
+        Check(TestCard.Started == 0, "inactive modules skip construction");
+        Check(host.CreateView("test.faulted") is TextBlock { Text.Length: > 0 }, "activation failure stays local");
+        Check(host.CreateView("test.bad-view") is TextBlock { Text.Length: > 0 }, "view failure stays local");
+        workspace.SetEnabled(id, true);
+        host.Sync(workspace);
+        host.Sync(workspace);
+        Check(TestCard.Started == 1, "activate once");
+        var context = TestCard.Current!;
+        Check(context.Write("count", "3") && saves == 1, "stored value");
+        Check(context.Write("count", "3") && saves == 1, "unchanged value");
+        Check(!context.Write("oversized", new string('A', 4097)), "oversized value");
+        Check(!Task.Run(() => context.Write("count", "8")).GetAwaiter().GetResult(), "background callback rejected");
+        fail = true;
+        Check(!context.Write("count", "7") && context.Read("count") == "3", "failed save rolls back");
+        fail = false;
+        Check(context.Write("option", "value") && context.Write("option", null) &&
+              context.Read("option") == null, "clear preference");
+        Check(host.CreateView(id) is TextBlock { Text: "3" }, "create view");
+        workspace.Remove(id);
+        host.Sync(workspace);
+        Check(TestCard.Stopped == 1 && !context.Write("count", "99"), "stale handle");
+        workspace.Restore(id);
+        host.Sync(workspace);
+        Check(TestCard.Started == 2 && TestCard.Current!.Read("count") == "3", "restore");
+        host.Dispose();
+        host.Dispose();
+        Check(TestCard.Stopped == 2 && messages.Any(m => m.Contains("清理")), "release despite cleanup failure");
+        Console.WriteLine($"PASS {passed} Windows SDK checks");
+    }
+
+    private static void CheckExample(Application app)
+    {
+        const string id = "org.example.counter";
+        var folder = Directory.CreateTempSubdirectory("notchbase-sdk-");
+        try
+        {
+            var store = new StateStore(folder.FullName);
+            var prefs = store.Load();
+            prefs.ExtensionData["test.roundtrip"] = new() { ["count"] = "41" };
+            using var host = new ExtensionCatalog(prefs, () => store.Save(prefs), Console.WriteLine);
+            var workspace = new Workspace(prefs, host.Descriptors);
+            workspace.SetEnabled("test.roundtrip", false);
+            workspace.Assign(id, 1);
+            host.Sync(workspace);
+            Check(host.HasSettings(id), "counter settings registered");
+            var counter = host.CreateView(id);
+            Click(Find<Button>(counter, "Increment"));
+            Click(Find<Button>(counter, "Increment"));
+            Check(prefs.ExtensionData[id]["count"] == "2", "counter increments");
+            Check(prefs.ExtensionData["test.roundtrip"]["count"] == "41", "module-local storage");
+            var next = host.CreateView(id);
+            Check(!ReferenceEquals(counter, next), "fresh view on page change");
+            Click(Find<Button>(next, "Decrement"));
+            Check(prefs.ExtensionData[id]["count"] == "1", "counter survives page change");
+            workspace.SetEnabled(id, false);
+            host.Sync(workspace);
+            Click(Find<Button>(counter, "Increment"));
+            Check(prefs.ExtensionData[id]["count"] == "1", "old views retire on disable");
+            bool configured = false;
+            app.Dispatcher.InvokeAsync(() =>
+            {
+                var dialog = app.Windows.Cast<Window>().Single();
+                try
+                {
+                    var choice = Find<ComboBox>(dialog, "Goal");
+                    choice.SelectedItem = 12;
+                    configured = true;
+                }
+                finally { dialog.Close(); }
+            });
+            host.Configure(id, null);
+            Check(configured && prefs.ExtensionData[id]["goal"] == "12", "edit goal while inactive");
+            host.Dispose();
+            var reopened = store.Load();
+            using var loaded = new ExtensionCatalog(reopened, () => store.Save(reopened), Console.WriteLine);
+            var copy = new Workspace(reopened, loaded.Descriptors);
+            Check(copy.Find(id) is { Enabled: false, Page: 1 }, "restore module preferences");
+            copy.SetEnabled(id, true);
+            loaded.Sync(copy);
+            Click(Find<Button>(loaded.CreateView(id), "Increment"));
+            Check(reopened.ExtensionData[id]["count"] == "2" &&
+                  reopened.ExtensionData[id]["goal"] == "12", "restart restores count and goal");
+        }
+        finally { folder.Delete(true); }
+    }
+
+    private static T Find<T>(DependencyObject root, string name) where T : FrameworkElement =>
+        Descendants(root).OfType<T>().Single(c => c.Name == name);
+
+    private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
+    {
+        foreach (var item in LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>())
+        {
+            yield return item;
+            foreach (var nested in Descendants(item)) yield return nested;
+        }
+    }
+
+    private static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+}

@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <OutputType>WinExe</OutputType>
+    <UseWPF>true</UseWPF>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <ApplicationIcon>Assets/NotchBase.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- WPF initializes DPI from its manifest. Windows Forms supplies the tray icon only. -->
+    <NoWarn>$(NoWarn);WFO0003</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Core/NotchBase.Core.csproj" />
+    <ProjectReference Include="../SDK/NotchBase.SDK.csproj" />
+    <Resource Include="Assets/NotchBase.ico" />
+  </ItemGroup>
+  <PropertyGroup Condition="'$(NotchBasePersonal)' == 'true'">
+    <DefineConstants>$(DefineConstants);NOTCHBASE_PERSONAL</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(NotchBasePersonal)' == 'true'">
+    <ProjectReference Include="../SDK/Personal/NotchBase.Personal.csproj" />
+    <AssemblyMetadata Include="Distribution" Value="Personal" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(NotchBasePersonal)' != 'true'">
+    <AssemblyMetadata Include="Distribution" Value="Standard" />
+  </ItemGroup>
+</Project>

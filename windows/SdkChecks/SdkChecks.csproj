@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <UseWPF>true</UseWPF>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <DefineConstants>$(DefineConstants);NOTCHBASE_PERSONAL</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Core/NotchBase.Core.csproj" />
+    <ProjectReference Include="../SDK/NotchBase.SDK.csproj" />
+    <ProjectReference Include="Fixtures/Fixtures.csproj" />
+    <Compile Remove="Fixtures/**/*.cs" />
+    <Compile Include="../NotchBase/Extensions/ExtensionCatalog.cs" LinkBase="Host" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,89 @@
+# 在 Windows 上开发模块
+
+[首页](../README.md) · [安装共享卡片](INSTALL-MODULES.md) · [Swift 模块开发](MODULES.md)
+
+想分享时钟、文字模板和网页入口时，优先制作 [`.notchmodule` 卡片](INSTALL-MODULES.md#自己写一张卡片)。同一个文件可以在 macOS 和 Windows 标准版中预览、安装、升级和导出。
+
+需要自定义交互、局部状态或独立设置时，可以用 C# 和 WPF 编写 Windows 模块。下面的示例会把「随手计数」放在面板里。目标次数和进度在重启后保留。
+
+## 先试一张卡片
+
+在 Windows 11 x64 上准备 [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) 和 PowerShell。从仓库根目录运行以下命令。首次构建时，.NET 会下载所需的运行时包。
+
+```powershell
+.\windows\Build-Personal.ps1 -Example
+```
+
+保存正在编辑的内容，从托盘退出已运行的 NotchBase，然后启动刚才生成的程序。
+
+```powershell
+.\build\windows\personal\NotchBase.exe
+```
+
+1. 在「模块与页面」找到「随手计数」，确认开关已启用。把它移到常用页面。
+2. 在卡片上点两次加号，数字变成「2 / 8 次」。打开模块设置，选择目标 12 次，再次展开面板检查「2 / 12 次」。
+3. 翻页、停用再启用，或退出个人版后重新打开。结果仍为「2 / 12 次」。点「清零」即可重新开始。
+
+[完整示例源码](../windows/Examples/Counter/Counter.cs)包含按钮、进度条、设置和本地保存。`-Example` 只编译这份示例。个人模块与宿主在同一进程运行，拥有相同的文件和系统访问权限，加入模块前请先检查源码。
+
+## 编写自己的模块
+
+在仓库根目录创建 `LocalModules\Windows\Greeting\Greeting.cs`，保存以下代码。
+
+```csharp
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using NotchBase.SDK;
+
+[NotchModule("org.example.greeting", "问候", Summary = "一句简短的提示")]
+public sealed class Greeting : INotchModule
+{
+    public FrameworkElement CreateView(IModuleContext context) =>
+        new TextBlock
+        {
+            Text = "今天先做最重要的一件事。",
+            Foreground = Brushes.White,
+            TextWrapping = TextWrapping.Wrap
+        };
+}
+```
+
+在 PowerShell 中运行以下命令。修改模块源码或移除模块目录后，重复这一步并重新启动个人版。
+
+```powershell
+.\windows\Build-Personal.ps1
+.\build\windows\personal\NotchBase.exe
+```
+
+- 每个模块使用一个子目录，例如 `LocalModules\Windows\Greeting\`。构建脚本收集这一层的 `.cs` 源文件。采用原始文件和目录，显式写出所需的 `using`。
+- 用 `public` 具体类实现 `INotchModule`，提供公开无参构造函数，添加 `[NotchModule]`。标识符使用稳定的小写反向域名，首段 `shared` 保留给共享卡片。同一标识出现多次时，宿主按类型全名排序，保留第一项并提示。
+- 标题、说明和图标由宿主绘制。图标可以使用 Segoe Fluent Icons 的字符，例如 `Icon = "\uE8EF"`。卡片主体约 350 个设备无关像素宽，背景为深色。为纯图标按钮设置可访问名称，内容随可用宽度排列。
+- `LocalModules` 已列入仓库忽略规则。个人版将源码编译成 `NotchBase.Personal.dll` 并随宿主输出。标准版只展示随附模块和已安装的共享卡片。
+
+## 生命周期与设置
+
+[SDK 接口](../windows/SDK/Module.cs)由宿主在 UI 线程调用。构造函数仅初始化状态，后台任务从激活时开始。需要持续刷新的内容，可使用 WPF 视图的 `Loaded` 和 `Unloaded` 控制订阅。
+
+| 时机 | 模块入口 | 建议做法 |
+| --- | --- | --- |
+| 启用或从移除列表恢复 | `Activate(context)` | 恢复状态，按需订阅事件。 |
+| 显示卡片、切页或更新布局 | `CreateView(context)` | 每次返回一个新的 WPF 元素。跨页状态保存在模块对象中。 |
+| 打开独立设置 | `IConfigurableModule.CreateSettingsView(context)` | 返回浅色设置内容，修改时即时保存。停用期间宿主可单独构造设置对象。 |
+| 停用、移除或退出 | `Deactivate()` | 取消后台任务、停止计时器、解除事件绑定。 |
+
+使用 `context.Read("goal")` 读取当前模块的值。键缺失时返回 `null`。`context.Write("goal", "12")` 成功时返回 `true`，传入 `null` 可删除该键。调用 `context.Notify("目标达成")` 提供简短反馈。
+
+设置按模块标识隔离，每个模块最多 32 项。键长上限为 64，值长上限为 4096，按 UTF-16 代码单元计。设置以明文保存在当前账户的 NotchBase 数据目录，请将凭据交给系统凭据管理器。设置、顺序和页码跟随标识保留，切回标准版后可继续使用其他卡片。
+
+在 UI 线程调用上下文。异步工作完成后，通过视图的 `Dispatcher` 回到 UI 线程并核对任务仍然有效。模块停用或设置窗口关闭后，对应的上下文失效。为自己的事件处理器和异步任务处理错误，避免影响其他卡片。
+
+## 验证和分享
+
+```powershell
+dotnet run --project windows/SdkChecks -c Release
+```
+
+[SDK 检查](../windows/SdkChecks/Program.cs)在独立程序集里编译示例，用临时设置验证开关、重启恢复、设置窗口和异常处理。提交改动前，再用个人版试一次实际的翻页、开合和停用。
+
+分享原生模块时，附上源文件、适用的 NotchBase 版本、权限与数据保存说明，以及一步可验证的试用操作。macOS 原生模块使用 [Swift SDK](MODULES.md)，两端通用的时钟、文字和链接可另附一份共享卡片。

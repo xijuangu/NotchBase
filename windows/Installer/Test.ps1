@@ -1,0 +1,135 @@
+#requires -Version 7.2
+# Use only a fresh GitHub-hosted Windows VM. Never exercise the real user's registry or workspace.
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+if (!$IsWindows -or $env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') {
+    throw '安装测试仅在一次性的 GitHub 托管 Windows 运行器中执行。'
+}
+$root = (Resolve-Path "$PSScriptRoot/../..").Path
+$version = (Get-Content "$root/VERSION" -Raw).Trim()
+$base = "NotchBase-v$version-Windows-x64-Setup.exe"
+$package = (Resolve-Path "$root/build/release/$base").Path
+$app = Join-Path $env:LOCALAPPDATA 'Programs\NotchBase'
+$program = Join-Path $app 'NotchBase.exe'
+$profileDir = Join-Path $env:LOCALAPPDATA 'NotchBase'
+$shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'NotchBase.lnk'
+$run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+$programId = 'HKCU:\Software\Classes\NotchBase.SharedCard'
+$extension = 'HKCU:\Software\Classes\.notchmodule'
+$uninstall = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\dev.notchbase.desktop_is1'
+$autoStart = '"' + $program + '" --startup'
+$testDir = Join-Path $env:RUNNER_TEMP "nb-setup-$([guid]::NewGuid().ToString('N'))"
+New-Item -ItemType Directory $testDir | Out-Null
+
+function Confirm-Result([bool] $Passed, [string] $Description) {
+    if (!$Passed) { throw "Failed: $Description" }
+    Write-Host "PASS $Description"
+}
+
+function Invoke-Installer([string] $Path, [string] $Name, [string] $Extra = '', [switch] $Blocked) {
+    $log = Join-Path $testDir "$Name.log"
+    $options = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /LOG="' + $log + '" ' + $Extra
+    $process = Start-Process -FilePath $Path -ArgumentList $options -PassThru
+    if (!$process.WaitForExit(120000)) {
+        $process.Kill($true)
+        throw "Timed out: $Name"
+    }
+    if (($process.ExitCode -eq 0) -eq [bool]$Blocked) {
+        if (Test-Path $log) { Get-Content $log -Tail 25 }
+        throw "$Name exited with $($process.ExitCode)"
+    }
+    Write-Host "PASS $Name (exit $($process.ExitCode))"
+}
+
+function Confirm-Installation {
+    Confirm-Result ((Test-Path $program) -and (Test-Path $shortcut)) 'current-user program + Start menu'
+    Confirm-Result ((Get-ItemPropertyValue $uninstall DisplayVersion) -eq $version) 'installed version'
+    $open = (Get-Item "$programId\shell\open\command").GetValue('')
+    Confirm-Result ($open -eq ('"' + $program + '" "%1"')) 'quoted file activation'
+    Confirm-Result ((Get-Item "$extension\OpenWithProgids").GetValueNames() -contains 'NotchBase.SharedCard') 'Open With registration'
+    Confirm-Result ((Get-Item $extension).GetValue('') -eq 'Example.OtherApp') 'preserve pre-existing choice'
+    Confirm-Result ((Get-ChildItem "$app/SharedCards" -File).Count -eq 3) 'only three sample cards'
+    foreach ($file in 'LICENSE','NOTICE','Microsoft.NETCore.App-LICENSE.txt','Microsoft.WindowsDesktop.App-LICENSE.txt','Microsoft.NETCore.App-THIRD-PARTY-NOTICES.txt') {
+        Confirm-Result ((Get-Item "$app/Licenses/$file").Length -gt 0) "license $file"
+    }
+    foreach ($file in 'NotchBase.exe','NotchBase.dll','NotchBase.Core.dll','NotchBase.SDK.dll','coreclr.dll','PresentationFramework.dll') {
+        $expected = (Get-FileHash "$root/build/windows/publish/$file").Hash
+        Confirm-Result ((Get-FileHash "$app/$file").Hash -eq $expected) "payload $file"
+    }
+}
+
+# Refuse a dirty installation test profile, even if the runner label was accidentally set.
+foreach ($path in $app,$shortcut,$profileDir,$programId,$extension,$uninstall) {
+    if (Test-Path -LiteralPath $path) { throw "Expected clean profile, found $path" }
+}
+if ((Test-Path $run) -and (Get-Item $run).GetValueNames() -contains 'NotchBase') { throw 'Run entry already exists' }
+$checksum = (Get-FileHash $package -Algorithm SHA256).Hash.ToLowerInvariant()
+Confirm-Result ((Get-Content "$package.sha256" -Raw).Trim() -ceq "$checksum  $base") 'published SHA-256'
+
+New-Item -Path $extension -Value 'Example.OtherApp' | Out-Null
+Invoke-Installer $package 'install'
+Confirm-Installation
+
+# Start the actual installed binary and forward a path with spaces and Chinese characters.
+$sharedFile = Join-Path $testDir '世界时钟 1.notchmodule'
+Copy-Item "$app/SharedCards/WorldClock.notchmodule" $sharedFile
+$first = Start-Process $program -ArgumentList '--startup' -PassThru
+try {
+    Confirm-Result ($first.WaitForInputIdle(20000) -and !$first.HasExited) 'installed app starts'
+    $second = Start-Process $program -ArgumentList ('"' + $sharedFile + '"') -PassThru
+    try {
+        Confirm-Result ($second.WaitForExit(20000) -and $second.ExitCode -eq 0 -and !$first.HasExited) 'second launch hands off to running app'
+    } finally {
+        if (!$second.HasExited) { $second.Kill() }
+    }
+    Invoke-Installer $package 'prevent-upgrade-while-open' -Blocked
+    Confirm-Result (!$first.HasExited) 'installer leaves running instance open'
+} finally {
+    # The runner has no interactive user. Stop only the test instance started by this script.
+    if (!$first.HasExited) { $first.Kill(); $first.WaitForExit() }
+}
+
+$uninstaller = Join-Path $app 'unins000.exe'
+$original = Join-Path $testDir '原文件.txt'
+Set-Content -LiteralPath $original -Value 'untouched'
+New-Item -ItemType Directory -Force $profileDir | Out-Null
+if (!(Test-Path $run)) { New-Item -Path $run | Out-Null }
+New-ItemProperty $run -Name NotchBase -Value $autoStart -PropertyType String -Force | Out-Null
+$records = @{
+    'settings.json' = '{"Schema":1,"Pages":4,"RememberPage":true,"LastPage":1}'
+    'text-shelf.json' = '["  海边日记  "]'
+    'file-shelf.json' = ConvertTo-Json -InputObject @($original)
+}
+foreach ($record in $records.GetEnumerator()) {
+    Set-Content -LiteralPath "$profileDir/$($record.Key)" -Value $record.Value -NoNewline -Encoding utf8
+}
+Set-Content -LiteralPath "$profileDir/other-user-file.txt" -Value 'preserve'
+Set-Content -LiteralPath "$app/SharedCards/Markdown.notchmodule" -Value 'stale version'
+Invoke-Installer $package 'overwrite'
+Confirm-Installation
+Confirm-Result ((Get-FileHash "$app/SharedCards/Markdown.notchmodule").Hash -eq
+    (Get-FileHash "$root/Examples/SharedCards/Markdown.notchmodule").Hash) 'overwrite old sample'
+Confirm-Result ((Get-ItemPropertyValue $run NotchBase) -eq $autoStart) 'preserve startup setting'
+
+foreach ($step in 'overwrite','uninstall') {
+    if ($step -eq 'uninstall') { Invoke-Installer $uninstaller 'uninstall' }
+    foreach ($record in $records.GetEnumerator()) {
+        Confirm-Result ((Get-Content "$profileDir/$($record.Key)" -Raw) -ceq $record.Value) "$step preserves $($record.Key)"
+    }
+}
+Confirm-Result (!(Test-Path $program) -and !(Test-Path $shortcut) -and !(Test-Path $programId) -and !(Test-Path $uninstall)) 'remove program and registrations'
+Confirm-Result ((Get-Item $run).GetValueNames() -notcontains 'NotchBase') 'remove startup registration'
+Confirm-Result ((Get-Item $extension).GetValue('') -eq 'Example.OtherApp') 'uninstall preserves existing file handler'
+if (Test-Path "$extension\OpenWithProgids") {
+    Confirm-Result ((Get-Item "$extension\OpenWithProgids").GetValueNames() -notcontains 'NotchBase.SharedCard') 'unregister candidate'
+}
+
+Invoke-Installer $package 'reinstall'
+Invoke-Installer $uninstaller 'explicit-profile-cleanup' '/CLEANPROFILE=1'
+foreach ($name in $records.Keys) {
+    Confirm-Result (!(Test-Path "$profileDir/$name")) "explicitly delete $name"
+}
+Confirm-Result ((Test-Path "$profileDir/other-user-file.txt") -and (Get-Content $original) -eq 'untouched' -and (Test-Path $sharedFile)) 'preserve unrelated files, originals, and downloaded card'
+Remove-Item -LiteralPath "$profileDir/other-user-file.txt"
+if (!(Get-ChildItem -LiteralPath $profileDir -Force)) { [IO.Directory]::Delete($profileDir) }
+Write-Host "PASS Windows installer lifecycle for $base"

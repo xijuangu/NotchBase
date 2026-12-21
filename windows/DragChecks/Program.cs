@@ -1,0 +1,155 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Automation;
+using System.Linq;
+using System.Text.Json;
+using Point = System.Drawing.Point;
+
+namespace NotchBase.DragChecks;
+
+internal static class Program
+{
+    private const int NoDesktop = 77;
+    private static string? Env(string name) => Environment.GetEnvironmentVariable(name);
+
+    // Only the ephemeral Windows job for this repository may issue real cursor events.
+    [MTAThread]
+    public static int Main(string[] args)
+    {
+        if (Env("GITHUB_ACTIONS") != "true" || Env("RUNNER_ENVIRONMENT") != "github-hosted" ||
+            Env("RUNNER_OS") != "Windows" || string.IsNullOrEmpty(Env("GITHUB_WORKSPACE")) ||
+            string.IsNullOrEmpty(Env("RUNNER_TEMP")) || args.Length != 1)
+        {
+            Console.Error.WriteLine("DragChecks only runs on an isolated GitHub-hosted Windows runner.");
+            return 2;
+        }
+        var exe = Path.Combine(Env("GITHUB_WORKSPACE")!, "build", "windows", "publish", "NotchBase.exe");
+        var profile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NotchBase");
+        string[] records = ["settings.json", "text-shelf.json", "file-shelf.json"];
+        if (!File.Exists(exe) || !Path.GetFullPath(args[0]).Equals(exe, StringComparison.OrdinalIgnoreCase) ||
+            Process.GetProcessesByName("NotchBase").Length != 0 || records.Any(f => File.Exists(Path.Combine(profile, f))))
+        {
+            Console.Error.WriteLine("Expected a published host, clean settings and no running NotchBase instance.");
+            return 2;
+        }
+        if (!Pointer.TryOpen(out var mouse, out var reason))
+        {
+            Console.WriteLine($"::warning::SKIP real mouse drag — {reason}");
+            return NoDesktop;
+        }
+
+        using var pointer = mouse!;
+        var folder = Directory.CreateDirectory(Path.Combine(Env("RUNNER_TEMP")!, "nb-drag-" + Guid.NewGuid().ToString("N")));
+        using var host = new Process { StartInfo = new ProcessStartInfo(exe, "--startup") { UseShellExecute = false } };
+        var started = false;
+        try
+        {
+            string[] files = [Path.Combine(folder.FullName, "第一份 draft.txt"), Path.Combine(folder.FullName, "second.txt")];
+            foreach (var f in files) File.WriteAllText(f, Path.GetFileName(f));
+            using var fixture = new DropFixture(files);
+            var source = fixture.Location.WaitAsync(TimeSpan.FromSeconds(10)).GetAwaiter().GetResult();
+            pointer.Move(source);
+            started = host.Start();
+            Require(started && host.WaitForInputIdle(15000) && !host.HasExited, "published host started");
+            Thread.Sleep(700);
+            var target = pointer.Top;
+            var shelf = Path.Combine(profile, "file-shelf.json");
+
+            pointer.Press(source);
+            try
+            {
+                Require(fixture.Started.Wait(5000), "external window started its OLE file drag");
+                pointer.Slide(source, target);
+                // Continue moving within the target while the edge turns into a drop window.
+                for (int i = 0; i < 7; i++)
+                {
+                    Thread.Sleep(105);
+                    pointer.Move(new Point(target.X + i % 2, target.Y));
+                }
+            }
+            finally { pointer.Release(); }
+            var effect = fixture.Sent.WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
+            Require(effect == DragDropEffects.Copy, $"external source received Copy (actual {effect})");
+            Require(SpinWait.SpinUntil(() => File.Exists(shelf), 5000), "drop reached the file shelf");
+            VerifyShelf(shelf, files);
+
+            pointer.Move(source);
+            Thread.Sleep(1200);
+            pointer.Move(target);
+            Thread.Sleep(1000);
+            var item = Task.Run(() => FirstRow(host.Id, Path.GetFileName(files[0])))
+                .WaitAsync(TimeSpan.FromSeconds(10)).GetAwaiter().GetResult();
+            pointer.Slide(target, item);
+            pointer.Press(item);
+            try
+            {
+                pointer.Slide(item, source);
+                Thread.Sleep(200);
+            }
+            finally { pointer.Release(); }
+            var received = fixture.Received.WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
+            Require(received.SequenceEqual(files.Take(1), StringComparer.OrdinalIgnoreCase), "dragged first file to external window");
+            Thread.Sleep(300);
+            VerifyShelf(shelf, files);
+            Require(files.All(f => File.ReadAllText(f) == Path.GetFileName(f)) && !host.HasExited, "originals intact and host running");
+            return 0;
+        }
+        catch (Exception e)
+        {
+            Console.Error.WriteLine(e);
+            return 1;
+        }
+        finally
+        {
+            if (started && !host.HasExited)
+            {
+                host.Kill();
+                host.WaitForExit(5000);
+            }
+            foreach (var name in records) File.Delete(Path.Combine(profile, name));
+            folder.Delete(true);
+        }
+    }
+
+    private static void VerifyShelf(string path, string[] expected)
+    {
+        var files = JsonSerializer.Deserialize<string[]>(File.ReadAllBytes(path));
+        Require(files != null && files.SequenceEqual(expected, StringComparer.OrdinalIgnoreCase),
+            "ordered file shelf persisted both files");
+    }
+
+    private static Point FirstRow(int process, string fileName)
+    {
+        // UI Automation runs on a worker so neither WPF message loop is blocked.
+        var root = new PropertyCondition(AutomationElement.ProcessIdProperty, process);
+        var row = new PropertyCondition(AutomationElement.AutomationIdProperty, "FileShelfItem-0");
+        for (int i = 0; i < 20; i++)
+        {
+            foreach (AutomationElement window in AutomationElement.RootElement.FindAll(TreeScope.Children, root))
+            {
+                try
+                {
+                    var item = window.FindFirst(TreeScope.Descendants, row);
+                    if (item == null) continue;
+                    var bounds = item.Current.BoundingRectangle;
+                    if (bounds.IsEmpty || item.Current.IsOffscreen) continue;
+                    Require(item.Current.Name == fileName, "accessible first row has original filename");
+                    return new Point((int)(bounds.Left + bounds.Width / 2), (int)(bounds.Top + bounds.Height / 2));
+                }
+                catch (ElementNotAvailableException) { /* The panel is switching views. */ }
+            }
+            Thread.Sleep(100);
+        }
+        throw new InvalidOperationException("Visible FileShelfItem-0 not found in the host after top-edge hover.");
+    }
+
+    private static void Require(bool valid, string message)
+    {
+        if (!valid) throw new InvalidOperationException("FAIL " + message);
+        Console.WriteLine("PASS " + message);
+    }
+}

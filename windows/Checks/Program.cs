@@ -180,4 +180,6 @@ Check(EdgePolicy.Decide(new(true, true, true, false, false, true, false, false))
 Check(EdgePolicy.Decide(new(true, true, false, false, false, true, false, false)) == EdgeAction.ArmDrop, "held at top arms target");
 Check(EdgePolicy.Decide(new(true, false, false, false, true, true, false, false)) == EdgeAction.None, "fullscreen stays untouched");
 Check(EdgePolicy.Decide(new(true, false, false, false, false, true, true, false)) == EdgeAction.Open, "hover opens after dwell");
+foreach (string zone in new[] { "asia/shanghai", "ASIA/SHANGHAI", "Asia//Shanghai", "Asia/Shanghai/" })
+    Check(CardFile.Zone(zone) == null, "reject noncanonical zone " + zone);
 Console.WriteLine($"PASS {count} Windows core checks");

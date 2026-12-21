@@ -13,6 +13,7 @@ public sealed class Shelves
     public IReadOnlyList<string> Paths => paths;
     public IReadOnlyList<string> Texts => texts;
     public bool CanUndo => previous != null && Environment.TickCount64 < undoUntil;
+    public long UndoMilliseconds => CanUndo ? Math.Max(0, undoUntil - Environment.TickCount64) : 0;
     public static StringComparer PathComparer => StringComparer.OrdinalIgnoreCase;
 
     public Shelves(Preferences settings, StateStore store)

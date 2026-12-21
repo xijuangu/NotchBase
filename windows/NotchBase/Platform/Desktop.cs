@@ -1,0 +1,107 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Interop;
+using Screen = System.Windows.Forms.Screen;
+using PointPx = System.Drawing.Point;
+using RectPx = System.Drawing.Rectangle;
+
+namespace NotchBase.Desktop;
+
+internal sealed record Display(string Id, RectPx Bounds, RectPx Work, double Scale, bool Primary)
+{
+    public double Width => Work.Width / Scale;
+    public double Height => Work.Height / Scale;
+    public int Center => Work.Left + Work.Width / 2;
+
+    public bool Near(PointPx point, double width, double height) =>
+        point.Y >= Work.Top && point.Y < Work.Top + Math.Ceiling(height * Scale) &&
+        Math.Abs(point.X - Center) <= width * Scale / 2;
+
+    public static Display[] All()
+    {
+        return Screen.AllScreens.Select(s =>
+        {
+            var r = s.Bounds;
+            nint monitor = Native.MonitorFromPoint(new PointPx(r.Left + 1, r.Top + 1), 2);
+            var dpi = Native.GetDpiForMonitor(monitor, 0, out var hor, out _) == 0 ? hor : 96;
+            return new Display(s.DeviceName, r, s.WorkingArea, Math.Max(1, dpi / 96d), s.Primary);
+        }).ToArray();
+    }
+
+    public static Display Select(Display[] list, string preferred, PointPx cursor)
+    {
+        var selected = preferred == "pointer" ? list.FirstOrDefault(s => s.Bounds.Contains(cursor)) :
+            list.FirstOrDefault(s => s.Id == preferred);
+        return selected ?? list.FirstOrDefault(s => s.Primary) ?? list[0];
+    }
+}
+
+internal static class Native
+{
+    internal const int WmMouseActivate = 0x21, WmMouseHWheel = 0x20e;
+    private const int ExStyle = -20, ToolWindow = 0x80, NoActivate = 0x08000000;
+    internal static long Now => Environment.TickCount64;
+    internal static bool Cursor(out PointPx point) => GetCursorPos(out point);
+    internal static bool LeftDown => (GetAsyncKeyState(GetSystemMetrics(23) != 0 ? 2 : 1) & 0x8000) != 0;
+    internal static bool OtherDown => (GetAsyncKeyState(GetSystemMetrics(23) != 0 ? 1 : 2) & 0x8000) != 0 ||
+                                     (GetAsyncKeyState(4) & 0x8000) != 0;
+    internal static bool IsMoving()
+    {
+        var info = new GuiInfo { Size = (uint)Marshal.SizeOf<GuiInfo>() };
+        return GetGUIThreadInfo(0, ref info) && (info.Flags & (2u | 4u | 8u | 16u)) != 0;
+    }
+
+    internal static bool FullScreen(Display screen, nint ownHandle)
+    {
+        nint front = GetForegroundWindow();
+        if (front == 0 || front == ownHandle || front == GetShellWindow() || IsZoomed(front) ||
+            !GetWindowRect(front, out var r)) return false;
+        var s = screen.Bounds;
+        if (r.X > s.Left || r.Y > s.Top || r.Width < s.Right || r.Height < s.Bottom) return false;
+        var name = new System.Text.StringBuilder(96);
+        GetClassName(front, name, name.Capacity);
+        return name.ToString() is not ("Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd");
+    }
+
+    internal static void PrepareWindow(nint handle)
+    {
+        nint style = GetWindowLongPtr(handle, ExStyle);
+        SetWindowLongPtr(handle, ExStyle, style | ToolWindow | NoActivate);
+    }
+
+    internal static void Position(nint handle, Display display, double width, double height)
+    {
+        int w = Math.Min(display.Work.Width, (int)Math.Ceiling(width * display.Scale));
+        int h = Math.Min(display.Work.Height, (int)Math.Ceiling(height * display.Scale));
+        SetWindowPos(handle, -1, display.Center - w / 2, display.Work.Top, w, h, 0x0010 | 0x0200);
+    }
+
+    internal static bool IsInForeground(Window window) => GetForegroundWindow() == new WindowInteropHelper(window).Handle;
+    [StructLayout(LayoutKind.Sequential)]
+    private struct GuiInfo
+    {
+        public uint Size, Flags;
+        public nint Active, Focus, Capture, MenuOwner, MoveSize, Caret;
+        public RectPx Rect;
+    }
+
+    [DllImport("user32.dll")] internal static extern nint MonitorFromPoint(PointPx p, uint flags);
+    [DllImport("shcore.dll")] internal static extern int GetDpiForMonitor(nint monitor, int type, out uint x, out uint y);
+    [DllImport("user32.dll")] private static extern bool GetCursorPos(out PointPx point);
+    [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int key);
+    [DllImport("user32.dll")] private static extern int GetSystemMetrics(int index);
+    [DllImport("user32.dll")] private static extern bool GetGUIThreadInfo(uint thread, ref GuiInfo info);
+    [DllImport("user32.dll")] private static extern nint GetForegroundWindow();
+    [DllImport("user32.dll")] private static extern nint GetShellWindow();
+    [DllImport("user32.dll")] private static extern bool IsZoomed(nint handle);
+    [DllImport("user32.dll")] private static extern bool GetWindowRect(nint handle, out RectPx rect);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetClassName(nint handle, System.Text.StringBuilder text, int max);
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] private static extern nint GetWindowLongPtr(nint h, int i);
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")] private static extern nint SetWindowLongPtr(nint h, int i, nint value);
+    [DllImport("user32.dll")]
+    private static extern bool SetWindowPos(nint h, nint after, int x, int y, int w, int height, int flags);
+}

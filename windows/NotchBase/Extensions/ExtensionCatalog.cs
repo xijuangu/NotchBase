@@ -1,0 +1,198 @@
+using System;
+using System.Collections.Generic;
+using System.Reflection;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using NotchBase.Core;
+using NotchBase.SDK;
+
+namespace NotchBase.Desktop;
+
+/// <summary>Owns module lifetimes. A page can freely discard and recreate a module's views.</summary>
+internal sealed class ExtensionCatalog : IDisposable
+{
+    private readonly Preferences settings;
+    private readonly Action commit;
+    private readonly Action<string> notify;
+    private readonly List<ModuleInfo> descriptors = [];
+    private readonly Dictionary<string, Entry> entries = [];
+    private bool disposed;
+
+    public IReadOnlyList<ModuleInfo> Descriptors => descriptors;
+
+    public ExtensionCatalog(Preferences settings, Action commit, Action<string> notify)
+    {
+        this.settings = settings;
+        this.commit = commit;
+        this.notify = notify;
+#if NOTCHBASE_PERSONAL
+        foreach (var type in Personal.CompiledModules.Types)
+        {
+            var info = type.GetCustomAttribute<NotchModuleAttribute>();
+            if (info == null) continue;
+            if (type.IsAbstract || type.ContainsGenericParameters || type.GetConstructor(Type.EmptyTypes) == null ||
+                !typeof(INotchModule).IsAssignableFrom(type) || string.IsNullOrWhiteSpace(info.Title) ||
+                string.IsNullOrEmpty(info.Id) || !CardFile.ValidId(info.Id) ||
+                info.Id.StartsWith("shared.", StringComparison.Ordinal) ||
+                !entries.TryAdd(info.Id, new Entry(type, info.Title)))
+            {
+                notify($"已跳过个人模块 {type.Name}，请检查标识和类型。");
+                continue;
+            }
+            descriptors.Add(new ModuleInfo(info.Id, info.Title, info.Summary, info.Icon));
+        }
+#endif
+    }
+
+    public void Sync(Workspace workspace)
+    {
+        if (disposed) return;
+        foreach (var (id, entry) in entries)
+        {
+            bool active = workspace.Active(id);
+            if (entry.Active == active) continue;
+            if (!active)
+            {
+                Stop(entry);
+                continue;
+            }
+
+            entry.Active = true;
+            entry.Context = new Context(id, settings, commit, notify);
+            try
+            {
+                entry.Instance = entry.Construct();
+                entry.Instance.Activate(entry.Context);
+            }
+            catch (Exception)
+            {
+                Stop(entry);
+                entry.Active = true; // Retry only after an explicit disable/enable cycle.
+                notify($"「{entry.Title}」启动失败，请检查模块后重新启用。");
+            }
+        }
+    }
+
+    public FrameworkElement CreateView(string id)
+    {
+        if (!disposed && entries.TryGetValue(id, out var entry) &&
+            entry.Instance != null && entry.Context != null)
+        {
+            try
+            {
+                var view = entry.Instance.CreateView(entry.Context);
+                if (view is { Parent: null } && view is not Window) return view;
+            }
+            catch (Exception) { /* Surface one inline error for this card. */ }
+        }
+        return new TextBlock
+        {
+            Text = "卡片暂时无法显示，请检查模块后重新启用。",
+            Foreground = Brushes.LightGray, TextWrapping = TextWrapping.Wrap
+        };
+    }
+
+    public bool HasSettings(string id) => !disposed && entries.TryGetValue(id, out var entry) &&
+        typeof(IConfigurableModule).IsAssignableFrom(entry.Type);
+
+    public void Configure(string id, Window? owner)
+    {
+        if (!HasSettings(id)) return;
+        var entry = entries[id];
+        using var context = new Context(id, settings, commit, notify);
+        try
+        {
+            // An inactive module can edit preferences without activating its background work.
+            var module = (IConfigurableModule)(entry.Instance ?? entry.Construct());
+            var body = module.CreateSettingsView(context);
+            var dialog = new Window
+            {
+                Title = entry.Title + "设置", Width = 400, SizeToContent = SizeToContent.Height,
+                MaxHeight = Math.Max(160, SystemParameters.WorkArea.Height * .85),
+                ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false,
+                WindowStartupLocation = WindowStartupLocation.CenterScreen,
+                Background = Brushes.White, Foreground = Brushes.Black, FontSize = 14,
+                Content = new ScrollViewer
+                {
+                    Content = body, Padding = new Thickness(22),
+                    VerticalScrollBarVisibility = ScrollBarVisibility.Auto
+                }
+            };
+            if (owner?.IsVisible == true)
+            {
+                dialog.Owner = owner;
+                dialog.WindowStartupLocation = WindowStartupLocation.CenterOwner;
+            }
+            dialog.ShowDialog();
+        }
+        catch (Exception) { notify($"「{entry.Title}」设置暂时无法打开。"); }
+    }
+
+    private void Stop(Entry entry)
+    {
+        entry.Active = false;
+        entry.Context?.Dispose();
+        entry.Context = null;
+        var instance = entry.Instance;
+        entry.Instance = null;
+        try { instance?.Deactivate(); }
+        catch (Exception) { notify($"「{entry.Title}」清理时遇到问题。"); }
+    }
+
+    public void Dispose()
+    {
+        if (disposed) return;
+        disposed = true;
+        foreach (var entry in entries.Values) Stop(entry);
+    }
+
+    private sealed class Entry(Type type, string title)
+    {
+        public Type Type { get; } = type;
+        public string Title { get; } = title;
+        public INotchModule Construct() => (INotchModule)Activator.CreateInstance(Type)!;
+        public bool Active { get; set; }
+        public Context? Context { get; set; }
+        public INotchModule? Instance { get; set; }
+    }
+
+    private sealed class Context(string id, Preferences settings, Action commit, Action<string> notify)
+        : IModuleContext, IDisposable
+    {
+        private readonly int thread = Environment.CurrentManagedThreadId;
+        private bool open = true;
+        private bool Current => open && Environment.CurrentManagedThreadId == thread;
+
+        public string? Read(string key) => Current && settings.ExtensionData.TryGetValue(id, out var data)
+            ? data.GetValueOrDefault(key) : null;
+
+        public bool Write(string key, string? value)
+        {
+            if (!Current || string.IsNullOrWhiteSpace(key) || key.Length > 64 || value?.Length > 4096) return false;
+            var data = settings.ExtensionData.GetValueOrDefault(id);
+            if (data?.GetValueOrDefault(key) == value) return true;
+            var next = data == null ? new Dictionary<string, string>() : new Dictionary<string, string>(data);
+            if (value == null) next.Remove(key);
+            else next[key] = value;
+            if (next.Count > 32) return false;
+            if (next.Count == 0) settings.ExtensionData.Remove(id);
+            else settings.ExtensionData[id] = next;
+            try { commit(); return true; }
+            catch (Exception)
+            {
+                if (data == null) settings.ExtensionData.Remove(id);
+                else settings.ExtensionData[id] = data;
+                notify("模块设置保存失败，请重试。");
+                return false;
+            }
+        }
+
+        public void Notify(string message)
+        {
+            if (Current && !string.IsNullOrWhiteSpace(message)) notify(message);
+        }
+
+        public void Dispose() => open = false;
+    }
+}
