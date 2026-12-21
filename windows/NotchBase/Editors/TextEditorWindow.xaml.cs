@@ -53,7 +53,8 @@ internal sealed partial class TextEditorWindow : Window
             else Close();
             e.Handled = true;
         };
-        InputBindings.Add(new KeyBinding(ApplicationCommands.Save, Key.Enter, ModifierKeys.Control));
+        // TextBox handles Ctrl+Enter itself, so bind there before class-level text commands.
+        Body.InputBindings.Add(new KeyBinding(ApplicationCommands.Save, Key.Enter, ModifierKeys.Control));
         CommandBindings.Add(new CommandBinding(ApplicationCommands.Save, (_, _) => Submit(),
             (_, e) => e.CanExecute = Save.IsEnabled));
         Refresh();

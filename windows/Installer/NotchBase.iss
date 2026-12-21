@@ -120,21 +120,75 @@ begin
   if not DirExists(Folder) then exit;
   if (FileAttributes(Folder) and $400) <> 0 then exit;
   DeleteFile(Folder + '\settings.json');
+  DeleteFile(Folder + '\settings.recovered.json');
   DeleteFile(Folder + '\file-shelf.json');
   DeleteFile(Folder + '\text-shelf.json');
   RemoveDir(Folder);
 end;
 
-procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+function OwnStartupCommand(Command: String): Boolean;
+var
+  Executable, Expected: String;
+  Prefix: String;
+begin
+  Result := False;
+  Command := Trim(Command);
+  if Length(Command) <= 10 then exit;
+  if CompareText(Copy(Command, Length(Command) - 9, 10), ' --startup') <> 0 then exit;
+  Executable := Trim(Copy(Command, 1, Length(Command) - 10));
+  if Length(Executable) <= 1 then exit;
+  if (Executable[1] = '"') and
+     (Executable[Length(Executable)] = '"') then
+    Executable := Copy(Executable, 2, Length(Executable) - 2);
+  StringChangeEx(Executable, '/', '\', True);
+  Prefix := '%LOCALAPPDATA%\';
+  if CompareText(Copy(Executable, 1, Length(Prefix)), Prefix) = 0 then
+    Executable := AddBackslash(ExpandConstant('{localappdata}')) +
+      Copy(Executable, Length(Prefix) + 1, Length(Executable));
+  Prefix := '%USERPROFILE%\';
+  if CompareText(Copy(Executable, 1, Length(Prefix)), Prefix) = 0 then
+    Executable := AddBackslash(GetEnv('USERPROFILE')) +
+      Copy(Executable, Length(Prefix) + 1, Length(Executable));
+  Expected := ExpandConstant('{app}\NotchBase.exe');
+  Result := CompareText(Executable, Expected) = 0;
+end;
+
+procedure RemoveStartup(View: String);
 var
   Command: String;
+  Found, Deleted: Boolean;
+begin
+  if View = 'HKCU64' then
+    Found := RegQueryStringValue(HKCU64, RunKey, 'NotchBase', Command)
+  else
+    Found := RegQueryStringValue(HKCU32, RunKey, 'NotchBase', Command);
+  if not Found then
+    Log('NotchBase Run ' + View + ': absent')
+  else if not OwnStartupCommand(Command) then
+    Log('NotchBase Run ' + View + ': kept different command')
+  else begin
+    if View = 'HKCU64' then
+      Deleted := RegDeleteValue(HKCU64, RunKey, 'NotchBase')
+    else
+      Deleted := RegDeleteValue(HKCU32, RunKey, 'NotchBase');
+    if Deleted then
+      Log('NotchBase Run ' + View + ': removed this installation')
+    else
+      Log('NotchBase Run ' + View + ': delete failed');
+  end;
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
   Purge: Boolean;
 begin
+  { This step follows the confirmation and AppMutex check, while the install path still exists. }
+  if CurUninstallStep = usUninstall then begin
+    RemoveStartup('HKCU64');
+    RemoveStartup('HKCU32');
+  end;
   if CurUninstallStep <> usPostUninstall then exit;
-  if RegQueryStringValue(HKCU, RunKey, 'NotchBase', Command) and
-     (CompareText(Command, ExpandConstant('"{app}\NotchBase.exe" --startup')) = 0) then
-    RegDeleteValue(HKCU, RunKey, 'NotchBase');
-
+  Log('NotchBase profile: post-uninstall');
   if not DirExists(ExpandConstant('{localappdata}\NotchBase')) then exit;
   if UninstallSilent then
     Purge := ExpandConstant('{param:CLEANPROFILE|0}') = '1'
@@ -142,5 +196,9 @@ begin
     Purge := MsgBox('同时清除本机设置、已安装的共享卡片和两份暂存列表吗？' + #13#10 +
       '选择「否」可在重新安装后继续使用。原文件会保留。', mbConfirmation,
       MB_YESNO or MB_DEFBUTTON2) = IDYES;
-  if Purge then RemoveProfile;
+  if Purge then begin
+    RemoveProfile;
+    Log('NotchBase profile: cleanup requested');
+  end else
+    Log('NotchBase profile: retained');
 end;

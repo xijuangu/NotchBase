@@ -29,10 +29,11 @@ function Confirm-Result([bool] $Passed, [string] $Description) {
 function Invoke-Installer([string] $Path, [string] $Name, [string] $Extra = '', [switch] $Blocked) {
     $log = Join-Path $testDir "$Name.log"
     $options = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /LOG="' + $log + '" ' + $Extra
-    $process = Start-Process -FilePath $Path -ArgumentList $options -PassThru
-    if (!$process.WaitForExit(120000)) {
-        $process.Kill($true)
-        throw "Timed out: $Name"
+    # Inno's uninstaller runs a temporary second process. -Wait includes the full process tree.
+    $process = Start-Process -FilePath $Path -ArgumentList $options -PassThru -Wait
+    if (Test-Path -LiteralPath $log) {
+        Select-String -LiteralPath $log -Pattern 'NotchBase Run HKCU|NotchBase profile:|Removed all\?|raised an exception|AppMutex' |
+            ForEach-Object { Write-Host $_.Line }
     }
     if (($process.ExitCode -eq 0) -eq [bool]$Blocked) {
         if (Test-Path $log) { Get-Content $log -Tail 25 }
@@ -83,6 +84,7 @@ try {
         if (!$second.HasExited) { $second.Kill() }
     }
     Invoke-Installer $package 'prevent-upgrade-while-open' -Blocked
+    Invoke-Installer "$app/unins000.exe" 'prevent-uninstall-while-open' -Blocked
     Confirm-Result (!$first.HasExited) 'installer leaves running instance open'
 } finally {
     # The runner has no interactive user. Stop only the test instance started by this script.
@@ -97,6 +99,7 @@ if (!(Test-Path $run)) { New-Item -Path $run | Out-Null }
 New-ItemProperty $run -Name NotchBase -Value $autoStart -PropertyType String -Force | Out-Null
 $records = @{
     'settings.json' = '{"Schema":1,"Pages":4,"RememberPage":true,"LastPage":1}'
+    'settings.recovered.json' = '{"previous":"preserve until explicit cleanup"}'
     'text-shelf.json' = '["  海边日记  "]'
     'file-shelf.json' = ConvertTo-Json -InputObject @($original)
 }
@@ -125,11 +128,19 @@ if (Test-Path "$extension\OpenWithProgids") {
 }
 
 Invoke-Installer $package 'reinstall'
+$foreign = '"%LOCALAPPDATA%\Programs\NotchBase-Other\NotchBase.exe" --startup'
+New-ItemProperty $run -Name NotchBase -Value $foreign -PropertyType ExpandString -Force | Out-Null
 Invoke-Installer $uninstaller 'explicit-profile-cleanup' '/CLEANPROFILE=1'
+$unchanged = (Get-Item $run).GetValue('NotchBase', $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+Confirm-Result ($unchanged -ceq $foreign) 'preserve another installation startup command'
 foreach ($name in $records.Keys) {
     Confirm-Result (!(Test-Path "$profileDir/$name")) "explicitly delete $name"
 }
 Confirm-Result ((Test-Path "$profileDir/other-user-file.txt") -and (Get-Content $original) -eq 'untouched' -and (Test-Path $sharedFile)) 'preserve unrelated files, originals, and downloaded card'
+Invoke-Installer $package 'install-expandable-path'
+New-ItemProperty $run -Name NotchBase -Value '"%localappdata%\programs\NOTCHBASE\NotchBase.EXE" --startup' -PropertyType ExpandString -Force | Out-Null
+Invoke-Installer $uninstaller 'uninstall-expandable-path'
+Confirm-Result ((Get-Item $run).GetValueNames() -notcontains 'NotchBase') 'remove this user expanded case-insensitive startup command'
 Remove-Item -LiteralPath "$profileDir/other-user-file.txt"
 if (!(Get-ChildItem -LiteralPath $profileDir -Force)) { [IO.Directory]::Delete($profileDir) }
 Write-Host "PASS Windows installer lifecycle for $base"
