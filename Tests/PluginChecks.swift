@@ -97,6 +97,18 @@ enum PluginChecks {
             while library.reading && .now < deadline { try await Task.sleep(for: .milliseconds(5)) }
             precondition(!library.reading)
         }
+        func expectReport(_ library: ModuleLibrary, _ last: String, _ stage: String = "暂无记录",
+                          _ outcome: String = "暂无记录", version: String? = nil) {
+            guard let review = library.plugins.details(id), let report = review.diagnosticText else {
+                fatalError("未生成安装诊断")
+            }
+            let fields = report.components(separatedBy: "\n")
+            precondition(fields.count == 7 && fields[0] == "平台  macOS arm64")
+            precondition(fields[1].hasPrefix("NotchBase  ") && fields[2] == "模块标识  \(id)")
+            precondition(fields[3] == "模块版本  \(version ?? last)" && fields[4] == "最近一次正常加载  \(last)")
+            precondition(fields[5] == "失败阶段  \(stage)" && fields[6] == "恢复结果  \(outcome)")
+            precondition(!report.contains("随手计数") && !report.contains("notchplugin") && !report.contains("/"))
+        }
         let layout = PageLayout(defaults: defaults)
         layout.setPageCount(3)
         let first = ModuleRegistry(defaults: defaults)
@@ -116,6 +128,7 @@ enum PluginChecks {
         precondition(!library.confirm(cancelled))
         precondition(requests.isEmpty && verified.isEmpty)
         let accepted = library.pluginReview!
+        precondition(accepted.diagnosticText == nil)
         try sample("2.0.0").write(to: path)
         precondition(!accepted.trusted)
         accepted.trusted = true
@@ -133,16 +146,20 @@ enum PluginChecks {
         }
         try await inspect(library, original)
         precondition(library.pluginReview?.installed == true)
+        expectReport(library, "1.0.0")
+        precondition(library.pluginReview?.diagnosticText == library.plugins.details(id)?.diagnosticText)
         library.pluginReview = nil
         for version in ["8.0.0", "9.0.0"] {
             try await inspect(library, try sample(version))
             library.pluginReview!.trusted = true
             precondition(!library.confirm(library.pluginReview!))
             precondition(first.isEnabled(installed) && installed.visible && library.error != nil)
+            expectReport(library, "1.0.0", version == "8.0.0" ? "加载模块" : "校验模块", "已保留原版")
         }
         try await inspect(library, try sample("1.1.0"))
         library.pluginReview!.trusted = true
         precondition(library.confirm(library.pluginReview!))
+        expectReport(library, "1.1.0")
         let updated = first.modules.last as! ExamplePlugin
         precondition(updated !== installed && updated.visible && updated.active && updated.host != nil)
         precondition(!oldHost.reveal(for: .seconds(1)) && !installed.active && !installed.visible)
@@ -159,6 +176,7 @@ enum PluginChecks {
         reloaded.pluginReview!.trusted = true
         precondition(reloaded.confirm(reloaded.pluginReview!))
         precondition(requests.count == count && !fresh.isEnabled(fresh.modules[0]))
+        expectReport(reloaded, "1.1.0", version: "1.2.0")
         reloaded.enablePlugin(fresh.modules[0])
         precondition(requests.last == "1.2.0" && fresh.isEnabled(fresh.modules[0]))
         // 停用时更新只验证文件。首次真正加载失败，应在原位置恢复先前能用的版本。
@@ -170,6 +188,7 @@ enum PluginChecks {
         reloaded.enablePlugin(fresh.modules[0])
         precondition(requests.suffix(2) == ["9.0.0","1.2.0"] && reloaded.error?.contains("已恢复") == true)
         precondition(reloaded.plugins.installed(id)?.info.version == "1.2.0")
+        expectReport(reloaded, "1.2.0", "校验模块", "已恢复原版")
         precondition(fresh.isEnabled(fresh.modules[0]) && layout.pageIndex(forModuleID: id) == 2)
         fresh.shutdown()
 
@@ -177,6 +196,7 @@ enum PluginChecks {
         let recovery = ModuleRegistry(defaults: defaults)
         let safe = make(recovery, safe: true)
         safe.restore()
+        expectReport(safe, "1.2.0", "校验模块", "已恢复原版")
         precondition(recovery.enabledModules.isEmpty && requests.count == beforeSafeMode)
         safe.enablePlugin(recovery.modules[0])
         precondition(requests.count == beforeSafeMode)
@@ -194,8 +214,10 @@ enum PluginChecks {
         let suspended = ModuleRegistry(defaults: defaults)
         let rescue = make(suspended)
         rescue.restore()
+        expectReport(rescue, "1.2.0", "启动中断", "已暂停加载")
         precondition(suspended.enabledModules.isEmpty && requests.count == beforeSafeMode + 1)
         rescue.enablePlugin(suspended.modules[0])
+        expectReport(rescue, "1.2.0")
         precondition(suspended.enabledModules.count == 1 && requests.count == beforeSafeMode + 2)
         precondition(!FileManager.default.fileExists(atPath: marker.path))
         suspended.shutdown()
@@ -203,26 +225,64 @@ enum PluginChecks {
         let damaged = ModuleRegistry(defaults: defaults)
         let repair = make(damaged)
         repair.restore()
+        expectReport(repair, "1.2.0", "校验模块", "请重新导入")
         precondition(requests.count == beforeSafeMode + 2 && damaged.enabledModules.isEmpty)
         try await inspect(repair, try sample("1.2.0"))
         repair.pluginReview!.trusted = true
         precondition(repair.confirm(repair.pluginReview!))
         precondition(damaged.enabledModules.count == 1)
+        expectReport(repair, "1.2.0")
         repair.removePlugin(damaged.modules[0], from: layout)
+        precondition(repair.plugins.details(id) == nil)
         precondition(damaged.modules.isEmpty && layout.pageIndex(forModuleID: id) == 0)
         precondition(FileManager.default.fileExists(atPath: path.path))
         let empty = ModuleRegistry(defaults: defaults)
         make(empty).restore()
         precondition(empty.modules.isEmpty)
+        let retry = make(empty)
+        try await inspect(retry, try sample("8.0.0"))
+        retry.pluginReview!.trusted = true
+        precondition(!retry.confirm(retry.pluginReview!) && retry.plugins.details(id) == nil)
+        precondition(empty.modules.isEmpty)
+        try await inspect(retry, original)
+        retry.pluginReview!.trusted = true
+        precondition(retry.confirm(retry.pluginReview!))
+        empty.shutdown()
+        // Optional diagnosis written by a newer or damaged build must not affect consent.
+        let key = "modules.nativePlugins.v1"
+        let receipt = defaults.dictionary(forKey: key)![id] as! Data
+        var json = try JSONSerialization.jsonObject(with: receipt) as! [String: Any]
+        json["problem"] = ["stage": "/private/path", "recovery": "unexpected text"]
+        json["lastGood"] = "not-a-version"
+        defaults.set([id: try JSONSerialization.data(withJSONObject: json)], forKey: key)
+        let clean = ModuleRegistry(defaults: defaults)
+        let skip = make(clean, safe: true)
+        skip.restore()
+        expectReport(skip, "暂无记录", version: "1.0.0")
+        clean.shutdown()
+        let resumed = ModuleRegistry(defaults: defaults)
+        let valid = make(resumed)
+        valid.restore()
+        expectReport(valid, "1.0.0")
+        resumed.setEnabled(false, for: resumed.modules[0])
+        try await inspect(valid, try sample("9.0.0"))
+        valid.pluginReview!.trusted = true
+        precondition(valid.confirm(valid.pluginReview!))
+        try FileManager.default.removeItem(at: folder.appending(path: PluginPackage.digest(original) + ".notchplugin"))
+        valid.enablePlugin(resumed.modules[0])
+        precondition(resumed.enabledModules.isEmpty)
+        expectReport(valid, "1.0.0", "读取文件", "请重新导入", version: "9.0.0")
+        valid.removePlugin(resumed.modules[0], from: layout)
         let link = root.appending(path: "redirect")
         let target = root.appending(path: "staging")
         try FileManager.default.createDirectory(at: target, withIntermediateDirectories: false)
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: target)
-        let redirected = ModuleLibrary(registry: empty, defaults: defaults, pluginDirectory: link.appending(path: "Plugins"), backend: backend)
+        let targetRegistry = ModuleRegistry(defaults: defaults)
+        let redirected = ModuleLibrary(registry: targetRegistry, defaults: defaults, pluginDirectory: link.appending(path: "Plugins"), backend: backend)
         try await inspect(redirected, original)
         redirected.pluginReview!.trusted = true
-        precondition(!redirected.confirm(redirected.pluginReview!) && empty.modules.isEmpty)
+        precondition(!redirected.confirm(redirected.pluginReview!) && targetRegistry.modules.isEmpty)
         precondition(!FileManager.default.fileExists(atPath: target.appending(path: "Plugins").path))
-        print("原生模块通过 · 文件校验、预览不执行、同意快照、停用更新回滚、加载中断、安全模式、重启、篡改与移除")
+        print("原生模块通过 · 文件校验、预览不执行、同意快照、停用更新回滚、加载中断、安全模式、重启、异常诊断、备用副本丢失、篡改与移除")
     }
 }

@@ -64,11 +64,16 @@ internal static class NativePluginChecks
                 if (File.Exists(personal))
                     check(Refused(() => host.Preview(model, personal)), "cannot replace a compiled personal module");
                 var request = host.Preview(model, source);
+                check(request.Diagnostic == default && request.DiagnosticText == null,
+                    "an uninstalled package has no diagnostic or approval history");
                 check(loads == 0 && request.PackageHash == firstInfo.PackageHash && !host.IsPlugin(Id) &&
                     model.Find(Id) == null && !Directory.Exists(Path.Combine(root.FullName, "Plugins")),
                     "packing and review never load the DLL, write settings or create a plugin directory");
                 File.Copy(next, source, true);
                 host.Install(model, request, page: 2);
+                check(host.InstalledPlugin(Id)?.Diagnostic == new PluginDiagnostic("1.0.0") &&
+                    disk.Load().Plugins[Id].Diagnostic == new PluginDiagnostic("1.0.0"),
+                    "record the first working version only after confirmation");
                 check(model.Info(Id).Icon == "\uE916" && disk.Load().Plugins[Id].Descriptor.Icon == "\uE916",
                     "the approved module's declared glyph survives installation");
                 check(loads == 1 && host.HasSettings(Id) && model.Find(Id) is { Page: 2, Active: true } &&
@@ -87,6 +92,16 @@ internal static class NativePluginChecks
                         model.Settings.ExtensionData[Id]["count"] == "1" && disk.Load().Plugins[Id].Info == firstInfo &&
                         host.InstalledPlugin(Id)?.Version == "1.0.0" && !File.Exists(Installed(nextInfo)),
                         $"failed {failure} keeps previous version and rolls back staged writes");
+                    var diagnostic = host.InstalledPlugin(Id)!;
+                    var stage = failure == "activation" ? PluginStage.Load : PluginStage.View;
+                    check(diagnostic.Diagnostic == new PluginDiagnostic("1.0.0", stage, PluginRecovery.Kept),
+                        $"identify failed {failure} on the retained approval");
+                    string line = failure == "activation" ? "加载模块" : "创建界面";
+                    check(diagnostic.DiagnosticText == string.Join(Environment.NewLine,
+                        "平台  Windows x64", $"NotchBase  {typeof(ExtensionCatalog).Assembly.GetName().Version!.ToString(3)}",
+                        "模块标识  org.example.probe", "模块版本  1.0.0", "最近一次正常加载  1.0.0",
+                        "失败阶段  " + line, "恢复结果  已保留原版"),
+                        "copy only the seven permitted fields without file, author, title, error or content");
                 }
                 Environment.SetEnvironmentVariable(Mode, null);
                 var pending = host.Preview(model, next);
@@ -100,6 +115,8 @@ internal static class NativePluginChecks
                 }
                 check(busy && disk.Load().Plugins[Id].Info == firstInfo &&
                     host.InstalledPlugin(Id)?.Version == "1.0.0", "busy profile blocks publication");
+                check(host.InstalledPlugin(Id)?.Diagnostic.Stage == PluginStage.Save,
+                    "a failed save has a distinct diagnosis even if the file stays locked");
                 Click(button);
                 check(disk.Load().ExtensionData[Id]["count"] == "2" && model.Find(Id)?.Page == 2 &&
                     !File.Exists(Installed(nextInfo)), "prior instance still handles input after failed update");
@@ -114,6 +131,8 @@ internal static class NativePluginChecks
                     disk.ReadPlugin(firstInfo).Info == firstInfo && model.Find(Id) is { Page: 2, Enabled: false },
                     "repairing a disabled module keeps it disabled and avoids a self-referencing fallback");
                 host.Install(model, host.Preview(model, next), page: 0);
+                check(host.InstalledPlugin(Id)?.Diagnostic.LastGood == "1.0.0",
+                    "a disabled update cannot mark itself as a successful load");
                 check(loads == checkpoint && model.Find(Id) is { Enabled: false, Page: 2 } &&
                     File.Exists(Installed(firstInfo)), "disabled update preserves switch and rollback package without loading code");
             }
@@ -123,19 +142,31 @@ internal static class NativePluginChecks
                 host.Configure(Id, null);
                 check(loads == checkpoint && host.CreateView(Id) is TextBlock, "inactive relaunch and configuration skip the DLL");
                 Environment.SetEnvironmentVariable(Mode, "activation");
+                File.Delete(Installed(firstInfo));
+                check(Refused(() => host.Change(model, Id, true)) && disk.Load().Plugins[Id].Info == nextInfo &&
+                    model.Find(Id) is { Page: 2, Enabled: false } &&
+                    host.InstalledPlugin(Id)?.Diagnostic.Recovery == PluginRecovery.Reimport,
+                    "a missing fallback cannot be promoted or reported as restored");
+                File.Copy(source, Installed(firstInfo));
                 check(Refused(() => host.Change(model, Id, true)) && disk.Load().Plugins[Id].Info == firstInfo &&
                     !File.Exists(Installed(nextInfo)) && model.Find(Id) is { Page: 2, Enabled: false },
                     "first enable failure restores the prior version and its saved placement");
+                check(disk.Load().Plugins[Id].Diagnostic == new PluginDiagnostic("1.0.0", PluginStage.Load, PluginRecovery.Restored),
+                    "the restored receipt records the failed activation");
                 Environment.SetEnvironmentVariable(Mode, null);
             }
             using (var host = Open(out var model))
             {
                 host.Change(model, Id, true);
+                check(host.InstalledPlugin(Id)?.Problem == "加载模块失败，已恢复原版",
+                    "launching the working fallback still explains the failed upgrade");
                 check(host.InstalledPlugin(Id)?.Version == "1.0.0" && host.CreateView(Id) is Button { Content: "2" },
                     "restored version remains usable across restart");
                 var old = (Button)host.CreateView(Id);
                 var update = host.Preview(model, next);
                 host.Install(model, update);
+                check(host.InstalledPlugin(Id)?.Diagnostic == new PluginDiagnostic("1.1.0"),
+                    "a healthy update replaces the previous failure");
                 Click(old);
                 check(host.CreateView(Id) is Button { Content: "2" } && model.Find(Id) is { Page: 2, Active: true } &&
                     !File.Exists(Installed(firstInfo)) && Refused(() => host.Preview(model, source)),
@@ -162,9 +193,16 @@ internal static class NativePluginChecks
             {
                 check(loads == checkpoint && !host.HasSettings(Id) && host.CreateView(Id) is TextBlock &&
                     notices.Any(m => m.Contains("启动失败")), "changed local bytes never reach the CLR");
+                check(host.InstalledPlugin(Id)?.Diagnostic == new PluginDiagnostic("1.1.0", PluginStage.Verify, PluginRecovery.Reimport),
+                    "damaged local copies are identified without exposing a path");
+                using (var rescue = Open(out _, safe: true))
+                    check(rescue.InstalledPlugin(Id)?.Problem == "校验模块失败，请重新导入" && loads == checkpoint,
+                        "safe mode reads the last diagnosis without loading a module");
                 var repair = host.Preview(model, next);
                 check(!repair.Installed && loads == checkpoint, "repair requires another explicit approval");
                 host.Install(model, repair);
+                check(host.InstalledPlugin(Id)?.Diagnostic == new PluginDiagnostic("1.1.0"),
+                    "successful same-version repair clears the error");
                 check(loads == ++checkpoint && host.CreateView(Id) is Button { Content: "2" },
                     "repair restores trusted module data");
             }
@@ -190,7 +228,13 @@ internal static class NativePluginChecks
             }
             File.Copy(next, Installed(nextInfo));
             using (var host = Open(out var model))
+            {
                 check(!host.IsPlugin(Id) && model.Find(Id) == null && loads == checkpoint, "a loose package cannot authorize itself");
+                Environment.SetEnvironmentVariable(Mode, "view");
+                check(Refused(() => host.Install(model, host.Preview(model, source))) && !host.IsPlugin(Id) &&
+                    model.Find(Id) == null && !disk.Load().Plugins.ContainsKey(Id) && !disk.Load().ExtensionData.ContainsKey(Id),
+                    "a broken first view leaves no approval, history, staged input or module placement");
+            }
         }
         finally
         {

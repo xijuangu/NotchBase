@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -28,7 +30,7 @@ internal sealed class PluginReviewWindow : Window
     internal bool Trusted => trust.IsChecked == true;
     internal int Page { get; private set; }
 
-    internal PluginReviewWindow(PluginReview review, int pages = 1, int currentPage = 0)
+    internal PluginReviewWindow(PluginReview review, int pages = 1, int currentPage = 0, Action<string>? copy = null)
     {
         Page = Math.Clamp(currentPage, 0, pages - 1);
         bool update = review.PreviousVersion != null && !review.Installed;
@@ -93,7 +95,8 @@ internal sealed class PluginReviewWindow : Window
 
         var body = new StackPanel { Margin = new Thickness(22, 21, 22, 4) };
         var heading = new DockPanel();
-        var badge = Badge(new(review.Id, review.Title, review.Summary, "\uE74C"));
+        var icon = review.Snapshot?.Icon ?? review.Previous?.Descriptor.Icon ?? "\uE74C";
+        var badge = Badge(new(review.Id, review.Title, review.Summary, icon));
         badge.Width = badge.Height = 44;
         heading.Children.Add(badge);
         var identity = new StackPanel();
@@ -113,6 +116,29 @@ internal sealed class PluginReviewWindow : Window
             body.Children.Add(summary);
         }
         body.Children.Add(Group([Detail("作者署名", review.Author), Detail("来源文件", review.FileName)]));
+        if (review.DiagnosticText is { } report)
+        {
+            var feedback = Label("", 12, "Deep");
+            var button = ButtonFor("复制诊断", () =>
+            {
+                try
+                {
+                    if (copy == null) Clipboard.SetText(report);
+                    else copy(report);
+                    feedback.Text = "已复制";
+                }
+                catch (Exception error) when (error is ExternalException or InvalidOperationException)
+                {
+                    feedback.Text = "剪贴板正忙，请重试";
+                }
+            });
+            button.Margin = Gap;
+            AutomationProperties.SetAutomationId(button, "CopyDiagnostic");
+            body.Children.Add(Pair(Heading("模块诊断"), Inline(feedback, button)));
+            var rows = new List<FrameworkElement> { Detail("最近一次正常加载", review.LastGood) };
+            if (review.Problem is { } issue) rows.Add(Detail("最近问题", issue));
+            body.Children.Add(Group(rows));
+        }
         if (review.PreviousVersion == null && !review.Installed && pages > 1)
             body.Children.Add(ImportDestination.Picker(pages, Page, page => Page = page));
         if (update)
@@ -140,7 +166,7 @@ internal sealed class PluginReviewWindow : Window
     {
         var row = new DockPanel();
         var label = Label(name, 13, "Muted");
-        label.Width = 106;
+        label.Width = 120;
         row.Children.Add(label);
         row.Children.Add(Label(text));
         return row;

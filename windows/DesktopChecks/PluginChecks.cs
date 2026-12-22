@@ -36,6 +36,7 @@ internal static class PluginChecks
                 var cancel = Control<Button>(window, "DismissPlugin")!;
                 Require(cancel.IsCancel && cancel.IsDefault && !window.Trusted, "native package defaults to cancel");
                 Require(!Control<Button>(window, "ConfirmPlugin")!.IsEnabled, "consent gates installation");
+                Require(Control<Button>(window, "CopyDiagnostic") == null, "no installed report during consent");
                 Snapshot((FrameworkElement)window.Content, "plugin-preview.png");
                 Control<Expander>(window, "PluginHashes")!.IsExpanded = true;
                 window.UpdateLayout();
@@ -99,9 +100,34 @@ internal static class PluginChecks
             Require(reopened.Panel.Session.Page == 1 && reopened.HasCustomSettings(Counter), "approved plugin restored");
             Increment(reopened, "2");
         }
+        var approved = disk.Load().Plugins[Counter].Info;
+        File.Delete(Path.Combine(folder, "Plugins", approved.PackageHash + ".notchplugin"));
+        using (var missing = new DesktopHost(new StateStore(folder), testing: true))
+        {
+            missing.Start(false);
+            Require(missing.Workspace.Active(Workspace.Monitor) && missing.Workspace.Find(Counter)?.Page == 1 &&
+                missing.Options.ExtensionData[Counter]["count"] == "2", "missing copy leaves other modules, data and page intact");
+            Review(() => missing.InspectPlugin(Counter), window =>
+            {
+                Require(SettingsChecks.Find<TextBlock>(window).Any(t => t.Text == "读取文件失败，请重新导入"),
+                    "installed details identify a missing copy");
+                Snapshot((FrameworkElement)window.Content, "plugin-diagnostic.png");
+                Click(Control<Button>(window, "DismissPlugin")!);
+            });
+        }
         using (var safe = new DesktopHost(new StateStore(folder), testing: true, safeMode: true))
         {
             safe.Start(false);
+            var report = safe.Extensions.InstalledPlugin(Counter)!;
+            string? copied = null;
+            Review(() => new PluginReviewWindow(report, copy: value => copied = value).ShowDialog(), window =>
+            {
+                Click(Control<Button>(window, "CopyDiagnostic")!);
+                Require(copied == report.DiagnosticText && copied != null && copied.Contains("读取文件") &&
+                    copied.Contains("1.1.0") && !copied.Contains("随手计数") && !copied.Contains(".notchplugin"),
+                    "the safe-mode button copies the redacted report without touching the user's clipboard");
+                Click(Control<Button>(window, "DismissPlugin")!);
+            });
             safe.Panel.Open(1);
             Pump();
             Require(safe.IsPlugin(Counter) && !safe.HasCustomSettings(Counter) &&
@@ -129,6 +155,10 @@ internal static class PluginChecks
 
     private static void ReadOnly(PluginReviewWindow window)
     {
+        Require(Control<Button>(window, "CopyDiagnostic") != null &&
+            SettingsChecks.Find<TextBlock>(window).Any(t => t.Text == "最近一次正常加载") &&
+            !SettingsChecks.Find<TextBlock>(window).Any(t => t.Text == "最近问题"),
+            "healthy installed details offer a diagnostic with no error row");
         Require(Control<CheckBox>(window, "TrustPlugin") == null && Control<Button>(window, "ConfirmPlugin") == null,
             "installed package is informational");
         Click(Control<Button>(window, "DismissPlugin")!);

@@ -80,9 +80,19 @@ enum PluginReviewChecks {
         precondition(creations == 1 && registry.enabledIDs.isEmpty && layout.pageIndex(forModuleID: id) == 1)
         library.enablePlugin(registry.modules[0])
         precondition(creations == 2 && registry.enabledIDs.contains(id))
+        library.showPlugin(id)
+        try await wait { window.attachedSheet != nil }
+        try await Task.sleep(for: .milliseconds(320))
+        guard let details = window.attachedSheet, let report = library.pluginReview?.diagnosticText,
+              report.contains("最近一次正常加载  1.1.0") else {
+            throw PluginIssue("缺少已安装版本的诊断")
+        }
+        try capture(details, name: "plugin-diagnostic")
+        library.pluginReview = nil
+        try await wait { window.attachedSheet == nil }
         library.removePlugin(registry.modules[0], from: layout)
         precondition(registry.modules.isEmpty)
-        print("安装窗口通过 · 信任默认关闭、确认后安装、跟随当前页面、停用更新重新确认、按需启用")
+        print("安装窗口通过 · 信任默认关闭、确认后安装、跟随当前页面、停用更新重新确认、按需启用、已安装模块诊断")
     }
 
     private static func wait(for condition: () -> Bool) async throws {

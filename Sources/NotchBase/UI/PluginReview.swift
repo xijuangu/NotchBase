@@ -27,6 +27,7 @@ struct PluginReview: View {
     let confirm: () -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var showDetails = false
+    @State private var copied = false
 
     private var info: PluginPackage.Info { review.receipt.info }
     private func digest(_ label: String, _ value: String) -> some View {
@@ -89,7 +90,35 @@ struct PluginReview: View {
             }
             .padding(14)
             .background(.quaternary.opacity(0.55), in: RoundedRectangle(cornerRadius: 12))
-            if !review.installed {
+            if let report = review.diagnosticText {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Text("模块诊断").font(.headline)
+                        Spacer()
+                        Button {
+                            let pasteboard = NSPasteboard.general
+                            pasteboard.clearContents()
+                            copied = pasteboard.setString(report, forType: .string)
+                        } label: {
+                            Label(copied ? "已复制" : "复制诊断", systemImage: copied ? "checkmark" : "doc.on.doc")
+                        }
+                        .accessibilityIdentifier("CopyModuleDiagnostic")
+                        .help(report)
+                    }
+                    HStack {
+                        Text("最近一次正常加载").foregroundStyle(.secondary)
+                        Spacer()
+                        Text(review.lastGood).monospacedDigit()
+                    }
+                    if let issue = review.issue {
+                        HStack(alignment: .firstTextBaseline) {
+                            Text("最近问题").foregroundStyle(.secondary)
+                            Spacer(minLength: 12)
+                            Text(issue).multilineTextAlignment(.trailing)
+                        }
+                    }
+                }
+            } else {
                 VStack(alignment: .leading, spacing: 10) {
                     Label {
                         Text("模块会在 NotchBase 内运行，拥有相同权限，可访问文件和网络。署名由分享者填写，请核对来源。")

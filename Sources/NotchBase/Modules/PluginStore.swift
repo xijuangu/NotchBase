@@ -21,10 +21,70 @@ final class PluginStore {
         }
     }
 
+    /// Only stable codes and a confirmed version survive a restart. Private error text
+    /// and the source file name never enter the report.
+    fileprivate enum Stage: String, Codable {
+        case read, verify, load, save, interrupted
+
+        var title: String {
+            switch self {
+            case .read: "读取文件"
+            case .verify: "校验模块"
+            case .load: "加载模块"
+            case .save: "保存更新"
+            case .interrupted: "启动中断"
+            }
+        }
+
+        var recovery: Recovery {
+            switch self {
+            case .read, .verify: .reimport
+            case .load, .save, .interrupted: .paused
+            }
+        }
+    }
+
+    fileprivate enum Recovery: String, Codable {
+        case kept, restored, paused, reimport
+
+        var title: String {
+            switch self {
+            case .kept: "已保留原版"
+            case .restored: "已恢复原版"
+            case .paused: "已暂停加载"
+            case .reimport: "请重新导入"
+            }
+        }
+    }
+
+    fileprivate struct Problem: Codable, Equatable {
+        let stage: Stage
+        let recovery: Recovery
+    }
+
     private struct Installation: Codable, Equatable {
         let current: Receipt
         // 停用时只检查签名，保留上一次可用的副本，首次成功启动后释放。
         let fallback: Receipt?
+        let lastGood: String?
+        var problem: Problem?
+
+        init(current: Receipt, fallback: Receipt? = nil, lastGood: String?, problem: Problem? = nil) {
+            self.current = current
+            self.fallback = fallback
+            self.lastGood = lastGood
+            self.problem = problem
+        }
+
+        init(from decoder: Decoder) throws {
+            let data = try decoder.container(keyedBy: CodingKeys.self)
+            current = try data.decode(Receipt.self, forKey: .current)
+            fallback = try data.decodeIfPresent(Receipt.self, forKey: .fallback)
+            // A missing or damaged optional diagnostic leaves the installation intact.
+            let version = try? data.decode(String.self, forKey: .lastGood)
+            lastGood = version == current.info.version || version == fallback?.info.version ? version : nil
+            problem = try? data.decode(Problem.self, forKey: .problem)
+        }
     }
 
     /// 每次预览独立持有决定。新文件和新版本都会从未信任状态开始。
@@ -33,11 +93,36 @@ final class PluginStore {
         let id = UUID()
         let receipt: Receipt
         let prior: Receipt?
+        let lastGood: String
+        fileprivate let problem: Problem?
+
+        var issue: String? {
+            guard let problem else { return nil }
+            let suffix = problem.stage == .interrupted ? "" : "失败"
+            return "\(problem.stage.title)\(suffix)，\(problem.recovery.title)"
+        }
+
+        var diagnosticText: String? {
+            guard installed else { return nil }
+            let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+            let host = version?.range(of: #"^[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}\z"#, options: .regularExpression) == nil
+                ? nil : version
+            return [
+                "平台  macOS arm64", "NotchBase  \(host ?? "暂无记录")",
+                "模块标识  \(receipt.info.id)", "模块版本  \(receipt.info.version)",
+                "最近一次正常加载  \(lastGood)", "失败阶段  \(problem?.stage.title ?? "暂无记录")",
+                "恢复结果  \(problem?.recovery.title ?? "暂无记录")"
+            ].joined(separator: "\n")
+        }
+
         fileprivate let package: PluginPackage?
         @Published var trusted = false
         @Published var placement = 0
 
-        fileprivate init(receipt: Receipt, prior: Receipt?, package: PluginPackage?) {
+        fileprivate init(receipt: Receipt, prior: Receipt?, package: PluginPackage?,
+                         lastGood: String? = nil, problem: Problem? = nil) {
+            self.lastGood = lastGood ?? "暂无记录"
+            self.problem = problem
             self.receipt = receipt
             self.prior = prior
             self.package = package
@@ -74,8 +159,9 @@ final class PluginStore {
     func installed(_ id: String) -> Receipt? { records[id]?.current }
 
     func details(_ id: String) -> Review? {
-        guard let receipt = installed(id) else { return nil }
-        return Review(receipt: receipt, prior: receipt, package: nil)
+        guard let record = records[id] else { return nil }
+        return Review(receipt: record.current, prior: record.current, package: nil,
+                      lastGood: record.lastGood, problem: record.problem)
     }
 
     func inspect(_ package: PluginPackage, filename: String) throws -> Review {
@@ -90,8 +176,9 @@ final class PluginStore {
             }
             guard prior.info.author == info.author else { throw PluginIssue("此模块的署名与已安装的版本不同，请核对来源。") }
             if prior.fileHash == package.fileHash {
-                if (existing as? DeferredPlugin)?.problem == nil, (try? snapshot(prior)) != nil {
-                    return Review(receipt: prior, prior: prior, package: nil)
+                if (existing as? DeferredPlugin)?.problem == nil, (try? snapshot(prior)) != nil,
+                   let review = details(info.id) {
+                    return review
                 }
             } else if !prior.info.parts.lexicographicallyPrecedes(info.parts) {
                 throw PluginIssue("已安装 \(prior.info.version) 版，请向作者获取更高版本。")
@@ -111,13 +198,17 @@ final class PluginStore {
                 registry.registerPlugin(DeferredPlugin(receipt))
                 continue
             }
+            var stage = Stage.interrupted
             do {
                 guard !FileManager.default.fileExists(atPath: marker(receipt).path) else {
                     throw PluginIssue("上次加载中断。请核对来源，再手动启用或移除此模块。")
                 }
-                try activate(receipt, replacing: nil)
-                if record.fallback != nil { save(Installation(current: receipt, fallback: nil), id: id) }
+                try activate(receipt, replacing: nil, stage: &stage)
+                let issue = record.problem
+                let keep = record.lastGood == receipt.info.version && (issue?.recovery == .kept || issue?.recovery == .restored)
+                loaded(receipt, problem: keep ? issue : nil)
             } catch {
+                failed(id, stage, stage.recovery)
                 registry.registerPlugin(DeferredPlugin(receipt, problem: "加载已暂停。请检查模块，或重新导入安装文件。"))
             }
         }
@@ -132,23 +223,35 @@ final class PluginStore {
               existing.map({ registry.isPlugin($0) }) ?? (registry.availableForPlugin(id) && request.prior == nil) else {
             throw PluginIssue("模块列表已变化，请重新确认安装。")
         }
-        try ensureFolder()
+        var stage = Stage.save
         let path = archive(receipt)
         let enabled = existing == nil || registry.shouldLoadPlugin(id)
         let fallback = enabled ? nil : (records[id]?.fallback ?? records[id]?.current)
         do {
-            if !enabled { try withBinary(package) { try backend.verify($0) } }
+            try ensureFolder()
+            if !enabled {
+                stage = .verify
+                try withBinary(package) { try backend.verify($0) }
+            }
+            stage = .save
             try package.data.write(to: path, options: .atomic)
             if enabled {
-                try activate(receipt, replacing: existing, package: package)
+                try activate(receipt, replacing: existing, package: package, stage: &stage)
             } else if let existing {
                 guard registry.detach(existing, replacingWith: DeferredPlugin(receipt)) else { throw changed }
             }
         } catch {
             removeIfUnused(receipt)
+            let intact = installed(id).flatMap { try? snapshot($0) } != nil
+            failed(id, stage, intact ? .kept : .reimport)
             throw error
         }
-        save(Installation(current: receipt, fallback: fallback == receipt ? nil : fallback), id: id)
+        if enabled {
+            loaded(receipt)
+        } else {
+            save(Installation(current: receipt, fallback: fallback == receipt ? nil : fallback,
+                              lastGood: records[id]?.lastGood), id: id)
+        }
         registry.saveOrder()
     }
 
@@ -159,13 +262,23 @@ final class PluginStore {
             registry.setEnabled(true, for: module)
             return
         }
+        var stage = Stage.read
         do {
-            try activate(record.current, replacing: module)
-            if record.fallback != nil { save(Installation(current: record.current, fallback: nil), id: module.id) }
+            try activate(record.current, replacing: module, stage: &stage)
+            loaded(record.current)
         } catch {
-            guard let previous = record.fallback else { throw error }
-            try activate(previous, replacing: module)
-            save(Installation(current: previous, fallback: nil), id: module.id)
+            guard let previous = record.fallback else {
+                failed(module.id, stage, stage.recovery)
+                throw error
+            }
+            let problem = Problem(stage: stage, recovery: .restored)
+            do {
+                try activate(previous, replacing: module, stage: &stage)
+                loaded(previous, problem: problem)
+            } catch {
+                failed(module.id, stage, stage.recovery)
+                throw error
+            }
             throw PluginIssue("新版加载失败，已恢复到 \(previous.info.version) 版。")
         }
     }
@@ -178,16 +291,44 @@ final class PluginStore {
 
     private var changed: PluginIssue { PluginIssue("模块已变化，请重新打开设置。") }
 
-    private func activate(_ receipt: Receipt, replacing old: (any NotchModule)?, package: PluginPackage? = nil) throws {
-        let current = try package ?? snapshot(receipt)
+    private func loaded(_ receipt: Receipt, problem: Problem? = nil) {
+        save(Installation(current: receipt, lastGood: receipt.info.version, problem: problem), id: receipt.info.id)
+    }
+
+    private func failed(_ id: String, _ stage: Stage, _ recovery: Recovery) {
+        guard var record = records[id] else { return }
+        record.problem = Problem(stage: stage, recovery: recovery)
+        save(record, id: id)
+    }
+
+    private func activate(_ receipt: Receipt, replacing old: (any NotchModule)?,
+                          package: PluginPackage? = nil, stage: inout Stage) throws {
+        stage = .read
+        let current: PluginPackage
+        do {
+            current = try package ?? snapshot(receipt)
+        } catch {
+            if error is PluginIssue { stage = .verify }
+            throw error
+        }
+        stage = .save
         let sentinel = marker(receipt)
         // 只在加载与首次激活期间保留标记。如果原生代码使宿主退出，下次启动会跳过它。
         try Data().write(to: sentinel, options: .atomic)
         defer { try? FileManager.default.removeItem(at: sentinel) }
-        let instance = try withBinary(current) { try backend.load($0) }
+        stage = .load
+        let instance: any NotchModule
+        do {
+            instance = try withBinary(current) { try backend.load($0) }
+        } catch {
+            if NativePluginLoader.failedVerification(error) { stage = .verify }
+            throw error
+        }
+        stage = .verify
         guard instance.id == receipt.info.id, instance.title == receipt.info.title else {
             throw PluginIssue("模块实际名称或标识与预览不同，请向作者核实。")
         }
+        stage = .save
         if let old {
             guard registry.detach(old, replacingWith: instance) else { throw changed }
         } else {
@@ -233,6 +374,7 @@ final class PluginStore {
 
     private func save(_ next: Installation?, id: String) {
         let old = records[id]
+        guard old != next else { return }
         records[id] = next
         defaults.set(records.compactMapValues { try? JSONEncoder().encode($0) }, forKey: Self.key)
         if let old {

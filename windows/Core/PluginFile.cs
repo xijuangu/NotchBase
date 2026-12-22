@@ -102,8 +102,11 @@ public sealed class PluginFile
     internal static bool Valid(PluginIdentity info) => !string.IsNullOrEmpty(info.Id) &&
         CardFile.ValidId(info.Id) && !info.Id.StartsWith("shared.", StringComparison.Ordinal) &&
         Label(info.Title, 40) && Label(info.Author, 60) && (info.Summary == "" || Label(info.Summary, 160)) &&
-        info.Version is { Length: >= 5 and <= 17 } && info.Version.Split('.') is [var major, var minor, var patch] &&
-        Part(major) && Part(minor) && Part(patch) && IsHash(info.Sha256) && IsHash(info.PackageHash);
+        ValidVersion(info.Version) && IsHash(info.Sha256) && IsHash(info.PackageHash);
+
+    internal static bool ValidVersion(string? version) =>
+        version is { Length: >= 5 and <= 17 } && version.Split('.') is [var major, var minor, var patch] &&
+        Part(major) && Part(minor) && Part(patch);
 
     internal static bool IsHash(string? hash) => hash is { Length: 64 } && hash.All(char.IsAsciiHexDigitLower);
     private static bool Part(string value) => value.Length is >= 1 and <= 5 &&

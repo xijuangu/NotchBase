@@ -109,6 +109,7 @@ internal sealed partial class ExtensionCatalog : IDisposable
                 if (view is { Parent: null } && view is not Window) return view;
             }
             catch (Exception) { /* Surface one inline error for this card. */ }
+            if (entry.Plugin != null) RememberProblem(id, PluginStage.View, PluginRecovery.Retry);
         }
         return new TextBlock
         {

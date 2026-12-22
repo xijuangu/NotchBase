@@ -8,6 +8,9 @@ namespace NotchBase.Core;
 public sealed record PluginReceipt(PluginIdentity Info, string FileName, string Proof, PluginReceipt? Previous = null,
     string? Icon = null)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault), JsonConverter(typeof(DiagnosticValue))]
+    public PluginDiagnostic Diagnostic { get; init; }
+
     [JsonIgnore] public ModuleInfo Descriptor =>
         new(Info.Id, Info.Title, Info.Summary.Length == 0 ? $"{Info.Author}  ·  v{Info.Version}" : Info.Summary,
             PluginFile.DisplayIcon(Icon));
@@ -50,11 +53,11 @@ public sealed partial class Workspace
 
     // Refresh old receipts in memory after successful activation. A read-only
     // profile can continue to launch the module without a mandatory migration.
-    public void RefreshPluginIcon(PluginReceipt loaded)
+    public void RefreshPluginDisplay(PluginReceipt loaded)
     {
         string id = loaded.Info.Id;
         if (Settings.Plugins.GetValueOrDefault(id) is not { } current ||
-            current.Icon == loaded.Icon || (current with { Icon = loaded.Icon }) != loaded) return;
+            current == loaded || (current with { Icon = loaded.Icon, Diagnostic = loaded.Diagnostic }) != loaded) return;
         Settings.Plugins[id] = loaded;
         catalog[id] = loaded.Descriptor;
     }
@@ -120,7 +123,9 @@ public sealed partial class StateStore
 
     public PluginFile ReadPlugin(PluginIdentity installed)
     {
-        var package = PluginFile.Read(PluginPath(installed.PackageHash), installed.PackageHash);
+        var file = PluginPath(installed.PackageHash);
+        if (!File.Exists(file)) throw new FileNotFoundException("找不到模块副本，请重新导入。");
+        var package = PluginFile.Read(file, installed.PackageHash);
         if (package.Info != installed) throw new InvalidDataException("模块信息发生变化，请重新导入。");
         return package;
     }

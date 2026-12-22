@@ -26,6 +26,29 @@ internal sealed class PluginReview(ExtensionCatalog owner, PluginIdentity info, 
     public string FileName { get; } = fileName;
     public string? PreviousVersion => Previous?.Info.Version;
     public bool Installed { get; } = installed;
+    public PluginDiagnostic Diagnostic { get; } = installed ? previous?.Diagnostic ?? default : default;
+    public string LastGood => Diagnostic.LastGood ?? "暂无记录";
+    public string? Problem => Diagnostic.Stage == PluginStage.None ? null :
+        $"{StageName(Diagnostic.Stage)}失败，{Recovery}";
+
+    // An explicit allowlist keeps sender metadata, exception messages and paths out of reports.
+    public string? DiagnosticText => !Installed ? null : string.Join(Environment.NewLine,
+        "平台  Windows x64", $"NotchBase  {typeof(PluginReview).Assembly.GetName().Version!.ToString(3)}",
+        $"模块标识  {Id}", $"模块版本  {Version}", $"最近一次正常加载  {LastGood}",
+        $"失败阶段  {StageName(Diagnostic.Stage)}", $"恢复结果  {Recovery}");
+
+    internal static string StageName(PluginStage stage) => stage switch
+    {
+        PluginStage.Read => "读取文件", PluginStage.Verify => "校验模块", PluginStage.Load => "加载模块",
+        PluginStage.View => "创建界面", PluginStage.Save => "保存更新", _ => "暂无记录"
+    };
+
+    private string Recovery => Diagnostic.Recovery switch
+    {
+        PluginRecovery.Kept => "已保留原版", PluginRecovery.Restored => "已恢复原版",
+        PluginRecovery.Paused => "已暂停加载", PluginRecovery.Reimport => "请重新导入",
+        PluginRecovery.Retry => "请重新启用", _ => "暂无记录"
+    };
     internal PluginFile? Snapshot { get; } = snapshot;
     internal PluginReceipt? Previous { get; } = previous;
     internal ExtensionCatalog Owner { get; } = owner;
@@ -39,7 +62,25 @@ internal sealed partial class ExtensionCatalog
     public bool IsPlugin(string id) => entries.GetValueOrDefault(id)?.Plugin != null;
 
     public PluginReview? InstalledPlugin(string id) => entries.GetValueOrDefault(id)?.Plugin is { } receipt
-        ? new(this, receipt.Info, receipt.FileName, null, null, true) : null;
+        ? new(this, receipt.Info, receipt.FileName, null, receipt, true) : null;
+
+    private sealed class LoadFailure(PluginStage stage, Exception reason)
+        : IOException($"{PluginReview.StageName(stage)}失败，请核对模块版本后重试。", reason)
+    {
+        public PluginStage Stage => stage;
+    }
+
+    private void RememberProblem(string id, PluginStage stage, PluginRecovery recovery)
+    {
+        if (!entries.TryGetValue(id, out var entry) || entry.Plugin is not { } current) return;
+        var next = current with { Diagnostic = new(current.Diagnostic.LastGood, stage, recovery) };
+        if (current == next) return;
+        settings.Plugins[id] = entry.Plugin = next;
+        // If storage is busy, retain the diagnosis in memory until the next ordinary save.
+        if (stage == PluginStage.Save) return;
+        try { commit(); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException) { }
+    }
 
     private void RegisterPlugins()
     {
@@ -108,10 +149,21 @@ internal sealed partial class ExtensionCatalog
             proof = Convert.ToBase64String(bytes);
         }
         catch (CryptographicException e) { throw new InvalidDataException("无法为当前 Windows 账户保存授权。", e); }
-        var receipt = new PluginReceipt(package.Info, review.FileName, proof, fallback, package.Icon);
-        var entry = enabled ? Prepare(package, receipt, checkView: true) :
-            new Entry(null, review.Title) { Plugin = receipt };
-        CommitPlugin(workspace, entry, package, page);
+        var receipt = new PluginReceipt(package.Info, review.FileName, proof, fallback, package.Icon)
+        {
+            Diagnostic = enabled ? new(review.Version) : review.Previous?.Diagnostic ?? default
+        };
+        try
+        {
+            var entry = enabled ? Prepare(package, receipt, checkView: true) :
+                new Entry(null, review.Title) { Plugin = receipt };
+            CommitPlugin(workspace, entry, package, page);
+        }
+        catch (LoadFailure failure)
+        {
+            RememberProblem(review.Id, failure.Stage, PluginRecovery.Kept);
+            throw;
+        }
     }
 
     public void Change(Workspace workspace, string id, bool? enabled)
@@ -165,17 +217,43 @@ internal sealed partial class ExtensionCatalog
         try
         {
             var package = ReadApproved(receipt);
-            prepared = Prepare(package, receipt with { Previous = null, Icon = package.Icon }, checkView: enabling);
+            prepared = Prepare(package, receipt with
+            {
+                Previous = null,
+                Icon = package.Icon,
+                Diagnostic = receipt.Diagnostic.OnLoad(receipt.Info.Version)
+            }, checkView: enabling || receipt.Previous != null);
         }
-        catch (Exception e) when (receipt.Previous is { } previous)
+        catch (Exception e)
         {
-            CommitPlugin(workspace, new Entry(null, previous.Info.Title) { Plugin = previous });
-            throw new InvalidDataException("新版启动失败，已保留上个版本。请重新启用。", e);
+            var stage = e switch
+            {
+                LoadFailure failure => failure.Stage,
+                IOException or UnauthorizedAccessException => PluginStage.Read,
+                _ => PluginStage.Verify
+            };
+            if (receipt.Previous is not { } previous)
+            {
+                var copy = stage is PluginStage.Read or PluginStage.Verify;
+                RememberProblem(receipt.Info.Id, stage, copy ? PluginRecovery.Reimport : PluginRecovery.Paused);
+                if (!copy) throw;
+                throw new InvalidDataException($"{PluginReview.StageName(stage)}失败。请重新导入可信的模块包。", e);
+            }
+            // Verify the last approved copy without running it before replacing the pending update.
+            try { _ = ReadApproved(previous); }
+            catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException)
+            {
+                RememberProblem(receipt.Info.Id, stage, PluginRecovery.Reimport);
+                throw new InvalidDataException("原版副本也无法读取。请重新导入可信的模块包。", error);
+            }
+            var restored = previous with { Diagnostic = new(previous.Diagnostic.LastGood, stage, PluginRecovery.Restored) };
+            CommitPlugin(workspace, new Entry(null, previous.Info.Title) { Plugin = restored });
+            throw new InvalidDataException($"新版{PluginReview.StageName(stage)}失败，已恢复原版。请重新启用。", e);
         }
         if (enabling || prepared.Context!.Modified || receipt.Previous != null) CommitPlugin(workspace, prepared);
         else
         {
-            workspace.RefreshPluginIcon(prepared.Plugin!);
+            workspace.RefreshPluginDisplay(prepared.Plugin!);
             Attach(prepared);
         }
     }
@@ -189,7 +267,12 @@ internal sealed partial class ExtensionCatalog
             cleaned = workspace.SavePlugin(receipt.Info.Id, receipt, package, candidate.Active, Store,
                 page, candidate.Context?.Draft);
         }
-        catch { Stop(candidate); throw; }
+        catch
+        {
+            Stop(candidate);
+            RememberProblem(receipt.Info.Id, PluginStage.Save, PluginRecovery.Kept);
+            throw;
+        }
         Attach(candidate);
         if (!cleaned) NotifyCleanup();
     }
@@ -211,6 +294,7 @@ internal sealed partial class ExtensionCatalog
     private Entry Prepare(PluginFile package, PluginReceipt receipt, bool checkView)
     {
         var entry = new Entry(null, receipt.Info.Title) { Plugin = receipt, Loader = new ModuleLoader() };
+        var stage = PluginStage.Load;
         try
         {
             using var stream = package.OpenPayload();
@@ -225,15 +309,19 @@ internal sealed partial class ExtensionCatalog
             entry.Context.Stage();
             entry.Instance = entry.Construct();
             entry.Instance.Activate(entry.Context);
-            if (checkView && entry.Instance.CreateView(entry.Context) is not ({ Parent: null } and not Window))
-                throw new InvalidDataException();
+            if (checkView)
+            {
+                stage = PluginStage.View;
+                if (entry.Instance.CreateView(entry.Context) is not ({ Parent: null } and not Window))
+                    throw new InvalidDataException();
+            }
             entry.Active = true;
             return entry;
         }
         catch (Exception e)
         {
             Stop(entry);
-            throw new InvalidDataException($"「{receipt.Info.Title}」启动失败，请联系模块作者。", e);
+            throw new LoadFailure(stage, e);
         }
     }
 
