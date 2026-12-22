@@ -180,23 +180,33 @@ internal sealed class PreviewContext(INotchModule module, string title, Dictiona
     public event Action? Resumed;
 
     // Resolve the ID again on selection, but only within the activation that built the menu.
-    private IReadOnlyList<ModuleAction> Actions() => instance is IModuleActionProvider provider
-        ? ModuleAction.AvailableFrom(provider) : [];
-
-    internal void RunAction(string id, bool required = false)
+    private IReadOnlyList<ModuleAction>? Actions(bool required = false)
     {
-        if (!Current || handlingActions) return;
+        if (!Current || handlingActions) return null;
         handlingActions = true;
         try
         {
-            var items = Actions();
-            if (!Current) return;
+            IReadOnlyList<ModuleAction> items = instance is IModuleActionProvider provider
+                ? ModuleAction.AvailableFrom(provider) : [];
+            return Current ? items : null;
+        }
+        catch (Exception) when (!required) { Notify("无法读取快捷操作，请检查 ModuleActions。"); return null; }
+        finally { handlingActions = false; }
+    }
+
+    internal void RunAction(string id, bool required = false)
+    {
+        if (Actions(required) is not { } items) return;
+        handlingActions = true;
+        try
+        {
             var entry = items.FirstOrDefault(a => a.Id == id);
             if (entry != null) entry.Invoke();
             else if (required)
                 throw new InvalidDataException($"找不到操作 {id}。当前可选操作为 {(items.Count == 0 ? "空" : string.Join("、", items.Select(a => a.Id)))}。");
             else Notify("此操作已不可用。");
         }
+        catch (Exception) when (!required) { Notify("快捷操作未能完成，请检查操作回调。"); }
         finally { handlingActions = false; }
     }
 
@@ -205,19 +215,20 @@ internal sealed class PreviewContext(INotchModule module, string title, Dictiona
         Button button = null!;
         button = ModuleUI.ActionButton("快捷操作", () =>
         {
-            if (!Current || handlingActions) return;
-            var items = Actions();
-            if (!Current) return;
+            if (Actions() is not { } items) return;
             if (items.Count == 0) { Notify("当前没有可用的快捷操作。"); return; }
             menu = button.ContextMenu = new ContextMenu();
             foreach (var entry in items)
             {
                 string id = entry.Id;
-                var item = new MenuItem { Header = entry.Title };
+                var item = new MenuItem { Header = entry.Title.Replace("_", "__") };
                 item.Click += (_, _) => RunAction(id);
                 menu.Items.Add(item);
             }
-            menu.Closed += (_, _) => menu = button.ContextMenu = null;
+            menu.Closed += (sender, _) =>
+            {
+                if (ReferenceEquals(sender, menu)) menu = button.ContextMenu = null;
+            };
             menu.IsOpen = true;
         });
         return button;
