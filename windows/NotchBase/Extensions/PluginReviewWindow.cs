@@ -43,7 +43,8 @@ internal sealed class PluginReviewWindow : Window
             Source = new Uri($"/{assembly};component/Settings/SettingsTheme.xaml", UriKind.Relative)
         };
         SetResourceReference(StyleProperty, "Surface");
-        Title = review.InstallFailed ? "安装失败" : review.Installed ? "模块信息" : repair ? "重新安装模块" : update ? "更新模块" : "导入模块";
+        Title = review.InstallFailed ? "安装失败" : review.Installed ? "模块信息" :
+            review.Restoring ? "恢复原版" : repair ? "重新安装模块" : update ? "更新模块" : "导入模块";
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         SizeToContent = SizeToContent.Height;
         Width = Math.Min(492, SystemParameters.WorkArea.Width - 24);
@@ -76,7 +77,7 @@ internal sealed class PluginReviewWindow : Window
             AutomationProperties.SetAutomationId(trust, "TrustPlugin");
             AutomationProperties.SetName(trust, (string)trust.Content);
             footer.Children.Add(trust);
-            var confirm = ButtonFor(repair ? "重新安装" : update ? "确认更新" : "安装并启用",
+            var confirm = ButtonFor(review.Restoring ? "恢复原版" : repair ? "重新安装" : update ? "确认更新" : "安装并启用",
                 () => { if (Trusted) DialogResult = true; }, style: "Primary");
             AutomationProperties.SetAutomationId(confirm, "ConfirmPlugin");
             confirm.Margin = Gap;
@@ -150,7 +151,8 @@ internal sealed class PluginReviewWindow : Window
             body.Children.Add(ImportDestination.Picker(pages, Page, page => Page = page));
         if (update)
         {
-            var note = Label(repair ? "将修复本机副本，保留所在页、顺序和启用状态。" : "更新后保留所在页、顺序和启用状态。", 13, "Deep");
+            var note = Label(review.Restoring ? "恢复后保留原有设置、页码和顺序，模块保持停用。" :
+                repair ? "将修复本机副本，保留所在页、顺序和启用状态。" : "更新后保留所在页、顺序和启用状态。", 13, "Deep");
             note.Margin = new Thickness(0, 0, 0, 12);
             body.Children.Add(note);
         }

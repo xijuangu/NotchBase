@@ -90,6 +90,25 @@ internal static class PluginChecks
                 !app.HasCustomSettings(Counter), "disabled update keeps switch, page and source");
             Review(() => app.InspectPlugin(Counter), ReadOnly);
             Review(() => app.ImportModule(next), ReadOnly);
+            var pending = disk.Load().Plugins[Counter];
+            File.Delete(Path.Combine(folder, "Plugins", pending.Info.PackageHash + ".notchplugin"));
+            File.Delete(Path.Combine(folder, "Plugins", hash + ".notchplugin"));
+            try { app.Extensions.Change(app.Workspace, Counter, true); }
+            catch (InvalidDataException) { }
+            Require(app.Extensions.InstalledPlugin(Counter)?.Diagnostic.Recovery == PluginRecovery.Reimport,
+                "missing update and fallback require the original file");
+            Review(() => app.ImportModule(first), window =>
+            {
+                Require(window.Title == "恢复原版" && Control<ComboBox>(window, "ImportPage") == null &&
+                    SettingsChecks.Find<TextBlock>(window).Any(t => t.Text.Contains("1.1.0 → 1.0.0")),
+                    "restoration shows both versions and retains the page");
+                Snapshot((FrameworkElement)window.Content, "plugin-recovery.png");
+                Approve(window, "恢复原版");
+            });
+            Require(app.Workspace.Find(Counter) is { Active: false, Page: 1 } &&
+                app.Extensions.InstalledPlugin(Counter)?.Version == "1.0.0" &&
+                app.Options.ExtensionData[Counter]["count"] == "1", "restoring the previous file keeps data and switch");
+            Review(() => app.ImportModule(next), window => Approve(window, "确认更新"));
             Require(app.ChangeModule(Counter, true) && app.HasCustomSettings(Counter), "re-enable updated module");
             settings.Close();
         }

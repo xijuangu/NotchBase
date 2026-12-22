@@ -13,7 +13,7 @@ using NotchBase.SDK;
 namespace NotchBase.Desktop;
 
 internal sealed class PluginReview(ExtensionCatalog owner, PluginIdentity info, string fileName, PluginFile? snapshot,
-    PluginReceipt? previous, bool installed)
+    PluginReceipt? previous, bool installed, bool restoring = false)
 {
     public string Id => info.Id;
     public string Title => info.Title;
@@ -26,6 +26,7 @@ internal sealed class PluginReview(ExtensionCatalog owner, PluginIdentity info, 
     public string FileName { get; } = fileName;
     public string? PreviousVersion => Previous?.Info.Version;
     public bool Installed { get; } = installed;
+    public bool Restoring { get; } = restoring;
     public PluginDiagnostic Diagnostic { get; private set; } = installed ? previous?.Diagnostic ?? default : default;
     internal bool InstallFailed => !Installed && Diagnostic.Stage != PluginStage.None;
 
@@ -80,6 +81,8 @@ internal sealed partial class ExtensionCatalog
     private void RememberProblem(string id, PluginStage stage, PluginRecovery recovery)
     {
         if (!entries.TryGetValue(id, out var entry) || entry.Plugin is not { } current) return;
+        // A locked profile must leave the original failure available for a retry.
+        if (stage == PluginStage.Save && current is { Previous: not null, Diagnostic.Recovery: PluginRecovery.Reimport }) return;
         // A failed repair can leave an approval without a usable local copy.
         if (recovery == PluginRecovery.Kept && !HasApprovedCopy(current)) recovery = PluginRecovery.Reimport;
         var next = current with { Diagnostic = new(current.Diagnostic.LastGood, stage, recovery) };
@@ -111,7 +114,7 @@ internal sealed partial class ExtensionCatalog
         var package = PluginFile.Read(path);
         var info = package.Info;
         var previous = entries.GetValueOrDefault(info.Id)?.Plugin;
-        bool installed = false;
+        bool installed = false, restoring = false;
         if (previous == null)
         {
             if (settings.Order.Any(m => m.Id == info.Id && !m.Imported) || workspace.Find(info.Id) != null)
@@ -128,11 +131,16 @@ internal sealed partial class ExtensionCatalog
         {
             if (info.Author.Normalize() != previous.Info.Author.Normalize())
                 throw new InvalidDataException("此模块的署名与已安装的版本不同，请核对来源。");
-            if (Version.Parse(info.Version) <= Version.Parse(previous.Info.Version))
+            // The sole rollback path accepts the complete previous identity, including
+            // the hash of the reviewed package, after automatic recovery failed.
+            int change = Version.Parse(info.Version).CompareTo(Version.Parse(previous.Info.Version));
+            restoring = change < 0 && previous.Diagnostic.Recovery == PluginRecovery.Reimport &&
+                previous.Previous?.Info == info && workspace.Find(info.Id) is { Enabled: false, Removed: false };
+            if (change <= 0 && !restoring)
                 throw new InvalidDataException("已安装相同或更高版本的模块。请向作者获取更新的版本。");
         }
         var name = Path.GetFileName(path);
-        return new(this, info, name, package, previous, installed);
+        return new(this, info, name, package, previous, installed, restoring);
     }
 
     // Called only by the explicit trust action. Never derive approval from a path,
@@ -141,6 +149,7 @@ internal sealed partial class ExtensionCatalog
     {
         RequireAvailable(workspace);
         if (review.Owner != this || review.Installed || review.InstallFailed || review.Snapshot is not { } package ||
+            review.Restoring && workspace.Find(review.Id) is not { Enabled: false, Removed: false } ||
             review.Previous != settings.Plugins.GetValueOrDefault(review.Id) ||
             review.Previous != entries.GetValueOrDefault(review.Id)?.Plugin)
             throw new InvalidDataException("模块列表已变化，请重新预览。");
@@ -163,7 +172,8 @@ internal sealed partial class ExtensionCatalog
         }
         var prior = review.Previous?.Diagnostic ?? default;
         // Replacing a missing copy while disabled resolves the repair without proving a new load.
-        if (prior.Recovery == PluginRecovery.Reimport) prior = new(prior.LastGood);
+        if (review.Restoring) prior = prior with { Recovery = PluginRecovery.Restored };
+        else if (prior.Recovery == PluginRecovery.Reimport) prior = new(prior.LastGood);
         var receipt = new PluginReceipt(package.Info, review.FileName, proof, fallback, package.Icon)
         {
             Diagnostic = enabled ? new(review.Version) : prior
@@ -271,7 +281,7 @@ internal sealed partial class ExtensionCatalog
             catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException)
             {
                 RememberProblem(receipt.Info.Id, stage, PluginRecovery.Reimport);
-                throw new InvalidDataException("原版副本也无法读取。请重新导入可信的模块包。", error);
+                throw new InvalidDataException("原版副本也无法读取。请重新导入原版安装文件。", error);
             }
             var restored = previous with { Diagnostic = new(previous.Diagnostic.LastGood, stage, PluginRecovery.Restored) };
             CommitPlugin(workspace, new Entry(null, previous.Info.Title) { Plugin = restored });

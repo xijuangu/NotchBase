@@ -149,11 +149,48 @@ internal static class NativePluginChecks
                 check(loads == checkpoint && host.CreateView(Id) is TextBlock, "inactive relaunch and configuration skip the DLL");
                 Environment.SetEnvironmentVariable(Mode, "activation");
                 File.Delete(Installed(firstInfo));
+                check(Refused(() => host.Preview(model, source)), "pending updates still reject downgrades before a failure");
                 check(Refused(() => host.Change(model, Id, true)) && disk.Load().Plugins[Id].Info == nextInfo &&
                     model.Find(Id) is { Page: 2, Enabled: false } &&
                     host.InstalledPlugin(Id)?.Diagnostic.Recovery == PluginRecovery.Reimport,
                     "a missing fallback cannot be promoted or reported as restored");
-                File.Copy(source, Installed(firstInfo));
+                var differentBytes = Make("repacked", "Example", "1.0.0");
+                File.AppendAllText(differentBytes, "\n");
+                check(PluginFile.Read(differentBytes).Info.Sha256 == firstInfo.Sha256 &&
+                    Refused(() => host.Preview(model, differentBytes)) && Refused(() => host.Preview(model, different)),
+                    "recovery requires the exact previous package including its manifest");
+                var stale = host.Preview(model, source);
+                Environment.SetEnvironmentVariable(Mode, "view");
+                check(Refused(() => host.Change(model, Id, true)) && Refused(() => host.Install(model, stale)),
+                    "a changed failure record requires another review");
+                var original = Path.Combine(root.FullName, "v1 (1).notchplugin");
+                File.Copy(source, original);
+                checkpoint = loads;
+                var restore = host.Preview(model, original);
+                check(!restore.Installed && restore.PreviousVersion == "1.1.0" && restore.Version == "1.0.0" &&
+                    disk.Load().Plugins[Id].Info == nextInfo && !File.Exists(Installed(firstInfo)),
+                    "the original package needs explicit consent before restoring a missing fallback");
+                using (File.Open(Path.Combine(root.FullName, "profile.lock"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                    check(Refused(() => host.Install(model, restore)), "busy profile delays recovery");
+                host.Install(model, host.Preview(model, original), page: 0);
+                var restored = disk.Load();
+                check(loads == checkpoint && restored.Plugins[Id].Previous == null &&
+                    restored.Plugins[Id].Diagnostic == new PluginDiagnostic("1.0.0", PluginStage.View, PluginRecovery.Restored) &&
+                    restored.ExtensionData[Id]["count"] == "2" && disk.ReadPlugin(firstInfo).Info == firstInfo &&
+                    model.Find(Id) is { Page: 2, Enabled: false } && !File.Exists(Installed(nextInfo)),
+                    "reimport keeps the original disabled with its page, data and a single approved copy");
+                Environment.SetEnvironmentVariable(Mode, null);
+            }
+            using (var host = Open(out var model))
+            {
+                check(loads == checkpoint && model.Find(Id) is { Page: 2, Enabled: false },
+                    "recovery remains disabled on restart");
+                host.Change(model, Id, true);
+                check(loads == ++checkpoint && host.CreateView(Id) is Button { Content: "2" },
+                    "first explicit enable after reimport uses the saved count");
+                host.Change(model, Id, false);
+                host.Install(model, host.Preview(model, next));
+                Environment.SetEnvironmentVariable(Mode, "activation");
                 check(Refused(() => host.Change(model, Id, true)) && disk.Load().Plugins[Id].Info == firstInfo &&
                     !File.Exists(Installed(nextInfo)) && model.Find(Id) is { Page: 2, Enabled: false },
                     "first enable failure restores the prior version and its saved placement");
