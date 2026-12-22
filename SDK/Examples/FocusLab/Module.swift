@@ -42,6 +42,7 @@ import SwiftUI
     private var visible = false
     private var deadline: Duration = .zero
     private var remaining: Duration = .zero
+    private var roundSeconds: Int
     private var revision = 0
 
     init(clock: any FocusClock = SystemClock(), defaults: UserDefaults = .standard) {
@@ -51,11 +52,12 @@ import SwiftUI
         let value = store.load()
         let duration = Self.presets.contains(value) ? value : store.initial
         selected = duration
+        roundSeconds = duration
         seconds = duration
     }
 
     var display: String { String(format: "%02d:%02d", seconds / 60, seconds % 60) }
-    var fraction: Double { Double(seconds) / Double(selected) }
+    var fraction: Double { Double(seconds) / Double(roundSeconds) }
 
     func connect(to host: any ModuleHost) { self.host = host }
     func activationDidChange(isActive: Bool) {
@@ -74,7 +76,11 @@ import SwiftUI
         settings.save(value)
         reset()
     }
-    func restoreDefaults() { select(settings.initial) }
+    func restoreDefaults() {
+        selected = settings.initial
+        settings.save(selected)
+        if phase == .ready || phase == .done { reset() }
+    }
 
     private func cancel() {
         revision &+= 1
@@ -82,12 +88,14 @@ import SwiftUI
     }
     private func reset() {
         cancel()
+        roundSeconds = selected
         seconds = selected
         phase = .ready
     }
     private func start() {
         guard active, phase != .running else { return }
-        deadline = clock.now + (phase == .paused ? remaining : .seconds(selected))
+        if phase != .paused { roundSeconds = selected }
+        deadline = clock.now + (phase == .paused ? remaining : .seconds(roundSeconds))
         phase = .running
         refresh()
     }
