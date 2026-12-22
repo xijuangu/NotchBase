@@ -1,0 +1,172 @@
+[
+  {
+    "name": "quota",
+    "json": "{\"title\":\"开发额度\",\"updatedAt\":\"2026-12-20T11:45:00Z\",\"items\":[{\"label\":\"剩余额度\",\"percent\":36},{\"label\":\"下次重置\",\"value\":\"18:00\"}]}",
+    "expected": "valid"
+  },
+  {
+    "name": "build",
+    "json": "{\"title\":\"构建进度\",\"updatedAt\":\"2026-12-20T11:32:00Z\",\"items\":[{\"label\":\"已完成\",\"percent\":70},{\"label\":\"检查\",\"value\":\"打包中\"},{\"label\":\"平台\",\"value\":\"macOS 和 Windows\"}]}",
+    "expected": "valid"
+  },
+  {
+    "name": "one service down",
+    "json": "{\"title\":\"服务状态\",\"updatedAt\":\"2026-12-20T11:30:00Z\",\"items\":[{\"label\":\"站点\",\"value\":\"运行正常\",\"status\":\"ok\"},{\"label\":\"搜索\",\"value\":\"响应较慢\",\"status\":\"warning\"},{\"label\":\"消息队列\",\"value\":\"暂不可用\",\"status\":\"error\"}]}",
+    "expected": "valid"
+  },
+  {
+    "name": "zero",
+    "json": "{\"title\":\"开发额度\",\"updatedAt\":\"2026-12-20T11:45:00Z\",\"items\":[{\"label\":\"余量\",\"percent\":0}]}",
+    "expected": "valid"
+  },
+  {
+    "name": "full",
+    "json": "{\"title\":\"开发额度\",\"updatedAt\":\"2026-12-20T11:45:00Z\",\"items\":[{\"label\":\"余量\",\"percent\":100}]}",
+    "expected": "valid"
+  },
+  {
+    "name": "expires later",
+    "json": "{\"title\":\"开发额度\",\"updatedAt\":\"2026-12-20T11:45:00Z\",\"items\":[{\"label\":\"剩余额度\",\"percent\":36},{\"label\":\"下次重置\",\"value\":\"18:00\"}],\"expiresAt\":\"2026-12-20T12:00:01Z\"}",
+    "expected": "valid"
+  },
+  {
+    "name": "expires now",
+    "json": "{\"title\":\"开发额度\",\"updatedAt\":\"2026-12-20T11:45:00Z\",\"items\":[{\"label\":\"剩余额度\",\"percent\":36},{\"label\":\"下次重置\",\"value\":\"18:00\"}],\"expiresAt\":\"2026-12-20T12:00:00Z\"}",
+    "expected": "expired"
+  },
+  {
+    "name": "stale",
+    "json": "{\"title\":\"开发额度\",\"updatedAt\":\"2026-12-20T11:45:00Z\",\"items\":[{\"label\":\"剩余额度\",\"percent\":36},{\"label\":\"下次重置\",\"value\":\"18:00\"}],\"expiresAt\":\"2026-12-20T11:59:59Z\"}",
+    "expected": "expired"
+  },
+  {
+    "name": "untrusted",
+    "json": "{\"title\":\"开发额度\",\"updatedAt\":\"2026-12-20T11:45:00Z\",\"items\":[{\"label\":\"剩余额度\",\"percent\":36},{\"label\":\"下次重置\",\"value\":\"18:00\"}],\"command\":\"open\"}",
+    "expected": "invalid"
+  },
+  {
+    "name": "whitespace",
+    "json": "{\"title\":\" 余量\",\"updatedAt\":\"2026-12-20T11:45:00Z\",\"items\":[{\"label\":\"剩余额度\",\"percent\":36},{\"label\":\"下次重置\",\"value\":\"18:00\"}]}",
+    "expected": "invalid"
+  },
+  {
+    "name": "title controls",
+    "json": "{\"title\":\"quota\\n0\",\"updatedAt\":\"2026-12-20T11:45:00Z\",\"items\":[{\"label\":\"剩余额度\",\"percent\":36},{\"label\":\"下次重置\",\"value\":\"18:00\"}]}",
+    "expected": "invalid"
+  },
+  {
+    "name": "no title",
+    "json": "{\"title\":\"\",\"updatedAt\":\"2026-12-20T11:45:00Z\",\"items\":[{\"label\":\"剩余额度\",\"percent\":36},{\"label\":\"下次重置\",\"value\":\"18:00\"}]}",
+    "expected": "invalid"
+  },
+  {
+    "name": "bad date",
+    "json": "{\"title\":\"开发额度\",\"updatedAt\":\"2026-02-30T00:00:00Z\",\"items\":[{\"label\":\"剩余额度\",\"percent\":36},{\"label\":\"下次重置\",\"value\":\"18:00\"}]}",
+    "expected": "invalid"
+  },
+  {
+    "name": "no zone",
+    "json": "{\"title\":\"开发额度\",\"updatedAt\":\"2026-12-20T11:45:00\",\"items\":[{\"label\":\"剩余额度\",\"percent\":36},{\"label\":\"下次重置\",\"value\":\"18:00\"}]}",
+    "expected": "invalid"
+  },
+  {
+    "name": "invalid interval",
+    "json": "{\"title\":\"开发额度\",\"updatedAt\":\"2026-12-20T11:45:00Z\",\"items\":[{\"label\":\"剩余额度\",\"percent\":36},{\"label\":\"下次重置\",\"value\":\"18:00\"}],\"expiresAt\":\"2026-12-20T11:45:00Z\"}",
+    "expected": "invalid"
+  },
+  {
+    "name": "no rows",
+    "json": "{\"title\":\"开发额度\",\"updatedAt\":\"2026-12-20T11:45:00Z\",\"items\":[]}",
+    "expected": "invalid"
+  },
+  {
+    "name": "too many",
+    "json": "{\"title\":\"开发额度\",\"updatedAt\":\"2026-12-20T11:45:00Z\",\"items\":[{\"label\":\"剩余额度\",\"percent\":36},{\"label\":\"下次重置\",\"value\":\"18:00\"},{\"label\":\"剩余额度\",\"percent\":36},{\"label\":\"下次重置\",\"value\":\"18:00\"}]}",
+    "expected": "invalid"
+  },
+  {
+    "name": "null data",
+    "json": "{\"title\":\"开发额度\",\"updatedAt\":\"2026-12-20T11:45:00Z\",\"items\":null}",
+    "expected": "invalid"
+  },
+  {
+    "name": "too long",
+    "json": "{\"title\":\"云云云云云云云云云云云云云云云云云云云云云云云云云云云云云云云云云云云云云云云云云\",\"updatedAt\":\"2026-12-20T11:45:00Z\",\"items\":[{\"label\":\"剩余额度\",\"percent\":36},{\"label\":\"下次重置\",\"value\":\"18:00\"}]}",
+    "expected": "invalid"
+  },
+  {
+    "name": "unknown",
+    "json": "{\"title\":\"开发额度\",\"updatedAt\":\"2026-12-20T11:45:00Z\",\"items\":[{\"label\":\"剩余\",\"percent\":8,\"url\":\"https://example.invalid/\"}]}",
+    "expected": "invalid"
+  },
+  {
+    "name": "no value",
+    "json": "{\"title\":\"开发额度\",\"updatedAt\":\"2026-12-20T11:45:00Z\",\"items\":[{\"label\":\"剩余\"}]}",
+    "expected": "invalid"
+  },
+  {
+    "name": "both",
+    "json": "{\"title\":\"开发额度\",\"updatedAt\":\"2026-12-20T11:45:00Z\",\"items\":[{\"label\":\"剩余\",\"value\":\"49%\",\"percent\":6}]}",
+    "expected": "invalid"
+  },
+  {
+    "name": "negative",
+    "json": "{\"title\":\"开发额度\",\"updatedAt\":\"2026-12-20T11:45:00Z\",\"items\":[{\"label\":\"剩余\",\"percent\":-1}]}",
+    "expected": "invalid"
+  },
+  {
+    "name": "over",
+    "json": "{\"title\":\"开发额度\",\"updatedAt\":\"2026-12-20T11:45:00Z\",\"items\":[{\"label\":\"剩余\",\"percent\":101}]}",
+    "expected": "invalid"
+  },
+  {
+    "name": "boolean",
+    "json": "{\"title\":\"开发额度\",\"updatedAt\":\"2026-12-20T11:45:00Z\",\"items\":[{\"label\":\"剩余\",\"percent\":true}]}",
+    "expected": "invalid"
+  },
+  {
+    "name": "fraction",
+    "json": "{\"title\":\"开发额度\",\"updatedAt\":\"2026-12-20T11:45:00Z\",\"items\":[{\"label\":\"剩余\",\"percent\":0.36}]}",
+    "expected": "invalid"
+  },
+  {
+    "name": "percent text",
+    "json": "{\"title\":\"开发额度\",\"updatedAt\":\"2026-12-20T11:45:00Z\",\"items\":[{\"label\":\"剩余\",\"percent\":\"50\"}]}",
+    "expected": "invalid"
+  },
+  {
+    "name": "bad status",
+    "json": "{\"title\":\"开发额度\",\"updatedAt\":\"2026-12-20T11:45:00Z\",\"items\":[{\"label\":\"剩余\",\"value\":\"x\",\"status\":\"unknown\"}]}",
+    "expected": "invalid"
+  },
+  {
+    "name": "empty value",
+    "json": "{\"title\":\"开发额度\",\"updatedAt\":\"2026-12-20T11:45:00Z\",\"items\":[{\"label\":\"剩余\",\"value\":\"\"}]}",
+    "expected": "invalid"
+  },
+  {
+    "name": "oversize",
+    "json": "{\"title\":\"开发额度\",\"updatedAt\":\"2026-12-20T11:45:00Z\",\"items\":[{\"label\":\"剩余\",\"value\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}]}",
+    "expected": "invalid"
+  },
+  {
+    "name": "oversize label",
+    "json": "{\"title\":\"开发额度\",\"updatedAt\":\"2026-12-20T11:45:00Z\",\"items\":[{\"label\":\"界界界界界界界界界界界界界界界界界界界界界界界界界\",\"value\":\"x\"}]}",
+    "expected": "invalid"
+  },
+  {
+    "name": "newline",
+    "json": "{\"title\":\"开发额度\",\"updatedAt\":\"2026-12-20T11:45:00Z\",\"items\":[{\"label\":\"剩余\",\"value\":\"Git\\nHub\"}]}",
+    "expected": "invalid"
+  },
+  {
+    "name": "unfinished",
+    "json": "{\"title\":\"额度\",",
+    "expected": "invalid"
+  },
+  {
+    "name": "wrong type",
+    "json": "[]",
+    "expected": "invalid"
+  }
+]

@@ -1,0 +1,18 @@
+{
+  "title": "构建进度",
+  "updatedAt": "2026-12-20T11:32:00Z",
+  "items": [
+    {
+      "label": "已完成",
+      "percent": 70
+    },
+    {
+      "label": "检查",
+      "value": "打包中"
+    },
+    {
+      "label": "平台",
+      "value": "macOS 和 Windows"
+    }
+  ]
+}

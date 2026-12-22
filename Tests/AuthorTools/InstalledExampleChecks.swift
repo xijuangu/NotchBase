@@ -13,6 +13,7 @@ import SwiftUI
     static func run(phase: String, registry: ModuleRegistry, layout: PageLayout,
                     install: (String, Int) async throws -> Void) async throws {
         let counter = "org.example.hydration", timer = "org.example.focus-lab"
+        let status = "org.example.local-status"
         func find(_ id: String) -> any NotchModule {
             guard let module = registry.enabledModules.first(where: { $0.id == id }) else { fatalError(id) }
             precondition(layout.pageIndex(forModuleID: id) == 1 && registry.isPlugin(module))
@@ -33,6 +34,7 @@ import SwiftUI
         case "examples-first":
             layout.setPageCount(2)
             try await install(counter + "-1.0.0", 1)
+            try await install(status + "-1.0.0", 1)
             checkCups(0)
             for _ in 0..<3 { press(counter, "add") }
             checkCups(3)
@@ -80,6 +82,12 @@ import SwiftUI
             precondition(actions(timer).first?.id == "start")
         default: fatalError(phase)
         }
+        let local = find(status)
+        precondition(local.makeCompactLeadingView() != nil)
+        _ = local.makeExpandedView()
+        _ = (local as! any ConfigurableModule).makeSettingsView()
+        registry.present([status])
+        registry.present([])
         _ = UserDefaults.standard.synchronize()
     }
 }

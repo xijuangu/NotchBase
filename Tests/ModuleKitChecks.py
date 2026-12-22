@@ -32,7 +32,11 @@ with ZipFile(package) as z:
     for item in ("macOS/module.py", "Windows/Module.ps1", "macOS/Tools/Preview.swift", "Windows/Tools/Preview.cs",
                  "skills/notchbase-module-dev/SKILL.md", "skills/notchbase-module-dev/agents/openai.yaml"):
         read(item)
-    for sample in ("FocusLab",):
+    for example in ("Build", "Quota", "Services"):
+        data = json.loads(read(f"Data/{example}.json"))
+        if not data["title"] or not data["items"]:
+            raise SystemExit(f"Missing example content for {example}")
+    for sample in ("FocusLab", "LocalStatus"):
         manifests = []
         for os, src in (("macOS", "swift"), ("Windows", "cs")):
             folder = f"{os}/Examples/{sample}"

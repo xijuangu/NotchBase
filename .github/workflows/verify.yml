@@ -102,6 +102,10 @@ jobs:
           & $tool test $timer -Trust
           & $tool pack $timer
           Copy-Item -LiteralPath (Join-Path $timer 'org.example.focus-lab-1.0.0.notchplugin') -Destination (Join-Path $output 'FocusLab.notchplugin')
+          $status = Join-Path $sdk 'Examples/LocalStatus'
+          & $tool test $status -Trust
+          & $tool pack $status
+          Copy-Item -LiteralPath (Join-Path $status 'org.example.local-status-1.0.0.notchplugin') -Destination (Join-Path $output 'LocalStatus.notchplugin')
       - name: Run shared contracts and Windows rules
         run: |
           python Tests/Compatibility/verify.py
@@ -111,6 +115,8 @@ jobs:
           python scripts/check_docs.py
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           dotnet run --project windows/ExampleChecks -c Release
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet run --project windows/LocalStatusChecks -c Release
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           dotnet run --project windows/Checks -c Release
       - name: Test extension lifecycle

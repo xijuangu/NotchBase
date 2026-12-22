@@ -73,18 +73,25 @@ for variant in current frozen; do
     echo "PASS $variant · standalone module lifecycle"
 done
 
-# The starter and timer must install without linking their sources into the host.
+# Install the independently built examples without linking their sources into the host.
 if [[ -f "$kit/module.py" ]]; then
     profile="$stage/examples"
     mkdir -p "$profile/home"
     swiftc "${target[@]}" -I "$stage" "$stage/NotchBaseSDK.o" \
         "$kit/Examples/FocusLab/Module.swift" Tests/FocusLabChecks.swift -o "$stage/focus"
     "$stage/focus"
+    swiftc "${target[@]}" -I "$stage" "$stage/NotchBaseSDK.o" \
+        "$kit/Examples/LocalStatus/Module.swift" Tests/LocalStatusChecks.swift -o "$stage/status"
+    "$stage/status" Tests/Contracts/local-status.json
     ./scripts/test_module_tool.sh "$kit" "$profile"
     cp -R "$kit/Examples/FocusLab" "$profile/timer"
     python3 "$kit/module.py" test "$profile/timer" --trust
     python3 "$kit/module.py" pack "$profile/timer"
     cp "$profile/timer/org.example.focus-lab-1.0.0.notchplugin" "$profile/"
+    cp -R "$kit/Examples/LocalStatus" "$profile/status"
+    python3 "$kit/module.py" test "$profile/status" --trust
+    python3 "$kit/module.py" pack "$profile/status"
+    cp "$profile/status/org.example.local-status-1.0.0.notchplugin" "$profile/"
     for phase in examples-first examples-update examples-reopen; do
         CFFIXED_USER_HOME="$profile/home" HOME="$profile/home" "$host" "$profile" "$phase"
     done

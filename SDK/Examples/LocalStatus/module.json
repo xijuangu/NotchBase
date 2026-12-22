@@ -1,0 +1,8 @@
+{
+  "id": "org.example.local-status",
+  "title": "本地状态",
+  "summary": "查看所选 JSON 文件中的额度、构建或服务状态",
+  "author": "Example",
+  "version": "1.0.0",
+  "type": "LocalStatusModule"
+}

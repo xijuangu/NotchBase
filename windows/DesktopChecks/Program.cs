@@ -25,6 +25,7 @@ internal static class Program
             DropChecks.Run();
             PluginChecks.Run(Path.Combine(folder, "plugins"));
             HydrationChecks.Run(Path.Combine(folder, "hydration"));
+            LocalStatusChecks.Run(Path.Combine(folder, "local-status"));
             FocusLabChecks.Run(Path.Combine(folder, "focus-lab"));
             var disk = new StateStore(folder);
             using var host = new DesktopHost(disk, testing: true);

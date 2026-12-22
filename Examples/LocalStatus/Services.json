@@ -1,0 +1,21 @@
+{
+  "title": "服务状态",
+  "updatedAt": "2026-12-20T11:30:00Z",
+  "items": [
+    {
+      "label": "站点",
+      "value": "运行正常",
+      "status": "ok"
+    },
+    {
+      "label": "搜索",
+      "value": "响应较慢",
+      "status": "warning"
+    },
+    {
+      "label": "消息队列",
+      "value": "暂不可用",
+      "status": "error"
+    }
+  ]
+}
