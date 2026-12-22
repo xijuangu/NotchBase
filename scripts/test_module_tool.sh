@@ -150,3 +150,39 @@ grep -q 'module.json.*capabilities.*actions' "$temp/rejected.log"
 set_requirements 2.5.0 '["actions"]'
 tool test "$project" --trust
 echo "PASS declared and actual features agree"
+
+# Environment checks work without a project, and never create one.
+tool doctor > "$temp/doctor.log"
+grep -q 'Swift' "$temp/doctor.log"
+grep -q 'macOS SDK' "$temp/doctor.log"
+DEVELOPER_DIR="$temp/missing" reject doctor
+grep -q 'Xcode' "$temp/rejected.log"
+reject doctor "$project"
+test ! -e "$temp/Module.swift" && test ! -e "$temp/module.json"
+echo "PASS standalone doctor"
+
+# Custom identities must never interpolate Swift or overwrite an existing project.
+starter="$temp/我的 卡片"
+reject init "$starter" --id org.example.test
+reject init "$starter" --id shared.test --title 卡片 --author 示例
+reject init "$starter" --id org.example.test --title $'坏\n标题' --author 示例
+reject init "$starter" --id org.example.test --title $'x\357\270\217' --author 示例
+test ! -e "$starter"
+tool init "$starter" --id org.example.test --title '状态 "新" \(1+1)' --author 示例
+reject init "$starter" --id org.example.fake --title X --author 示例
+tool test "$starter" --trust
+tool pack "$starter"
+python3 - "$starter/org.example.test-1.0.0.notchplugin" <<'PY'
+import json, pathlib, sys
+info = json.loads(pathlib.Path(sys.argv[1]).read_bytes())
+assert info['id'] == 'org.example.test' and info['title'] == r'状态 "新" \(1+1)' and info['author'] == '示例'
+assert info['minimumHostVersion'] == '2.5.0' and info['capabilities'] == []
+PY
+sed -i '' 's/StarterModule/MissingType/' "$starter/module.json"
+reject check "$starter"
+grep -q 'module.json.*type.*MissingType' "$temp/rejected.log"
+sed -i '' 's/MissingType/StarterModule/' "$starter/module.json"
+printf '\nunknown declaration\n' >> "$starter/Module.swift"
+reject check "$starter"
+grep -q 'Module.swift:[0-9]*:[0-9]*: error:' "$temp/rejected.log"
+echo "PASS custom identity, escaping and source diagnostics"

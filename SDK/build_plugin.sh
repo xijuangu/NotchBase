@@ -17,6 +17,7 @@ import unicodedata
 CURRENT_HOST_VERSION = "2.5.0"
 sdk = Path(sys.argv[1])
 p = argparse.ArgumentParser(prog="build_plugin.sh", description="将使用 NotchBase SDK 的 Swift 类打包成 macOS 原生模块。")
+p.add_argument("--validate-info", action="store_true", help="只核对项目清单，供创建项目时使用")
 p.add_argument("--example", action="store_true", help="打包 SDK 的随手计数示例")
 p.add_argument("--type", help="实现 NotchModule 且可使用 () 初始化的 Swift 类名")
 p.add_argument("--id", help="稳定的反向域名，与模块 id 一致")
@@ -37,7 +38,7 @@ if args.example:
     args.sources = [sdk / "Examples/Counter.swift"]
     args.output = args.output or Path("Counter.notchplugin")
 
-if not all((args.type, args.id, args.title, args.author, args.version, args.sources)):
+if not all((args.type, args.id, args.title, args.author, args.version, args.sources or args.validate_info)):
     p.error("请提供 --type、--id、--title、--author、--version 和 Swift 文件，或使用 --example。")
 if not all(part.isidentifier() for part in args.type.split(".")):
     p.error("请填写 Swift 类名。")
@@ -64,9 +65,14 @@ if args.minimum_host_version is not None:
 elif args.capability:
     p.error("声明 capabilities 时请提供 --minimum-host-version。")
 for label, value, limit in [("名称", args.title, 40), ("作者", args.author, 60), ("简介", args.summary or "", 160)]:
-    if len(value) > limit or value != value.strip() or any(
+    if len(value) > limit or value != value.strip() or re.search(
+            r"[\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u3164\ufe00-\ufe0f\uffa0\U000e0000-\U000e0fff]", value
+    ) or any(
             unicodedata.category(c)[0] == "C" or unicodedata.category(c) in {"Zl", "Zp"} for c in value):
         p.error(f"{label}最多 {limit} 个字符，请检查首尾空格和隐藏字符。")
+
+if args.validate_info:
+    sys.exit(0)
 
 output = args.output or Path(f"{args.id}-{args.version}.notchplugin")
 if output.suffix != ".notchplugin" or output.is_symlink() or (output.exists() and not output.is_file()):
