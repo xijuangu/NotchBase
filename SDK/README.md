@@ -40,12 +40,14 @@ Set-Location Windows
 | `test` | 在独立进程里创建视图、切换可见性并结束模块。业务规则还需用实际操作验证 |
 | `pack` | 在项目目录生成 `.notchplugin` 和 `.notchplugin.sha256`。同版本再次打包会替换这两份文件 |
 
+Windows 的 `check` 还会读取程序集元数据，将标识、标题、简介和完整类型名与清单核对。Mac 在 `dev` 和 `test` 启动模块后核对实际标识和标题。
+
 预览和测试使用临时配置。原生代码以你当前账户的权限运行，可以访问文件和网络。请先审阅代码和来源，再传入 `--trust` 或 `-Trust`。
 
 ## 安装、重启、升级
 
 1. 双击 `Water/org.example.hydration-1.0.0.notchplugin`，选好页码，核对作者、版本与来源。勾选「我信任此模块的来源」并安装。也可以在「设置 → 模块与页面」导入。
-2. 在面板点三次「+1 杯」。退出 NotchBase 再打开，应仍为 3 杯。停用再启用一次，计数应保持不变。
+2. 在面板点三次「+1 杯」。退出 NotchBase 再打开，应仍为 3 杯。停用再启用一次，计数应保持不变。在模块设置把目标改成 12 杯，核对卡片显示 3 / 12 杯。固定后，Mac 紧凑提示左侧显示杯数 3，Windows 常驻灵动岛显示 3/12。
 3. 在 `Module.swift` 中将 `supportsUndo = false` 改为 `supportsUndo = true`，Windows 对应 `Module.cs` 中的 `SupportsUndo`。把 `module.json` 的 `version` 改成 `1.1.0`，保留标识和署名。
 4. 重跑 `check`、`test`、`pack`，导入新生成的 1.1.0 文件并确认更新。打开原页，加一杯到 4 杯，点「撤销上一杯」回到 3 杯。此示例只撤销最近一次添加，退出或停用后保留计数。
 

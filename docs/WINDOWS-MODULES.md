@@ -93,7 +93,9 @@ if ($?) { .\build\windows\personal\NotchBase.exe }
 
 ### 紧凑状态、可见性和唤醒
 
-从 `Activate` 接收的上下文用 `context is IModulePresentation presentation` 判断可用能力。初次读取 `IsVisible`，后续监听 `VisibilityChanged`。展开卡片或紧凑指示可见时刷新，收起、切页或完全滚出视区时暂停界面任务。停用时解除事件并放开上下文。
+从 `Activate` 接收的上下文用 `context is IModulePresentation presentation` 判断可用能力。需要在设置修改后更新紧凑状态时，请使用这份 `presentation`。例如[喝水计数](../windows/Examples/Hydration/Hydration.cs)在设置窗口用临时上下文保存杯数目标，随即用启用时保留的接口更新灵动岛。
+
+初次读取 `IsVisible`，后续监听 `VisibilityChanged`。展开卡片或紧凑指示可见时刷新，收起、切页或完全滚出视区时暂停界面任务。停用时解除事件并放开上下文。
 
 - `SetCompactText` 传入最多 24 个 UTF-16 代码单元的单行文本。传入 `null` 回到标题。内容改变时才提交。
 - `Resumed` 用于从系统睡眠返回后校准截止时刻。到点时更新卡片，再通过 `RequestReveal()` 请求短暂展示。返回 `false` 时等待下次手动打开。

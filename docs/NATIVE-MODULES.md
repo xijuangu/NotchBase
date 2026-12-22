@@ -18,7 +18,9 @@
 | 验证视图和生命周期 | `python3 module.py test ../Water --trust` | `.\Module.ps1 test ..\Water -Trust` |
 | 生成安装文件和校验值 | `python3 module.py pack ../Water` | `.\Module.ps1 pack ..\Water` |
 
-`Water` 中有一份 `module.json` 与 `Module.swift` 或 `Module.cs`。清单填写 `id`、`title`、`summary`、`author`、`version` 和 `type`，最后一项是入口类型名。检查时将标识、标题和源码声明一起核对。第一次分享前使用自己的标识与署名，之后沿用。安装包名称由标识与版本组成，例如 `org.example.hydration-1.0.0.notchplugin`。
+`Water` 中有一份 `module.json` 与 `Module.swift` 或 `Module.cs`。清单填写 `id`、`title`、`summary`、`author`、`version` 和 `type`，最后一项是入口类型名。第一次分享前使用自己的标识与署名，之后沿用。安装包名称由标识与版本组成，例如 `org.example.hydration-1.0.0.notchplugin`。
+
+两端的 `check` 都会编译并校验清单。Windows 通过程序集元数据同时核对标识、标题、简介和完整类型名。Swift 模块可以在运行时决定标识和标题，Mac 会在你信任代码并运行 `dev` 或 `test` 时将两项与清单核对。
 
 用标准版安装，点击三次，退出再打开。接下来按[升级练习](../SDK/README.md#安装重启升级)开启撤销、增加版本号并重新打包。更新后进度与所在页应保留。也可以把[随包助手指引](../SDK/skills/notchbase-module-dev/SKILL.md)交给开发工具，用同样的操作验收它的结果。
 
