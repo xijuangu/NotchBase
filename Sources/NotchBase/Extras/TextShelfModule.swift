@@ -3,7 +3,7 @@ import SwiftUI
 
 /// 临时文字仅由用户投放或编辑产生。偏好与内容分开，剪贴板仅在执行复制时写入。
 @MainActor
-final class TextShelfModule: ModuleWithTemporaryWork, ShelfRestoring, TextDropReceiving, ConfigurableModule, HostedModule, ModuleActionProviding, ObservableObject {
+final class TextShelfModule: ModuleWithTemporaryWork, ShelfRestoring, PageExitObserving, TextDropReceiving, ConfigurableModule, HostedModule, ModuleActionProviding, ObservableObject {
     let id = "text-shelf"
     let title = "文字暂存"
     let icon = "text.quote"
@@ -158,9 +158,7 @@ final class TextShelfModule: ModuleWithTemporaryWork, ShelfRestoring, TextDropRe
         }
     }
 
-    func panelVisibilityDidChange(isVisible: Bool) {
-        if !isVisible { clearFeedback() }
-    }
+    func pageDidClose() { clearFeedback() }
 
     static func accepts(_ text: String) -> Bool {
         text.utf8.count <= maxBytes && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty

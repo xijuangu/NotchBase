@@ -55,8 +55,10 @@ internal static class Program
             }
             else
             {
+                FullAppProbe.Run(pointer, exe, profile);
                 ExerciseStandard(pointer, exe, profile);
                 PluginChecks.Run(pointer, exe, profile);
+                NativeWorkload.Run(pointer, exe, profile);
             }
             return 0;
         }
@@ -80,16 +82,8 @@ internal static class Program
         try
         {
             Require(host.WaitForInputIdle(15000) && !host.HasExited, "published host started");
-            // Observe the shipped process in hidden mode. Avoid a threshold tied to VM load.
-            Thread.Sleep(1800);
-            var startCpu = host.TotalProcessorTime;
-            var interval = Stopwatch.StartNew();
-            Thread.Sleep(5000);
-            host.Refresh();
-            var cpu = host.TotalProcessorTime - startCpu;
-            Console.WriteLine($"HIDDEN: {interval.Elapsed.TotalSeconds:F2} s, CPU {cpu.TotalMilliseconds:F2} ms, working set {host.WorkingSet64 / 1048576.0:F1} MiB");
             var top = pointer.Top;
-            Require(!IslandChecks.Hit(top, host.Id), "hidden panel leaves the top edge available");
+            FullAppProbe.Measure(host, "hidden", () => !IslandChecks.Hit(top, host.Id), warmup: 1800, sample: 5000);
 
             pointer.Move(top);
             Thread.Sleep(1000);

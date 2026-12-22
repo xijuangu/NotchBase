@@ -18,7 +18,9 @@ internal sealed partial class IslandWindow
     private readonly Sampling sampler = new();
     private readonly DispatcherTimer samples = new(DispatcherPriority.Background);
     private readonly DispatcherTimer ticks = new(DispatcherPriority.Background);
-    private readonly List<Action<DateTimeOffset>> timeLabels = [];
+    private readonly List<(string Id, Action<DateTimeOffset> Update)> timeLabels = [];
+    private readonly Dictionary<string, TextBlock> compactLabels = [];
+    private List<string> visibleCards = [], measuredCards = [];
     private Action? updateTimer;
     private long displayedMinute = -1;
     internal bool SamplingActive => samples.IsEnabled;
@@ -54,26 +56,69 @@ internal sealed partial class IslandWindow
     {
         StopUpdates();
         timeLabels.Clear();
+        compactLabels.Clear();
+        visibleCards.Clear();
         updateTimer = null;
-        displayedMinute = -1;
         showUsage = null;
     }
 
     private void EndRender()
     {
-        if (showUsage == null)
+        // Expanded cards wait for the first measured viewport.
+        if (Session.Expanded && scroller != null) return;
+        UpdateVisibleWork();
+        host.Extensions.Present(compactLabels.Keys, ShowCompactText);
+    }
+
+    private bool CardVisible(string id) => !Session.Expanded || visibleCards.Contains(id);
+
+    private void UpdateVisibleWork()
+    {
+        if (showUsage == null || !CardVisible(Workspace.Monitor))
         {
+            samples.Stop();
             sampler.Suspend();
             usage = null;
         }
-        else if (usage == null || Native.Now - lastSample >= SampleInterval) Sample();
-        else
+        else if (!samples.IsEnabled)
         {
-            showUsage(usage);
-            samples.Interval = TimeSpan.FromMilliseconds(Math.Max(100, SampleInterval - (Native.Now - lastSample)));
-            samples.Start();
+            if (usage == null || Native.Now - lastSample >= SampleInterval) Sample();
+            else
+            {
+                showUsage(usage);
+                samples.Interval = TimeSpan.FromMilliseconds(Math.Max(100, SampleInterval - (Native.Now - lastSample)));
+                samples.Start();
+            }
         }
+        // A newly visible clock needs the current time even within the same minute.
+        displayedMinute = -1;
         if (timeLabels.Count > 0 || updateTimer != null) UpdateClocks();
+    }
+
+    private void ShowCompactText(string id, string? value)
+    {
+        if (compactLabels.TryGetValue(id, out var caption))
+            caption.Text = value ?? Model.Info(id).Title;
+    }
+
+    // Measurement and settings previews can construct a card without showing
+    // it. Report only the current scroll viewport, including partial rows.
+    private void UpdateVisibleCards(object sender, RoutedEventArgs args)
+    {
+        if (disposed || host.Busy || !Session.Expanded || sender != scroller || args.OriginalSource != scroller ||
+            scroller is not { ViewportHeight: > 0, Content: StackPanel stack } viewport) return;
+        double start = viewport.VerticalOffset, end = start + viewport.ViewportHeight;
+        measuredCards.Clear();
+        foreach (FrameworkElement card in stack.Children)
+        {
+            if (card.Tag is not string id || card.ActualHeight <= 0) continue;
+            double top = card.TranslatePoint(new Point(), stack).Y;
+            if (top < end && top + card.ActualHeight > start) measuredCards.Add(id);
+        }
+        if (visibleCards.Count > 0 && visibleCards.SequenceEqual(measuredCards)) return;
+        (visibleCards, measuredCards) = (measuredCards, visibleCards);
+        UpdateVisibleWork();
+        host.Extensions.Present(visibleCards);
     }
 
     private void UpdateClocks()
@@ -84,14 +129,16 @@ internal sealed partial class IslandWindow
         {
             var local = DateTimeOffset.Now;
             long minute = local.Ticks / TimeSpan.TicksPerMinute;
-            if (minute != displayedMinute)
+            foreach (var (id, update) in timeLabels)
             {
-                foreach (var update in timeLabels) update(local);
-                displayedMinute = minute;
+                if (!CardVisible(id)) continue;
+                if (minute != displayedMinute) update(local);
+                wait = (60 - local.Second) * 1000 - local.Millisecond;
             }
-            wait = (60 - local.Second) * 1000 - local.Millisecond;
+            displayedMinute = minute;
         }
-        if (updateTimer != null)
+        // The host's separate deadline alarm keeps running when the digits are offscreen.
+        if (updateTimer != null && CardVisible(Workspace.Timer))
         {
             updateTimer();
             var remaining = Clock.Milliseconds;
@@ -165,17 +212,19 @@ internal sealed partial class IslandWindow
         {
             var zone = CardFile.Zone(item.Value)!;
             var time = Caption("", 12, Accent, true);
-            timeLabels.Add(local => time.Text = WorldClock.At(local, zone).Time);
+            timeLabels.Add((id, local => time.Text = WorldClock.At(local, zone).Time));
             content.Children.Add(Line(Caption(item.Title, 12, Ink, true),
                 Glyph("\uE909", 12, Soft).Gap(0, 0, 5), time));
         }
         else
         {
-            // Personal modules and shared actions get a launcher. The island
-            // never constructs the full page or displays a saved text payload.
+            // A native module can supply a short value. The same button owns
+            // navigation whether it shows that value or the original title.
             var count = id == Workspace.Links && Options.Shortcuts.Count > 0
                 ? Caption(Options.Shortcuts.Count.ToString(), 11, Soft).Gap(4) : null;
-            content.Children.Add(Line(Caption(info?.Title ?? "NotchBase", 12, Ink, true),
+            var caption = Caption(info?.Title ?? "NotchBase", 12, Ink, true);
+            if (id != null && host.Extensions.Descriptors.Any(m => m.Id == id)) compactLabels[id] = caption;
+            content.Children.Add(Line(caption,
                 Glyph(info?.Icon ?? "\uE8A9", 13, Accent).Gap(0, 0, 6), count));
         }
         var button = Tap(content, info == null ? "展开 NotchBase" : "查看" + info.Title, () =>
@@ -286,7 +335,7 @@ internal sealed partial class IslandWindow
                 var clock = Caption("", 16, Accent, true);
                 var day = Caption("", 11, Soft);
                 var zone = CardFile.Zone(item.Value)!;
-                timeLabels.Add(local => (day.Text, clock.Text) = WorldClock.At(local, zone));
+                timeLabels.Add((card.ModuleId, local => (day.Text, clock.Text) = WorldClock.At(local, zone)));
                 row = Line(Caption(item.Title, 13, Ink, true), Glyph("\uE909", 14, Soft).Gap(0, 0, 9),
                     Inline(day.Gap(8, 0, 10), clock));
                 row.Height = 30;

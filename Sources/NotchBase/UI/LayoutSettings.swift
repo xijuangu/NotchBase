@@ -54,23 +54,23 @@ struct LayoutSettings: View {
                 Label("安全模式下，原生模块已暂停。可在「…」中停用或移除模块。", systemImage: "shield")
                     .font(.callout).foregroundStyle(.secondary)
             }
-            if let id = library.installedID,
-               let module = registry.modules.first(where: { $0.id == id }) {
+            if let notice = library.lastImport,
+               let module = registry.modules.first(where: { $0.id == notice.moduleID }) {
                 HStack(spacing: 8) {
                     Image(systemName: "checkmark.circle.fill").foregroundStyle(.tint)
-                    Text("「" + module.title + (registry.isEnabled(module) ? "」已启用" : "」已更新，仍处于停用状态"))
+                    Text("「" + module.title + "」" + notice.result + (registry.isEnabled(module) ? "" : "，仍处于停用状态"))
                         .lineLimit(1).truncationMode(.middle)
                     Spacer()
                     if registry.isEnabled(module) {
-                        Button("查看模块") { onPreviewModule(id) }
+                        Button("查看模块") { onPreviewModule(notice.moduleID) }
                     }
-                    Button { library.installedID = nil } label: { Image(systemName: "xmark") }
+                    Button { library.lastImport = nil } label: { Image(systemName: "xmark") }
                         .buttonStyle(.plain).accessibilityLabel("关闭提示")
                 }
                 .padding(10).background(.tint.opacity(0.08), in: RoundedRectangle(cornerRadius: 9))
-                .task(id: id) {
+                .task(id: notice.requestID) {
                     try? await Task.sleep(for: .seconds(10))
-                    if !Task.isCancelled, library.installedID == id { library.installedID = nil }
+                    if !Task.isCancelled, library.lastImport == notice { library.lastImport = nil }
                 }
             }
             if registry.enabledIDs.isEmpty {

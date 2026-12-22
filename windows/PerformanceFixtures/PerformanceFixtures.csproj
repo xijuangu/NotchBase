@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <UseWPF>true</UseWPF>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../SDK/NotchBase.SDK.csproj" />
+    <Slot Include="01;02;03;04;05;06;07;08;09;10;11;12" />
+  </ItemGroup>
+  <!-- Batch the SDK compiler over the same workload. Each import is a standalone DLL
+       with its own module ID, loaded through the same package path as a user module. -->
+  <Target Name="BuildPerformanceModules" AfterTargets="Build">
+    <WriteLinesToFile File="$(IntermediateOutputPath)Probe%(Slot.Identity).g.cs" Overwrite="true"
+      Lines='[NotchBase.SDK.NotchModule("org.example.performance%(Slot.Identity)", "进度 %(Slot.Identity)", Summary = "进度示例")] public sealed partial class Probe {}' />
+    <Csc Sources="Probe.cs;$(IntermediateOutputPath)Probe%(Slot.Identity).g.cs"
+      TargetType="Library" OutputAssembly="$(TargetDir)Probe%(Slot.Identity).dll"
+      References="@(ReferencePathWithRefAssemblies)" NoStandardLib="true" NoLogo="true"
+      Nullable="enable" Optimize="true" Deterministic="true" TreatWarningsAsErrors="true" />
+  </Target>
+</Project>

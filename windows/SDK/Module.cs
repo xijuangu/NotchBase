@@ -21,6 +21,24 @@ public interface IModuleContext
     void Notify(string message);
 }
 
+/// <summary>
+/// Optional presentation capability on the context supplied to Activate.
+/// Access on the UI thread until Deactivate. One instance serves all views.
+/// </summary>
+public interface IModulePresentation
+{
+    /// <summary>True while the compact indicator or any part of the card is on screen.</summary>
+    bool IsVisible { get; }
+    /// <summary>Start or stop rendering when visibility changes. Keep deadline timers separate.</summary>
+    event Action<bool>? VisibilityChanged;
+    /// <summary>Recheck absolute deadlines after Windows resumes from sleep.</summary>
+    event Action? Resumed;
+    /// <summary>Show a single line up to 24 UTF-16 units. Null or invalid text restores the title.</summary>
+    void SetCompactText(string? text);
+    /// <summary>Ask to show this card briefly without focus. The host may decline.</summary>
+    bool RequestReveal();
+}
+
 /// <summary>Use a public, parameterless constructor. Each view belongs to one presentation.</summary>
 public interface INotchModule
 {

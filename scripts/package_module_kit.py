@@ -12,12 +12,23 @@ SOURCES = {
     'README.md': 'SDK/README.md',
     'LICENSE': 'LICENSE',
     'VERSION': 'VERSION',
+    **{f'Data/{name}.json': f'Examples/LocalStatus/{name}.json' for name in ('Build', 'Quota', 'Services')},
+    **{f'skills/notchbase-module-dev/{name}': f'SDK/skills/notchbase-module-dev/{name}'
+       for name in ('SKILL.md', 'agents/openai.yaml')},
     **{f'macOS/{name}': f'SDK/{name}' for name in (
         'Examples/Counter.swift', 'build_plugin.sh', 'Package.swift',
+        'module.py', 'Tools/Preview.swift', 'Examples/Hydration.swift',
+        'Examples/FocusLab/Module.swift', 'Examples/FocusLab/module.json',
+        'Examples/LocalStatus/Module.swift', 'Examples/LocalStatus/module.json',
+        'Sources/NotchBaseSDK/ModuleUI.swift',
         'Sources/NotchBaseSDK/ModuleAPI.swift', 'Sources/NotchBaseSDK/SettingsStore.swift',
     )},
     **{f'Windows/{name}': f'windows/{name}' for name in (
         'Build-Plugin.ps1', 'Directory.Build.props', 'Examples/Counter/Counter.cs',
+        'Module.ps1', 'Tools/Preview.cs', 'SDK/ModuleUI.cs',
+        'Examples/Hydration/Hydration.cs', 'Examples/Hydration/module.json',
+        'Examples/FocusLab/Module.cs', 'Examples/FocusLab/module.json',
+        'Examples/LocalStatus/Module.cs', 'Examples/LocalStatus/module.json',
         'SDK/Module.cs', 'SDK/NotchBase.SDK.csproj', 'SDK/Pack/Program.cs',
         'Core/CardFile.cs', 'Core/LocalPaths.cs', 'Core/PluginFile.cs', 'Core/PluginMetadata.cs',
     )},

@@ -27,6 +27,7 @@ struct PluginReview: View {
     let confirm: () -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var showDetails = false
+    @State private var copied = false
 
     private var info: PluginPackage.Info { review.receipt.info }
     private func digest(_ label: String, _ value: String) -> some View {
@@ -38,6 +39,7 @@ struct PluginReview: View {
     }
 
     private var action: String {
+        if review.restoresOriginal { return "恢复原版" }
         if review.repair { return "重新安装" }
         return review.prior == nil ? "安装并启用" : "确认更新"
     }
@@ -72,7 +74,7 @@ struct PluginReview: View {
                     }
                     Text(info.version).monospacedDigit()
                 }
-                if review.prior == nil {
+                if review.prior == nil && !review.showsDiagnostic {
                     ImportDestination(layout: layout, selection: $review.placement)
                 }
                 Divider()
@@ -89,7 +91,41 @@ struct PluginReview: View {
             }
             .padding(14)
             .background(.quaternary.opacity(0.55), in: RoundedRectangle(cornerRadius: 12))
-            if !review.installed {
+            if let report = review.diagnosticText {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Text(review.installed ? "模块诊断" : "安装失败").font(.headline)
+                        Spacer()
+                        Button {
+                            let pasteboard = NSPasteboard.general
+                            pasteboard.clearContents()
+                            copied = pasteboard.setString(report, forType: .string)
+                        } label: {
+                            Label(copied ? "已复制" : "复制诊断", systemImage: copied ? "checkmark" : "doc.on.doc")
+                        }
+                        .accessibilityIdentifier("CopyModuleDiagnostic")
+                        .help(report)
+                    }
+                    if review.installed {
+                        HStack {
+                            Text("最近一次正常加载").foregroundStyle(.secondary)
+                            Spacer()
+                            Text(review.lastGood).monospacedDigit()
+                        }
+                    }
+                    if let issue = review.issue {
+                        HStack(alignment: .firstTextBaseline) {
+                            Text("最近问题").foregroundStyle(.secondary)
+                            Spacer(minLength: 12)
+                            Text(issue).multilineTextAlignment(.trailing)
+                        }
+                    }
+                    if !review.installed {
+                        Text("请核对模块要求的版本，或将诊断发给作者。")
+                            .font(.callout).foregroundStyle(.secondary)
+                    }
+                }
+            } else {
                 VStack(alignment: .leading, spacing: 10) {
                     Label {
                         Text("模块会在 NotchBase 内运行，拥有相同权限，可访问文件和网络。署名由分享者填写，请核对来源。")
@@ -100,13 +136,15 @@ struct PluginReview: View {
                     Toggle("我信任此模块的来源", isOn: $review.trusted).toggleStyle(.checkbox)
                         .accessibilityIdentifier("TrustNativePlugin")
                 }
-                if review.prior != nil {
+                if review.restoresOriginal {
+                    Text("恢复后保留原有设置、页码和顺序，模块保持停用。").font(.callout).foregroundStyle(.secondary)
+                } else if review.prior != nil {
                     Text(review.repair ? "将修复本机副本，保留所在页、顺序和启用状态。" : "更新后保留所在页、顺序和启用状态。").font(.callout).foregroundStyle(.secondary)
                 }
             }
             HStack {
                 Spacer()
-                if review.installed {
+                if review.showsDiagnostic {
                     Button("完成") { dismiss() }.keyboardShortcut(.defaultAction)
                 } else {
                     Button("取消") { dismiss() }.keyboardShortcut(.cancelAction)

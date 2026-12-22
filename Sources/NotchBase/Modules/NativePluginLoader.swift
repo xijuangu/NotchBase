@@ -29,6 +29,11 @@ enum NativePluginLoader {
         }
     }
 
+    static func failedVerification(_ error: Error) -> Bool {
+        guard let failure = error as? Failure else { return false }
+        return failure == .format || failure == .signature
+    }
+
     /// 只检查本机文件和代码签名。安装停用模块时不调用 dlopen 或模块构造器。
     static func verify(at url: URL) throws {
         guard url.isFileURL else { throw Failure.format }

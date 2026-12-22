@@ -4,7 +4,7 @@
 
 开会前，瞄一眼同事那边几点了。写代码时，在项目文件夹里打开熟悉的终端，顺手开一轮专注计时。做完移开鼠标，面板就会收起。
 
-NotchBase 是一款面向 **macOS 和 Windows 的高性能、可自定义顶部面板**。你可以只留一个倒计时，也可以把工作、协作和日常工具分成几页。随附模块各有独立设置，支持停用、移除和重新添加。别人分享的模块可以直接安装到标准版。
+NotchBase 是一款面向 **macOS 和 Windows 的高性能、可自定义顶部面板**。你可以只留一个倒计时，也可以把工作、协作和日常工具分成几页。随附模块各有独立设置，支持停用、移除和重新添加。还可以把别人分享的模块装进标准版，从顶部直接查看进度、余量或下一次提醒。
 
 [下载](#下载) · [第一次打开](#第一次打开) · [安装模块](#安装别人分享的模块) · [让 AI 写一个模块](#让-ai-写一个模块) · [更新记录](CHANGELOG.md)
 
@@ -16,12 +16,12 @@ NotchBase 是一款面向 **macOS 和 Windows 的高性能、可自定义顶部�
 
 ## 下载
 
-| 下载 2.2.2 标准版 | 适用设备 | 安装说明 |
+| 下载 2.3.0 标准版 | 适用设备 | 安装说明 |
 | --- | --- | --- |
-| [**macOS ZIP**](https://github.com/xijuangu/NotchBase/releases/download/v2.2.2/NotchBase-v2.2.2-macOS-arm64-adhoc.zip) · [SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.2.2/NotchBase-v2.2.2-macOS-arm64-adhoc.zip.sha256) | Apple Silicon，macOS 14 及以上 | [解压后拖入「应用程序」](docs/USAGE.md#安装与升级)。临时签名，未经 Apple 公证。 |
-| [**Windows 安装包**](https://github.com/xijuangu/NotchBase/releases/download/v2.2.2/NotchBase-v2.2.2-Windows-x64-Setup.exe) · [SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.2.2/NotchBase-v2.2.2-Windows-x64-Setup.exe.sha256) | Windows 11 x64 | [为当前用户安装](docs/WINDOWS.md#安装与升级)，已包含运行环境。安装包未签名。 |
+| [**macOS ZIP**](https://github.com/xijuangu/NotchBase/releases/download/v2.3.0/NotchBase-v2.3.0-macOS-arm64-adhoc.zip) · [SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.3.0/NotchBase-v2.3.0-macOS-arm64-adhoc.zip.sha256) | Apple Silicon，macOS 14 及以上 | [解压后拖入「应用程序」](docs/USAGE.md#安装与升级)。临时签名，未经 Apple 公证。 |
+| [**Windows 安装包**](https://github.com/xijuangu/NotchBase/releases/download/v2.3.0/NotchBase-v2.3.0-Windows-x64-Setup.exe) · [SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.3.0/NotchBase-v2.3.0-Windows-x64-Setup.exe.sha256) | Windows 11 x64 | [为当前用户安装](docs/WINDOWS.md#安装与升级)，已包含运行环境。安装包未签名。 |
 
-[**下载模块开发包**](https://github.com/xijuangu/NotchBase/releases/download/v2.2.2/NotchBase-v2.2.2-ModuleKit.zip) · [SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.2.2/NotchBase-v2.2.2-ModuleKit.zip.sha256)　提供两端的 SDK、计数器示例和打包工具。日常使用和安装模块只需下载标准版。
+[**下载模块开发包**](https://github.com/xijuangu/NotchBase/releases/download/v2.3.0/NotchBase-v2.3.0-ModuleKit.zip) · [SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.3.0/NotchBase-v2.3.0-ModuleKit.zip.sha256)　日常使用和安装模块只需标准版。想自己做模块，开发包里有两端的 SDK、独立预览工具、三个上手项目和给编程助手的指引。
 
 **升级会保留原有配置。** 从 Windows 2.0.x 升级时，请先保存手头的内容。新版 Windows 随附三个模块，[旧版暂存记录可在通用设置中取回](docs/WINDOWS.md#退出后保留什么)。
 
@@ -30,7 +30,7 @@ NotchBase 是一款面向 **macOS 和 Windows 的高性能、可自定义顶部�
 - **Mac**　将鼠标移到屏幕顶部中央，点击紧凑提示中的图标。提示会出现在刘海两侧，或浮在外接屏的菜单栏下方。[Mac 使用指南](docs/USAGE.md)
 - **Windows**　点击屏幕顶部的灵动岛。全新安装默认常驻，不透明度为 70%。鼠标悬停时变为完全不透明，点击才展开，移出面板 0.25 秒后开始收起。[Windows 使用指南](docs/WINDOWS.md)
 
-**点哪个，就看哪个。** 点一下 CPU 图标看各个核心的负载，点一下倒计时回到计时卡片。即使模块在另一页的下方，面板也会自动翻页并滚到它的位置。
+**点哪个，就看哪个。** 点一下 CPU 图标看各个核心的负载，点一下倒计时回到计时卡片。即使模块在另一页的下方，面板也会自动翻页并滚到它的位置。你自己安装的原生模块也能放在这里。
 
 先在「常用入口」添加一个项目文件夹。点击名称打开文件夹，点击旁边的「…」可在首选终端里打开它。再试试右键点击面板，从「快捷操作」打开常用工具。
 
@@ -53,7 +53,7 @@ NotchBase 是一款面向 **macOS 和 Windows 的高性能、可自定义顶部�
   <img src="docs/windows-compact-clock.png" width="208" alt="常用入口与世界时钟并排显示">
 </p>
 
-**把性能用在看得见的地方。** 两端分别使用 SwiftUI 和 WPF。CPU 与内存模块在面板和紧凑区域都不可见时暂停采样。Mac 日历按月读取，同月切换日期直接复用结果。[查看性能测试和测量条件](docs/RELEASING.md#性能基线)
+**把性能用在看得见的地方。** 两端分别使用 SwiftUI 和 WPF。CPU 与内存模块在面板和紧凑区域都不可见时暂停采样。Mac 日历按月读取，同月切换日期直接复用结果。[查看双端实测结果和测量条件](docs/VALIDATION-2.3.md)
 
 <details>
 <summary>查看两端的「模块与页面」设置</summary>
@@ -72,7 +72,7 @@ NotchBase 是一款面向 **macOS 和 Windows 的高性能、可自定义顶部�
 
 试试安装包附带的[世界时钟](docs/INSTALL-MODULES.md#先试一张世界时钟)。把 `SharedCards` 目录里的 `WorldClock.notchmodule` 拖进「设置 → 模块与页面」，核对城市，点击「安装并启用」。点「查看模块」就能看到三个城市的当地时间。
 
-收到别人分享的文件，也可以双击预览，或在设置中点击「导入模块」。收到 ZIP 时先解压。
+收到别人分享的文件，也可以双击预览，或在设置中点击「导入模块」。收到 ZIP 时先解压。如果作者注明需要 NotchBase 2.3，请先更新应用。
 
 | 文件 | 适合做什么 | 安装前看什么 |
 | --- | --- | --- |
@@ -94,17 +94,25 @@ NotchBase 是一款面向 **macOS 和 Windows 的高性能、可自定义顶部�
 
 ## 让 AI 写一个模块
 
-把下面这句话复制给能读写本机文件、运行构建命令的 AI 助手，把方括号里的平台和需求换成自己的。
+解压[模块开发包](#下载)，把目录交给能读写文件、运行构建命令的 AI 助手。复制下面这段话，把方括号里的平台和需求换成自己的。
 
 ```text
-请按 https://github.com/xijuangu/NotchBase/blob/main/docs/NATIVE-MODULES.md 的指南，用官方 Module Kit 为【Windows 11 x64】独立开发一个【喝水计数器，点击加一，重启后保留进度】，交付源码、编译并验证过的 .notchplugin 文件、权限说明和安装步骤。
+请阅读 NotchBase Module Kit 中的 README.md 和 skills/notchbase-module-dev/SKILL.md，用这个开发包为【Windows 11 x64】独立制作【喝水计数器，点击加一，重启后保留进度，在顶部显示杯数】。请在新目录创建项目，说明数据和权限，核对源码后再运行预览与测试。交付源码、.notchplugin、SHA-256 和安装步骤，列出实际验证过的操作。
 ```
 
 用 Mac 时，平台填「macOS 14 或更高版本，Apple 芯片」。如果只需要时钟、文字或链接，可以让 AI 参照[共享卡片格式](docs/INSTALL-MODULES.md#自己写一张卡片)直接生成 `.notchmodule`。收到文件后，先检查内容和来源，再决定是否安装。
 
 ## 自己开发模块
 
-下载[模块开发包](https://github.com/xijuangu/NotchBase/releases/download/v2.2.2/NotchBase-v2.2.2-ModuleKit.zip)，从「随手计数」开始。**只需编译自己的模块**，主程序沿用标准版。将生成的 `.notchplugin` 和校验值发给同平台的朋友，他们就能直接导入。
+下载[模块开发包](https://github.com/xijuangu/NotchBase/releases/download/v2.3.0/NotchBase-v2.3.0-ModuleKit.zip)，从[喝水计数的升级练习](SDK/README.md#安装重启升级)开始。**只需编译自己的模块**，主程序沿用标准版。先在独立窗口试用，满意后把生成的 `.notchplugin` 和校验值发给同平台的朋友。
+
+想做倒计时，可以参考[轻计时](docs/NATIVE-MODULES.md#按需求选示例)。想把构建进度、可用额度或服务状态放在顶部，可以先把你的工具输出成[一份本地 JSON](docs/NATIVE-MODULES.md#本地状态的数据约定)，在「本地状态」里选中它。这些示例放在开发包里，按需安装。
+
+<p align="center">
+  <img src="docs/macos-examples.png" width="46%" align="top" alt="Mac 上用喝水计数记录今天的第 4 杯水，下方是轻计时">
+  <img src="docs/windows-local-quota.png" width="46%" align="top" alt="Windows 上的本地状态从示例文件读出剩余额度 36% 和下次重置时间">
+</p>
+<p align="center"><sub>左侧是 Mac 上的喝水计数与轻计时，右侧是 Windows 上的本地状态。三个示例都可在两端分别打包。</sub></p>
 
 - **两端分享**　用一份 JSON 组合时钟、文字模板和 HTTPS 链接。参考[共享卡片示例](Examples/SharedCards)。
 - **macOS 原生模块**　用 [SwiftUI 和 Swift SDK](docs/MODULES.md) 接入独立设置、拖放和快捷操作。[字符统计](Examples/SelectionCard/Sources/SelectionCard/SelectionCard.swift)展示了怎样处理拖入的文字。

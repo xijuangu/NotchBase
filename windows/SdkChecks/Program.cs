@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using Fixtures;
 using NotchBase.Core;
 using NotchBase.Desktop;
+using NotchBase.SDK;
 
 internal static class Program
 {
@@ -42,6 +43,40 @@ internal static class Program
         host.Sync(workspace);
         Check(TestCard.Started == 1, "activate once");
         var context = TestCard.Current!;
+        var surface = (IModulePresentation)context;
+        int reveals = 0, resumes = 0;
+        host.Reveal = target => target == id && ++reveals > 0;
+        bool reentered = false;
+        var visible = new List<bool>();
+        surface.VisibilityChanged += shown =>
+        {
+            visible.Add(shown);
+            reentered |= surface.RequestReveal();
+        };
+        surface.Resumed += () => resumes++;
+        Check(!surface.IsVisible, "activation alone does not make a module visible");
+        string? label = null;
+        void Display(string key, string? text) { if (key == id) label = text; }
+        surface.SetCompactText("00:12");
+        host.Present([id], Display);
+        host.Present([id], Display);
+        Check(label == "00:12" && surface.IsVisible && visible.SequenceEqual([true]) && !reentered,
+            "first compact presentation uses the latest status and ignores nested reveals");
+        surface.SetCompactText("00:11");
+        Check(label == "00:11", "compact changes reach the existing presentation immediately");
+        foreach (var invalid in new[] { "", "a\nb", "\u202e", "\ud800", "\ue000", "\u034f", new string('a', 25) })
+        {
+            surface.SetCompactText("ok");
+            surface.SetCompactText(invalid);
+            Check(label == null, "invalid status restores the launcher");
+        }
+        host.Present([]);
+        surface.SetCompactText("00:10");
+        host.Resume();
+        Check(!surface.IsVisible && label == null && resumes == 1 && surface.RequestReveal() && reveals == 1,
+            "hidden status is detached while a deadline can request presentation");
+        host.Present([id], Display);
+        Check(label == "00:10" && visible.SequenceEqual([true, false, true]), "returning sees the current status");
         Check(context.Write("count", "3") && saves == 1, "stored value");
         Check(context.Write("count", "3") && saves == 1, "unchanged value");
         Check(!context.Write("oversized", new string('A', 4097)), "oversized value");
@@ -54,6 +89,10 @@ internal static class Program
         Check(host.CreateView(id) is TextBlock { Text: "3" }, "create view");
         workspace.Remove(id);
         host.Sync(workspace);
+        host.Resume();
+        surface.SetCompactText("stale");
+        Check(!surface.IsVisible && !surface.RequestReveal() && !reentered && resumes == 1 &&
+            label == "00:10" && visible.SequenceEqual([true, false, true, false]), "retired presentation loses all access");
         Check(TestCard.Stopped == 1 && !context.Write("count", "99"), "stale handle");
         workspace.Restore(id);
         host.Sync(workspace);

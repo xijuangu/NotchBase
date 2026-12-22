@@ -20,6 +20,7 @@ final class PanelSession: ObservableObject {
         private let token = UUID()
     }
 
+    var cardVisibility: @MainActor (String, Bool) -> Void = { _, _ in }
     var performAction: @MainActor (String, String) -> Bool = { _, _ in false }
 
     /// 在预览期间主动点击图钉，接下来就由用户接管面板。

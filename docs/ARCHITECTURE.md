@@ -4,13 +4,14 @@
 
 NotchBase 在所有屏幕间共用一组模块，同一时间显示一个面板。宿主管理窗口、指针、动画和投放。换页或隐藏时可以丢弃视图，数据由模块和宿主持有。
 
-## 2.2 的跨平台边界
+## 2.3 的跨平台边界
 
 两个客户端各用系统原生窗口。Mac 沿用 SwiftUI、AppKit 和 DynamicNotchKit 的动画、刘海几何与日历授权。Windows 采用 .NET 10、WPF 和 Win32，直接接入系统托盘、前台窗口与显示器缩放。两个平台共享 CPU 与内存、专注计时和常用入口。macOS 另有文件中转、文字暂存和日历日程。
 
 | 可以共用的部分 | 实现与验证 |
 | --- | --- |
 | 共享卡片 | 同一份 UTF-8 JSON 只描述时钟、复制文字和 HTTPS 链接。[格式用例](../Tests/Contracts/cards.json) 和[三个示例](../Examples/SharedCards)由两端读取。[Mac 导出文件](../Tests/Contracts/MacExport.notchmodule)交给 Windows 解析，Windows 安装、升级后导出的实际文件交给 [Swift 读取器](../Tests/WindowsExportChecks.swift)复核。 |
+| 原生模块 | [能力扩展决策](adr/0001-native-module-capabilities.md)保留格式 1 和原有入口。两端共享[只读结果样本](../Tests/Contracts/local-status.json)和升级场景，分别加载 Swift 动态库与 .NET 程序集。 |
 | 交互规则 | 对照[验收清单](RELEASING.md#人工验收与发布)，保持预览、收起保护、确认导入和计时重置的行为一致。指针坐标、窗口与系统服务在各端实现。 |
 | 版本和分发 | [VERSION](../VERSION) 统一两端版本号。CI 分开构建标准版、验证 SDK 与个人版示例，公开下载包含两份标准应用、独立开发包及各自的校验文件。 |
 
@@ -88,6 +89,9 @@ main.swift → AppDelegate → AppEnvironment
 - **Mac**　[ModuleLibrary](../Sources/NotchBase/Modules/ModuleLibrary.swift) 在后台读取文件。[PluginStore](../Sources/NotchBase/Modules/PluginStore.swift) 用 `modules.nativePlugins.v1` 保存已同意的安装记录，文件收在应用支持目录的 `NotchBase/Plugins`。每次按需加载前核对副本和摘要，临时目录只写入这一份映像。[NativePluginLoader](../Sources/NotchBase/Modules/NativePluginLoader.swift) 验证 Mach-O 架构与签名，通过单一工厂取得 Swift 实例并核对标识与标题。加载中断留下标记时，下次启动先暂停该项。新旧实例交接时撤销原宿主连接，已载入的 Swift 映像保留到进程退出。
 - **Windows**　[PluginFile](../windows/Core/PluginFile.cs) 和 [PluginMetadata](../windows/Core/PluginMetadata.cs) 读取清单与程序集元数据。[PluginStore](../windows/Core/PluginStore.cs) 管理副本及当前用户的 DPAPI 凭据。[PluginRuntime](../windows/NotchBase/Extensions/PluginRuntime.cs) 通过独立程序集上下文复用宿主的 SDK 类型。异常路径测试覆盖激活、视图、旧设置、失效上下文与回退。
 - **状态交接**　首次安装可选页码。更新要求同一 ID、相同署名和更高版本，保留开关、顺序与页码。停用时更新保留一份上个版本，首次成功启用后再清除。安全模式阻止导入模块启动，支持移除。使用原生模块需要信任作者，共享宿主进程的具体含义见[开发指南](NATIVE-MODULES.md#运行与兼容性)。
+- **恢复原版**　停用期间更新后，如果首次启用失败且备用副本不可用，用户可以重新导入上一份安装文件。预览按原记录核对标识、作者、版本和整包摘要，确认时复核停用状态与故障记录。恢复沿用原设置和布局，清空备用记录，等待用户手动启用。
+- **诊断**　成功加载后记下模块版本，失败时记录阶段和恢复结果。历史版本没有诊断字段时照常恢复授权。复制文本按批准的字段组装，原始错误、路径和业务数据留在本机。
+- **独立开发包**　[打包清单](../scripts/package_module_kit.py)只收录 SDK、开发命令、预览程序、公开示例、样本和文档。检查与打包读取声明，执行阶段另起预览进程并使用临时配置。安装到标准版后，模块数据和用户选择由原有存储接口接管。
 
 ## 共享卡片的导入流程
 
@@ -127,7 +131,11 @@ main.swift → AppDelegate → AppEnvironment
 
 [PageLayout](../Sources/NotchBase/Modules/PageLayout.swift) 按模块 ID 保存页码。[设置列表](../Sources/NotchBase/UI/LayoutSettings.swift) 在多页时调用 `modulesByPage(in:)` 分组，组内沿用注册表顺序。空页允许从其他页移入已启用模块。`moveWithinPage` 在当前页已启用项之间交换位置，保留其他模块的顺序。
 
-`visibleModules(in:)` 为展开视图和生命周期提供同一份当前页列表。面板内容宽 380 pt，高度上限随屏幕变化，最高 420 pt。超高时内容区纵向滚动，标题和翻页点保持可见。紧凑态用等宽槽位保持居中。
+`visibleModules(in:)` 为展开视图和生命周期提供同一份当前页列表。面板内容宽 380 pt，高度上限随屏幕变化，最高 420 pt。超高时内容区纵向滚动，标题和翻页点保持可见。紧凑态用等宽槽位保持居中。Mac 在布局回报卡片与滚动视区相交时开始刷新，收起时清空本轮可见集合。离开当前页与滚到屏幕外分别通知，例如同页滚动会保留文字暂存的撤销机会。Windows 以滚动窗口的实际范围决定是否采样和刷新时间。内容异步返回时，面板跟随新高度调整，保留滚动位置和控件状态。
+
+Windows 通过 `IModulePresentation` 提供可见性事件、唤醒、紧凑文本和展开请求。两端都把界面刷新与截止任务分开，用户切页、收起或停用后会重新判断。手动指定的旧模块可以显示图标或名称，点击后仍按模块标识定位。
+
+[模块数量与分页测试](RELEASING.md#性能基线)把进程资源、窗口过渡和卡片更新分开记录。仅在测试宿主中安装采样模块，每个场景使用隔离设置。
 
 [PanelSession](../Sources/NotchBase/Core/PanelSession.swift) 分别记录预览和手动固定。预览会展开实际面板，触发可见性回调。点另一页可切换预览，再点当前页结束预览。原本固定的面板回到原页，其余情况通常收起。
 

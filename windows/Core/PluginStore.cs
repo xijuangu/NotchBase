@@ -5,10 +5,15 @@ namespace NotchBase.Core;
 
 // The approval belongs to the exact package, including its manifest. A disabled
 // update keeps one previously approved version until the first successful start.
-public sealed record PluginReceipt(PluginIdentity Info, string FileName, string Proof, PluginReceipt? Previous = null)
+public sealed record PluginReceipt(PluginIdentity Info, string FileName, string Proof, PluginReceipt? Previous = null,
+    string? Icon = null)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault), JsonConverter(typeof(DiagnosticValue))]
+    public PluginDiagnostic Diagnostic { get; init; }
+
     [JsonIgnore] public ModuleInfo Descriptor =>
-        new(Info.Id, Info.Title, Info.Summary.Length == 0 ? $"{Info.Author}  ·  v{Info.Version}" : Info.Summary, "\uE74C");
+        new(Info.Id, Info.Title, Info.Summary.Length == 0 ? $"{Info.Author}  ·  v{Info.Version}" : Info.Summary,
+            PluginFile.DisplayIcon(Icon));
 
     internal bool Valid(string id) => Info != null && Info.Id == id && PluginFile.Valid(Info) &&
         PluginFile.ValidName(FileName) && (Previous == null || Previous.Previous == null && Previous.Valid(id) &&
@@ -45,6 +50,17 @@ internal sealed class PluginReceipts : JsonConverter<Dictionary<string, PluginRe
 public sealed partial class Workspace
 {
     public const int MaxPlugins = 12;
+
+    // Refresh old receipts in memory after successful activation. A read-only
+    // profile can continue to launch the module without a mandatory migration.
+    public void RefreshPluginDisplay(PluginReceipt loaded)
+    {
+        string id = loaded.Info.Id;
+        if (Settings.Plugins.GetValueOrDefault(id) is not { } current ||
+            current == loaded || (current with { Icon = loaded.Icon, Diagnostic = loaded.Diagnostic }) != loaded) return;
+        Settings.Plugins[id] = loaded;
+        catalog[id] = loaded.Descriptor;
+    }
 
     // The caller prepares the new instance before committing. The old module
     // stays live until both its replacement and the profile have been saved.
@@ -107,7 +123,9 @@ public sealed partial class StateStore
 
     public PluginFile ReadPlugin(PluginIdentity installed)
     {
-        var package = PluginFile.Read(PluginPath(installed.PackageHash), installed.PackageHash);
+        var file = PluginPath(installed.PackageHash);
+        if (!File.Exists(file)) throw new FileNotFoundException("找不到模块副本，请重新导入。");
+        var package = PluginFile.Read(file, installed.PackageHash);
         if (package.Info != installed) throw new InvalidDataException("模块信息发生变化，请重新导入。");
         return package;
     }

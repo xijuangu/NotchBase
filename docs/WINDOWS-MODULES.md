@@ -6,6 +6,8 @@
 
 需要自定义交互、局部状态或独立设置时，可以用 C# 和 WPF 编写 Windows 模块。下面的示例会把「随手计数」放在面板里。目标次数和进度在重启后保留。
 
+从空目录开始可用[独立开发包](NATIVE-MODULES.md#从独立开发包开始)的 `Module.ps1` 生成喝水计数项目。用 `dev` 预览卡片和设置，用「显示卡片」切换可见性，用「模拟唤醒」验证截止任务。临时配置保存在预览进程的内存中。下文保留直接打包已有 C# 文件的方式。
+
 ## 先试一张卡片
 
 在 Windows 11 x64 上准备 [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) 和 PowerShell。下载[独立模块开发包](NATIVE-MODULES.md)，在解压后的 `Windows` 目录打开 PowerShell。
@@ -72,9 +74,9 @@ if ($?) { .\build\windows\personal\NotchBase.exe }
 
 ## 生命周期与设置
 
-用户可以把已启用的原生模块放在[常驻灵动岛](WINDOWS.md#自定义常驻灵动岛)。收起时，宿主用 `NotchModule` 中的标题和图标显示入口。点击入口会展开对应页面，宿主在显示卡片时调用 `CreateView`。
+用户可以把已启用的原生模块放在[常驻灵动岛](WINDOWS.md#自定义常驻灵动岛)。收起时，宿主优先展示模块提交的紧凑状态。旧模块保留标题入口。点击入口会展开对应页面，宿主在显示卡片时调用 `CreateView`。
 
-[SDK 接口](../windows/SDK/Module.cs)由宿主在 UI 线程调用。构造函数仅初始化状态，后台任务从激活时开始。需要持续刷新的内容，可使用 WPF 视图的 `Loaded` 和 `Unloaded` 控制订阅。
+[SDK 接口](../windows/SDK/Module.cs)由宿主在 UI 线程调用。构造函数仅初始化状态，后台任务从激活时开始。需要持续刷新的内容，在激活时订阅可见性，在停用时解除订阅。
 
 | 时机 | 模块入口 | 建议做法 |
 | --- | --- | --- |
@@ -89,12 +91,26 @@ if ($?) { .\build\windows\personal\NotchBase.exe }
 
 在 UI 线程调用上下文。异步工作完成后，通过视图的 `Dispatcher` 回到 UI 线程并核对任务仍然有效。模块停用或设置窗口关闭后，对应的上下文失效。为自己的事件处理器和异步任务处理错误，避免影响其他卡片。
 
+### 紧凑状态、可见性和唤醒
+
+从 `Activate` 接收的上下文用 `context is IModulePresentation presentation` 判断可用能力。需要在设置修改后更新紧凑状态时，请使用这份 `presentation`。例如[喝水计数](../windows/Examples/Hydration/Hydration.cs)在设置窗口用临时上下文保存杯数目标，随即用启用时保留的接口更新灵动岛。
+
+初次读取 `IsVisible`，后续监听 `VisibilityChanged`。展开卡片或紧凑指示可见时刷新，收起、切页或完全滚出视区时暂停界面任务。停用时解除事件并放开上下文。
+
+- `SetCompactText` 传入最多 24 个 UTF-16 代码单元的单行文本。传入 `null` 回到标题。内容改变时才提交。
+- `Resumed` 用于从系统睡眠返回后校准截止时刻。到点时更新卡片，再通过 `RequestReveal()` 请求短暂展示。返回 `false` 时等待下次手动打开。
+- [ModuleUI](../windows/SDK/ModuleUI.cs) 提供数值、进度、状态和操作按钮。可参考[轻计时](../windows/Examples/FocusLab/Module.cs)与[本地状态](../windows/Examples/LocalStatus/Module.cs)。使用这些接口时请注明需要 NotchBase 2.3.0。
+
 ## 验证和分享
 
+用[独立开发包](NATIVE-MODULES.md#从独立开发包开始)创建项目后，在开发包的 `Windows` 目录运行以下命令。将 `..\Water` 换成项目路径。先审阅源码，确认可以用当前账户运行后再加 `-Trust`。
+
 ```powershell
-dotnet run --project windows/SdkChecks -c Release
+.\Module.ps1 check ..\Water
+.\Module.ps1 test ..\Water -Trust
+.\Module.ps1 pack ..\Water
 ```
 
-[SDK 检查](../windows/SdkChecks/Program.cs)在独立程序集里编译示例，用临时设置验证开关、重启恢复、设置窗口和异常处理。提交改动前，再用标准版安装生成的文件，试一次实际的翻页、开合和停用。
+用标准版安装项目目录中生成的 `.notchplugin`，试一次翻页、开合、停用和重启。分享时附上安装文件、SHA-256、适用的 NotchBase 版本、权限与数据保存说明，以及一步可验证的试用操作。macOS 原生模块使用 [Swift SDK](MODULES.md)，两端通用的时钟、文字和链接可另附一份共享卡片。
 
-分享原生模块时，附上 `.notchplugin` 文件、SHA-256、适用的 NotchBase 版本、权限与数据保存说明，以及一步可验证的试用操作。macOS 原生模块使用 [Swift SDK](MODULES.md)，两端通用的时钟、文字和链接可另附一份共享卡片。
+维护 NotchBase 源码时，在仓库根目录运行 `dotnet run --project windows/SdkChecks -c Release`。[SDK 检查](../windows/SdkChecks/Program.cs)在独立程序集里编译示例，用临时设置验证开关、重启恢复、设置窗口和异常处理。

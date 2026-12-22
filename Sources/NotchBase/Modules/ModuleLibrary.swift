@@ -11,6 +11,12 @@ final class ModuleLibrary: ObservableObject {
         var installed: Bool { card == prior }
     }
 
+    struct ImportNotice: Equatable {
+        let requestID: UUID
+        let moduleID: String
+        let result: String
+    }
+
     private enum Import: Sendable {
         case shared(SharedCard)
         case plugin(PluginPackage)
@@ -26,7 +32,7 @@ final class ModuleLibrary: ObservableObject {
     @Published var pluginReview: PluginStore.Review?
     var busy: Bool { reading || review != nil || pluginReview != nil }
     @Published var error: String?
-    @Published var installedID: String?
+    @Published var lastImport: ImportNotice?
 
     init(registry: ModuleRegistry, defaults: UserDefaults = .standard, pluginDirectory: URL? = nil,
          safeMode: Bool = false, backend: PluginStore.Backend = .system) {
@@ -88,15 +94,21 @@ final class ModuleLibrary: ObservableObject {
     @discardableResult
     func confirm(_ request: PluginStore.Review, in layout: PageLayout? = nil) -> Bool {
         guard request === pluginReview, request.trusted, !request.installed else { return false }
-        pluginReview = nil
         do {
             try plugins.install(request)
+            pluginReview = nil
             let id = request.receipt.info.id
             if request.prior == nil { layout?.setPageIndex(request.placement, forModuleID: id) }
-            installedID = id
+            let result = if request.restoresOriginal { "已恢复" }
+                         else if request.repair { "已重新安装" }
+                         else { request.prior == nil ? "已安装" : "已更新" }
+            lastImport = ImportNotice(requestID: request.id, moduleID: id, result: result)
             return true
         } catch {
-            self.error = error.localizedDescription
+            if !request.showsDiagnostic {
+                pluginReview = nil
+                self.error = error.localizedDescription
+            }
             return false
         }
     }
@@ -109,7 +121,7 @@ final class ModuleLibrary: ObservableObject {
     func removePlugin(_ module: any NotchModule, from layout: PageLayout) {
         plugins.remove(module, from: layout)
         if pluginReview?.receipt.info.id == module.id { pluginReview = nil }
-        if installedID == module.id { installedID = nil }
+        if lastImport?.moduleID == module.id { lastImport = nil }
     }
 
     func inspect(_ card: SharedCard) {
@@ -164,7 +176,8 @@ final class ModuleLibrary: ObservableObject {
         records[module.id] = data
         defaults.set(records, forKey: Self.key)
         review = nil
-        installedID = module.id
+        lastImport = ImportNotice(requestID: request.id, moduleID: module.id,
+                                  result: request.prior == nil ? "已安装" : "已更新")
         return true
     }
 
@@ -174,6 +187,6 @@ final class ModuleLibrary: ObservableObject {
         records.removeValue(forKey: module.id)
         defaults.set(records, forKey: Self.key)
         if review?.card.moduleID == module.id { review = nil }
-        if installedID == module.id { installedID = nil }
+        if lastImport?.moduleID == module.id { lastImport = nil }
     }
 }

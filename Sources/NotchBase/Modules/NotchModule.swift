@@ -13,6 +13,12 @@ public typealias ModuleHost = NotchBaseSDK.ModuleHost
 public typealias HostedModule = NotchBaseSDK.HostedModule
 #endif
 
+/// 页内滚动可以暂停刷新。结束页面时，再清理该页的短期反馈。
+@MainActor
+protocol PageExitObserving: NotchModule {
+    func pageDidClose()
+}
+
 /// 宿主管理的纯数据卡片。
 @MainActor
 protocol ImportedModule: NotchModule {}

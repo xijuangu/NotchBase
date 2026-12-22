@@ -18,7 +18,8 @@ internal static class PluginChecks
 
     internal static void Run(string folder)
     {
-        var first = Path.GetFullPath("build/windows/plugins/Counter-v1.notchplugin");
+        PresentationChecks.Run(Path.Combine(folder, "presentation"));
+        var first = Path.GetFullPath("Tests/Compatibility/Counter-222-Windows.notchplugin");
         var next = Path.GetFullPath("build/windows/plugins/Counter-v2.notchplugin");
         string hash = Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(first)));
         var disk = new StateStore(folder);
@@ -30,11 +31,13 @@ internal static class PluginChecks
             Require(app.Commit(), "two destination pages");
             app.OpenSettings();
             Pump();
+            FailedFirstInstall(app, folder);
             Review(() => app.ImportModule(first), window =>
             {
                 var cancel = Control<Button>(window, "DismissPlugin")!;
                 Require(cancel.IsCancel && cancel.IsDefault && !window.Trusted, "native package defaults to cancel");
                 Require(!Control<Button>(window, "ConfirmPlugin")!.IsEnabled, "consent gates installation");
+                Require(Control<Button>(window, "CopyDiagnostic") == null, "no installed report during consent");
                 Snapshot((FrameworkElement)window.Content, "plugin-preview.png");
                 Control<Expander>(window, "PluginHashes")!.IsExpanded = true;
                 window.UpdateLayout();
@@ -56,6 +59,14 @@ internal static class PluginChecks
             Require(app.Workspace.Find(Counter) is { Active: true, Page: 1 } && app.HasCustomSettings(Counter),
                 "approved module starts on selected page");
             var settings = app.VisibleSettings!;
+            void CheckResult(string status)
+            {
+                settings.UpdateLayout();
+                var title = app.Workspace.Info(Counter).Title;
+                Require(SettingsChecks.Find<TextBlock>(settings).Any(t => t.Text == $"{status}「{title}」"),
+                    $"the settings result identifies the completed action: {status}");
+            }
+            CheckResult("已安装");
             Snapshot((FrameworkElement)settings.Content, "plugin-installed.png");
             Click(Control<Button>(settings, "ViewImportedModule")!);
             Pump();
@@ -63,6 +74,17 @@ internal static class PluginChecks
                 AutomationProperties.GetName(Control<Button>(settings, "PreviewPanel")!) == "预览面板",
                 "success action ends previous preview and opens imported module");
             Increment(app, "1");
+            app.Options.IslandModules = [Counter];
+            app.Panel.Collapse();
+            Pump();
+            var legacy = OverlayChecks.FindButton(app.Panel.Surface, "查看随手计数")!;
+            Require(SettingsChecks.Find<TextBlock>(legacy).Any(t => t.Text == "随手计数") &&
+                SettingsChecks.Find<TextBlock>(legacy).Any(t => t.Text == "\uE8EF"),
+                "v2.2.2 launcher keeps the author's icon and title");
+            Click(legacy);
+            Pump();
+            Require(app.Panel.Session.Expanded && app.Panel.Session.Page == 1,
+                "v2.2.2 compact launcher opens its assigned page");
             app.Panel.Collapse();
             Require(app.ChangeModule(Counter, false) && !app.HasCustomSettings(Counter), "disable removes active settings");
             Review(() => app.ImportModule(next), window =>
@@ -76,6 +98,33 @@ internal static class PluginChecks
                 !app.HasCustomSettings(Counter), "disabled update keeps switch, page and source");
             Review(() => app.InspectPlugin(Counter), ReadOnly);
             Review(() => app.ImportModule(next), ReadOnly);
+            var pending = disk.Load().Plugins[Counter];
+            File.Delete(Path.Combine(folder, "Plugins", pending.Info.PackageHash + ".notchplugin"));
+            File.Delete(Path.Combine(folder, "Plugins", hash + ".notchplugin"));
+            try { app.Extensions.Change(app.Workspace, Counter, true); }
+            catch (InvalidDataException) { }
+            Require(app.Extensions.InstalledPlugin(Counter)?.Diagnostic.Recovery == PluginRecovery.Reimport,
+                "missing update and fallback require the original file");
+            Review(() => app.ImportModule(first), window =>
+            {
+                Require(window.Title == "恢复原版" && Control<ComboBox>(window, "ImportPage") == null &&
+                    SettingsChecks.Find<TextBlock>(window).Any(t => t.Text.Contains("1.1.0 → 1.0.0")),
+                    "restoration shows both versions and retains the page");
+                Snapshot((FrameworkElement)window.Content, "plugin-recovery.png");
+                Approve(window, "恢复原版");
+            });
+            CheckResult("已恢复");
+            Require(app.Workspace.Find(Counter) is { Active: false, Page: 1 } &&
+                app.Extensions.InstalledPlugin(Counter)?.Version == "1.0.0" &&
+                app.Options.ExtensionData[Counter]["count"] == "1", "restoring the previous file keeps data and switch");
+            Review(() => app.ImportModule(next), window => Approve(window, "确认更新"));
+            CheckResult("已更新");
+            Review(() => app.InspectPlugin(Counter), ReadOnly);
+            File.Delete(Path.Combine(folder, "Plugins", pending.Info.PackageHash + ".notchplugin"));
+            Review(() => app.ImportModule(next), window => Approve(window, "重新安装"));
+            CheckResult("已重新安装");
+            Require(app.Workspace.Find(Counter) is { Active: false, Page: 1 } &&
+                app.Options.ExtensionData[Counter]["count"] == "1", "reinstall retains the disabled counter");
             Require(app.ChangeModule(Counter, true) && app.HasCustomSettings(Counter), "re-enable updated module");
             settings.Close();
         }
@@ -87,9 +136,34 @@ internal static class PluginChecks
             Require(reopened.Panel.Session.Page == 1 && reopened.HasCustomSettings(Counter), "approved plugin restored");
             Increment(reopened, "2");
         }
+        var approved = disk.Load().Plugins[Counter].Info;
+        File.Delete(Path.Combine(folder, "Plugins", approved.PackageHash + ".notchplugin"));
+        using (var missing = new DesktopHost(new StateStore(folder), testing: true))
+        {
+            missing.Start(false);
+            Require(missing.Workspace.Active(Workspace.Monitor) && missing.Workspace.Find(Counter)?.Page == 1 &&
+                missing.Options.ExtensionData[Counter]["count"] == "2", "missing copy leaves other modules, data and page intact");
+            Review(() => missing.InspectPlugin(Counter), window =>
+            {
+                Require(SettingsChecks.Find<TextBlock>(window).Any(t => t.Text == "读取文件失败，请重新导入"),
+                    "installed details identify a missing copy");
+                Snapshot((FrameworkElement)window.Content, "plugin-diagnostic.png");
+                Click(Control<Button>(window, "DismissPlugin")!);
+            });
+        }
         using (var safe = new DesktopHost(new StateStore(folder), testing: true, safeMode: true))
         {
             safe.Start(false);
+            var report = safe.Extensions.InstalledPlugin(Counter)!;
+            string? copied = null;
+            Review(() => new PluginReviewWindow(report, copy: value => copied = value).ShowDialog(), window =>
+            {
+                Click(Control<Button>(window, "CopyDiagnostic")!);
+                Require(copied == report.DiagnosticText && copied != null && copied.Contains("读取文件") &&
+                    copied.Contains("1.1.0") && !copied.Contains("随手计数") && !copied.Contains(".notchplugin"),
+                    "the safe-mode button copies the redacted report without touching the user's clipboard");
+                Click(Control<Button>(window, "DismissPlugin")!);
+            });
             safe.Panel.Open(1);
             Pump();
             Require(safe.IsPlugin(Counter) && !safe.HasCustomSettings(Counter) &&
@@ -115,8 +189,48 @@ internal static class PluginChecks
         Require(app.Options.ExtensionData[Counter]["count"] == count, "SDK interaction " + count);
     }
 
+    private static void FailedFirstInstall(DesktopHost app, string folder)
+    {
+        const string mode = "NOTCHBASE_TEST_PLUGIN_MODE";
+        string? original = Environment.GetEnvironmentVariable(mode);
+        var path = Path.Combine(folder, "probe-private.notchplugin");
+        var dll = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "PluginFixture.dll"));
+        File.WriteAllBytes(path, PluginFile.Pack(dll, "Example", "1.0.0"));
+        var review = app.Extensions.Preview(app.Workspace, path);
+        try
+        {
+            Environment.SetEnvironmentVariable(mode, "activation");
+            app.Extensions.Install(app.Workspace, review);
+            throw new InvalidOperationException("Expected the first activation to fail");
+        }
+        catch (IOException) { }
+        finally { Environment.SetEnvironmentVariable(mode, original); }
+
+        string? copied = null;
+        Review(() => new PluginReviewWindow(review, pages: 2, copy: value => copied = value).ShowDialog(), window =>
+        {
+            Require(window.Title == "安装失败" && !window.Trusted &&
+                Control<CheckBox>(window, "TrustPlugin") == null && Control<ComboBox>(window, "ImportPage") == null &&
+                Control<Button>(window, "ConfirmPlugin") == null, "first failure offers information without a second consent");
+            Click(Control<Button>(window, "CopyDiagnostic")!);
+            Require(copied != null && copied.Contains("加载模块") && copied.Contains("未安装") &&
+                copied.Contains(review.Id) && !copied.Contains("probe-private") && !copied.Contains("987"),
+                "only the sanitized first failure can be copied");
+            Click(Control<Button>(window, "DismissPlugin")!);
+        });
+        var saved = new StateStore(folder).Load();
+        Require(!app.IsPlugin(review.Id) && !saved.Plugins.ContainsKey(review.Id) &&
+            !saved.ExtensionData.ContainsKey(review.Id) && app.Workspace.Find(review.Id) == null &&
+            !File.Exists(Path.Combine(folder, "Plugins", review.PackageHash + ".notchplugin")),
+            "first failure leaves no installed copy, draft, placement or approval");
+    }
+
     private static void ReadOnly(PluginReviewWindow window)
     {
+        Require(Control<Button>(window, "CopyDiagnostic") != null &&
+            SettingsChecks.Find<TextBlock>(window).Any(t => t.Text == "最近一次正常加载") &&
+            !SettingsChecks.Find<TextBlock>(window).Any(t => t.Text == "最近问题"),
+            "healthy installed details offer a diagnostic with no error row");
         Require(Control<CheckBox>(window, "TrustPlugin") == null && Control<Button>(window, "ConfirmPlugin") == null,
             "installed package is informational");
         Click(Control<Button>(window, "DismissPlugin")!);

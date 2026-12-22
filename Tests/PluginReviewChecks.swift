@@ -22,7 +22,11 @@ enum PluginReviewChecks {
         var creations = 0
         let registry = ModuleRegistry(defaults: defaults)
         let library = ModuleLibrary(registry: registry, defaults: defaults, pluginDirectory: folder.appending(path: "Plugins"),
-                                    backend: .init(verify: { _ in }, load: { _ in creations += 1; return Counter() }))
+                                    backend: .init(verify: { _ in }, load: { url in
+                                        creations += 1
+                                        if try Data(contentsOf: url) == Data("2.0.0".utf8) { throw PluginIssue("测试用加载失败") }
+                                        return Counter()
+                                    }))
         let layout = PageLayout(defaults: defaults)
         layout.setPageCount(3)
         layout.setCurrentPage(1)
@@ -44,7 +48,7 @@ enum PluginReviewChecks {
                 "author": "NotchBase", "version": version, "summary": "点击计数，在模块设置里调整步长",
                 "payload": bytes.base64EncodedString(), "sha256": PluginPackage.digest(bytes)
             ]
-            try JSONSerialization.data(withJSONObject: info).write(to: sample)
+            try JSONSerialization.data(withJSONObject: info, options: [.sortedKeys]).write(to: sample)
             precondition(library.open([sample]))
             try await wait { window.attachedSheet != nil }
             try await Task.sleep(for: .milliseconds(320))
@@ -80,9 +84,52 @@ enum PluginReviewChecks {
         precondition(creations == 1 && registry.enabledIDs.isEmpty && layout.pageIndex(forModuleID: id) == 1)
         library.enablePlugin(registry.modules[0])
         precondition(creations == 2 && registry.enabledIDs.contains(id))
+        library.showPlugin(id)
+        try await wait { window.attachedSheet != nil }
+        try await Task.sleep(for: .milliseconds(320))
+        guard let details = window.attachedSheet, let report = library.pluginReview?.diagnosticText,
+              report.contains("最近一次正常加载  1.1.0") else {
+            throw PluginIssue("缺少已安装版本的诊断")
+        }
+        try capture(details, name: "plugin-diagnostic")
+        library.pluginReview = nil
+        try await wait { window.attachedSheet == nil }
+        // 停用时接收错误的更新，同时模拟上次可用副本被清理。重新选择原件后再次确认。
+        let previous = library.plugins.installed(id)!
+        registry.setEnabled(false, for: registry.modules[0])
+        _ = try await preview("2.0.0")
+        try await accept()
+        try await wait { window.attachedSheet == nil }
+        try FileManager.default.removeItem(at: folder.appending(path: "Plugins/" + previous.fileHash + ".notchplugin"))
+        do {
+            try library.plugins.enable(registry.modules[0])
+            preconditionFailure("加载异常后需要用户重选原件")
+        } catch {
+            precondition(error.localizedDescription.contains("原版安装文件"))
+        }
+        let recovery = try await preview("1.1.0")
+        precondition(library.pluginReview?.restoresOriginal == true)
+        try capture(recovery, name: "plugin-recovery")
+        try await accept()
+        try await wait { window.attachedSheet == nil }
+        precondition(creations == 3 && registry.enabledIDs.isEmpty && layout.pageIndex(forModuleID: id) == 1)
+        library.enablePlugin(registry.modules[0])
+        precondition(creations == 4 && registry.enabledIDs.contains(id))
         library.removePlugin(registry.modules[0], from: layout)
         precondition(registry.modules.isEmpty)
-        print("安装窗口通过 · 信任默认关闭、确认后安装、跟随当前页面、停用更新重新确认、按需启用")
+        let failureSheet = try await preview("2.0.0")
+        guard let failed = library.pluginReview else { throw PluginIssue("未打开待测工作表") }
+        failed.trusted = true
+        precondition(!library.confirm(failed, in: layout))
+        try await Task.sleep(for: .milliseconds(320))
+        guard window.attachedSheet === failureSheet, library.pluginReview === failed, !failed.trusted,
+              let text = failed.diagnosticText, text.contains("加载模块"), text.contains("未安装"),
+              !text.contains("测试用加载失败"), library.plugins.installed(id) == nil,
+              registry.modules.isEmpty else { throw PluginIssue("应只保留本次失败诊断") }
+        try capture(failureSheet, name: "plugin-failure")
+        library.pluginReview = nil
+        try await wait { window.attachedSheet == nil }
+        print("安装窗口通过 · 信任默认关闭、确认后安装、跟随当前页面、停用更新重新确认、按需启用、重选原件恢复、已安装模块与首次失败诊断")
     }
 
     private static func wait(for condition: () -> Bool) async throws {

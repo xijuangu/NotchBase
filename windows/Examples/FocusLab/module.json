@@ -1,0 +1,8 @@
+{
+  "id": "org.example.focus-lab",
+  "title": "轻计时",
+  "summary": "选择一段时间，到点提醒",
+  "author": "Example",
+  "version": "1.0.0",
+  "type": "FocusLabModule"
+}

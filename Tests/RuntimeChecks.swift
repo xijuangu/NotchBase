@@ -3,6 +3,7 @@ import SwiftUI
 @MainActor
 private final class EditorSpy: ModuleEditorPresenting {
     var owner: String?
+    var isEditing: Bool { owner != nil }
     var opens = 0
     func open(owner: String, title: String, content: AnyView) -> Bool {
         guard self.owner == nil || self.owner == owner else { return false }
@@ -102,6 +103,10 @@ struct RuntimeChecks {
         precondition(!runtime.perform(edit))
         a.canEdit = true
         precondition(runtime.perform(edit) && editor.owner == a.id && editor.opens == 1)
+        guard b.host?.reveal(for: .seconds(4)) == false else {
+            print("编辑期间应拒绝其他模块的自动展示请求")
+            exit(1)
+        }
         b.host?.dismissEditor()
         precondition(editor.owner == a.id)
         reg.present(["a", "b"])

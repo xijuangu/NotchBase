@@ -21,9 +21,29 @@ internal static class Program
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         try
         {
+            if (Environment.GetEnvironmentVariable("NOTCHBASE_PERFORMANCE") == "1")
+            {
+                PerformanceChecks.Run(Path.Combine(folder, "performance"));
+                return 0;
+            }
             PersistenceChecks.Run(Path.Combine(folder, "persistence"));
             DropChecks.Run();
             PluginChecks.Run(Path.Combine(folder, "plugins"));
+            // Each example owns an isolated host. Report all of their failures on the same desktop run.
+            bool examplesPassed = true;
+            foreach (var (name, run) in new (string, Action<string>)[]
+            {
+                ("hydration", HydrationChecks.Run), ("local-status", LocalStatusChecks.Run),
+                ("focus-lab", FocusLabChecks.Run)
+            })
+            {
+                try { run(Path.Combine(folder, name)); }
+                catch (Exception error)
+                {
+                    examplesPassed = false;
+                    Console.Error.WriteLine($"{name}: {error}");
+                }
+            }
             var disk = new StateStore(folder);
             using var host = new DesktopHost(disk, testing: true);
             host.Workspace.Settings.ReduceMotion = true;
@@ -121,6 +141,7 @@ internal static class Program
             SettingsChecks.PreviewFromSamePosition(settingsHost);
             CardChecks.Run(Snapshot);
             EditorChecks.Run(Snapshot);
+            Require(examplesPassed, "all independent examples completed");
             Console.WriteLine("PASS WPF panel, settings and snapshots");
             return 0;
         }

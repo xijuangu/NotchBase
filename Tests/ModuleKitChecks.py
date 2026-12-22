@@ -1,0 +1,47 @@
+"""Inspect the archive as delivered. Never import the packager or project code."""
+import hashlib
+import json
+from pathlib import Path
+from zipfile import ZipFile
+
+root = Path(__file__).resolve().parents[1]
+version = (root / "VERSION").read_text().strip()
+name = f"NotchBase-v{version}-ModuleKit"
+package = root / "build" / "release" / (name + ".zip")
+sha = hashlib.sha256(package.read_bytes()).hexdigest()
+if package.with_suffix(".zip.sha256").read_text().strip() != f"{sha}  {package.name}":
+    raise SystemExit("Module Kit checksum mismatch")
+
+with ZipFile(package) as z:
+    paths = z.namelist()
+    if len(set(paths)) != len(paths) or any(not p.startswith(name + "/") or ".." in p.split("/") for p in paths):
+        raise SystemExit("Unexpected archive layout")
+    for path in paths:
+        if path.endswith((".dll", ".notchplugin", ".dylib", ".pdb")) or "LocalModules" in path:
+            raise SystemExit("The public kit carries only SDK sources, docs and examples")
+        z.read(path).decode("utf-8")
+
+    def read(path):
+        item = f"{name}/{path}"
+        if item not in paths or not z.read(item).strip():
+            raise SystemExit(f"Missing or empty kit file: {path}")
+        return z.read(item).decode("utf-8")
+
+    if read("VERSION").strip() != version or not read("LICENSE").startswith("MIT License"):
+        raise SystemExit("Kit version or license mismatch")
+    for item in ("macOS/module.py", "Windows/Module.ps1", "macOS/Tools/Preview.swift", "Windows/Tools/Preview.cs",
+                 "skills/notchbase-module-dev/SKILL.md", "skills/notchbase-module-dev/agents/openai.yaml"):
+        read(item)
+    for example in ("Build", "Quota", "Services"):
+        data = json.loads(read(f"Data/{example}.json"))
+        if not data["title"] or not data["items"]:
+            raise SystemExit(f"Missing example content for {example}")
+    for sample in ("FocusLab", "LocalStatus"):
+        manifests = []
+        for os, src in (("macOS", "swift"), ("Windows", "cs")):
+            folder = f"{os}/Examples/{sample}"
+            read(f"{folder}/Module.{src}")
+            manifests.append(json.loads(read(f"{folder}/module.json")))
+        if manifests[0] != manifests[1]:
+            raise SystemExit(f"{sample} has different identities on macOS and Windows")
+    print(f"PASS Module Kit {version} · {len(paths)} source files · {sha}")

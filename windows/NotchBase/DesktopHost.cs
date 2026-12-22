@@ -70,6 +70,7 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
         Workspace = new Workspace(settings, Extensions.Descriptors);
         Timer = new Countdown(settings);
         Panel = new IslandWindow(this, testing);
+        Extensions.Reveal = RevealIfIdle;
         alarm.Tick += (_, _) => RefreshTimer();
     }
 
@@ -107,7 +108,16 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
             if (disposed) return;
             Panel.DisplaysChanged();
             RefreshTimer();
+            Extensions.Resume();
         });
+    }
+
+    private bool RevealIfIdle(string id)
+    {
+        if (!started || disposed || Busy || editor != null || settingsWindow?.IsActive == true ||
+            !Workspace.Active(id) || !Panel.CanRevealAutomatically) return false;
+        Panel.Reveal(id, hold: 3800);
+        return true;
     }
 
     private bool announced;

@@ -37,13 +37,20 @@ jobs:
           NOTCHBASE_BUILD=swiftc ./scripts/build_app.sh
           ./scripts/package_release.sh
           python3 Tests/ReleaseChecks.py
+      - name: Check out the frozen v2.2.2 host for upgrade tests
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: d5c2cf1b025258c2e3978c44fd351029b45152b1
+          path: build/v222
+          persist-credentials: false
       - name: Build a module with the standalone SDK and test the installed copy
         run: |
           python3 scripts/package_module_kit.py
+          python3 Tests/ModuleKitChecks.py
           kit="NotchBase-v$(cat VERSION)-ModuleKit"
           (cd build/release && shasum -a 256 -c "$kit.zip.sha256")
           unzip -q "build/release/$kit.zip" -d "$RUNNER_TEMP/Author Kit"
-          ./scripts/test_plugin_install.sh "$RUNNER_TEMP/Author Kit/$kit/macOS"
+          ./scripts/test_plugin_install.sh "$RUNNER_TEMP/Author Kit/$kit/macOS" build/v222
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: NotchBase-ModuleKit
@@ -55,6 +62,18 @@ jobs:
         run: |
           ./scripts/test_file_drop.sh
           ./scripts/test_panel.sh
+      - name: Check visible module work, paging and panel lifecycles
+        timeout-minutes: 8
+        run: |
+          cycles=5
+          if [[ "$GITHUB_REF" == refs/tags/v* || "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then cycles=100; fi
+          ./scripts/test_panel_performance.sh "$cycles" 2
+      - name: Sample native modules in the standard Mac app
+        timeout-minutes: 6
+        run: |
+          seconds=2
+          if [[ "$GITHUB_REF" == refs/tags/v* || "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then seconds=5; fi
+          ./scripts/test_full_app_performance.sh build/NotchBase.app "$seconds" 1
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: NotchBase-macOS
@@ -80,6 +99,8 @@ jobs:
         run: |
           python scripts/package_module_kit.py
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python Tests/ModuleKitChecks.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $version = (Get-Content -LiteralPath VERSION -Raw).Trim()
           $kit = "NotchBase-v$version-ModuleKit"
           $unpacked = Join-Path $env:RUNNER_TEMP 'Author Kit'
@@ -93,20 +114,46 @@ jobs:
             ./Build-Plugin.ps1 -Source $example -Author NotchBase -Version 1.1.0 -Output (Join-Path $output 'Counter-v2.notchplugin')
           } finally { Pop-Location }
           if ((Get-ChildItem -LiteralPath $output -Filter 'Counter-v*.notchplugin').Count -ne 2) { throw 'Missing standalone plugins' }
+          ./windows/Test-Module.ps1 -Kit $sdk -Output $output
+          $tool = Join-Path $sdk 'Module.ps1'
+          $timer = Join-Path $sdk 'Examples/FocusLab'
+          & $tool test $timer -Trust
+          & $tool pack $timer
+          Copy-Item -LiteralPath (Join-Path $timer 'org.example.focus-lab-1.0.0.notchplugin') -Destination (Join-Path $output 'FocusLab.notchplugin')
+          $status = Join-Path $sdk 'Examples/LocalStatus'
+          & $tool test $status -Trust
+          & $tool pack $status
+          Copy-Item -LiteralPath (Join-Path $status 'org.example.local-status-1.0.0.notchplugin') -Destination (Join-Path $output 'LocalStatus.notchplugin')
       - name: Run shared contracts and Windows rules
         run: |
+          python Tests/Compatibility/verify.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python scripts/check_version.py
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python scripts/check_docs.py
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet run --project windows/ExampleChecks -c Release
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet run --project windows/LocalStatusChecks -c Release
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           dotnet run --project windows/Checks -c Release
-      - name: Test extension lifecycle
-        run: dotnet run --project windows/SdkChecks -c Release
+      - name: Check out the frozen v2.2.2 host for upgrade tests
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: d5c2cf1b025258c2e3978c44fd351029b45152b1
+          path: build/v222
+          persist-credentials: false
+      - name: Verify settings across host upgrades and older SDK limits
+        timeout-minutes: 5
+        run: ./Tests/Compatibility/Windows/Run.ps1 -Baseline build/v222
       - name: Publish the self-contained standard build
         run: dotnet publish windows/NotchBase -c Release -r win-x64 --self-contained true -o build/windows/publish
       - name: Exercise WPF windows and user flows
         timeout-minutes: 5
         run: dotnet run --project windows/DesktopChecks -c Release
+      - name: Test extension lifecycle
+        if: ${{ !cancelled() }}
+        run: dotnet run --project windows/SdkChecks -c Release
       - name: Save UI checks and the exported card
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
@@ -125,10 +172,12 @@ jobs:
         run: |
           $release = $env:GITHUB_EVENT_NAME -eq 'workflow_dispatch' -or $env:GITHUB_REF -like 'refs/heads/release/*' -or $env:GITHUB_REF -like 'refs/tags/v*'
           ./windows/Installer/Test.ps1 -FromPreviousReleases:$release
-      - name: Test collapse, window movement and both module formats in settings
+      - name: Test input, installation and native workloads in the published app
         if: ${{ !cancelled() && hashFiles('build/windows/publish/NotchBase.exe') != '' }}
-        timeout-minutes: 4
+        timeout-minutes: 6
         run: |
+          dotnet build windows/PerformanceFixtures -c Release -o build/windows/performance
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           dotnet run --project windows/InputChecks -c Release -- --standard
           if ($LASTEXITCODE -eq 77) {
             Write-Host '::warning::No interactive input desktop. Native input remains unverified.'
@@ -146,6 +195,11 @@ jobs:
             exit 0
           }
           exit $LASTEXITCODE
+      - name: Sample native modules, paging and animation over 100 cycles
+        timeout-minutes: 6
+        env:
+          NOTCHBASE_PERFORMANCE: '1'
+        run: dotnet run --project windows/DesktopChecks -c Release --no-build
       - name: Verify the example personal build separately
         if: ${{ !cancelled() }}
         timeout-minutes: 5

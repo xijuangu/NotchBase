@@ -12,6 +12,18 @@ namespace NotchBase.InputChecks;
 // A separate input window to exercise a real title-bar drag and native CF_HDROP.
 internal sealed class CardSource : IDisposable
 {
+    private sealed class SourceForm : Form
+    {
+        public readonly TaskCompletionSource TitlePressed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        protected override void WndProc(ref Message message)
+        {
+            // WM_NCLBUTTONDOWN with HTCAPTION. Windows enters a modal move loop in the base call.
+            if (message.Msg == 0x00A1 && message.WParam == 2) TitlePressed.TrySetResult();
+            base.WndProc(ref message);
+        }
+    }
+
     private readonly DirectoryInfo folder = Directory.CreateTempSubdirectory("nb-import-");
     private readonly TaskCompletionSource<Form> ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource moving = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -46,7 +58,7 @@ internal sealed class CardSource : IDisposable
             try
             {
                 var area = Screen.PrimaryScreen!.WorkingArea;
-                using var form = new Form
+                using var form = new SourceForm
                 {
                     Text = "Card", FormBorderStyle = FormBorderStyle.FixedSingle, ControlBox = false,
                     TopMost = true, ShowInTaskbar = false, StartPosition = FormStartPosition.Manual,
@@ -72,16 +84,32 @@ internal sealed class CardSource : IDisposable
         ui.Start();
     }
 
+    private nint ActivateSource()
+    {
+        var form = Window;
+        return (nint)form.Invoke(() =>
+        {
+            form.BringToFront();
+            form.Activate();
+            return form.Handle;
+        });
+    }
+
     public void MoveWindow(Pointer pointer, nint panel)
     {
+        var handle = ActivateSource();
+        var titlePressed = ((SourceForm)Window).TitlePressed.Task;
         var title = (Point)Window.Invoke(() =>
         {
             var client = Window.PointToScreen(Point.Empty);
             return new Point(client.X + 60, (Window.Top + client.Y) / 2);
         });
+        Require(SpinWait.SpinUntil(() => IslandChecks.WindowFromPoint(title) == handle, 2000),
+            "drag title bar can receive input");
         pointer.Press(title);
         try
         {
+            Require(titlePressed.Wait(2000), "title bar received the press");
             pointer.Slide(title, pointer.Top);
             Require(moving.Task.Wait(2000), "Windows entered its native move loop");
             Thread.Sleep(700);
@@ -95,13 +123,7 @@ internal sealed class CardSource : IDisposable
     {
         // The host can still be activating its settings window after the second launch.
         // Start a real drag only after the source has received the mouse press.
-        var form = Window;
-        var handle = (nint)form.Invoke(() =>
-        {
-            form.BringToFront();
-            form.Activate();
-            return form.Handle;
-        });
+        var handle = ActivateSource();
         var source = Position;
         Require(SpinWait.SpinUntil(() => IslandChecks.WindowFromPoint(source) == handle, 2000),
             "drag source can receive input");

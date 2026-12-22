@@ -94,7 +94,7 @@ struct TextShelfChecks {
         clipboard.writable = false
         precondition(!shelf.copy(original) && clipboard.writes.count == 1 && shelf.entries.count == 4)
         precondition(shelf.feedback == "复制失败，请重试" && shelf.copiedID == nil)
-        shelf.panelVisibilityDidChange(isVisible: false)
+        shelf.pageDidClose()
         precondition(shelf.feedback == nil && shelf.entries.count == 4)
         clipboard.writable = true
         shelf.moduleActions.first { $0.id == "copy" }?.action()
@@ -112,6 +112,8 @@ struct TextShelfChecks {
         precondition(!shelf.canUndo && shelf.feedback == nil)
         shelf.remove(only)
         shelf.panelVisibilityDidChange(isVisible: false)
+        precondition(shelf.canUndo)
+        shelf.pageDidClose()
         shelf.undoChange()
         precondition(shelf.entries.isEmpty && preferences.storage.isEmpty)
         for index in 1...13 { precondition(shelf.receiveText("code \(index)")) }

@@ -2,6 +2,7 @@ import SwiftUI
 
 @MainActor
 private final class TestEditor: ModuleEditorPresenting {
+    var isEditing: Bool { opened != nil }
     var opened: String?
     func open(owner: String, title: String, content: AnyView) -> Bool {
         guard opened == nil else { return false }

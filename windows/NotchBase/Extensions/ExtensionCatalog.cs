@@ -53,7 +53,7 @@ internal sealed partial class ExtensionCatalog : IDisposable
                 notify($"已跳过个人模块 {type.Name}，请检查标识和类型。");
                 continue;
             }
-            descriptors.Add(new ModuleInfo(info.Id, info.Title, info.Summary, info.Icon));
+            descriptors.Add(new ModuleInfo(info.Id, info.Title, info.Summary, PluginFile.DisplayIcon(info.Icon)));
         }
     }
 #endif
@@ -87,6 +87,7 @@ internal sealed partial class ExtensionCatalog : IDisposable
             {
                 entry.Instance = entry.Construct();
                 entry.Instance.Activate(entry.Context);
+                entry.Context.Attach(TryReveal);
             }
             catch (Exception)
             {
@@ -108,6 +109,7 @@ internal sealed partial class ExtensionCatalog : IDisposable
                 if (view is { Parent: null } && view is not Window) return view;
             }
             catch (Exception) { /* Surface one inline error for this card. */ }
+            if (entry.Plugin != null) RememberProblem(id, PluginStage.View, PluginRecovery.Retry);
         }
         return new TextBlock
         {
@@ -189,7 +191,7 @@ internal sealed partial class ExtensionCatalog : IDisposable
         public INotchModule? Instance { get; set; }
     }
 
-    private sealed class Context(string id, Preferences settings, Action commit, Action<string> notify)
+    private sealed partial class Context(string id, Preferences settings, Action commit, Action<string> notify)
         : IModuleContext, IDisposable
     {
         private readonly int thread = Environment.CurrentManagedThreadId;
@@ -201,7 +203,11 @@ internal sealed partial class ExtensionCatalog : IDisposable
         public Dictionary<string, string>? Draft { get; private set; }
         public bool Modified { get; private set; }
         public void Stage() => Draft = settings.ExtensionData.GetValueOrDefault(id) ?? [];
-        public void Attach() => Draft = null;
+        public void Attach(Func<string, bool> request)
+        {
+            Draft = null;
+            reveal = request;
+        }
         private Dictionary<string, string>? Values => Draft ?? settings.ExtensionData.GetValueOrDefault(id);
         public string? Read(string key) => Current ? Values?.GetValueOrDefault(key) : null;
 
@@ -232,6 +238,13 @@ internal sealed partial class ExtensionCatalog : IDisposable
             if (Current && Draft == null && !string.IsNullOrWhiteSpace(message)) notify(message);
         }
 
-        public void Dispose() => open = false;
+        public void Dispose()
+        {
+            open = false;
+            reveal = null;
+            Present(false, null);
+            Resumed = null;
+            VisibilityChanged = null;
+        }
     }
 }

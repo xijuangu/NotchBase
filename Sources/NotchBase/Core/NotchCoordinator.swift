@@ -38,6 +38,8 @@ final class NotchCoordinator: ObservableObject {
     /// 手动收起时若指针仍在刘海上，等指针移出后再恢复悬停响应。
     private var hoverSuppressed = false
     let session = PanelSession()
+    // 等布局报告卡片进入视口，再启动可见期间的工作。
+    private var visibleCards = Set<String>()
     private lazy var fileDrop = FileDropController(session: session, resolve: { [weak self] in
         guard let self else { return nil }
         return FileTransfer.receiver(in: self.registry, layout: self.pageLayout)
@@ -110,6 +112,11 @@ final class NotchCoordinator: ObservableObject {
         guard !isRunning, !hasStopped else { return }
         isRunning = true
         refreshDisplays()
+        session.cardVisibility = { [weak self] id, visible in
+            guard let self, desiredMode == .expanded else { return }
+            let changed = visible ? visibleCards.insert(id).inserted : visibleCards.remove(id) != nil
+            if changed { scheduleModuleUpdate() }
+        }
         panel.configure()
         panel.onWindowRestored = { [weak self] in
             guard let self else { return }
@@ -221,12 +228,16 @@ final class NotchCoordinator: ObservableObject {
     /// 快捷操作短暂定位到卡片，保留固定状态和浏览记录，优先处理正在进行的拖动。
     func reveal(moduleID: String, duration: Duration, userSelected: Bool = false) -> Bool {
         guard isRunning, registry.enabledIDs.contains(moduleID), !session.isExporting, !fileDrop.isActive,
-              !session.staysOpen || userSelected || pageLayout.pageIndex(forModuleID: moduleID) == pageLayout.currentPage,
               !screens.isEmpty else { return false }
+        // 自动提醒只在空闲桌面短暂展开，已打开的页面保持原来的位置和滚动进度。
+        if !userSelected {
+            guard desiredMode != .expanded, !holdsPanel, NSApp.keyWindow == nil,
+                  NSApp.modalWindow == nil, !NSApp.currentSystemPresentationOptions.contains(.fullScreen) else { return false }
+        }
         cancelReveal()
         cancelScheduledHide()
-        show(.expanded)
         pageLayout.reveal(moduleID)
+        show(.expanded, preservePage: true)
         session.revealRequest = .init(moduleID: moduleID)
         pointerEnteredPanel = true
         revealTask = Task { [weak self] in
@@ -273,8 +284,8 @@ final class NotchCoordinator: ObservableObject {
         cancelReveal()
         cancelScheduledHide()
         session.isPreviewing = true
-        show(.expanded)
         if let page { pageLayout.revealPage(page) }
+        show(.expanded, preservePage: page != nil)
         session.revealRequest = moduleID.map { .init(moduleID: $0) }
     }
 
@@ -307,12 +318,16 @@ final class NotchCoordinator: ObservableObject {
         case .hidden:
             registry.present([])
         case .compact:
-            let slots = [CompactSide.leading, .trailing].compactMap { side in
-                CompactContent.resolve(registry.enabledModules, settings: settings, side: side)?.moduleID
+            let slots = [CompactSide.leading, .trailing].compactMap { side -> String? in
+                guard let slot = CompactContent.resolve(registry.enabledModules, settings: settings, side: side),
+                      slot.usesModuleView else { return nil }
+                return slot.moduleID
             }
             registry.present(Set(slots))
         case .expanded:
-            registry.present(Set(pageLayout.visibleModules(in: registry).map(\.id)))
+            let page = Set(pageLayout.visibleModules(in: registry).map(\.id))
+            visibleCards.formIntersection(page)
+            registry.present(visibleCards, page: page)
         }
     }
 
@@ -336,6 +351,7 @@ final class NotchCoordinator: ObservableObject {
         pointerReturn.cancel()
         if resolved == .expanded && !preservePage { pageLayout.beginPresentation() }
         if resolved != .expanded {
+            visibleCards.removeAll(keepingCapacity: true)
             session.isPreviewing = false
             trackingMenus.removeAll()
             cancelReveal()

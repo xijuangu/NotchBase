@@ -1,0 +1,210 @@
+import Darwin
+import NotchBaseSDK
+import SwiftUI
+
+// Load the same dynamic entry as the standard app, from a fresh trusted build.
+@MainActor
+private func load(path: String, id: String, title: String) -> any NotchModule {
+    typealias Factory = @convention(c) () -> UnsafeMutableRawPointer?
+    guard let image = dlopen(path, RTLD_NOW | RTLD_LOCAL | RTLD_FIRST | RTLD_NODELETE),
+          let entry = dlsym(image, "NotchBasePluginCreateV1") else {
+        fail("无法加载模块入口，请核对 SDK 和依赖。")
+    }
+    defer { dlclose(image) }
+    guard let reference = unsafeBitCast(entry, to: Factory.self)(),
+          let module = Unmanaged<AnyObject>.fromOpaque(reference).takeRetainedValue() as? any NotchModule else {
+        fail("无法创建模块。")
+    }
+    guard module.id == id, module.title == title else {
+        fail("请让 Module.swift 中的 id 和 title 与 module.json 保持一致。")
+    }
+    return module
+}
+
+private func fail(_ message: String) -> Never {
+    FileHandle.standardError.write(Data((message + "\n").utf8))
+    exit(1)
+}
+
+private enum Mode: String, CaseIterable {
+    case expanded = "展开", compact = "紧凑", settings = "设置", hidden = "隐藏"
+}
+
+@MainActor
+private final class PreviewHost: NSObject, ObservableObject, ModuleHost, NSApplicationDelegate {
+    let module: any NotchModule
+    @Published private(set) var active = false
+    @Published private(set) var mode = Mode.expanded
+    private(set) var compact: (leading: AnyView?, trailing: AnyView?) = (nil, nil)
+    private var visible = false
+    private var editor: NSWindow?
+
+    init(module: any NotchModule) {
+        self.module = module
+        super.init()
+        (module as? any HostedModule)?.connect(to: self)
+    }
+
+    func enable(_ value: Bool) {
+        guard active != value else { return }
+        active = value
+        if !value {
+            updateVisibility()
+            dismissEditor()
+        }
+        module.activationDidChange(isActive: value)
+        if value { updateVisibility() }
+    }
+
+    func show(_ next: Mode) {
+        guard mode != next else { return }
+        mode = next
+        updateVisibility()
+    }
+
+    private func updateVisibility() {
+        // Only module-provided views need updates. A fallback icon belongs to the host.
+        compact = active && mode == .compact
+            ? (module.makeCompactLeadingView(), module.makeCompactTrailingView())
+            : (nil, nil)
+        let next = active && (mode == .expanded || compact.leading != nil || compact.trailing != nil)
+        guard next != visible else { return }
+        visible = next
+        module.panelVisibilityDidChange(isVisible: next)
+    }
+
+    func reveal(for duration: Duration) -> Bool {
+        guard active, NSApp.isRunning else { return false }
+        show(.expanded)
+        return true
+    }
+
+    func presentEditor(title: String, content: AnyView) -> Bool {
+        guard active, NSApp.isRunning, editor?.isVisible != true else { return false }
+        let window = NSWindow(contentViewController: NSHostingController(rootView: content))
+        window.title = title
+        window.isReleasedWhenClosed = false
+        window.center()
+        window.makeKeyAndOrderFront(nil)
+        editor = window
+        return true
+    }
+
+    func dismissEditor() { editor?.close(); editor = nil }
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    func applicationWillTerminate(_ notification: Notification) { enable(false) }
+
+    func check() {
+        // Force SwiftUI to evaluate the views, not just their factories.
+        // Return from hidden to compact before cycling activation.
+        for next in [Mode.expanded, .compact, .settings, .hidden, .compact] {
+            show(next)
+            let size = NSHostingView(rootView: PreviewCard(host: self)).fittingSize
+            guard size.height.isFinite && size.width.isFinite else { fail("请检查视图尺寸。") }
+        }
+        enable(false)
+        enable(true)
+        show(.hidden)
+        show(.expanded)
+        enable(false)
+    }
+}
+
+private struct PreviewCard: View {
+    @ObservedObject var host: PreviewHost
+
+    var body: some View {
+        let module = host.module
+        Group {
+            if !host.active {
+                Text("模块已停用").foregroundStyle(.secondary)
+            } else {
+                switch host.mode {
+                case .expanded:
+                    VStack(alignment: .leading, spacing: 12) {
+                        Label(module.title, systemImage: module.icon).font(.headline).foregroundStyle(.secondary)
+                        module.makeExpandedView()
+                    }
+                    .padding(14)
+                    .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
+                case .compact:
+                    let (leading, trailing) = host.compact
+                    HStack(spacing: 40) {
+                        if let leading { leading.frame(width: 16, height: 16) }
+                        if let trailing { trailing.frame(width: 16, height: 16) }
+                        if leading == nil && trailing == nil { Image(systemName: module.icon) }
+                    }
+                    .font(.system(size: 11, weight: .semibold))
+                    .padding(12).background(.white.opacity(0.08), in: Capsule())
+                case .settings:
+                    if let configurable = module as? any ConfigurableModule {
+                        configurable.makeSettingsView()
+                    } else {
+                        Text("此模块没有独立设置").foregroundStyle(.secondary)
+                    }
+                case .hidden:
+                    Text("面板已隐藏").foregroundStyle(.secondary)
+                }
+            }
+        }
+        .frame(width: 380)
+        .padding(.vertical, 18)
+        .environment(\.colorScheme, .dark)
+    }
+}
+
+private struct PreviewWindow: View {
+    @ObservedObject var host: PreviewHost
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 14) {
+                Picker("预览", selection: Binding(get: { host.mode }, set: { host.show($0) })) {
+                    ForEach(Mode.allCases, id: \.self) { Text($0.rawValue) }
+                }
+                .labelsHidden().pickerStyle(.segmented)
+                Toggle("启用", isOn: Binding(get: { host.active }, set: { host.enable($0) })).toggleStyle(.switch)
+            }
+            .padding()
+            ScrollView { PreviewCard(host: host) }
+                .frame(maxWidth: .infinity)
+                .background(Color.black)
+            Text("本次预览使用临时配置").font(.caption).foregroundStyle(.secondary).padding(10)
+        }
+        .frame(minWidth: 424, minHeight: 260)
+        .tint(.teal)
+    }
+}
+
+@main @MainActor
+private enum Preview {
+    static func main() {
+        let args = CommandLine.arguments
+        guard args.count == 5, ["dev", "test"].contains(args[1]) else { fail("请通过 module.py 启动预览。") }
+        let app = NSApplication.shared
+        let module = load(path: args[2], id: args[3], title: args[4])
+        let host = PreviewHost(module: module)
+        host.enable(true)
+        if args[1] == "test" {
+            host.check()
+            let receipt = URL(fileURLWithPath: args[2]).deletingPathExtension().appendingPathExtension("tested")
+            guard FileManager.default.createFile(atPath: receipt.path, contents: nil) else {
+                fail("无法保存临时测试结果。")
+            }
+            print("PASS · \(module.title) · 标识、视图和启停检查通过")
+            return
+        }
+        app.delegate = host
+        app.setActivationPolicy(.regular)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 432, height: 350),
+                              styleMask: [.titled, .closable, .miniaturizable, .resizable],
+                              backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.title = "\(module.title) · 模块预览"
+        window.contentView = NSHostingView(rootView: PreviewWindow(host: host))
+        window.center()
+        window.makeKeyAndOrderFront(nil)
+        app.activate(ignoringOtherApps: true)
+        app.run()
+    }
+}

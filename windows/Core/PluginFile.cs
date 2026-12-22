@@ -18,13 +18,27 @@ public sealed class PluginFile
     private readonly byte[] snapshot;
     private readonly byte[] payload;
     public PluginIdentity Info { get; }
+    public string Icon { get; }
 
-    private PluginFile(PluginIdentity info, byte[] bytes, byte[] dll)
+    private PluginFile(PluginIdentity info, byte[] bytes, byte[] dll, string icon)
     {
         Info = info;
+        Icon = icon;
         snapshot = bytes;
         payload = dll;
     }
+
+    // Segoe Fluent Icons uses the BMP private-use range. Also accept one visible
+    // Unicode symbol (including surrogate pairs), never a label or control code.
+    public static string DisplayIcon(string? icon) =>
+        icon is { Length: 1 or 2 } && Rune.TryGetRuneAt(icon, 0, out var symbol) &&
+        symbol.Utf16SequenceLength == icon.Length && (symbol.Value is >= 0xE000 and <= 0xF8FF ||
+        Rune.IsSymbol(symbol) && symbol != Rune.ReplacementChar) ? icon : "\uE74C";
+
+    // Both the installed module and the independent preview fall back to the launcher.
+    public static string? CompactLabel(string? text) =>
+        text is { Length: <= 24 } && !string.IsNullOrWhiteSpace(text) && CardFile.Plain(text) &&
+        !text.EnumerateRunes().Contains(Rune.ReplacementChar) ? text.Trim() : null;
 
     internal void CopyTo(Stream target) => target.Write(snapshot);
     public Stream OpenPayload() => new MemoryStream(payload, writable: false);
@@ -82,7 +96,7 @@ public sealed class PluginFile
             var module = PluginMetadata.Read(dll);
             if (module.Id != info.Id || module.Title != info.Title)
                 throw new InvalidDataException("模块的名称或标识与程序中的声明不同，请联系作者。");
-            return new(info, bytes, dll);
+            return new(info, bytes, dll, module.Icon);
         }
         catch (Exception e) when (e is JsonException or InvalidOperationException or FormatException or ArgumentException)
         {
@@ -93,8 +107,11 @@ public sealed class PluginFile
     internal static bool Valid(PluginIdentity info) => !string.IsNullOrEmpty(info.Id) &&
         CardFile.ValidId(info.Id) && !info.Id.StartsWith("shared.", StringComparison.Ordinal) &&
         Label(info.Title, 40) && Label(info.Author, 60) && (info.Summary == "" || Label(info.Summary, 160)) &&
-        info.Version is { Length: >= 5 and <= 17 } && info.Version.Split('.') is [var major, var minor, var patch] &&
-        Part(major) && Part(minor) && Part(patch) && IsHash(info.Sha256) && IsHash(info.PackageHash);
+        ValidVersion(info.Version) && IsHash(info.Sha256) && IsHash(info.PackageHash);
+
+    internal static bool ValidVersion(string? version) =>
+        version is { Length: >= 5 and <= 17 } && version.Split('.') is [var major, var minor, var patch] &&
+        Part(major) && Part(minor) && Part(patch);
 
     internal static bool IsHash(string? hash) => hash is { Length: 64 } && hash.All(char.IsAsciiHexDigitLower);
     private static bool Part(string value) => value.Length is >= 1 and <= 5 &&

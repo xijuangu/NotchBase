@@ -1,5 +1,6 @@
 * text=auto eol=lf
 *.notchmodule text eol=lf
+*.notchplugin binary
 *.png binary
 *.icns binary
 *.ico binary

@@ -1,29 +1,48 @@
 #!/bin/bash
-# 用可独立分发的作者工具打包模块。在六个独立进程内验证正式的安装、加载和恢复路径。
+# 从独立开发包打包示例，在独立进程内验证安装、加载、升级与恢复。
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
-if [[ "$#" -gt 1 ]]; then echo "用法：$0 [macOS SDK 目录]" >&2; exit 2; fi
+if [[ "$#" -gt 2 ]]; then echo "用法：$0 [macOS SDK 目录] [2.2.2 源码目录]" >&2; exit 2; fi
 kit="$(cd "${1:-$root/SDK}" && pwd)"
+baseline=""
+if [[ -n "${2:-}" ]]; then
+    baseline="$(cd "$2" && pwd)"
+    [[ "$(cat "$baseline/VERSION")" == 2.2.2 && -f "$kit/module.py" ]] || exit 2
+fi
 cd "$root"
 [[ "$(uname -m)" == arm64 ]] || { echo "请在 Apple 芯片 Mac 上运行原生模块测试。" >&2; exit 1; }
 [[ -x "$kit/build_plugin.sh" ]] || { echo "请检查模块工具包与 build_plugin.sh 的执行权限。" >&2; exit 1; }
+python3 Tests/Compatibility/verify.py
 mkdir -p build/sdk-check
 stage="$(mktemp -d "$PWD/build/sdk-check/install.XXXXXX")"
-trap 'rm -rf "$stage"' EXIT
+# Give this host its own defaults domain even when preferences are brokered by cfprefsd.
+domain="NotchBaseInstall-$(uuidgen)"
+host="$stage/$domain"
+cleanup() {
+    /usr/bin/defaults delete "$domain" >/dev/null 2>&1 || true
+    rm -rf "$stage"
+}
+trap cleanup EXIT
 export CLANG_MODULE_CACHE_PATH="${CLANG_MODULE_CACHE_PATH:-$PWD/build/sdk-check/cache}"
 export TMPDIR="$stage"
 
 # 先编译独立的优化宿主。下面安装和更新的 Swift 源码都不参与这次链接。
 target=(-swift-version 6 -target arm64-apple-macos14.0 -O -wmo -parse-as-library)
-swiftc "${target[@]}" -module-name NotchBaseSDK -emit-module \
-    -emit-module-path "$stage/NotchBaseSDK.swiftmodule" -emit-object -o "$stage/NotchBaseSDK.o" \
-    SDK/Sources/NotchBaseSDK/*.swift
-swiftc "${target[@]}" -I "$stage" "$stage/NotchBaseSDK.o" \
-    -Xlinker -exported_symbol -Xlinker '_$s12NotchBaseSDK*' -Xlinker -dead_strip \
-    Sources/NotchBase/Core/IslandMotion.swift \
-    Sources/NotchBase/Modules/{NotchModule,ModuleSettings,PageLayout,ModuleRegistry,SharedCard,SharedCardModule}.swift \
-    Sources/NotchBase/Modules/{PluginPackage,NativePluginLoader,PluginStore,ModuleLibrary}.swift \
-    Tests/PluginInstallChecks.swift -o "$stage/host"
+build_host() (
+    local source="$1" out="$2"
+    mkdir -p "$out"
+    cd "$source"
+    swiftc "${target[@]}" -module-name NotchBaseSDK -emit-module \
+        -emit-module-path "$out/NotchBaseSDK.swiftmodule" -emit-object -o "$out/NotchBaseSDK.o" \
+        SDK/Sources/NotchBaseSDK/*.swift
+    swiftc "${target[@]}" -I "$out" "$out/NotchBaseSDK.o" \
+        -Xlinker -exported_symbol -Xlinker '_$s12NotchBaseSDK*' -Xlinker -dead_strip \
+        Sources/NotchBase/Core/IslandMotion.swift \
+        Sources/NotchBase/Modules/{NotchModule,ModuleSettings,PageLayout,ModuleRegistry,SharedCard,SharedCardModule}.swift \
+        Sources/NotchBase/Modules/{PluginPackage,NativePluginLoader,PluginStore,ModuleLibrary}.swift \
+        "$root/Tests/PluginInstallChecks.swift" "$root/Tests/AuthorTools/InstalledExampleChecks.swift" -o "$out/$domain"
+)
+build_host "$root" "$stage"
 
 "$kit/build_plugin.sh" --example -o "$stage/Counter.notchplugin"
 sed 's/initial: 1, defaults:/initial: 5, defaults:/' "$kit/Examples/Counter.swift" > "$stage/Counter.swift"
@@ -50,6 +69,50 @@ if not imports or not imports.issubset(names("-gUj", sys.argv[1])):
 print(f"标准应用已导出全部 {len(imports)} 个示例所需 SDK 符号")
 PY
 fi
-for phase in first update enable safe remove gone; do
-    "$stage/host" "$stage" "$phase"
+for variant in current frozen; do
+    profile="$stage/$variant"
+    mkdir -p "$profile/home"
+    cp "$stage/Counter2.notchplugin" "$profile/"
+    if [[ "$variant" == frozen ]]; then
+        cp Tests/Compatibility/Counter-222-macOS.notchplugin "$profile/Counter.notchplugin"
+    else
+        cp "$stage/Counter.notchplugin" "$profile/"
+    fi
+    for phase in first update enable safe remove gone; do
+        CFFIXED_USER_HOME="$profile/home" HOME="$profile/home" "$host" "$profile" "$phase"
+    done
+    echo "PASS $variant · standalone module lifecycle"
 done
+
+# Install the independently built examples without linking their sources into the host.
+if [[ -f "$kit/module.py" ]]; then
+    profile="$stage/examples"
+    mkdir -p "$profile/home"
+    swiftc "${target[@]}" -I "$stage" "$stage/NotchBaseSDK.o" \
+        "$kit/Examples/FocusLab/Module.swift" Tests/FocusLabChecks.swift -o "$stage/focus"
+    "$stage/focus"
+    swiftc "${target[@]}" -I "$stage" "$stage/NotchBaseSDK.o" \
+        "$kit/Examples/LocalStatus/Module.swift" Tests/LocalStatusChecks.swift -o "$stage/status"
+    "$stage/status" Tests/Contracts/local-status.json
+    ./scripts/test_module_tool.sh "$kit" "$profile"
+    cp -R "$kit/Examples/FocusLab" "$profile/timer"
+    python3 "$kit/module.py" test "$profile/timer" --trust
+    python3 "$kit/module.py" pack "$profile/timer"
+    cp "$profile/timer/org.example.focus-lab-1.0.0.notchplugin" "$profile/"
+    cp -R "$kit/Examples/LocalStatus" "$profile/status"
+    python3 "$kit/module.py" test "$profile/status" --trust
+    python3 "$kit/module.py" pack "$profile/status"
+    cp "$profile/status/org.example.local-status-1.0.0.notchplugin" "$profile/"
+    if [[ -n "$baseline" ]]; then
+        build_host "$baseline" "$stage/old"
+        upgrade="$stage/upgrade"
+        mkdir -p "$upgrade/home"
+        cp Tests/Compatibility/Counter-222-macOS.notchplugin "$upgrade/Counter.notchplugin"
+        cp "$profile/org.example.focus-lab-1.0.0.notchplugin" "$upgrade/FocusLab.notchplugin"
+        CFFIXED_USER_HOME="$upgrade/home" HOME="$upgrade/home" "$stage/old/$domain" "$upgrade" baseline
+        CFFIXED_USER_HOME="$upgrade/home" HOME="$upgrade/home" "$host" "$upgrade" candidate
+    fi
+    for phase in examples-first examples-update examples-reopen; do
+        CFFIXED_USER_HOME="$profile/home" HOME="$profile/home" "$host" "$profile" "$phase"
+    done
+fi

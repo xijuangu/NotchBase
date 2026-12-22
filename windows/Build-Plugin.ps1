@@ -1,10 +1,13 @@
 # Build one C# file or package a prebuilt .NET WPF DLL. Run with .NET 10 SDK on Windows x64.
-[CmdletBinding()]
+[CmdletBinding(DefaultParameterSetName = 'File')]
 param(
-    [Parameter(Mandatory)] [string] $Source,
-    [Parameter(Mandatory)] [string] $Author,
-    [Parameter(Mandatory)] [string] $Version,
-    [string] $Output
+    [Parameter(Mandatory, Position = 0)] [string] $Source,
+    [Parameter(Mandatory, Position = 1, ParameterSetName = 'File')] [string] $Author,
+    [Parameter(Mandatory, Position = 2, ParameterSetName = 'File')] [string] $Version,
+    [Parameter(Mandatory, ParameterSetName = 'Project')] [string] $Manifest,
+    [Parameter(ParameterSetName = 'Project')] [switch] $Publish,
+    [Parameter(ParameterSetName = 'Project')] [switch] $PreparePreview,
+    [Parameter(Position = 3)] [string] $Output
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -47,6 +50,8 @@ try {
         $sdk = [IO.Directory]::CreateDirectory((Join-Path $temp 'SDK')).FullName
         $module = [IO.Directory]::CreateDirectory((Join-Path $temp 'Module')).FullName
         Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'SDK/Module.cs') -Destination $sdk
+        $ui = Join-Path $PSScriptRoot 'SDK/ModuleUI.cs'
+        if ([IO.File]::Exists($ui)) { Copy-Item -LiteralPath $ui -Destination $sdk }
         Copy-Item -LiteralPath $dll -Destination (Join-Path $module 'Plugin.cs')
         @'
 <Project Sdk="Microsoft.NET.Sdk">
@@ -76,8 +81,38 @@ try {
 </Project>
 '@ | Set-Content -Encoding UTF8 -LiteralPath $project
     Invoke-PluginBuild $project
-    & dotnet (Join-Path $pack 'bin/Release/net10.0/Pack.dll') $dll $Author $Version $target
+    $packer = Join-Path $pack 'bin/Release/net10.0/Pack.dll'
+    if ($PSCmdlet.ParameterSetName -eq 'Project') {
+        if ($Publish) { $target = '--publish' }
+        & dotnet $packer $dll $Manifest $target
+    }
+    else {
+        & dotnet $packer $dll $Author $Version $target
+    }
     if ($LASTEXITCODE -ne 0) { throw 'Packaging failed. Check module metadata, author and version.' }
+
+    if ($PreparePreview) {
+        # Compile the trusted preview executable without a reference to the author's assembly.
+        $preview = [IO.Directory]::CreateDirectory((Join-Path $temp 'Preview')).FullName
+        Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Tools/Preview.cs') -Destination $preview
+        $project = Join-Path $preview 'Preview.csproj'
+        @'
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <OutputType>Exe</OutputType>
+    <DisableWinExeOutputInference>true</DisableWinExeOutputInference>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../SDK/NotchBase.SDK.csproj" />
+    <Compile Include="../Pack/*.cs" Exclude="../Pack/Program.cs" />
+  </ItemGroup>
+</Project>
+'@ | Set-Content -Encoding UTF8 -LiteralPath $project
+        Invoke-PluginBuild $project
+        [IO.Directory]::Move((Join-Path $preview 'bin/Release/net10.0-windows'), (Join-Path $parent 'Preview'))
+    }
 }
 finally {
     if ([IO.Directory]::Exists($temp)) { [IO.Directory]::Delete($temp, $true) }

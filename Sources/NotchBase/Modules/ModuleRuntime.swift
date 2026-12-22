@@ -3,6 +3,7 @@ import SwiftUI
 /// 编辑器只在用户选择快捷操作时由宿主创建。常规面板始终保持非激活状态。
 @MainActor
 protocol ModuleEditorPresenting: AnyObject {
+    var isEditing: Bool { get }
     func open(owner: String, title: String, content: AnyView) -> Bool
     func close(owner: String)
 }
@@ -92,7 +93,7 @@ final class ModuleRuntime {
     }
 
     private func show(_ id: String, for duration: Duration) -> Bool {
-        guard duration > .zero, active(id) != nil else { return false }
+        guard duration > .zero, !editor.isEditing, active(id) != nil else { return false }
         return reveal(id, min(.seconds(10), max(.seconds(1), duration)), false)
     }
 

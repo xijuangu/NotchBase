@@ -10,6 +10,38 @@ internal static class PluginChecks
 
     public static void Run(Action<bool, string> check)
     {
+        check(PluginFile.CompactLabel(" 3/8 ") == "3/8" &&
+            PluginFile.CompactLabel(new string('a', 24))?.Length == 24, "compact label trims and respects the limit");
+        foreach (var invalid in new[] { null, " ", "a\nb", "\ufffd", "\u202e", "\ud800", "x\ue000", "\u034f", new string('a', 25) })
+            check(PluginFile.CompactLabel(invalid) == null, "host and author preview reject invalid compact text");
+
+        var legacy = PluginFile.Parse(File.ReadAllBytes("Tests/Compatibility/Counter-222-Windows.notchplugin"));
+        check(legacy.Icon == "\uE8EF", "the original v2.2.2 DLL declares a custom counter glyph");
+        var receipt = new PluginReceipt(legacy.Info, "Counter.notchplugin", "test-record", Icon: legacy.Icon);
+        var stored = JsonNode.Parse(JsonSerializer.SerializeToUtf8Bytes(receipt))!.AsObject();
+        stored.Remove("Diagnostic");
+        var reports = new JsonObject { [Id] = stored };
+        PluginReceipt Restore() => new JsonObject { ["Plugins"] = reports.DeepClone() }
+            .Deserialize<Preferences>()!.Plugins[Id];
+        check(Restore() == receipt, "legacy approvals have no invented load history");
+        stored["Diagnostic"] = "damaged";
+        check(Restore() == receipt, "damaged diagnostics do not revoke approval");
+        stored["Diagnostic"] = new JsonObject { ["LastGood"] = "C:\\private\\folder", ["Stage"] = 999, ["Recovery"] = -1 };
+        check(Restore() == receipt, "non-version text and unknown states are discarded from diagnostics");
+        var report = new PluginDiagnostic("1.0.0", PluginStage.View, PluginRecovery.Kept);
+        stored["Diagnostic"] = JsonSerializer.SerializeToNode(report);
+        check(Restore().Diagnostic == report, "the previous usable version and issue survive a restart");
+        check(report.OnLoad("1.0.0") == report &&
+            (report with { Recovery = PluginRecovery.Restored }).OnLoad("1.0.0").Stage == PluginStage.View,
+            "loading a working fallback preserves the failed upgrade report");
+        check(report.OnLoad("1.1.0") == new PluginDiagnostic("1.1.0") &&
+            (report with { Recovery = PluginRecovery.Paused }).OnLoad("1.0.0") == new PluginDiagnostic("1.0.0"),
+            "a working update or retry clears the failure");
+        check(receipt.Descriptor.Icon == "\uE8EF" &&
+            new PluginReceipt(legacy.Info, "Counter.notchplugin", "old-record").Descriptor.Icon == "\uE74C",
+            "a confirmed module uses the author's glyph and older receipts have a fallback");
+        foreach (string invalid in new[] { "", "\uE8EF\uE8EF", "\n", "\u200b", "\ud800" })
+            check((receipt with { Icon = invalid }).Descriptor.Icon == "\uE74C", "an invalid glyph has a safe fallback");
         var source = Path.GetFullPath("build/windows/plugins/Counter-v1.notchplugin");
         var next = Path.GetFullPath("build/windows/plugins/Counter-v2.notchplugin");
         check(PluginFile.IsPluginPath(source) && PluginFile.IsPluginPath(Path.ChangeExtension(source, ".NotchPlugin"))
