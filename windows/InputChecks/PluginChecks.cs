@@ -12,7 +12,7 @@ internal static class PluginChecks
     public static void Run(Pointer pointer, string exe, string profile)
     {
         var package = Path.Combine(Environment.GetEnvironmentVariable("GITHUB_WORKSPACE")!,
-            "build", "windows", "plugins", "Counter-v1.notchplugin");
+            "Tests", "Compatibility", "Counter-222-Windows.notchplugin");
         var hash = Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(package)));
         var archive = Path.Combine(profile, "Plugins", hash + ".notchplugin");
         var settings = Path.Combine(profile, "settings.json");

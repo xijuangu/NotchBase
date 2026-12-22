@@ -7,6 +7,7 @@ kit="$(cd "${1:-$root/SDK}" && pwd)"
 cd "$root"
 [[ "$(uname -m)" == arm64 ]] || { echo "请在 Apple 芯片 Mac 上运行原生模块测试。" >&2; exit 1; }
 [[ -x "$kit/build_plugin.sh" ]] || { echo "请检查模块工具包与 build_plugin.sh 的执行权限。" >&2; exit 1; }
+python3 Tests/Compatibility/verify.py
 mkdir -p build/sdk-check
 stage="$(mktemp -d "$PWD/build/sdk-check/install.XXXXXX")"
 trap 'rm -rf "$stage"' EXIT
@@ -50,6 +51,17 @@ if not imports or not imports.issubset(names("-gUj", sys.argv[1])):
 print(f"标准应用已导出全部 {len(imports)} 个示例所需 SDK 符号")
 PY
 fi
-for phase in first update enable safe remove gone; do
-    "$stage/host" "$stage" "$phase"
+for variant in current frozen; do
+    profile="$stage/$variant"
+    mkdir -p "$profile/home"
+    cp "$stage/Counter2.notchplugin" "$profile/"
+    if [[ "$variant" == frozen ]]; then
+        cp Tests/Compatibility/Counter-222-macOS.notchplugin "$profile/Counter.notchplugin"
+    else
+        cp "$stage/Counter.notchplugin" "$profile/"
+    fi
+    for phase in first update enable safe remove gone; do
+        CFFIXED_USER_HOME="$profile/home" HOME="$profile/home" "$stage/host" "$profile" "$phase"
+    done
+    echo "PASS $variant · standalone module lifecycle"
 done

@@ -95,6 +95,8 @@ jobs:
           if ((Get-ChildItem -LiteralPath $output -Filter 'Counter-v*.notchplugin').Count -ne 2) { throw 'Missing standalone plugins' }
       - name: Run shared contracts and Windows rules
         run: |
+          python Tests/Compatibility/verify.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python scripts/check_version.py
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python scripts/check_docs.py

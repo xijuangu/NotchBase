@@ -18,7 +18,7 @@ internal static class PluginChecks
 
     internal static void Run(string folder)
     {
-        var first = Path.GetFullPath("build/windows/plugins/Counter-v1.notchplugin");
+        var first = Path.GetFullPath("Tests/Compatibility/Counter-222-Windows.notchplugin");
         var next = Path.GetFullPath("build/windows/plugins/Counter-v2.notchplugin");
         string hash = Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(first)));
         var disk = new StateStore(folder);
