@@ -37,9 +37,10 @@ build_host() (
         SDK/Sources/NotchBaseSDK/*.swift
     swiftc "${target[@]}" -I "$out" "$out/NotchBaseSDK.o" \
         -Xlinker -exported_symbol -Xlinker '_$s12NotchBaseSDK*' -Xlinker -dead_strip \
-        Sources/NotchBase/Core/IslandMotion.swift \
+        Sources/NotchBase/Core/{Log,IslandMotion,PanelSession,ScreenGeometry,FileTransfer,FileDropController}.swift \
+        Sources/NotchBase/UI/PanelFileDrop.swift Sources/NotchBase/App/ModuleEditor.swift "$root/Tests/TestDrag.swift" \
         Sources/NotchBase/Modules/{NotchModule,ModuleSettings,PageLayout,ModuleRegistry,SharedCard,SharedCardModule}.swift \
-        Sources/NotchBase/Modules/{PluginPackage,NativePluginLoader,PluginStore,ModuleLibrary}.swift \
+        Sources/NotchBase/Modules/{PluginPackage,NativePluginLoader,PluginStore,ModuleLibrary,ModuleRuntime}.swift \
         "$root/Tests/PluginInstallChecks.swift" "$root/Tests/AuthorTools/InstalledExampleChecks.swift" -o "$out/$domain"
 )
 build_host "$root" "$stage"
@@ -95,6 +96,10 @@ if [[ -f "$kit/module.py" ]]; then
         "$kit/Examples/LocalStatus/Module.swift" Tests/LocalStatusChecks.swift -o "$stage/status"
     "$stage/status" Tests/Contracts/local-status.json
     ./scripts/test_module_tool.sh "$kit" "$profile"
+    cp -R "$kit/Examples/DropCount" "$profile/drop"
+    python3 "$kit/module.py" test "$profile/drop" --trust --action clear
+    python3 "$kit/module.py" pack "$profile/drop"
+    cp "$profile/drop/org.example.drop-count-1.0.0.notchplugin" "$profile/"
     cp -R "$kit/Examples/FocusLab" "$profile/timer"
     python3 "$kit/module.py" test "$profile/timer" --trust
     python3 "$kit/module.py" pack "$profile/timer"

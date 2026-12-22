@@ -10,6 +10,10 @@
     <SelfContained>true</SelfContained>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Remove="ActionFixture/**/*.cs" />
+    <ProjectReference Include="ActionFixture/ActionFixture.csproj" />
+    <Compile Remove="DropFixture/**/*.cs" />
+    <ProjectReference Include="DropFixture/DropFixture.csproj" />
     <ProjectReference Include="../NotchBase/NotchBase.csproj" />
     <ProjectReference Include="../SdkChecks/PluginFixture/PluginFixture.csproj" />
   </ItemGroup>

@@ -25,12 +25,16 @@ private final class Card: HostedModule, ModuleActionProviding, TextDropReceiving
     var connected = 0
     var canEdit = true
     var activity: [String] = []
+    var onShow: (() -> Void)?
     init(_ id: String) { self.id = id }
     func connect(to host: any ModuleHost) { connected += 1; self.host = host }
     func makeExpandedView() -> AnyView { AnyView(EmptyView()) }
     func receiveText(_ text: String) -> Bool { true }
     func activationDidChange(isActive: Bool) { activity.append(isActive ? "activate" : "deactivate") }
-    func panelVisibilityDidChange(isVisible: Bool) { activity.append(isVisible ? "show" : "hide") }
+    func panelVisibilityDidChange(isVisible: Bool) {
+        activity.append(isVisible ? "show" : "hide")
+        if isVisible { onShow?() }
+    }
     var moduleActions: [ModuleAction] {
         guard canEdit else { return [] }
         let action = ModuleAction(id: "edit", title: "编辑", icon: "pencil") { [weak self] in
@@ -118,6 +122,29 @@ struct RuntimeChecks {
         precondition(b.activity == a.activity && runtime.groups.isEmpty)
         precondition((store.dictionary(forKey: "modules.enabledOverrides") as? [String: Bool]) ==
                      ["local-card": false, "a": false])
+        // 唤醒后计时到期可能立即切到计时页，后面的模块只应收到最终页面的可见性。
+        for (initial, requested, landing, expected) in [
+            (false, true, false, ["activate"]),
+            (true, false, true, ["activate", "show"]),
+            (true, true, false, ["activate", "show", "hide"])
+        ] {
+            let cards = ModuleRegistry(defaults: store)
+            let timer = Card("alarm"), status = Card("status")
+            cards.register(timer)
+            cards.register(status)
+            let display = ModuleRuntime(registry: cards, editor: editor) { _, _, _ in
+                cards.present(landing ? ["alarm", "status"] : ["alarm"], page: ["alarm"])
+                return true
+            }
+            display.connect()
+            defer { withExtendedLifetime(display) {} }
+            timer.onShow = { [weak timer] in precondition(timer?.host?.reveal(for: .seconds(1)) == true) }
+            if initial { cards.present(["status"]) }
+            cards.present(requested ? ["alarm", "status"] : ["alarm"])
+            precondition(status.activity == expected, "页面切换后仍派发了旧可见状态")
+            cards.present([])
+            precondition(status.activity == (landing ? expected + ["hide"] : expected))
+        }
         // 内置模块被移除后，旧宿主、编辑会话、菜单和投放目标都必须失效。
         let modules = ModuleRegistry(defaults: store)
         var instances = 0
@@ -129,11 +156,15 @@ struct RuntimeChecks {
         tools.connect()
         let first = modules.modules[0] as! Card
         let previousHost = first.host!
+        let staleAction = tools.groups[0].entries[1].key
+        modules.setEnabled(false, for: first)
+        modules.setEnabled(true, for: first)
+        precondition(!tools.perform(staleAction) && editor.owner == nil, "请从重新启用后的菜单选择操作")
         let snapshot = tools.groups[0].entries[1].key
         modules.present(["text"])
         precondition(tools.perform(snapshot) && editor.owner == "text")
         precondition(modules.remove(first) && !modules.remove(first))
-        precondition(first.activity == ["activate", "show", "hide", "deactivate"])
+        precondition(first.activity == ["activate", "deactivate", "activate", "show", "hide", "deactivate"])
         precondition(editor.owner == nil && modules.modules.isEmpty && tools.groups.isEmpty)
         precondition(FileTransfer.textReceiver(in: modules, layout: layout) == nil)
         let relaunched = ModuleRegistry(defaults: store)

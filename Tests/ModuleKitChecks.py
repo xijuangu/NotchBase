@@ -30,13 +30,14 @@ with ZipFile(package) as z:
     if read("VERSION").strip() != version or not read("LICENSE").startswith("MIT License"):
         raise SystemExit("Kit version or license mismatch")
     for item in ("macOS/module.py", "Windows/Module.ps1", "macOS/Tools/Preview.swift", "Windows/Tools/Preview.cs",
+                 "Windows/NotchBase/Platform/ModuleDrop.cs", "Windows/Core/DropText.cs",
                  "skills/notchbase-module-dev/SKILL.md", "skills/notchbase-module-dev/agents/openai.yaml"):
         read(item)
     for example in ("Build", "Quota", "Services"):
         data = json.loads(read(f"Data/{example}.json"))
         if not data["title"] or not data["items"]:
             raise SystemExit(f"Missing example content for {example}")
-    for sample in ("FocusLab", "LocalStatus"):
+    for sample in ("FocusLab", "LocalStatus", "DropCount"):
         manifests = []
         for os, src in (("macOS", "swift"), ("Windows", "cs")):
             folder = f"{os}/Examples/{sample}"
@@ -44,4 +45,7 @@ with ZipFile(package) as z:
             manifests.append(json.loads(read(f"{folder}/module.json")))
         if manifests[0] != manifests[1]:
             raise SystemExit(f"{sample} has different identities on macOS and Windows")
+        if sample == "DropCount" and (manifests[0].get("minimumHostVersion") != "2.5.0" or
+                                     manifests[0].get("capabilities") != ["actions", "fileDrop", "textDrop"]):
+            raise SystemExit("DropCount needs all three host entry points")
     print(f"PASS Module Kit {version} · {len(paths)} source files · {sha}")

@@ -360,6 +360,7 @@ final class PluginStore {
         guard instance.id == receipt.info.id, instance.title == receipt.info.title else {
             throw PluginIssue("模块实际名称或标识与预览不同，请向作者核实。")
         }
+        try receipt.info.verifyFeatures(of: instance)
         stage = .save
         if let old {
             guard registry.detach(old, replacingWith: instance) else { throw changed }

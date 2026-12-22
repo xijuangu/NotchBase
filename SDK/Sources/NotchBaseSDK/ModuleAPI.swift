@@ -73,13 +73,43 @@ public protocol ModuleActionProviding: NotchModule {
     var moduleActions: [ModuleAction] { get }
 }
 
+public extension ModuleActionProviding {
+    /// 菜单和卡片按标识重新读取操作，重复标识保留首次出现的一项。
+    var availableModuleActions: [ModuleAction] {
+        var seen = Set<String>()
+        return moduleActions.filter {
+            !$0.id.isEmpty && !$0.title.isEmpty && seen.insert($0.id).inserted
+        }
+    }
+}
+
+/// 仅提供所属卡片已注册的快捷操作，按 ID 重新检查模块启用状态。
+private struct CardActionKey: EnvironmentKey {
+    static let defaultValue: @MainActor @Sendable (String) -> Bool = { _ in false }
+}
+
+public extension ModuleAction {
+    /// 用 @Environment(ModuleAction.perform) 取得当前卡片的操作入口。
+    /// 在按钮里调用 perform("edit")，在相应的 ModuleAction 中同步请求编辑器。
+    static var perform: WritableKeyPath<EnvironmentValues, @MainActor @Sendable (String) -> Bool> {
+        \.performModuleAction
+    }
+}
+
+private extension EnvironmentValues {
+    var performModuleAction: @MainActor @Sendable (String) -> Bool {
+        get { self[CardActionKey.self] }
+        set { self[CardActionKey.self] = newValue }
+    }
+}
+
 /// 宿主为每个模块单独提供的展示入口。请求可能因模块停用或交互冲突而失败。
 @MainActor
 public protocol ModuleHost: AnyObject {
     /// 请求短暂展示模块所在的页面，不获取键盘焦点。
     @discardableResult func reveal(for duration: Duration) -> Bool
 
-    /// 仅用于用户明确触发的编辑操作。请检查返回值，避免在请求被拒时丢弃草稿。
+    /// 仅在用户触发的 ModuleAction 内同步调用。返回 false 时保留草稿并提示用户。
     @discardableResult func presentEditor(title: String, content: AnyView) -> Bool
 
     /// 关闭此模块的编辑窗口。
@@ -90,4 +120,18 @@ public protocol ModuleHost: AnyObject {
 @MainActor
 public protocol HostedModule: NotchModule {
     func connect(to host: any ModuleHost)
+}
+
+/// 模块通过可选协议接入的功能。打包时把对应名称写入 module.json 的 capabilities。
+public enum ModuleCapability: String, Codable, CaseIterable, Sendable {
+    case actions, fileDrop, textDrop
+
+    @MainActor
+    public static func provided(by module: any NotchModule) -> [Self] {
+        var result = [Self]()
+        if module is any ModuleActionProviding { result.append(.actions) }
+        if module is any FileDropReceiving { result.append(.fileDrop) }
+        if module is any TextDropReceiving { result.append(.textDrop) }
+        return result
+    }
 }

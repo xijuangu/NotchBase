@@ -98,15 +98,28 @@ internal sealed partial class ExtensionCatalog : IDisposable
         }
     }
 
-    public FrameworkElement CreateView(string id)
+    public FrameworkElement CreateView(string id) => CreateView(id, out _);
+
+    public FrameworkElement CreateView(string id, out Func<INotchModule?>? receiver)
     {
+        receiver = null;
         if (!disposed && entries.TryGetValue(id, out var entry) &&
             entry.Instance != null && entry.Context != null)
         {
             try
             {
                 var view = entry.Instance.CreateView(entry.Context);
-                if (view is { Parent: null } && view is not Window) return view;
+                if (view is { Parent: null } && view is not Window)
+                {
+                    if (entry.Instance is IFileDropReceiver or ITextDropReceiver)
+                    {
+                        // A cached card cannot pass a drop to a replacement with the same ID.
+                        var activation = entry.Context;
+                        receiver = () => activation.IsVisible && CurrentOwner(id, activation)
+                            ? entries[id].Instance : null;
+                    }
+                    return view;
+                }
             }
             catch (Exception) { /* Surface one inline error for this card. */ }
             if (entry.Plugin != null) RememberProblem(id, PluginStage.View, PluginRecovery.Retry);
@@ -154,9 +167,14 @@ internal sealed partial class ExtensionCatalog : IDisposable
         catch (Exception) { notify($"暂时无法打开「{entry.Title}」的设置，请重试。"); }
     }
 
+    private bool CurrentOwner(string id, Context owner) =>
+        !disposed && !SafeMode && entries.GetValueOrDefault(id) is { Active: true } entry &&
+        entry.Context == owner && settings.Order.Exists(p => p.Id == id && p.Active);
+
     private void Stop(Entry entry)
     {
         entry.Active = false;
+        if (entry.Instance is IModuleActionProvider && entries.ContainsValue(entry)) ActionsRetired?.Invoke();
         entry.Context?.Dispose();
         entry.Context = null;
         var instance = entry.Instance;

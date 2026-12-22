@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using NotchBase.Core;
 
@@ -18,8 +19,7 @@ try
     var dll = new byte[(int)stream.Length];
     stream.ReadExactly(dll);
     if (stream.ReadByte() != -1) throw new IOException("Source changed during packaging. Please retry.");
-    var (author, version) = args.Length == 3 ? ReadProject(args[1], dll) : (args[1], args[2]);
-    var package = PluginFile.Pack(dll, author, version);
+    var package = args.Length == 3 ? PackProject(args[1], dll) : PluginFile.Pack(dll, args[1], args[2]);
     var info = PluginFile.Parse(package).Info;
     if (publish)
     {
@@ -34,7 +34,8 @@ try
     if (publish || args.Length == 4) Console.WriteLine($"SHA-256  {info.PackageHash}  {output}");
     return 0;
 }
-catch (Exception e) when (e is InvalidDataException or IOException or ArgumentException or UnauthorizedAccessException or JsonException)
+catch (Exception e) when (e is InvalidDataException or IOException or ArgumentException or UnauthorizedAccessException
+    or JsonException or InvalidOperationException)
 {
     Console.Error.WriteLine(e.Message);
     return 1;
@@ -52,24 +53,65 @@ static void Save(string path, byte[] bytes)
     finally { if (File.Exists(temp)) File.Delete(temp); }
 }
 
-static (string Author, string Version) ReadProject(string path, byte[] dll)
+static byte[] PackProject(string path, byte[] dll)
 {
     using var input = File.OpenRead(path);
     if (input.Length is 0 or > 16384) throw new InvalidDataException("module.json must be 1 to 16384 bytes.");
     var bytes = new byte[input.Length];
     input.ReadExactly(bytes);
-    var json = bytes.AsMemory(bytes.AsSpan().StartsWith(System.Text.Encoding.UTF8.Preamble) ? 3 : 0);
-    using var document = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 2, AllowDuplicateProperties = false });
+    var json = bytes.AsMemory(bytes.AsSpan().StartsWith(Encoding.UTF8.Preamble) ? 3 : 0);
+    using var document = ReadManifest(json);
     var root = document.RootElement;
-    if (root.ValueKind != JsonValueKind.Object || root.EnumerateObject().Count() != 6)
-        throw new InvalidDataException("module.json requires id, title, summary, author, version and type.");
-    string Field(string name) => root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
-        ? value.GetString()! : throw new InvalidDataException($"Expected string field '{name}' in module.json.");
+    if (root.ValueKind != JsonValueKind.Object) throw new InvalidDataException("Expected an object in module.json.");
+    foreach (var field in root.EnumerateObject())
+        if (field.Name is not ("id" or "title" or "summary" or "author" or "version" or "type" or
+                "minimumHostVersion" or "capabilities"))
+            throw new InvalidDataException($"Unknown field '{field.Name}' in module.json.");
+    static string Text(JsonElement value, string name)
+    {
+        if (value.ValueKind != JsonValueKind.String)
+            throw new InvalidDataException($"Expected a string for '{name}' in module.json.");
+        try { return value.GetString()!; }
+        catch (InvalidOperationException error)
+        {
+            throw new InvalidDataException($"Check the Unicode text in '{name}' in module.json.", error);
+        }
+    }
+    string Field(string name) => Text(root.TryGetProperty(name, out var value) ? value : default, name);
 
     // Read PE metadata only. Loading the assembly is reserved for trusted dev and test runs.
     var declaration = PluginMetadata.Read(dll);
-    if (Field("id") != declaration.Id || Field("title") != declaration.Title ||
-        Field("summary") != declaration.Summary || Field("type") != declaration.TypeName)
-        throw new InvalidDataException("Match id, title, summary and the fully qualified type in module.json to Module.cs.");
-    return (Field("author"), Field("version"));
+    void Match(string name, string expected)
+    {
+        if (Field(name) != expected)
+            throw new InvalidDataException($"Match '{name}' in module.json to the declaration in Module.cs.");
+    }
+    Match("id", declaration.Id);
+    Match("title", declaration.Title);
+    Match("summary", declaration.Summary);
+    Match("type", declaration.TypeName);
+    var minimum = root.TryGetProperty("minimumHostVersion", out _) ? Field("minimumHostVersion") : null;
+    string[]? capabilities = null;
+    if (root.TryGetProperty("capabilities", out var list))
+    {
+        if (list.ValueKind != JsonValueKind.Array)
+            throw new InvalidDataException("Expected a string array for 'capabilities' in module.json.");
+        capabilities = list.EnumerateArray().Select(item => Text(item, "capabilities")).ToArray();
+    }
+    return PluginFile.Pack(dll, Field("author"), Field("version"), minimum, capabilities);
+}
+
+static JsonDocument ReadManifest(ReadOnlyMemory<byte> json)
+{
+    try { return JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 2, AllowDuplicateProperties = false }); }
+    catch (JsonException error)
+    {
+        if (error.LineNumber is not { } row || error.BytePositionInLine is not { } offset)
+            throw new InvalidDataException($"module.json: {error.Message}", error);
+        // JsonException counts UTF-8 bytes. Point to the character in the editor, even after a Chinese title.
+        var line = json.Span;
+        for (int i = 0; i < row; ++i) line = line[(line.IndexOf((byte)'\n') + 1)..];
+        int column = Encoding.UTF8.GetCharCount(line[..Math.Min((int)offset, line.Length)]) + 1;
+        throw new InvalidDataException($"module.json({row + 1},{column}): Check the JSON syntax.", error);
+    }
 }

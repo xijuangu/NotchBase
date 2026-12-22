@@ -15,6 +15,32 @@ internal static class FileSelectionChecks
             string original = prefix + "-完整🌏.txt";
             File.WriteAllText(prefix, "prefix");
             File.WriteAllText(original, "original");
+            var dropped = LocalPaths.DroppedFiles([original, prefix, root, original, root + Path.DirectorySeparatorChar]);
+            check(dropped.SequenceEqual([original, prefix, root]) && File.ReadAllText(dropped[0]) == "original",
+                "drop keeps the original file beyond MAX_PATH and each local file or directory once, in order");
+            void RejectDrop(params string[] paths)
+            {
+                try { LocalPaths.DroppedFiles(paths); }
+                catch (InvalidDataException) { return; }
+                throw new Exception("A bad file or too many items must cancel the entire drop.");
+            }
+            RejectDrop();
+            RejectDrop(original, Path.Combine(root, "missing"));
+            RejectDrop(original, "relative");
+            RejectDrop(original, "//host/share/document");
+            RejectDrop(original, @"\\host\share\document");
+            RejectDrop(original, original + '\ud800');
+            RejectDrop(original, original + '\0');
+            // A junction can turn a drive-letter path into a network access.
+            // Creating a test symlink on Windows may require developer mode.
+            if (!OperatingSystem.IsWindows())
+            {
+                var link = Directory.CreateSymbolicLink(Path.Combine(folder.FullName, "alias"), root);
+                RejectDrop(Path.Combine(link.FullName, Path.GetFileName(original)));
+            }
+            RejectDrop(Enumerable.Repeat(original, 129).ToArray());
+            check(LocalPaths.DroppedFiles(Enumerable.Repeat(original, 128).ToArray()).SequenceEqual([original]),
+                "up to 128 source items before deduplication");
             var disk = new StateStore(folder.FullName);
             var settings = disk.Load();
             settings.Shortcuts = [original, prefix, original.ToUpperInvariant()];

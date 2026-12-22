@@ -27,7 +27,7 @@ private final class LiveCard: ImportedModule, ObservableObject, Equatable {
     private struct Content: View {
         @ObservedObject var model: LiveCard
         @EnvironmentObject var session: PanelSession
-        @Environment(\.performModuleAction) var perform
+        @Environment(ModuleAction.perform) var perform
         var body: some View {
             let url = model.target.appending(path: session.isPinned ? "pinned" : "normal")
             FileDragHandle(urls: [url], onCompletion: { _, _ in _ = perform("test") }, onMissingFile: { _ in })
@@ -139,7 +139,10 @@ enum PanelPerformanceChecks {
                 let onPage = layout.visibleModules(in: registry)
                 // 内容区最多 420 pt，采样卡片连同标题和间距超过 210 pt。
                 check(status.visible.isSubset(of: Set(onPage.prefix(2).map(\.id))))
-                if let first = onPage.first { check(status.visible.contains(first.id)) }
+                if let first = onPage.first {
+                    check(status.visible.contains(first.id),
+                          "第 \(layout.currentPage + 1) 页首张卡片应可见，已创建 \(status.views) 次视图")
+                }
             } else {
                 check(panel.mode == .hidden && windows.isEmpty && status.visible.isEmpty)
             }
@@ -197,9 +200,11 @@ enum PanelPerformanceChecks {
         }
 
         if cycles > 0 {
+            let sampledWindows = NSHashTable<NSWindow>.weakObjects()
             func cycle() async throws -> [Double] {
                 let open = await transition(.expanded)
                 _ = validate()
+                if let current = NSApp.windows.first(where: { $0.isVisible }) { sampledWindows.add(current) }
                 layout.setCurrentPage((layout.currentPage + 1) % pages)
                 try await Task.sleep(for: .milliseconds(300))
                 _ = validate()
@@ -220,8 +225,13 @@ enum PanelPerformanceChecks {
             let after = validate()
             let shows = after.shows - before.shows, hides = after.hides - before.hides
             check(shows == hides && shows >= cycles * 2)
+            // 每轮只打开一页、再翻一页。用本机首次展开的实际工厂次数作为每页的预算。
+            let builds = after.views - before.views
+            let budget = first.views * 2 * cycles
+            check(builds <= budget,
+                  "关闭的面板仍在构建卡片，\(cycles) 轮共创建 \(builds) 次视图，预计至多 \(budget) 次")
             print("PASS PERF cycles \(tag) n=\(cycles) warmup=\(pages) shows=\(shows) hides=\(hides) " +
-                  "view_builds=\(after.views - before.views) \(end.change(since: start)) " + String(format: "mid_mib=%.2f", midpoint.rss))
+                  "view_builds=\(builds) retained_windows=\(sampledWindows.allObjects.count) \(end.change(since: start)) " + String(format: "mid_mib=%.2f", midpoint.rss))
             for (index, event) in ["open_request", "open_settled", "close_request", "close_settled"].enumerated() {
                 let values = samples.map { $0[index] }.sorted()
                 func rank(_ p: Int) -> Double { values[(cycles * p + 99) / 100 - 1] }
@@ -268,17 +278,30 @@ enum PanelPerformanceChecks {
             }
             let extra = first.builds - initial
             first.target = root.appending(path: "changed")
-            _ = try await rendered(first)
+            let oldAction = try await rendered(first).onCompletion
             let next = LiveCard(root.appending(path: "replacement"))
             check(registry.detach(first, replacingWith: next))
-            var invoked = false
+            var calls = 0
             panel.session.performAction = { id, action in
-                invoked = id == next.id && action == "test"
-                return invoked
+                guard id == next.id && action == "test" else { return false }
+                calls += 1
+                return true
             }
-            let drag = try await rendered(next)
-            drag.onCompletion?([], true)
-            check(invoked && next.builds > 0, "替换后的模块应使用当前会话的操作")
+            let replacementAction = try await rendered(next).onCompletion
+            oldAction?([], true)
+            check(calls == 0, "旧卡片不应触发同标识的新模块")
+            replacementAction?([], true)
+            check(calls == 1 && next.builds > 0, "替换后的模块应使用当前会话的操作")
+            // 在同一轮主线程回调内切换开关，SwiftUI 可以合并两次刷新。
+            registry.setEnabled(false, for: next)
+            replacementAction?([], true)
+            registry.setEnabled(true, for: next)
+            replacementAction?([], true)
+            check(calls == 1, "停用前保留的操作在重新启用后仍应失效")
+            next.target = root.appending(path: "restarted")
+            let currentAction = try await rendered(next).onCompletion
+            currentAction?([], true)
+            check(calls == 2, "重新启用后新卡片可执行操作")
             _ = await transition(.hidden)
             check(extra == 0, "切换图钉 6 次，额外调用了 \(extra) 次卡片工厂")
             print("PASS Panel · 图钉切换 6 次无需重建卡片，动态刷新、拖放目标、同标识替换和操作派发正常")

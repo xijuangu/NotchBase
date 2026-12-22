@@ -1,5 +1,6 @@
 using System.IO;
 using System.Reflection;
+using System.Text.Json.Nodes;
 using System.Windows.Controls;
 using NotchBase.Core;
 using NotchBase.Desktop;
@@ -53,6 +54,14 @@ internal static class NativePluginChecks
             }
             var source = Make("v1", "Example", "1.0.0");
             var next = Make("v2", "Example", "1.1.0");
+            var requirements = JsonNode.Parse(File.ReadAllBytes(next))!.AsObject();
+            requirements["format"] = 2;
+            requirements["minimumHostVersion"] = "2.5.0";
+            requirements["capabilities"] = new JsonArray();
+            File.WriteAllText(next, requirements.ToJsonString());
+            var future = Path.Combine(root.FullName, "future.notchplugin");
+            requirements["minimumHostVersion"] = "2.10.0";
+            File.WriteAllText(future, requirements.ToJsonString());
             var different = Make("other", "Other", "1.2.0");
             var firstInfo = PluginFile.Read(source).Info;
             var nextInfo = PluginFile.Read(next).Info;
@@ -84,6 +93,13 @@ internal static class NativePluginChecks
                 var button = (Button)host.CreateView(Id);
                 Click(button);
                 check(disk.Load().ExtensionData[Id]["count"] == "1", "real DLL view uses the shared SDK and isolated settings");
+                string? upgradeMessage = null;
+                try { host.Preview(model, future); }
+                catch (InvalidDataException error) { upgradeMessage = error.Message; }
+                check(upgradeMessage != null && upgradeMessage.Contains("2.10.0") && upgradeMessage.Contains("2.5.0") &&
+                    loads == 1 && host.HasSettings(Id) && disk.Load().Plugins[Id].Info == firstInfo &&
+                    disk.Load().ExtensionData[Id]["count"] == "1",
+                    "a future host requirement leaves the active version and its data untouched without loading any code");
                 foreach (string failure in new[] { "activation", "view" })
                 {
                     Environment.SetEnvironmentVariable(Mode, failure);
@@ -146,7 +162,9 @@ internal static class NativePluginChecks
             using (var host = Open(out var model))
             {
                 host.Configure(Id, null);
-                check(loads == checkpoint && host.CreateView(Id) is TextBlock, "inactive relaunch and configuration skip the DLL");
+                check(loads == checkpoint && host.CreateView(Id) is TextBlock &&
+                    host.InstalledPlugin(Id)?.MinimumHostVersion == "2.5.0" && disk.ReadPlugin(nextInfo).Info == nextInfo,
+                    "inactive relaunch preserves the new host requirement without loading the DLL");
                 Environment.SetEnvironmentVariable(Mode, "activation");
                 File.Delete(Installed(firstInfo));
                 check(Refused(() => host.Preview(model, source)), "pending updates still reject downgrades before a failure");

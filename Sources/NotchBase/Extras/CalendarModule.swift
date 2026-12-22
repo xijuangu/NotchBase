@@ -782,7 +782,7 @@ final class CalendarEdit: ObservableObject {
 
 private struct CalendarCard: View {
     @ObservedObject var model: CalendarModule
-    @Environment(\.performModuleAction) private var perform
+    @Environment(ModuleAction.perform) private var perform
     @Environment(\.islandMotion) private var motion
 
     @State private var hoveredDate: Date?

@@ -40,7 +40,7 @@ final class AppEnvironment {
         pageLayout: pageLayout,
         session: coordinator.session,
         launchAtLogin: launchAtLogin,
-        version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "2.3.0",
+        version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "2.5.0",
         onPreview: { [weak self] page, module in self?.coordinator.togglePreview(page: page, moduleID: module) },
         onActions: { [weak self] in self?.statusItem.presentActions() },
         onQuit: { NSApp.terminate(nil) }

@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text;
 using System.Windows;
 
 namespace NotchBase.SDK;
@@ -51,4 +53,78 @@ public interface IConfigurableModule : INotchModule
 {
     /// <summary>Imported settings are available while the module is active. Commit edits through the supplied context.</summary>
     FrameworkElement CreateSettingsView(IModuleContext context);
+}
+
+/// <summary>
+/// Use a stable, unique ID of up to 80 UTF-16 units and a single-line title of up to 40 units.
+/// The host resolves that ID again when the user selects the action.
+/// </summary>
+public sealed record ModuleAction(string Id, string Title, Action Invoke)
+{
+    /// <summary>
+    /// Read the current choices. Keep up to six distinct IDs and titles among the first 64 entries.
+    /// Provider exceptions propagate to the caller so it can report the affected module.
+    /// </summary>
+    public static IReadOnlyList<ModuleAction> AvailableFrom(IModuleActionProvider provider)
+    {
+        var offered = provider.ModuleActions;
+        if (offered == null) return [];
+        var result = new List<ModuleAction>(6);
+        int limit = Math.Min(64, offered.Count);
+        for (int i = 0; i < limit && result.Count < 6; i++)
+        {
+            var item = offered[i];
+            if (item?.Invoke == null || !Valid(item.Id, 80) || !Valid(item.Title, 40) ||
+                result.Any(other => other.Id == item.Id || other.Title == item.Title)) continue;
+            result.Add(item);
+        }
+        return result;
+    }
+
+    private static bool Valid(string? text, int limit)
+    {
+        if (text is not { Length: > 0 } || text.Length > limit || text != text.Trim()) return false;
+        bool visible = false;
+        foreach (var rune in text.EnumerateRunes())
+        {
+            var category = Rune.GetUnicodeCategory(rune);
+            if (rune == Rune.ReplacementChar || category is UnicodeCategory.Control or UnicodeCategory.Format or
+                UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator or UnicodeCategory.PrivateUse or
+                UnicodeCategory.OtherNotAssigned || rune.Value is 0x034f or 0x115f or 0x1160 or 0x3164 or 0xffa0) return false;
+            if (category is not (UnicodeCategory.NonSpacingMark or UnicodeCategory.EnclosingMark or
+                UnicodeCategory.SpacingCombiningMark or UnicodeCategory.SpaceSeparator)) visible = true;
+        }
+        return visible;
+    }
+}
+
+/// <summary>Declare actions in format 2. The host reads up to six choices on demand on the UI thread.</summary>
+public interface IModuleActionProvider : INotchModule
+{
+    IReadOnlyList<ModuleAction> ModuleActions { get; }
+}
+
+/// <summary>Declare fileDrop in format 2. Return true when the module accepts the dropped files.</summary>
+public interface IFileDropReceiver : INotchModule
+{
+    bool ReceiveFiles(IReadOnlyList<string> paths);
+}
+
+/// <summary>Declare textDrop in format 2. Return true when the module accepts the dropped text.</summary>
+public interface ITextDropReceiver : INotchModule
+{
+    bool ReceiveText(string text);
+}
+
+public static class ModuleCapabilities
+{
+    /// <summary>Get the format 2 capability names in a fixed order without constructing the module.</summary>
+    public static IReadOnlyList<string> ImplementedBy(Type type)
+    {
+        var names = new List<string>(3);
+        if (typeof(IModuleActionProvider).IsAssignableFrom(type)) names.Add("actions");
+        if (typeof(IFileDropReceiver).IsAssignableFrom(type)) names.Add("fileDrop");
+        if (typeof(ITextDropReceiver).IsAssignableFrom(type)) names.Add("textDrop");
+        return names;
+    }
 }

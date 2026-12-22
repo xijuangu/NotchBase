@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ModuleCardView: View {
     let module: any NotchModule
+    let registry: ModuleRegistry
     // 卡片只转发操作。图钉等会话变化由实际读取状态的子视图观察。
     let session: PanelSession
 
@@ -12,8 +13,10 @@ struct ModuleCardView: View {
                 .foregroundStyle(.white.opacity(0.72))
                 .accessibilityAddTraits(.isHeader)
             module.makeExpandedView()
-                .environment(\.performModuleAction, { [weak session, id = module.id] action in
-                    session?.performAction(id, action) ?? false
+                .environment(ModuleAction.perform, {
+                    [weak session, weak registry, id = module.id, activation = registry.activationIDs[module.id]] action in
+                    guard let activation, registry?.activationIDs[id] == activation else { return false }
+                    return session?.performAction(id, action) ?? false
                 })
         }
         .padding(13)

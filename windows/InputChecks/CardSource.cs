@@ -9,7 +9,7 @@ using static NotchBase.InputChecks.Program;
 
 namespace NotchBase.InputChecks;
 
-// A separate input window to exercise a real title-bar drag and native CF_HDROP.
+// A separate input window to exercise real title-bar, CF_HDROP and plain text drags.
 internal sealed class CardSource : IDisposable
 {
     private sealed class SourceForm : Form
@@ -35,10 +35,10 @@ internal sealed class CardSource : IDisposable
     private Form Window => ready.Task.WaitAsync(TimeSpan.FromSeconds(30)).GetAwaiter().GetResult();
     public Point Position => (Point)Window.Invoke(() => Window.PointToScreen(new Point(60, 26)));
 
-    public CardSource(string? plugin = null)
+    public CardSource(string? plugin = null, string? text = null)
     {
-        string path;
-        if (plugin == null)
+        string? path = null;
+        if (plugin == null && text == null)
         {
             var samples = Path.Combine(Environment.GetEnvironmentVariable("GITHUB_WORKSPACE")!, "Examples", "SharedCards");
             const string extension = ".notchmodule";
@@ -47,7 +47,7 @@ internal sealed class CardSource : IDisposable
             File.Copy(Path.Combine(samples, "Markdown.notchmodule"), prefix);
             File.Copy(Path.Combine(samples, "WorldClock.notchmodule"), path);
         }
-        else
+        else if (plugin != null)
         {
             path = Path.Combine(folder.FullName, "随手 计数.notchplugin");
             File.Copy(plugin, path);
@@ -72,9 +72,10 @@ internal sealed class CardSource : IDisposable
                 form.ResizeBegin += (_, _) => moving.TrySetResult();
                 form.MouseDown += (_, _) =>
                 {
-                    var file = new DataObject(DataFormats.FileDrop, new[] { path });
+                    var data = text == null ? new DataObject(DataFormats.FileDrop, new[] { path! }) :
+                        new DataObject(DataFormats.UnicodeText, text);
                     pressed.TrySetResult();
-                    dropped.TrySetResult(form.DoDragDrop(file, DragDropEffects.Copy));
+                    dropped.TrySetResult(form.DoDragDrop(data, DragDropEffects.Copy | DragDropEffects.Move));
                 };
                 Application.Run(form);
             }
@@ -119,7 +120,7 @@ internal sealed class CardSource : IDisposable
         finally { pointer.Release(); }
     }
 
-    public void DropOnSettings(Pointer pointer, Point destination, nint panel = 0)
+    public void DropOn(Pointer pointer, Point destination, nint hiddenPanel = 0, int expandedHost = 0)
     {
         // The host can still be activating its settings window after the second launch.
         // Start a real drag only after the source has received the mouse press.
@@ -131,19 +132,24 @@ internal sealed class CardSource : IDisposable
         try
         {
             Require(pressed.Task.Wait(2000), "drag source received the press");
-            if (panel != 0)
+            if (hiddenPanel != 0)
             {
                 pointer.Slide(source, pointer.Top);
                 Thread.Sleep(700);
-                Require(!IslandChecks.IsWindowVisible(panel), "holding a file at the edge leaves the panel hidden");
+                Require(!IslandChecks.IsWindowVisible(hiddenPanel), "holding a file at the edge leaves the panel hidden");
                 source = pointer.Top;
+            }
+            if (expandedHost != 0)
+            {
+                Thread.Sleep(700);
+                Require(IslandChecks.Hit(destination, expandedHost), "holding a drag keeps the receiving card open");
             }
             pointer.Slide(source, destination);
             Thread.Sleep(200);
         }
         finally { pointer.Release(); }
         Require(dropped.Task.WaitAsync(TimeSpan.FromSeconds(8)).GetAwaiter().GetResult() == DragDropEffects.Copy,
-            "settings accepted a module file from another process");
+            "the host accepted a copy from another process");
     }
 
     public void Dispose()

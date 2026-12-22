@@ -9,6 +9,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Threading;
 using NotchBase.Core;
+using NotchBase.SDK;
 using static NotchBase.Desktop.PanelUi;
 
 namespace NotchBase.Desktop;
@@ -32,13 +33,17 @@ internal sealed partial class IslandWindow
     private int SampleInterval => usage?.Cpu == null ? 600 : Options.SampleSeconds * 1000;
     private bool detailed;
 
-    private FrameworkElement BuildModule(string id) => id switch
+    private FrameworkElement BuildModule(string id, out Func<INotchModule?>? receiver)
     {
-        Workspace.Monitor => MonitorView(),
-        Workspace.Timer => TimerView(),
-        Workspace.Links => ShortcutsView(),
-        _ => Model.Cards.TryGetValue(id, out var card) ? SharedView(card) : host.Extensions.CreateView(id)
-    };
+        receiver = null;
+        return id switch
+        {
+            Workspace.Monitor => MonitorView(),
+            Workspace.Timer => TimerView(),
+            Workspace.Links => ShortcutsView(),
+            _ => Model.Cards.TryGetValue(id, out var card) ? SharedView(card) : host.Extensions.CreateView(id, out receiver)
+        };
+    }
 
     private void InitUpdates()
     {

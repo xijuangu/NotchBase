@@ -27,6 +27,7 @@ internal static class Program
                 return 0;
             }
             PersistenceChecks.Run(Path.Combine(folder, "persistence"));
+            ModuleActionChecks.Run(Path.Combine(folder, "module-actions"));
             DropChecks.Run();
             PluginChecks.Run(Path.Combine(folder, "plugins"));
             // Each example owns an isolated host. Report all of their failures on the same desktop run.
@@ -34,7 +35,7 @@ internal static class Program
             foreach (var (name, run) in new (string, Action<string>)[]
             {
                 ("hydration", HydrationChecks.Run), ("local-status", LocalStatusChecks.Run),
-                ("focus-lab", FocusLabChecks.Run)
+                ("focus-lab", FocusLabChecks.Run), ("drop-count", ModuleDropChecks.Run)
             })
             {
                 try { run(Path.Combine(folder, name)); }

@@ -315,7 +315,7 @@ final class TextShelfModule: ModuleWithTemporaryWork, ShelfRestoring, PageExitOb
 
 private struct TextShelfCard: View {
     @ObservedObject var model: TextShelfModule
-    @Environment(\.performModuleAction) private var perform
+    @Environment(ModuleAction.perform) private var perform
     @State private var confirmingClear = false
 
     var body: some View {

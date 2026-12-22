@@ -2,7 +2,7 @@
 
 [首页](../README.md) · [只想安装别人发来的文件](INSTALL-MODULES.md) · [Swift SDK](MODULES.md) · [Windows SDK](WINDOWS-MODULES.md)
 
-**编译一次自己的模块，双击就能在标准版里试用。** 下载 [NotchBase 2.3.0 模块开发包](https://github.com/xijuangu/NotchBase/releases/download/v2.3.0/NotchBase-v2.3.0-ModuleKit.zip)（[SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.3.0/NotchBase-v2.3.0-ModuleKit.zip.sha256)），解压后选择 `macOS` 或 `Windows` 目录。内含项目模板、独立预览、SDK 源码和示例。使用者收到单个 `.notchplugin` 文件，就能直接导入已安装的 NotchBase。
+**编译一次自己的模块，双击就能在标准版里试用。** 下载 [NotchBase 2.5.0 模块开发包](https://github.com/xijuangu/NotchBase/releases/download/v2.5.0/NotchBase-v2.5.0-ModuleKit.zip)（[SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.5.0/NotchBase-v2.5.0-ModuleKit.zip.sha256)），解压后选择 `macOS` 或 `Windows` 目录。内含项目模板、独立预览、SDK 源码和示例。使用者收到单个 `.notchplugin` 文件，就能直接导入已安装的 NotchBase。
 
 如果想让两端直接打开同一份时钟、文字模板或网页列表，可以[用纯文本写一张共享卡片](INSTALL-MODULES.md#自己写一张卡片)。下面的示例适合需要交互、状态或独立设置的工具。
 
@@ -12,11 +12,15 @@
 
 | 目标 | Mac，在 `macOS` 目录 | Windows，在 `Windows` 目录 |
 | --- | --- | --- |
-| 创建项目 | `python3 module.py init ../Water` | `.\Module.ps1 init ..\Water` |
+| 检查工具链 | `python3 module.py doctor` | `.\Module.ps1 doctor` |
+| 创建自己的卡片 | `python3 module.py init ../Note --id dev.example.note --title 速记 --author Example` | `.\Module.ps1 init ..\Note -Id dev.example.note -Title 速记 -Author Example` |
+| 创建喝水计数示例 | `python3 module.py init ../Water` | `.\Module.ps1 init ..\Water` |
 | 编译并检查清单 | `python3 module.py check ../Water` | `.\Module.ps1 check ..\Water` |
 | 试用界面，关窗后继续 | `python3 module.py dev ../Water --trust` | `.\Module.ps1 dev ..\Water -Trust` |
 | 验证视图和生命周期 | `python3 module.py test ../Water --trust` | `.\Module.ps1 test ..\Water -Trust` |
 | 生成安装文件和校验值 | `python3 module.py pack ../Water` | `.\Module.ps1 pack ..\Water` |
+
+创建自己的卡片时，将后续命令中的 `Water` 换成 `Note`。在 [开发包说明](../SDK/README.md#从自己的卡片开始) 查看功能声明、Mac 的编辑窗口和快捷操作测试。
 
 `Water` 中有一份 `module.json` 与 `Module.swift` 或 `Module.cs`。清单填写 `id`、`title`、`summary`、`author`、`version` 和 `type`，最后一项是入口类型名。第一次分享前使用自己的标识与署名，之后沿用。安装包名称由标识与版本组成，例如 `org.example.hydration-1.0.0.notchplugin`。
 
@@ -28,11 +32,12 @@
 
 | 想做的功能 | Swift | C# |
 | --- | --- | --- |
+| 处理文件或文字、提供快捷操作 | [投放计数](../SDK/Examples/DropCount/Module.swift) | [投放计数](../windows/Examples/DropCount/Module.cs) |
 | 保存杯数、设定目标和撤销 | [喝水计数](../SDK/Examples/Hydration.swift) | [喝水计数](../windows/Examples/Hydration/Hydration.cs) |
 | 暂停、继续、更新紧凑状态与到点提示 | [轻计时](../SDK/Examples/FocusLab/Module.swift) | [轻计时](../windows/Examples/FocusLab/Module.cs) |
 | 选择本地文件、显示进度与部分故障 | [本地状态](../SDK/Examples/LocalStatus/Module.swift) | [本地状态](../windows/Examples/LocalStatus/Module.cs) |
 
-在平台目录运行上表的 `check`、`dev`、`test` 和 `pack`，把项目目录换成 `Examples/FocusLab` 或 `Examples/LocalStatus` 即可。用户可在面板的交互设置中选择要常驻的模块。提醒由宿主决定何时展开，模块应在用户下次点开时仍能显示完成状态。轻计时保留所选时长，每次启用时等待用户手动开始。
+在平台目录运行上表的 `check`、`dev`、`test` 和 `pack`，把项目目录换成 `Examples/DropCount`、`Examples/FocusLab` 或 `Examples/LocalStatus` 即可。用户可在面板的交互设置中选择要常驻的模块。提醒由宿主决定何时展开，模块应在用户下次点开时仍能显示完成状态。轻计时保留所选时长，每次启用时等待用户手动开始。
 
 ### 本地状态的数据约定
 
@@ -108,7 +113,9 @@ Get-FileHash .\Counter.notchplugin -Algorithm SHA256
 
 ## 运行与兼容性
 
-2.3.0 可直接导入 2.2.2 开发包生成的计数器，已安装的旧包也可以沿用。使用 `ModuleUI` 或 `IModulePresentation` 的新模块请注明需要 2.3.0。2.2.2 可以读取格式 1 的清单，实际加载仍需要新版接口。升级前后测试见[兼容样本](../Tests/Compatibility/README.md)。
+使用 2.5 的卡片操作入口或 Windows 拖放与快捷操作接口时，选择格式 2。两端的操作示例见 [Mac 编辑器](MODULES.md#接口和生命周期)与 [Windows 卡片投放](WINDOWS-MODULES.md#快捷操作和拖放)。
+
+2.5.0 可直接导入 2.2.2 开发包生成的计数器，已安装的旧包也可以沿用。使用 `ModuleUI` 或 `IModulePresentation` 的新模块请注明需要 2.3.0。2.2.2 可以读取格式 1 的清单，实际加载仍需要新版接口。升级前后测试见[兼容样本](../Tests/Compatibility/README.md)。
 
 两端共享安装交互、清单字段和版本规则。原生界面分别用 SwiftUI 或 WPF 实现，发布时分别生成 Mac 和 Windows 文件。用匹配目标应用的 SDK 构建，每次更换 SDK 或宿主版本都要检查加载和具体功能。[Swift 库演进说明](https://www.swift.org/blog/library-evolution/)介绍了二进制兼容性的条件。
 
@@ -116,11 +123,13 @@ Get-FileHash .\Counter.notchplugin -Algorithm SHA256
 
 ### 文件约定
 
-工具生成一个 UTF-8 JSON 文件，格式版本为 1。建议直接使用配套工具生成。当前每个文件承载一个平台的一份动态库或托管 DLL，外部依赖要在目标系统或宿主中可用。
+使用配套工具生成 UTF-8 JSON 安装文件。旧项目使用格式 1，声明最低应用版本的项目使用格式 2。当前每个文件承载一个平台的一份动态库或托管 DLL，外部依赖要在目标系统或宿主中可用。
 
 | 字段 | 约定 |
 | --- | --- |
-| `format`、`platform` | 整数 `1`，平台为 `macos-arm64` 或 `windows-x64`。 |
+| `format`、`platform` | 整数 `1` 或 `2`，平台为 `macos-arm64` 或 `windows-x64`。 |
+| `minimumHostVersion` | 格式 2 必填，三段数字，从 `2.5.0` 开始。应用在安装前检查最低版本。 |
+| `capabilities` | 格式 2 必填，列出 `actions`、`fileDrop`、`textDrop` 中实现的功能，各写一次。空数组表示这三项都未使用。应用在加载时核对实现。 |
 | `id` | 总长度至多 80 个 ASCII 字节，至少两段，首段 `shared` 留给共享卡片。每段 1 至 63 个字符，用小写字母开头，可包含数字和连字符，结尾为字母或数字，避开 `xn--` 前缀。 |
 | `title`、`author`、`summary` | 最长依次为 40、60 和 160 个 Unicode 标量。简介可以为空。使用可见的单行文本，标题与代码声明一致。 |
 | `version` | `x.y.z` 三段十进制整数，每段 0 至 65535，去掉多余的前导零。 |

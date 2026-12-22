@@ -12,7 +12,7 @@
 
 **从 2.0.0 或 2.0.1 升级**　Windows 2.2.0 移除了文件中转和文字暂存。升级前，请先保存正在编辑的内容。若关闭了退出恢复，先将需要的文字和文件路径另存，再从托盘退出。已保存的[旧版记录可以从通用设置取回](#退出后保留什么)。原来的默认布局会合为一页，自定义分页和顺序继续保留。
 
-1. 从 [v2.3.0 发布页](https://github.com/xijuangu/NotchBase/releases/tag/v2.3.0) 下载 [Windows 11 x64 安装包](https://github.com/xijuangu/NotchBase/releases/download/v2.3.0/NotchBase-v2.3.0-Windows-x64-Setup.exe) 和 [SHA-256 校验文件](https://github.com/xijuangu/NotchBase/releases/download/v2.3.0/NotchBase-v2.3.0-Windows-x64-Setup.exe.sha256)。
+1. 从 [v2.5.0 发布页](https://github.com/xijuangu/NotchBase/releases/tag/v2.5.0) 下载 [Windows 11 x64 安装包](https://github.com/xijuangu/NotchBase/releases/download/v2.5.0/NotchBase-v2.5.0-Windows-x64-Setup.exe) 和 [SHA-256 校验文件](https://github.com/xijuangu/NotchBase/releases/download/v2.5.0/NotchBase-v2.5.0-Windows-x64-Setup.exe.sha256)。
 2. 核对下载内容后运行安装包。安装范围为当前账户，默认目录是 `%LOCALAPPDATA%\Programs\NotchBase`。安装包已包含运行所需的 .NET。
 3. 点「完成」打开 NotchBase，也可以从开始菜单搜索 **NotchBase**。想登录时自动打开，请在「设置 → 通用」打开「登录时启动」。
 
@@ -24,7 +24,7 @@
 让安装包和校验文件保持原名，放在同一个文件夹。在该目录打开 PowerShell，用 [Get-FileHash](https://learn.microsoft.com/zh-cn/powershell/module/microsoft.powershell.utility/get-filehash) 比较校验值。
 
 ```powershell
-$file = 'NotchBase-v2.3.0-Windows-x64-Setup.exe'
+$file = 'NotchBase-v2.5.0-Windows-x64-Setup.exe'
 $expected = ((Get-Content -LiteralPath "$file.sha256" -Raw) -split '\s+')[0]
 (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -eq $expected
 ```
@@ -96,6 +96,18 @@ $expected = ((Get-Content -LiteralPath "$file.sha256" -Raw) -split '\s+')[0]
 - **分享卡片**　macOS 和 Windows 都能打开同一份 [`.notchmodule` 文件](INSTALL-MODULES.md)。在共享卡片旁点「… → 查看与导出」即可导出副本。需要自定义交互时，可[开发 Windows 模块](WINDOWS-MODULES.md)。
 
 <p align="center"><img src="windows-settings.png" width="750" alt="在设置中管理三个随附模块"></p>
+
+## 使用模块的快捷操作和拖放
+
+右键点击面板，或在设置窗口按 **Ctrl+K**，从模块名称下面选择操作。停用模块后，它的操作会一起收起。
+
+支持接收文件或文字的原生模块可以直接处理拖入的内容。展开面板，找到目标卡片，把本地文件、文件夹或选中的文字拖到卡片上，看到高亮后松手。只有这张卡片会接收内容。取消时移到面板外再松手，或按 **Esc**。投放使用复制，文件原件留在原处。
+
+<p align="center"><img src="validation-2.5/windows-module-drop-hover.png" width="412" alt="拖到投放计数时只有上方卡片高亮，下方卡片保持原状"></p>
+
+上图中的「投放计数」来自[开发包示例](../SDK/README.md#试用其他示例)。拖到它上方时，背景会变成深绿色。下方卡片保留原来的内容。
+
+一次最多可以拖入 128 个本地项目，或一段按 UTF-8 计算不超过 64 KiB 的纯文字。遇到「未接收」，可先试一个普通本地文件。若要安装模块，请把安装文件拖到设置中的「模块与页面」。
 
 ## 退出后保留什么
 

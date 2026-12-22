@@ -4,14 +4,14 @@
 
 NotchBase 在所有屏幕间共用一组模块，同一时间显示一个面板。宿主管理窗口、指针、动画和投放。换页或隐藏时可以丢弃视图，数据由模块和宿主持有。
 
-## 2.3 的跨平台边界
+## 2.5 的跨平台边界
 
 两个客户端各用系统原生窗口。Mac 沿用 SwiftUI、AppKit 和 DynamicNotchKit 的动画、刘海几何与日历授权。Windows 采用 .NET 10、WPF 和 Win32，直接接入系统托盘、前台窗口与显示器缩放。两个平台共享 CPU 与内存、专注计时和常用入口。macOS 另有文件中转、文字暂存和日历日程。
 
 | 可以共用的部分 | 实现与验证 |
 | --- | --- |
 | 共享卡片 | 同一份 UTF-8 JSON 只描述时钟、复制文字和 HTTPS 链接。[格式用例](../Tests/Contracts/cards.json) 和[三个示例](../Examples/SharedCards)由两端读取。[Mac 导出文件](../Tests/Contracts/MacExport.notchmodule)交给 Windows 解析，Windows 安装、升级后导出的实际文件交给 [Swift 读取器](../Tests/WindowsExportChecks.swift)复核。 |
-| 原生模块 | [能力扩展决策](adr/0001-native-module-capabilities.md)保留格式 1 和原有入口。两端共享[只读结果样本](../Tests/Contracts/local-status.json)和升级场景，分别加载 Swift 动态库与 .NET 程序集。 |
+| 原生模块 | [能力扩展决策](adr/0001-native-module-capabilities.md)保留格式 1 和原有入口。[格式 2](adr/0002-module-requirements.md)提供最低宿主版本和模块功能声明。两端共享[只读结果样本](../Tests/Contracts/local-status.json)和升级场景，分别加载 Swift 动态库与 .NET 程序集。 |
 | 交互规则 | 对照[验收清单](RELEASING.md#人工验收与发布)，保持预览、收起保护、确认导入和计时重置的行为一致。指针坐标、窗口与系统服务在各端实现。 |
 | 版本和分发 | [VERSION](../VERSION) 统一两端版本号。CI 分开构建标准版、验证 SDK 与个人版示例，公开下载包含两份标准应用、独立开发包及各自的校验文件。 |
 
@@ -34,7 +34,8 @@ App → LaunchBroker → DesktopHost
 - [模块导入](../windows/NotchBase/Platform/DropFiles.cs) 位于设置里的模块列表。拖入时从原生 `CF_HDROP` 读取完整路径，再与文件选择器和启动参数共用文件校验。顶部面板在按住鼠标时让出系统贴靠操作。
 - [CPU 与内存](../windows/NotchBase/Platform/Sampling.cs) 只在可见时读取。收起后释放卡片视图，暂停相应的采样和绘制。[计时](../windows/Core/Countdown.cs) 使用单调时间的截止值，暂停保留毫秒，隐藏时仅安排完成提醒，系统唤醒后复查。
 - [StateStore](../windows/Core/StateStore.cs) 使用 `profile.lock` 串行提交设置，写入前核对加载时的文件摘要，通过同目录临时文件替换原记录。解析失败时保留 `settings.recovered.json`。[Workspace](../windows/Core/Workspace.cs) 迁移旧布局时只移除两项暂存模块标识，保留自定义分页。旧版列表与其临时文件留在原处。导入或删除失败时[恢复原卡片与顺序](../windows/Core/WorkspaceChanges.cs)。
-- [ExtensionCatalog](../windows/NotchBase/Extensions/ExtensionCatalog.cs) 按启用状态管理个人模块。卡片可见时创建 WPF 视图，停用时释放上下文。视图自己的事件和后台工作由模块在卸载时解除。
+- [ExtensionCatalog](../windows/NotchBase/Extensions/ExtensionCatalog.cs) 按启用状态管理原生模块和随应用编译的扩展。卡片可见时创建 WPF 视图，停用时释放上下文。视图自己的事件和后台工作由模块在卸载时解除。[快捷操作](../windows/NotchBase/Extensions/ModuleActions.cs)记录本次启用的上下文和操作标识，执行前重新解析。停用、移除或替换使旧菜单立即失效。
+- [ModuleDrop](../windows/NotchBase/Platform/ModuleDrop.cs) 绑定到展开的卡片。悬停只核对格式。用户松手后读取数据，再检查当前接收者。文件优先，失败后结束本次投放。[独立预览](../windows/Tools/Preview.cs)复用同一处理。
 
 以下各节说明 macOS 的具体实现。
 
@@ -82,9 +83,11 @@ main.swift → AppDelegate → AppEnvironment
 
 模块移除后，运行时断开对应的宿主入口。安装列表变化时，旧菜单中的操作 ID 随注册版本一起失效。退出应用时，注册表让可见模块暂停工作，停用所有活动实例，保留用户选择。
 
+可见性回调可以立即引发切页，例如计时器从休眠中恢复时请求展示。Mac 注册表根据实际派发的状态继续处理最新请求，避免给其他页面的卡片送达旧通知。
+
 ## 原生模块的导入与恢复
 
-两端的文件选择、双击和拖放共用预览入口。先按后缀分流，读取有大小上限的本机文件，按清单核对平台、标识、版本和载荷摘要。预览只持有不可变快照。确认以本次预览和安装记录为准，安装包用整个文件的 SHA-256 命名。目录中的散落文件不会触发加载。
+两端的文件选择、双击和拖放共用预览入口。先按后缀分流，读取有大小上限的本机文件，按清单核对平台、标识、版本和载荷摘要。格式 2 在执行代码前核对最低版本和声明字段，用户确认后在加载时核对实际接口。预览只持有不可变快照。确认以本次预览和安装记录为准，安装包用整个文件的 SHA-256 命名。目录中的散落文件不会触发加载。
 
 - **Mac**　[ModuleLibrary](../Sources/NotchBase/Modules/ModuleLibrary.swift) 在后台读取文件。[PluginStore](../Sources/NotchBase/Modules/PluginStore.swift) 用 `modules.nativePlugins.v1` 保存已同意的安装记录，文件收在应用支持目录的 `NotchBase/Plugins`。每次按需加载前核对副本和摘要，临时目录只写入这一份映像。[NativePluginLoader](../Sources/NotchBase/Modules/NativePluginLoader.swift) 验证 Mach-O 架构与签名，通过单一工厂取得 Swift 实例并核对标识与标题。加载中断留下标记时，下次启动先暂停该项。新旧实例交接时撤销原宿主连接，已载入的 Swift 映像保留到进程退出。
 - **Windows**　[PluginFile](../windows/Core/PluginFile.cs) 和 [PluginMetadata](../windows/Core/PluginMetadata.cs) 读取清单与程序集元数据。[PluginStore](../windows/Core/PluginStore.cs) 管理副本及当前用户的 DPAPI 凭据。[PluginRuntime](../windows/NotchBase/Extensions/PluginRuntime.cs) 通过独立程序集上下文复用宿主的 SDK 类型。异常路径测试覆盖激活、视图、旧设置、失效上下文与回退。
@@ -112,7 +115,7 @@ main.swift → AppDelegate → AppEnvironment
 
 两种屏幕使用同一组紧凑槽位。点击时由 `CompactContent.resolve` 按当前选择和启用状态获取模块，`PageLayout.reveal` 切换页面，`PanelSession.revealRequest` 触发滚动。临时定位保留上次浏览页，手动翻页或收起面板时结束。无刘海时由 `NotchPanelView` 在同一悬浮窗口内切换紧凑提示和展开内容，黑色背景覆盖窗口库的内边距，透明阴影区域允许点击穿透。
 
-`desiredMode` 记录最新请求，`mode` 记录稳定状态。`PanelTransitionQueue` 串行执行窗口操作，新请求可跳过过期的展示。重开前等待已开始的关闭完成，换屏时先回收旧窗口。最后一个子菜单关闭后，协调器重新检查指针位置。
+`desiredMode` 记录最新请求，`mode` 记录稳定状态。`PanelTransitionQueue` 串行执行窗口操作，新请求可跳过过期的展示。重开前等待已开始的关闭完成，换屏时先回收旧窗口。收起动效结束后，窗口驱动结束残余淡入，解除旧内容视图和面板状态的关联。最后一个子菜单关闭后，协调器重新检查指针位置。
 
 [PointerMonitor](../Sources/NotchBase/Core/PointerMonitor.swift) 观察本地和全局的移动、拖动与滚动事件。应用内点击负责展开和翻页，外部按下鼠标只用于结束收缩后的停留保护。手动关闭后，指针离开触发区才能再次悬停唤起。`PageSwipe` 每次横扫最多翻一页，过滤惯性滚动。纵向滚动交给内容区，文件拖出期间暂停翻页。
 

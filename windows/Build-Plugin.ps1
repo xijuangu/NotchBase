@@ -24,8 +24,18 @@ $temp = Join-Path $parent ('.notchbase-' + [Guid]::NewGuid().ToString('N'))
 $config = Join-Path $temp 'NuGet.Config'
 
 function Invoke-PluginBuild([string] $Project) {
-    & dotnet build $Project --configfile $config -c Release --nologo --verbosity quiet --disable-build-servers
-    if ($LASTEXITCODE -ne 0) { throw 'Build failed. Verify the .NET 10 SDK and module sources.' }
+    $log = & dotnet build $Project --configfile $config -c Release --nologo --verbosity quiet --disable-build-servers --tl:off
+    if ($LASTEXITCODE -ne 0) {
+        # The compiler sees a byte-for-byte copy. Keep its line and column, but point to the editable file.
+        foreach ($line in $log) {
+            if ($line -match '(?:^|[/\\])Plugin\.cs(\(\d+,\d+\):\s*error CS\d+.*)') {
+                throw ($sourceItem.FullName + ($Matches[1] -replace ' \[.*\.csproj\]$', ''))
+            }
+        }
+        $log
+        throw 'Build failed. Run Module.ps1 doctor and check the build output.'
+    }
+    $log
 }
 
 $null = [IO.Directory]::CreateDirectory($temp)
@@ -84,17 +94,24 @@ try {
     $packer = Join-Path $pack 'bin/Release/net10.0/Pack.dll'
     if ($PSCmdlet.ParameterSetName -eq 'Project') {
         if ($Publish) { $target = '--publish' }
-        & dotnet $packer $dll $Manifest $target
+        $arguments = @($dll, $Manifest, $target)
     }
     else {
-        & dotnet $packer $dll $Author $Version $target
+        $arguments = @($dll, $Author, $Version, $target)
     }
-    if ($LASTEXITCODE -ne 0) { throw 'Packaging failed. Check module metadata, author and version.' }
+    $report = & dotnet $packer @arguments 2>&1
+    if ($LASTEXITCODE -ne 0) {
+        if ($report) { throw ($report -join [Environment]::NewLine) }
+        throw 'Packaging failed. Check module metadata, author and version.'
+    }
+    $report
 
     if ($PreparePreview) {
         # Compile the trusted preview executable without a reference to the author's assembly.
         $preview = [IO.Directory]::CreateDirectory((Join-Path $temp 'Preview')).FullName
         Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Tools/Preview.cs') -Destination $preview
+        Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Core/DropText.cs') -Destination $preview
+        Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'NotchBase/Platform/ModuleDrop.cs') -Destination $preview
         $project = Join-Path $preview 'Preview.csproj'
         @'
 <Project Sdk="Microsoft.NET.Sdk">

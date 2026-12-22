@@ -2,12 +2,51 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory, Position = 0)]
-    [ValidateSet('init', 'check', 'dev', 'test', 'pack')] [string] $Action,
+    [ValidateSet('doctor', 'init', 'check', 'dev', 'test', 'pack')] [string] $Action,
     [Parameter(Position = 1)] [string] $Project = '.',
-    [switch] $Trust
+    [switch] $Trust,
+    [string] $Id,
+    [string] $Title,
+    [string] $Author,
+    [ValidateLength(1, 80)] [string[]] $InvokeAction = @()
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+
+if ($InvokeAction.Count -and $Action -ne 'test') { throw 'Use -InvokeAction only with test.' }
+if ($Trust -and $Action -notin 'dev', 'test') { throw 'Use -Trust only with dev or test.' }
+$custom = $PSBoundParameters.ContainsKey('Id') -or $PSBoundParameters.ContainsKey('Title') -or $PSBoundParameters.ContainsKey('Author')
+if ($custom -and ($Action -ne 'init' -or !$Id -or !$Title -or !$Author)) {
+    throw 'Use all three options together: Module.ps1 init MyCard -Id dev.sample.card -Title Note -Author Example'
+}
+
+if ($Action -eq 'doctor') {
+    if ($PSBoundParameters.ContainsKey('Project')) { throw 'Run doctor without a project.' }
+    # Host inventory queries do not build a project, load module code or restore packages.
+    $dotnet = Get-Command dotnet -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    $sdk = if ($dotnet) { & $dotnet.Source --list-sdks | Where-Object { $_ -match '^10\.0\.\d+ ' } | Select-Object -Last 1 }
+    if (!$sdk -or $sdk -notmatch '^(10\.0\.\d+) \[(.+)\]$') {
+        throw 'Install the .NET 10 SDK for Windows x64 and add dotnet to PATH. Then run Module.ps1 doctor again.'
+    }
+    Write-Output ".NET 10 SDK $($Matches[1])"
+    $packs = Join-Path (Split-Path -Parent $Matches[2]) 'packs/Microsoft.WindowsDesktop.App.Ref'
+    $cache = if ($env:NUGET_PACKAGES) { $env:NUGET_PACKAGES } else { Join-Path $HOME '.nuget/packages' }
+    $refs = Get-ChildItem -LiteralPath $packs, (Join-Path $cache 'microsoft.windowsdesktop.app.ref') -Directory -Filter '10.0.*' -ErrorAction SilentlyContinue |
+        Where-Object { [IO.File]::Exists((Join-Path $_.FullName 'ref/net10.0/PresentationFramework.dll')) }
+    if (!$refs) {
+        throw 'Missing WPF targeting pack. Repair the .NET 10 SDK on Windows x64 or provide Microsoft.WindowsDesktop.App.Ref 10.0 in the offline NuGet cache.'
+    }
+    if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) {
+        Write-Output 'WPF cross-compile only (check, pack). Run dev and test on Windows 11 x64 with the .NET 10 Desktop Runtime.'
+    }
+    elseif ($env:PROCESSOR_ARCHITECTURE -ne 'AMD64' -or
+        !(& $dotnet.Source --list-runtimes | Where-Object { $_ -match '^Microsoft\.WindowsDesktop\.App 10\.0\.' })) {
+        throw 'For WPF preview, run x64 PowerShell on Windows 11 x64 and install the .NET 10 Desktop Runtime (x64).'
+    }
+    else { Write-Output 'WPF targeting pack and Windows x64 preview runtime available.' }
+    return
+}
+
 $root = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Project)
 if ([IO.Path]::DirectorySeparatorChar -eq '\') {
     if ($root -notmatch '^[A-Za-z]:\\' -or [IO.DriveInfo]::new([IO.Path]::GetPathRoot($root)).DriveType -eq 'Network') {
@@ -27,14 +66,70 @@ if ($run -and !$Trust) {
 }
 
 if ($Action -eq 'init') {
+    if ($custom) {
+        $parts = $Id.Split('.')
+        if ($Id.Length -gt 80 -or $parts.Count -lt 2 -or $parts[0] -eq 'shared' -or
+            ($parts -cnotmatch '\A(?!xn--)[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?\z').Count) {
+            throw 'Use a lower-case reverse-domain -Id such as dev.sample.card. The shared prefix is reserved.'
+        }
+        # Follow the host's single-line label limits, counting Unicode scalars on PowerShell 5.1 and 7.
+        function Assert-Label([string] $Name, [string] $Text, [int] $Limit) {
+            $message = "Use 1 to $Limit visible characters on one line for -$Name, without surrounding whitespace."
+            if ($Text.Length -gt 2 * $Limit -or $Text.Trim().Length -ne $Text.Length -or
+                $Text -match '[\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u3164\ufe00-\ufe0f\uffa0]') { throw $message }
+            $count = 0
+            for ($i = 0; $i -lt $Text.Length; $i++) {
+                $category = [Globalization.CharUnicodeInfo]::GetUnicodeCategory($Text, $i)
+                if ($category -in 'Control', 'Format', 'LineSeparator', 'ParagraphSeparator', 'PrivateUse', 'OtherNotAssigned', 'Surrogate' -or
+                    ++$count -gt $Limit) { throw $message }
+                $point = [char]::ConvertToUtf32($Text, $i)
+                if ($point -ge 0xe0000 -and $point -le 0xe0fff) { throw $message }
+                if ($point -gt 0xffff) { $i++ }
+            }
+        }
+        Assert-Label Title $Title 40
+        Assert-Label Author $Author 60
+    }
     $directory = [IO.Directory]::CreateDirectory($root)
     if (($directory.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
         @(Get-ChildItem -LiteralPath $directory.FullName -Force).Count) {
         throw 'Choose a new or empty local project directory.'
     }
-    $template = Join-Path $PSScriptRoot 'Examples/Hydration'
-    [IO.File]::Copy((Join-Path $template 'Hydration.cs'), $source)
-    [IO.File]::Copy((Join-Path $template 'module.json'), $manifest)
+    if ($custom) {
+        $info = [ordered]@{
+            id = $Id; title = $Title; summary = ''; author = $Author
+            version = '1.0.0'; type = 'StarterModule'
+            minimumHostVersion = '2.5.0'; capabilities = @()
+        }
+        # Keep the title as a C# verbatim string. The type name never depends on user input.
+        $code = @"
+using System.Windows;
+using NotchBase.SDK;
+
+[NotchModule("$Id", StarterModule.Title, Summary = "")]
+public sealed class StarterModule : INotchModule
+{
+    public const string Title = @"$($Title.Replace('"', '""'))";
+
+    public FrameworkElement CreateView(IModuleContext context) => ModuleUI.Status(Title);
+}
+"@
+        function Write-StarterFile([string] $Path, [string] $Content) {
+            $file = [IO.File]::Open($Path, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write)
+            try {
+                $bytes = [Text.Encoding]::UTF8.GetBytes($Content + [Environment]::NewLine)
+                $file.Write($bytes, 0, $bytes.Length)
+            }
+            finally { $file.Dispose() }
+        }
+        Write-StarterFile $source $code
+        Write-StarterFile $manifest ($info | ConvertTo-Json)
+    }
+    else {
+        $template = Join-Path $PSScriptRoot 'Examples/Hydration'
+        [IO.File]::Copy((Join-Path $template 'Hydration.cs'), $source)
+        [IO.File]::Copy((Join-Path $template 'module.json'), $manifest)
+    }
     Write-Host "Created $root"
     return
 }
@@ -55,6 +150,10 @@ try {
     if ($run) {
         Write-Host 'Running trusted module code in a separate process with temporary settings and your account permissions.'
         $arguments = @('Preview/Preview.dll', '--trust', $Action.ToLowerInvariant(), 'Module.notchplugin')
+        # Start-Process joins ArgumentList with spaces. Preserve Unicode and spaces within an action ID.
+        foreach ($name in $InvokeAction) {
+            $arguments += [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($name))
+        }
         $dotnet = (Get-Command dotnet -CommandType Application | Select-Object -First 1).Source
         $child = Start-Process -FilePath $dotnet -ArgumentList $arguments -WorkingDirectory $stage -PassThru -NoNewWindow
         try {

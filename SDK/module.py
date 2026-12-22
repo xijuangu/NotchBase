@@ -6,6 +6,8 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -17,23 +19,101 @@ TEMPLATE = dict(id="org.example.hydration", title="喝水计数", summary="记�
                 author="Example", version="1.0.0", type="HydrationModule")
 
 
-def create(folder):
+def doctor():
+    if sys.platform != "darwin" or platform.machine() != "arm64":
+        raise ValueError("请在 Apple 芯片 Mac 上使用原生终端运行本工具。Windows 请运行 Module.ps1 doctor。")
+    version = platform.mac_ver()[0]
+    if int(version.split(".")[0]) < 14:
+        raise ValueError("请使用 macOS 14 或更高版本。")
+    print(f"macOS {version} · arm64 · Python {platform.python_version()}")
+    try:
+        def query(*args):
+            return subprocess.check_output(["xcrun", *args], text=True, stderr=subprocess.STDOUT, timeout=15).strip()
+        sdk = query("--sdk", "macosx", "--show-sdk-version")
+        swift = re.search(r"\bSwift version ([0-9.]+)", query("swiftc", "--version"))
+        query("--find", "nm")
+    except (OSError, subprocess.SubprocessError):
+        raise ValueError("请安装 Xcode 命令行工具（xcode-select --install），或检查当前 Xcode 与 DEVELOPER_DIR。")
+    if not swift or int(swift[1].split(".")[0]) < 6:
+        raise ValueError("请选用提供 Swift 6 的 Xcode 或命令行工具。")
+    if not shutil.which("codesign"):
+        raise ValueError("请检查 PATH 能否找到 macOS 自带的 /usr/bin/codesign。")
+    print(f"Swift {swift[1]} · macOS SDK {sdk} · codesign")
+    print("环境检查通过。可用 python3 module.py init ../Water 创建示例。")
+
+
+def run_packer(info, *args):
+    flags = [f"--{key}={info[key]}" for key in TEMPLATE]
+    if "minimumHostVersion" in info:
+        flags.append("--minimum-host-version=" + info["minimumHostVersion"])
+        flags.extend("--capability=" + value for value in info.get("capabilities", []))
+    run = subprocess.run(["/bin/bash", KIT / "build_plugin.sh", *flags, *args],
+                         cwd=KIT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    if run.returncode:
+        if "PluginFactory.swift:" in run.stdout:
+            print(f"请检查 module.json 的 type（{info['type']}），应为 Module.swift 中可用 () 创建的模块类型。", file=sys.stderr)
+        sys.exit(run.stdout.strip() or "编译失败，请先运行 python3 module.py doctor。")
+
+
+def create(folder, identity):
     if folder.is_symlink() or folder.exists() and (not folder.is_dir() or any(folder.iterdir())):
         raise ValueError("请选择新目录或空目录。")
+    if identity:
+        identifier, title, author = identity
+        info = dict(id=identifier, title=title, summary="", author=author, version="1.0.0", type="StarterModule",
+                    minimumHostVersion="2.5.0", capabilities=[])
+        run_packer(info, "--validate-info")
+        source = f'''import NotchBaseSDK
+import SwiftUI
+
+@MainActor
+final class StarterModule: NotchModule {{
+    let id = "{identifier}"
+    let title = {json.dumps(title, ensure_ascii=False)}
+    let icon = "square.grid.2x2"
+
+    func makeExpandedView() -> AnyView {{
+        AnyView(ModuleUI.status(title))
+    }}
+}}
+'''
+    else:
+        info = TEMPLATE
+        source = (KIT / "Examples/Hydration.swift").read_text(encoding="utf-8")
     folder.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(KIT / "Examples/Hydration.swift", folder / "Module.swift")
+    with (folder / "Module.swift").open("x", encoding="utf-8") as stream:
+        stream.write(source)
     with (folder / "module.json").open("x", encoding="utf-8") as stream:
-        json.dump(TEMPLATE, stream, ensure_ascii=False, indent=2)
+        json.dump(info, stream, ensure_ascii=False, indent=2)
         stream.write("\n")
     print(f"项目已创建 · {folder}")
 
 
-def metadata(pairs):
+def unique_fields(pairs):
     info = dict(pairs)
-    if len(info) != len(pairs) or info.keys() != TEMPLATE.keys():
-        raise ValueError("module.json 需要 id、title、summary、author、version、type 各一项。")
-    if not all(isinstance(value, str) and (value or key == "summary") for key, value in pairs):
-        raise ValueError("请用字符串填写模块信息，只有 summary 可以留空。")
+    if len(info) != len(pairs):
+        raise ValueError("module.json 含有重复字段，请为每个字段保留一个值。")
+    return info
+
+
+def metadata(info):
+    if not isinstance(info, dict):
+        raise ValueError("请在 module.json 中填写一个模块对象。")
+    required = TEMPLATE.keys()
+    missing = required - info.keys()
+    extra = info.keys() - required - {"minimumHostVersion", "capabilities"}
+    if missing:
+        raise ValueError("module.json 缺少字段 " + "、".join(sorted(missing)))
+    if extra:
+        raise ValueError("module.json 有多余字段 " + "、".join(sorted(extra)))
+    for key, value in info.items():
+        if key == "capabilities":
+            if not isinstance(value, list) or not all(isinstance(name, str) and name for name in value):
+                raise ValueError("module.json 的 capabilities 应为字符串数组。")
+            if "minimumHostVersion" not in info:
+                raise ValueError("请同时填写 module.json 的 minimumHostVersion 和 capabilities。")
+        elif not isinstance(value, str) or (not value and key != "summary"):
+            raise ValueError(f"请在 module.json 的 {key} 填写字符串。")
     return info
 
 
@@ -44,16 +124,10 @@ def build(folder, temp):
         raise ValueError("项目目录需包含本地文件 module.json 和 Module.swift。")
     if manifest.stat().st_size > 8192:
         raise ValueError("module.json 超过 8 KiB，请精简模块信息。")
-    info = json.loads(manifest.read_text(encoding="utf-8-sig"), object_pairs_hook=metadata)
-    if not isinstance(info, dict):
-        raise ValueError("请在 module.json 中填写一个模块对象。")
+    info = metadata(json.loads(manifest.read_text(encoding="utf-8-sig"), object_pairs_hook=unique_fields))
     # Reuse the distribution packer for metadata, type, link and signature checks.
     package = temp / "module.notchplugin"
-    flags = [f"--{key}={value}" for key, value in info.items()]
-    run = subprocess.run(["/bin/bash", KIT / "build_plugin.sh", *flags, "--output", package,
-                          source.absolute()], cwd=KIT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-    if run.returncode:
-        sys.exit(run.stdout.strip() or "编译失败，请检查 Swift 工具链。")
+    run_packer(info, "--output", package, source.absolute())
     return info, package
 
 
@@ -70,10 +144,11 @@ def publish(folder, info, package):
     print(f"已打包 · {target} · Apple 芯片 · 本机临时签名\nSHA-256  {digest}")
 
 
-def preview(command, info, package):
+def preview(command, package, actions):
     temp = package.parent
     binary = temp / "module.dylib"
-    binary.write_bytes(base64.b64decode(json.loads(package.read_bytes())["payload"], validate=True))
+    manifest = json.loads(package.read_bytes())
+    binary.write_bytes(base64.b64decode(manifest.pop("payload"), validate=True))
     compiler = ["xcrun", "swiftc", "-swift-version", "6", "-target", "arm64-apple-macos14.0",
                 "-parse-as-library", "-O", "-wmo"]
     sdk = temp / "NotchBaseSDK.o"
@@ -89,7 +164,8 @@ def preview(command, info, package):
     home.mkdir()
     env = dict(os.environ, HOME=str(home), CFFIXED_USER_HOME=str(home), TMPDIR=str(temp))
     try:
-        subprocess.run([host, command, binary, info["id"], info["title"]], cwd=home, env=env, check=True,
+        invocation = [host, command, binary, json.dumps(manifest, ensure_ascii=False), *actions]
+        subprocess.run(invocation, cwd=home, env=env, check=True,
                        timeout=30 if command == "test" else None)
     finally:
         subprocess.run(["/usr/bin/defaults", "delete", host.name],
@@ -101,21 +177,39 @@ def preview(command, info, package):
 def main():
     parser = argparse.ArgumentParser(
         allow_abbrev=False, description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
-        epilog="""init   在新目录或空目录创建喝水计数项目
+        epilog="""doctor 检查开发环境
+init   创建喝水计数示例，或用 --id、--title 和 --author 创建自己的卡片
 check  核对清单并编译，保留项目原有文件
 dev    打开独立预览窗口，需加 --trust
 test   运行标识、视图和启停检查，需加 --trust
 pack   在项目目录生成 .notchplugin 和 .sha256""")
-    parser.add_argument("command", choices=["init", "check", "dev", "test", "pack"])
-    parser.add_argument("folder", type=Path, help="模块项目目录")
+    parser.add_argument("command", choices=["doctor", "init", "check", "dev", "test", "pack"])
+    parser.add_argument("folder", type=Path, nargs="?", help="模块项目目录")
     parser.add_argument("--trust", action="store_true", help="已核对源码并允许在独立进程运行模块")
+    parser.add_argument("--id", help="反向域名，例如 org.example.notes")
+    parser.add_argument("--title", help="卡片标题")
+    parser.add_argument("--author", help="作者署名")
+    parser.add_argument("--action", action="append", default=[], help="在受信任的 test 里执行指定操作，可按顺序重复")
     args = parser.parse_args()
+    if args.action and args.command != "test":
+        parser.error("--action 仅用于 test。")
+    identity = (args.id, args.title, args.author)
+    custom = any(value is not None for value in identity)
+    if custom and (args.command != "init" or not all(identity)):
+        parser.error("请在 init 中同时提供 --id、--title 和 --author。")
     if args.command in ("dev", "test") and not args.trust:
         parser.error("原生代码可以使用当前用户的权限。请先审阅代码，再加 --trust 运行。")
     if args.trust and args.command not in ("dev", "test"):
         parser.error("--trust 仅用于 dev 和 test。")
+    if args.command == "doctor":
+        if args.folder is not None:
+            parser.error("doctor 无需项目目录。")
+        doctor()
+        return
+    if args.folder is None:
+        parser.error("请提供项目目录。")
     if args.command == "init":
-        create(args.folder)
+        create(args.folder, identity if custom else None)
         return
     if args.folder.is_symlink() or not args.folder.is_dir():
         parser.error("请选择已有的本地模块项目目录。")
@@ -125,7 +219,7 @@ pack   在项目目录生成 .notchplugin 和 .sha256""")
         if args.command == "pack":
             publish(args.folder, info, package)
         elif args.trust:
-            preview(args.command, info, package)
+            preview(args.command, package, args.action)
         else:
             print(f"编译检查通过 · {info['title']} {info['version']} · 未运行模块")
 

@@ -31,13 +31,38 @@ private enum Mode: String, CaseIterable {
 }
 
 @MainActor
-private final class PreviewHost: NSObject, ObservableObject, ModuleHost, NSApplicationDelegate {
+private final class PreviewHost: NSObject, ObservableObject, ModuleHost, NSApplicationDelegate, NSWindowDelegate {
     let module: any NotchModule
     @Published private(set) var active = false
     @Published private(set) var mode = Mode.expanded
     private(set) var compact: (leading: AnyView?, trailing: AnyView?) = (nil, nil)
     private var visible = false
     private var editor: NSWindow?
+    private var acting = false
+    private(set) var activation = UUID()
+
+    var boundAction: @MainActor @Sendable (String) -> Bool {
+        { [weak self, activation] id in
+            guard let self, self.activation == activation else { return false }
+            return self.perform(id)
+        }
+    }
+
+    private var testingEditor: NSHostingView<AnyView>?
+    var actions: [ModuleAction] {
+        guard active else { return [] }
+        return (module as? any ModuleActionProviding)?.availableModuleActions ?? []
+    }
+
+    @discardableResult
+    func perform(_ id: String) -> Bool {
+        guard !acting, let entry = actions.first(where: { $0.id == id }) else { return false }
+        acting = true
+        defer { acting = false }
+        entry.action()
+        objectWillChange.send()
+        return true
+    }
 
     init(module: any NotchModule) {
         self.module = module
@@ -47,6 +72,7 @@ private final class PreviewHost: NSObject, ObservableObject, ModuleHost, NSAppli
 
     func enable(_ value: Bool) {
         guard active != value else { return }
+        if value { activation = UUID() }
         active = value
         if !value {
             updateVisibility()
@@ -80,9 +106,21 @@ private final class PreviewHost: NSObject, ObservableObject, ModuleHost, NSAppli
     }
 
     func presentEditor(title: String, content: AnyView) -> Bool {
-        guard active, NSApp.isRunning, editor?.isVisible != true else { return false }
+        guard active, acting, testingEditor == nil else { return false }
+        if let editor {
+            NSApp.activate()
+            editor.makeKeyAndOrderFront(nil)
+            return false
+        }
+        if !NSApp.isRunning {
+            let view = NSHostingView(rootView: content)
+            testingEditor = view
+            _ = view.fittingSize
+            return true
+        }
         let window = NSWindow(contentViewController: NSHostingController(rootView: content))
-        window.title = title
+        window.delegate = self
+        window.title = module.title + " · " + title
         window.isReleasedWhenClosed = false
         window.center()
         window.makeKeyAndOrderFront(nil)
@@ -90,11 +128,25 @@ private final class PreviewHost: NSObject, ObservableObject, ModuleHost, NSAppli
         return true
     }
 
-    func dismissEditor() { editor?.close(); editor = nil }
+    func windowWillClose(_ notification: Notification) {
+        guard let window = notification.object as? NSWindow, window === editor else { return }
+        window.delegate = nil
+        window.contentViewController = nil
+        editor = nil
+    }
+
+    func dismissEditor() { editor?.close(); editor = nil; testingEditor = nil }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
     func applicationWillTerminate(_ notification: Notification) { enable(false) }
 
-    func check() {
+    func check(_ requested: [String]) {
+        for id in requested {
+            guard perform(id) else {
+                let available = actions.map(\.id).joined(separator: "、")
+                fail("找不到操作 \(id)。当前可选操作为 \(available.isEmpty ? "空" : available)。")
+            }
+            print("已执行操作 · \(id)")
+        }
         // Force SwiftUI to evaluate the views, not just their factories.
         // Return from hidden to compact before cycling activation.
         for next in [Mode.expanded, .compact, .settings, .hidden, .compact] {
@@ -124,6 +176,8 @@ private struct PreviewCard: View {
                     VStack(alignment: .leading, spacing: 12) {
                         Label(module.title, systemImage: module.icon).font(.headline).foregroundStyle(.secondary)
                         module.makeExpandedView()
+                            .environment(ModuleAction.perform, host.boundAction)
+                            .id(host.activation)
                     }
                     .padding(14)
                     .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
@@ -169,7 +223,18 @@ private struct PreviewWindow: View {
             ScrollView { PreviewCard(host: host) }
                 .frame(maxWidth: .infinity)
                 .background(Color.black)
-            Text("本次预览使用临时配置").font(.caption).foregroundStyle(.secondary).padding(10)
+            HStack {
+                Text("本次预览使用临时配置").font(.caption).foregroundStyle(.secondary)
+                if !host.actions.isEmpty {
+                    Spacer()
+                    let perform = host.boundAction
+                    Menu("快捷操作") {
+                        ForEach(host.actions) { entry in
+                            Button(entry.title) { _ = perform(entry.id) }
+                        }
+                    }.fixedSize()
+                }
+            }.padding(10)
         }
         .frame(minWidth: 424, minHeight: 260)
         .tint(.teal)
@@ -178,15 +243,30 @@ private struct PreviewWindow: View {
 
 @main @MainActor
 private enum Preview {
+    private struct Manifest: Decodable {
+        let id: String
+        let title: String
+        let capabilities: Set<String>?
+    }
+
     static func main() {
         let args = CommandLine.arguments
-        guard args.count == 5, ["dev", "test"].contains(args[1]) else { fail("请通过 module.py 启动预览。") }
+        guard args.count >= 4, ["dev", "test"].contains(args[1]),
+              let manifest = try? JSONDecoder().decode(Manifest.self, from: Data(args[3].utf8))
+        else { fail("请通过 module.py 启动预览。") }
         let app = NSApplication.shared
-        let module = load(path: args[2], id: args[3], title: args[4])
+        let module = load(path: args[2], id: manifest.id, title: manifest.title)
+        if let declared = manifest.capabilities {
+            let actual = ModuleCapability.provided(by: module).map(\.rawValue)
+            if declared != Set(actual) {
+                let list = actual.map { "\"\($0)\"" }.joined(separator: ", ")
+                fail("请把 module.json 中的 capabilities 改为 [\(list)]，与 Module.swift 的可选协议保持一致。")
+            }
+        }
         let host = PreviewHost(module: module)
         host.enable(true)
         if args[1] == "test" {
-            host.check()
+            host.check(Array(args.dropFirst(4)))
             let receipt = URL(fileURLWithPath: args[2]).deletingPathExtension().appendingPathExtension("tested")
             guard FileManager.default.createFile(atPath: receipt.path, contents: nil) else {
                 fail("无法保存临时测试结果。")

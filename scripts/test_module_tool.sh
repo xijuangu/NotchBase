@@ -115,3 +115,106 @@ if [[ -n "$out" ]]; then
     done
 fi
 echo "PASS independent hydration v1.0.0 and v1.1.0"
+
+# Upgraded projects carry the host requirement and only the features they implement.
+set_requirements() {
+    python3 - "$project/module.json" "$1" "$2" <<'PY'
+import json, pathlib, sys
+path = pathlib.Path(sys.argv[1])
+data = json.loads(path.read_text(encoding='utf-8'))
+data.update(minimumHostVersion=sys.argv[2], capabilities=json.loads(sys.argv[3]))
+path.write_text(json.dumps(data, ensure_ascii=False), encoding='utf-8')
+PY
+}
+# Project manifests omit the package format and can default an omitted capability list to [].
+python3 - "$root/Tests/Contracts/plugin-requirements.json" "$sdk/module.py" "$project" <<'PY'
+import json, pathlib, subprocess, sys
+cases, tool, project = map(pathlib.Path, sys.argv[1:])
+manifest = project / "module.json"
+base = json.loads(manifest.read_bytes())
+archive = project / f"{base['id']}-{base['version']}.notchplugin"
+for case in json.loads(cases.read_bytes()):
+    expected = case.get("projectResult", case["result"])
+    if expected == "skip":
+        continue
+    fields = case["fields"].copy()
+    package_format = fields.pop("format")
+    manifest.write_text(json.dumps({**base, **fields}), encoding="utf-8")
+    run = subprocess.run([sys.executable, tool, "pack", project], text=True, capture_output=True)
+    if expected == "accept":
+        assert run.returncode == 0, (case["name"], run.stderr)
+        packed = json.loads(archive.read_bytes())
+        assert packed["format"] == package_format, case["name"]
+        if package_format == 1:
+            assert "minimumHostVersion" not in packed and "capabilities" not in packed, case["name"]
+        else:
+            assert packed["minimumHostVersion"] == fields["minimumHostVersion"], case["name"]
+            assert packed["capabilities"] == fields.get("capabilities", []), case["name"]
+    else:
+        message = fields["minimumHostVersion"] if expected == "upgrade" else case.get("errorField", "module.json")
+        assert run.returncode and message in run.stderr and "Traceback" not in run.stderr, (case["name"], run.stderr)
+manifest.write_text(json.dumps(base, ensure_ascii=False), encoding="utf-8")
+PY
+(cd "$project" && shasum -a 256 -c org.example.hydration-*.sha256)
+echo "PASS standalone host features and compatibility"
+
+set_requirements 2.5.0 '[]'
+reject test "$project" --trust
+grep -q 'module.json.*capabilities.*actions' "$temp/rejected.log"
+set_requirements 2.5.0 '["actions"]'
+tool test "$project" --trust
+echo "PASS declared and actual features agree"
+
+# Environment checks work without a project, and never create one.
+tool doctor > "$temp/doctor.log"
+grep -q 'Swift' "$temp/doctor.log"
+grep -q 'macOS SDK' "$temp/doctor.log"
+DEVELOPER_DIR="$temp/missing" reject doctor
+grep -q 'Xcode' "$temp/rejected.log"
+reject doctor "$project"
+test ! -e "$temp/Module.swift" && test ! -e "$temp/module.json"
+echo "PASS standalone doctor"
+
+# Custom identities must never interpolate Swift or overwrite an existing project.
+starter="$temp/我的 卡片"
+reject init "$starter" --id org.example.test
+reject init "$starter" --id shared.test --title 卡片 --author 示例
+reject init "$starter" --id org.example.test --title $'坏\n标题' --author 示例
+reject init "$starter" --id org.example.test --title $'x\357\270\217' --author 示例
+test ! -e "$starter"
+tool init "$starter" --id org.example.test --title '状态 "新" \(1+1)' --author 示例
+reject init "$starter" --id org.example.fake --title X --author 示例
+tool test "$starter" --trust
+tool pack "$starter"
+python3 - "$starter/org.example.test-1.0.0.notchplugin" <<'PY'
+import json, pathlib, sys
+info = json.loads(pathlib.Path(sys.argv[1]).read_bytes())
+assert info['id'] == 'org.example.test' and info['title'] == r'状态 "新" \(1+1)' and info['author'] == '示例'
+assert info['minimumHostVersion'] == '2.5.0' and info['capabilities'] == []
+PY
+sed -i '' 's/StarterModule/MissingType/' "$starter/module.json"
+reject check "$starter"
+grep -q 'module.json.*type.*MissingType' "$temp/rejected.log"
+sed -i '' 's/MissingType/StarterModule/' "$starter/module.json"
+printf '\nunknown declaration\n' >> "$starter/Module.swift"
+reject check "$starter"
+grep -q 'Module.swift:[0-9]*:[0-9]*: error:' "$temp/rejected.log"
+echo "PASS custom identity, escaping and source diagnostics"
+
+# A trusted test only runs the actions explicitly requested by the author.
+entry="$temp/输入"
+tool init "$entry" --id org.example.interaction --title 临时输入 --author Example
+cp "$root/Tests/AuthorTools/ActionProbe.swift" "$entry/Module.swift"
+sed -i '' 's/"capabilities": \[\]/"capabilities": ["actions"]/' "$entry/module.json"
+tool test "$entry" --trust > "$temp/generic.log"
+if grep -q "editor requested" "$temp/generic.log"; then exit 1; fi
+reject test "$entry" --action edit
+reject pack "$entry" --action edit
+reject test "$entry" --trust --action typo
+grep -q 'typo.*edit' "$temp/rejected.log"
+tool test "$entry" --trust --action edit --action edit > "$temp/interactive.log"
+test "$(grep -c 'PASS editor requested by action' "$temp/interactive.log")" -eq 2
+grep -q 'PASS rejected stale card' "$temp/interactive.log"
+PROBE_EDITOR=1 tool dev "$entry" --trust > "$temp/editor.log"
+grep -q 'PASS original editor brought forward' "$temp/editor.log"
+echo "PASS opt-in interactive tests, editor focus and retired card actions"

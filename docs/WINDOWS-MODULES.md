@@ -6,7 +6,7 @@
 
 需要自定义交互、局部状态或独立设置时，可以用 C# 和 WPF 编写 Windows 模块。下面的示例会把「随手计数」放在面板里。目标次数和进度在重启后保留。
 
-从空目录开始可用[独立开发包](NATIVE-MODULES.md#从独立开发包开始)的 `Module.ps1` 生成喝水计数项目。用 `dev` 预览卡片和设置，用「显示卡片」切换可见性，用「模拟唤醒」验证截止任务。临时配置保存在预览进程的内存中。下文保留直接打包已有 C# 文件的方式。
+从空目录开始可用[独立开发包](NATIVE-MODULES.md#从独立开发包开始)的 `Module.ps1` 生成喝水计数项目。用 `dev` 预览卡片和设置，用「显示卡片」切换可见性，用「模拟唤醒」验证到期提醒。取消勾选「启用模块」后，旧菜单和投放入口随即失效。重新勾选会创建新实例，沿用本次预览中写入的设置。关闭窗口后清除这些临时设置。下文保留直接打包已有 C# 文件的方式。
 
 ## 先试一张卡片
 
@@ -100,6 +100,23 @@ if ($?) { .\build\windows\personal\NotchBase.exe }
 - `SetCompactText` 传入最多 24 个 UTF-16 代码单元的单行文本。传入 `null` 回到标题。内容改变时才提交。
 - `Resumed` 用于从系统睡眠返回后校准截止时刻。到点时更新卡片，再通过 `RequestReveal()` 请求短暂展示。返回 `false` 时等待下次手动打开。
 - [ModuleUI](../windows/SDK/ModuleUI.cs) 提供数值、进度、状态和操作按钮。可参考[轻计时](../windows/Examples/FocusLab/Module.cs)与[本地状态](../windows/Examples/LocalStatus/Module.cs)。使用这些接口时请注明需要 NotchBase 2.3.0。
+
+## 快捷操作和拖放
+
+先打开 [投放计数示例](../windows/Examples/DropCount/Module.cs)和配套[清单](../windows/Examples/DropCount/module.json)。它能接收文件与文字，并提供「清除结果」。在 `Windows` 目录执行以下命令可验证操作标识，再把两个本地文件拖到预览卡片上。
+
+```powershell
+.\Module.ps1 test .\Examples\DropCount -Trust -InvokeAction clear,clear
+.\Module.ps1 dev .\Examples\DropCount -Trust
+```
+
+在 `module.json` 中填写 `"minimumHostVersion": "2.5.0"` 和相应的 `capabilities`。每个接口对应一项声明。
+
+- **`actions`**　实现 `IModuleActionProvider`，返回当前可用的 `ModuleAction`。使用稳定标识和简短、可辨认的标题。宿主在打开菜单和点击操作时都会读取列表，请把实际工作放在回调里。前 64 个候选中最多显示 6 项。同一模块的标识和标题分别去重，保留首个有效项。长度上限分别为 80 和 40 个 UTF-16 代码单元。
+- **`fileDrop`**　实现 `IFileDropReceiver.ReceiveFiles`。展开的卡片一次可以接收最多 128 个本地文件或文件夹。上限按去重前的数量计算，交付时保留先后顺序。网络位置、目录链接和失效路径会让整次投放取消。
+- **`textDrop`**　实现 `ITextDropReceiver.ReceiveText`。支持 UTF-8 最多 64 KiB 的非空白文字，保留换行和制表符。含其他控制字符的文字会被拒绝。
+
+同时提供文件与文字时优先按文件处理。宿主只向指针下的那张卡片交付一次。先检查业务条件，接受后返回 `true`。返回 `false` 时请保持卡片原有内容。用户可以从提示确认是否接收。耗时工作移到后台，在 `Deactivate` 时取消。可用两个接收模块测试拖到不同目标、拖出取消和停用后的行为。
 
 ## 验证和分享
 

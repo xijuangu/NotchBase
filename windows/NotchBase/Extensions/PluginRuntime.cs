@@ -19,6 +19,8 @@ internal sealed class PluginReview(ExtensionCatalog owner, PluginIdentity info, 
     public string Title => info.Title;
     public string Author => info.Author;
     public string Version => info.Version;
+    public string? MinimumHostVersion => info.MinimumHostVersion;
+    public PluginCapabilities Capabilities => info.Capabilities;
     public string Summary => info.Summary;
     public string Platform => PluginFile.Platform;
     public string Sha256 => info.Sha256;
@@ -73,7 +75,8 @@ internal sealed partial class ExtensionCatalog
         ? new(this, receipt.Info, receipt.FileName, null, receipt, true) : null;
 
     private sealed class LoadFailure(PluginStage stage, Exception reason)
-        : IOException($"{PluginReview.StageName(stage)}失败，请核对模块版本后重试。", reason)
+        : IOException(stage == PluginStage.Verify ? "模块功能声明与实现不符，请联系作者。" :
+            $"{PluginReview.StageName(stage)}失败，请核对模块版本后重试。", reason)
     {
         public PluginStage Stage => stage;
     }
@@ -341,6 +344,12 @@ internal sealed partial class ExtensionCatalog
             if (info.Id != receipt.Info.Id || info.Title != receipt.Info.Title ||
                 type.IsAbstract || type.ContainsGenericParameters || type.GetConstructor(Type.EmptyTypes) == null ||
                 !typeof(INotchModule).IsAssignableFrom(type)) throw new InvalidDataException();
+            // Interface inspection belongs after trust, before any constructor or activation.
+            if (!ModuleCapabilities.ImplementedBy(type).SequenceEqual(PluginFile.CapabilityNames(receipt.Info.Capabilities)))
+            {
+                stage = PluginStage.Verify;
+                throw new InvalidDataException();
+            }
             entry.Type = type;
             entry.Context = new Context(info.Id, settings, commit, notify);
             entry.Context.Stage();

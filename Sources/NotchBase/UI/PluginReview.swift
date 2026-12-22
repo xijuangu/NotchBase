@@ -74,6 +74,20 @@ struct PluginReview: View {
                     }
                     Text(info.version).monospacedDigit()
                 }
+                if let minimum = info.minimumHostVersion {
+                    HStack {
+                        Text("应用要求").foregroundStyle(.secondary)
+                        Spacer()
+                        Text("NotchBase \(minimum) 或更高版本")
+                    }
+                    if !info.featureNames.isEmpty {
+                        HStack {
+                            Text("模块功能").foregroundStyle(.secondary)
+                            Spacer()
+                            Text(info.featureNames.joined(separator: "、")).multilineTextAlignment(.trailing)
+                        }
+                    }
+                }
                 if review.prior == nil && !review.showsDiagnostic {
                     ImportDestination(layout: layout, selection: $review.placement)
                 }

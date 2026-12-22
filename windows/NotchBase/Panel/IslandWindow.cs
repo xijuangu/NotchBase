@@ -488,11 +488,14 @@ internal sealed partial class IslandWindow : Window, IDisposable
         foreach (var module in Model.OnPage(Session.Page))
         {
             var info = Model.Info(module.Id);
-            var view = BuildModule(module.Id);
+            var view = BuildModule(module.Id, out var receiver);
             bool config = Workspace.BuiltIns.Any(item => item.Id == module.Id) || Model.Cards.ContainsKey(module.Id) ||
                           host.HasCustomSettings(module.Id);
             var card = Card(info.Icon, info.Title, view, config ? () => host.Configure(module.Id) : null);
             card.Tag = module.Id;
+            if (receiver != null)
+                ModuleDrop.Attach(card, () => !disposed && !host.Busy && Session.Expanded &&
+                    visibleCards.Contains(module.Id) ? receiver() : null, Feedback);
             if (stack.Children.Count > 0) card.Margin = new Thickness(0, 8, 0, 0);
             stack.Children.Add(card);
         }
