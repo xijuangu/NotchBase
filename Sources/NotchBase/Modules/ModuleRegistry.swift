@@ -29,6 +29,8 @@ final class ModuleRegistry: ObservableObject {
     private var order: [String]
     private var presentedIDs: Set<String> = []
     private var pageIDs: Set<String> = []
+    private var deliveringPresentation = false
+    private var pendingPresentation: (visible: Set<String>, page: Set<String>)?
     private var enabledOverrides: [String: Bool]
     private let defaults: UserDefaults
 
@@ -210,15 +212,39 @@ final class ModuleRegistry: ObservableObject {
 
     /// 只有实际出现在当前页或紧凑指示中的模块需要工作。两种形态共用的模块保持运行。
     func present(_ ids: Set<String>, page: Set<String> = []) {
-        let changed = presentedIDs.symmetricDifference(ids)
-        let departed = pageIDs.subtracting(page)
+        // 计时到期等回调可能立即切页。按实际送达的状态继续，跳过已被新页面取代的通知。
+        if deliveringPresentation {
+            pendingPresentation = (ids, page)
+            return
+        }
+        guard ids != presentedIDs || page != pageIDs else { return }
+        deliveringPresentation = true
+        defer { deliveringPresentation = false }
+        updatePresentation(ids, page: page)
+        while let next = pendingPresentation {
+            pendingPresentation = nil
+            updatePresentation(next.visible, page: next.page)
+        }
+    }
+
+    private func updatePresentation(_ ids: Set<String>, page: Set<String>) {
+        pageIDs.formUnion(page)
+        for module in enabledModules {
+            let id = module.id
+            let visible = ids.contains(id)
+            if visible != presentedIDs.contains(id) {
+                if visible { presentedIDs.insert(id) } else { presentedIDs.remove(id) }
+                module.panelVisibilityDidChange(isVisible: visible)
+                if pendingPresentation != nil { return }
+            }
+            if !page.contains(id), pageIDs.remove(id) != nil {
+                (module as? any PageExitObserving)?.pageDidClose()
+                if pendingPresentation != nil { return }
+            }
+        }
+        // 保留完整的目标集合，方便原地启用的模块接回当前页面。
         presentedIDs = ids
         pageIDs = page
-        guard !changed.isEmpty || !departed.isEmpty else { return }
-        for module in enabledModules {
-            if changed.contains(module.id) { module.panelVisibilityDidChange(isVisible: ids.contains(module.id)) }
-            if departed.contains(module.id) { (module as? any PageExitObserving)?.pageDidClose() }
-        }
     }
 
     /// 退出时释放模块的订阅和任务，不修改持久化的开关。
