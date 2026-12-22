@@ -103,7 +103,7 @@ internal static class Program
             pointer.Release();
             var destination = FindControl(host.Id, "预览面板");
             Thread.Sleep(500);
-            fixture.DropOnSettings(pointer, destination, panel);
+            fixture.DropOn(pointer, destination, panel);
             var install = FindControl(host.Id, "安装并启用");
             Require(!Installed(), "card import waits for confirmation");
             pointer.Press(install);

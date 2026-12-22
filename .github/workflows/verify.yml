@@ -122,6 +122,10 @@ jobs:
           powershell.exe -NoProfile -NonInteractive -File $tool init $starter -Id org.example.starter -Title Note -Author Example
           if ($LASTEXITCODE) { throw 'Windows PowerShell project creation failed' }
           & $tool check $starter
+          $drop = Join-Path $sdk 'Examples/DropCount'
+          & $tool test $drop -Trust -InvokeAction clear,clear
+          & $tool pack $drop
+          Copy-Item -LiteralPath (Join-Path $drop 'org.example.drop-count-1.0.0.notchplugin') -Destination (Join-Path $output 'DropCount.notchplugin')
           $timer = Join-Path $sdk 'Examples/FocusLab'
           & $tool test $timer -Trust
           & $tool pack $timer

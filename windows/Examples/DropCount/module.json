@@ -1,0 +1,10 @@
+{
+  "id": "org.example.drop-count",
+  "title": "投放计数",
+  "summary": "拖入文件或文字查看数量",
+  "author": "NotchBase",
+  "version": "1.0.0",
+  "type": "DropCountModule",
+  "minimumHostVersion": "2.5.0",
+  "capabilities": ["actions", "fileDrop", "textDrop"]
+}

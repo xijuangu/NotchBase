@@ -7,17 +7,21 @@ param(
     [switch] $Trust,
     [string] $Id,
     [string] $Title,
-    [string] $Author
+    [string] $Author,
+    [ValidateLength(1, 80)] [string[]] $InvokeAction = @()
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+if ($InvokeAction.Count -and $Action -ne 'test') { throw 'Use -InvokeAction only with test.' }
+if ($Trust -and $Action -notin 'dev', 'test') { throw 'Use -Trust only with dev or test.' }
 $custom = $PSBoundParameters.ContainsKey('Id') -or $PSBoundParameters.ContainsKey('Title') -or $PSBoundParameters.ContainsKey('Author')
 if ($custom -and ($Action -ne 'init' -or !$Id -or !$Title -or !$Author)) {
     throw 'Use all three options together: Module.ps1 init MyCard -Id dev.sample.card -Title Note -Author Example'
 }
 
 if ($Action -eq 'doctor') {
+    if ($PSBoundParameters.ContainsKey('Project')) { throw 'Run doctor without a project.' }
     # Host inventory queries do not build a project, load module code or restore packages.
     $dotnet = Get-Command dotnet -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     $sdk = if ($dotnet) { & $dotnet.Source --list-sdks | Where-Object { $_ -match '^10\.0\.\d+ ' } | Select-Object -Last 1 }
@@ -146,6 +150,10 @@ try {
     if ($run) {
         Write-Host 'Running trusted module code in a separate process with temporary settings and your account permissions.'
         $arguments = @('Preview/Preview.dll', '--trust', $Action.ToLowerInvariant(), 'Module.notchplugin')
+        # Start-Process joins ArgumentList with spaces. Preserve Unicode and spaces within an action ID.
+        foreach ($name in $InvokeAction) {
+            $arguments += [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($name))
+        }
         $dotnet = (Get-Command dotnet -CommandType Application | Select-Object -First 1).Source
         $child = Start-Process -FilePath $dotnet -ArgumentList $arguments -WorkingDirectory $stage -PassThru -NoNewWindow
         try {

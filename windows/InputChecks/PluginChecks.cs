@@ -15,6 +15,10 @@ internal static class PluginChecks
             "Tests", "Compatibility", "Counter-222-Windows.notchplugin");
         var hash = Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(package)));
         var archive = Path.Combine(profile, "Plugins", hash + ".notchplugin");
+        var counter = Path.Combine(Environment.GetEnvironmentVariable("GITHUB_WORKSPACE")!,
+            "build", "windows", "plugins", "DropCount.notchplugin");
+        var counterHash = Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(counter)));
+        var installedCounter = Path.Combine(profile, "Plugins", counterHash + ".notchplugin");
         var settings = Path.Combine(profile, "settings.json");
         try
         {
@@ -29,7 +33,7 @@ internal static class PluginChecks
                     finally { if (!second.HasExited) second.Kill(); }
                     var destination = FindControl(process, "导入模块");
                     Thread.Sleep(250);
-                    fixture.DropOnSettings(pointer, destination);
+                    fixture.DropOn(pointer, destination);
                     var trust = FindControl(process, "我信任此模块的来源");
                     Require(!File.Exists(archive), "a drop alone cannot install a plugin");
                     pointer.Press(trust);
@@ -55,21 +59,42 @@ internal static class PluginChecks
                 Click(process, "加一次");
                 Require(SpinWait.SpinUntil(() => SavedCount(settings) == "2", 5000), "plugin and data survive process restart");
             });
+            Launch(counter, process =>
+            {
+                Click(process, "我信任此模块的来源");
+                Click(process, "安装并启用");
+                Require(SpinWait.SpinUntil(() => File.Exists(installedCounter), 5000), "installed the Module Kit drop example");
+                Thread.Sleep(450);
+                var target = FindControl(process, "拖入文件或文字");
+                Require(IslandChecks.Hit(target, process), "the receiving card is visible");
+                using (var file = new CardSource()) file.DropOn(pointer, target);
+                target = FindControl(process, "1 个文件或文件夹");
+
+                // Wait out the reveal hold over the result. During the next drag,
+                // the unpinned panel must stay open even outside the close delay.
+                Thread.Sleep(3700);
+                using (var text = new CardSource(text: "合成文字")) text.DropOn(pointer, target, expandedHost: process);
+                FindControl(process, "4 个字符");
+                Require(SavedCount(settings) == "2" && !File.Exists(Path.Combine(profile, "file-shelf.json")) &&
+                    !File.Exists(Path.Combine(profile, "text-shelf.json")),
+                    "two cross-process card drops leave the installed legacy counter and retired lists untouched");
+            });
             Launch("--safe-mode", process => FindControl(process, "安全模式 · 原生模块已暂停"));
         }
         finally
         {
             pointer.Release();
             if (File.Exists(archive)) File.Delete(archive);
+            if (File.Exists(installedCounter)) File.Delete(installedCounter);
             File.Delete(settings);
         }
 
         void Launch(string option, Action<int> run)
         {
-            using var app = Process.Start(new ProcessStartInfo(exe, option) { UseShellExecute = false })!;
+            using var app = Process.Start(new ProcessStartInfo(exe) { UseShellExecute = false, ArgumentList = { option } })!;
             try
             {
-                Require(app.WaitForInputIdle(15000) && !app.HasExited, $"standard host started {option}");
+                Require(app.WaitForInputIdle(15000) && !app.HasExited, $"standard host started {Path.GetFileName(option)}");
                 run(app.Id);
             }
             finally

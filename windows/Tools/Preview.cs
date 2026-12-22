@@ -6,6 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using NotchBase.Core;
 using NotchBase.SDK;
+using NotchBase.Desktop;
 
 // A disposable developer process. Modules run with the current user's permissions.
 internal static class Preview
@@ -13,7 +14,7 @@ internal static class Preview
     [STAThread]
     public static int Main(string[] args)
     {
-        if (args is not ["--trust", "dev" or "test", var path]) return 2;
+        if (args is not ["--trust", "dev" or "test", var path, ..] || (args[1] == "dev" && args.Length != 3)) return 2;
         try
         {
             var packagePath = Path.GetFullPath(path);
@@ -22,6 +23,12 @@ internal static class Preview
             using var stream = package.OpenPayload();
             var assembly = AssemblyLoadContext.Default.LoadFromStream(stream);
             var type = assembly.ExportedTypes.Single(t => t.GetCustomAttribute<NotchModuleAttribute>() != null);
+            var implemented = ModuleCapabilities.ImplementedBy(type);
+            if (!implemented.SequenceEqual(PluginFile.CapabilityNames(package.Info.Capabilities)))
+            {
+                string features = System.Text.Json.JsonSerializer.Serialize(implemented);
+                throw new InvalidDataException($"请在 module.json 填写 minimumHostVersion 2.5.0 和 capabilities {features}，与 Module.cs 的接口保持一致。");
+            }
             var module = (INotchModule)Activator.CreateInstance(type)!;
             var context = new PreviewContext(package.Info.Title);
             bool tested = false;
@@ -29,6 +36,12 @@ internal static class Preview
             try
             {
                 module.Activate(context);
+                foreach (var encoded in args.Skip(3))
+                {
+                    string id = System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(encoded));
+                    RunAction(module, id);
+                    Console.WriteLine($"PASS action {id}");
+                }
                 var window = CreateWindow(module, context, package.Info.Title, args[1] == "test" ? () => tested = true : null);
                 status = app.Run(window);
                 context.Present(false);
@@ -49,6 +62,16 @@ internal static class Preview
         }
     }
 
+    private static void RunAction(INotchModule module, string id)
+    {
+        IReadOnlyList<ModuleAction> items = module is IModuleActionProvider provider
+            ? ModuleAction.AvailableFrom(provider) : [];
+        var entry = items.FirstOrDefault(a => a.Id == id);
+        if (entry == null)
+            throw new InvalidDataException($"找不到操作 {id}。当前可选操作为 {(items.Count == 0 ? "空" : string.Join("、", items.Select(a => a.Id)))}。");
+        entry.Invoke();
+    }
+
     private static Window CreateWindow(INotchModule module, PreviewContext context, string title, Action? completeTest)
     {
         bool test = completeTest != null;
@@ -63,6 +86,8 @@ internal static class Preview
             Background = new SolidColorBrush(Color.FromRgb(24, 24, 24)),
             Padding = new Thickness(14), CornerRadius = new CornerRadius(14)
         };
+        if (module is IFileDropReceiver or ITextDropReceiver)
+            ModuleDrop.Attach(body, () => context.IsVisible ? module : null, context.Notify);
         content.Children.Add(body);
         var controls = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 14, 0, 14) };
         content.Children.Add(controls);
@@ -96,6 +121,21 @@ internal static class Preview
         toggle.Click += (_, _) => ShowCard(toggle.IsChecked == true);
         controls.Children.Add(toggle);
         controls.Children.Add(ModuleUI.ActionButton("模拟唤醒", context.Resume));
+        if (module is IModuleActionProvider provider)
+        {
+            controls.Children.Add(ModuleUI.ActionButton("快捷操作", () =>
+            {
+                var menu = new ContextMenu();
+                foreach (var entry in ModuleAction.AvailableFrom(provider))
+                {
+                    var item = new MenuItem { Header = entry.Title };
+                    item.Click += (_, _) => RunAction(module, entry.Id);
+                    menu.Items.Add(item);
+                }
+                if (menu.HasItems) menu.IsOpen = true;
+                else context.Notify("当前没有可用的快捷操作。");
+            }));
+        }
         window.Loaded += (_, _) => ShowCard(true);
         if (completeTest != null) window.ContentRendered += (_, _) =>
         {

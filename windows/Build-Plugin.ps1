@@ -110,6 +110,7 @@ try {
         # Compile the trusted preview executable without a reference to the author's assembly.
         $preview = [IO.Directory]::CreateDirectory((Join-Path $temp 'Preview')).FullName
         Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Tools/Preview.cs') -Destination $preview
+        Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'NotchBase/Platform/ModuleDrop.cs') -Destination $preview
         $project = Join-Path $preview 'Preview.csproj'
         @'
 <Project Sdk="Microsoft.NET.Sdk">

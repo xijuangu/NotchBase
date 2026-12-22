@@ -39,6 +39,8 @@ function Assert-Rejected([scriptblock] $Operation, [string] $Message) {
 
 Push-Location -LiteralPath $root
 try {
+    Assert-Rejected { & $cli test $folder -InvokeAction clear } 'pass -Trust'
+    Assert-Rejected { & $cli pack $folder -InvokeAction clear } 'only with test'
     $report = & $cli doctor | Out-String
     if ($report -notmatch '\.NET 10 SDK' -or $report -notmatch 'WPF' -or
         ($report -match 'cross-compile') -eq ([Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT) -or

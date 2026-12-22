@@ -139,20 +139,27 @@ public sealed class PluginFile
         }
     }
 
+    private static readonly (PluginCapabilities Flag, string Name)[] Capabilities =
+    [
+        (PluginCapabilities.Actions, "actions"),
+        (PluginCapabilities.FileDrop, "fileDrop"),
+        (PluginCapabilities.TextDrop, "textDrop")
+    ];
+
+    public static string[] CapabilityNames(PluginCapabilities flags) =>
+        Capabilities.Where(c => (flags & c.Flag) != 0).Select(c => c.Name).ToArray();
+
     private static PluginCapabilities ReadCapabilities(JsonElement list)
     {
-        if (list.ValueKind != JsonValueKind.Array || list.GetArrayLength() > 3)
+        if (list.ValueKind != JsonValueKind.Array || list.GetArrayLength() > Capabilities.Length)
             throw new InvalidDataException("capabilities 应为数组，可填写 actions、fileDrop 和 textDrop。");
         var flags = PluginCapabilities.None;
         foreach (var item in list.EnumerateArray())
         {
-            var flag = (item.ValueKind == JsonValueKind.String ? item.GetString() : null) switch
-            {
-                "actions" => PluginCapabilities.Actions,
-                "fileDrop" => PluginCapabilities.FileDrop,
-                "textDrop" => PluginCapabilities.TextDrop,
-                _ => throw new InvalidDataException("capabilities 仅支持 actions、fileDrop 和 textDrop。")
-            };
+            var name = item.ValueKind == JsonValueKind.String ? item.GetString() : null;
+            var flag = Capabilities.FirstOrDefault(c => c.Name == name).Flag;
+            if (flag == PluginCapabilities.None)
+                throw new InvalidDataException("capabilities 仅支持 actions、fileDrop 和 textDrop。");
             if ((flags & flag) != 0) throw new InvalidDataException("请移除 capabilities 中的重复项。");
             flags |= flag;
         }

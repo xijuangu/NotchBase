@@ -260,6 +260,13 @@ internal sealed partial class DesktopHost
             links.Items.Add(ActionItem("添加文件夹…", () => Choose(true)));
             menu.Items.Add(links);
         }
+        foreach (var (source, choices) in Extensions.ActionGroups())
+        {
+            var group = new MenuItem { Header = "模块  ·  " + source.Replace("_", "__") };
+            foreach (var choice in choices)
+                group.Items.Add(ActionItem(choice.Title, choice.Invoke));
+            menu.Items.Add(group);
+        }
         var show = new MenuItem { Header = "在面板中显示" };
         foreach (var module in Workspace.Modules.Where(m => m.Active).OrderBy(m => m.Page))
             show.Items.Add(ActionItem($"第 {module.Page + 1} 页    {Workspace.Info(module.Id).Title}", () => Panel.Open(module.Page, 3500)));
@@ -269,7 +276,13 @@ internal sealed partial class DesktopHost
         menu.Items.Add(ActionItem("退出 NotchBase", Quit));
         actions = menu;
         Panel.HoldMenu(menu);
-        menu.Closed += (_, _) => { if (actions == menu) actions = null; };
+        void RetireMenu() => menu.IsOpen = false;
+        Extensions.ActionsRetired += RetireMenu;
+        menu.Closed += (_, _) =>
+        {
+            Extensions.ActionsRetired -= RetireMenu;
+            if (actions == menu) actions = null;
+        };
         menu.IsOpen = true;
     }
 }
