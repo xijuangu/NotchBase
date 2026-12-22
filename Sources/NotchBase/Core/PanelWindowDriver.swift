@@ -50,7 +50,7 @@ final class PanelWindowDriver {
 
     func stop() {
         queue.stop()
-        closingController?.close()
+        close(closingController)
         closingController = nil
         occlusionObserver = nil
         onWindowRestored = nil
@@ -80,7 +80,7 @@ final class PanelWindowDriver {
                 await notch.hide()
                 if closingController != nil {
                     try? await Task.sleep(until: deadline, clock: .continuous)
-                    closingController?.close()
+                    close(closingController)
                     closingController = nil
                 }
                 discardIfHidden()
@@ -96,12 +96,23 @@ final class PanelWindowDriver {
         }, settled: settled)
     }
 
+    /// AppKit 可能继续持有已关闭的窗口。动画完成后摘下内容，结束对后续翻页的观察。
+    private func close(_ controller: NSWindowController?) {
+        guard let controller else { return }
+        let retired = controller.window
+        // 面板已经完成自定义收起，停用系统附加动效并结束尚未收尾的窗口淡入。
+        retired?.animationBehavior = .none
+        controller.close()
+        retired?.alphaValue = 0
+        retired?.contentView = nil
+    }
+
     /// DynamicNotchKit 在屏幕参数变化后会重建一个主屏窗口，包括面板隐藏期间。
     func discardIfHidden() {
         guard desiredMode == .hidden || closingController != nil,
               let controller = notch.windowController else { return }
         controller.window?.ignoresMouseEvents = true
-        controller.close()
+        close(controller)
         notch.windowController = nil
     }
 }

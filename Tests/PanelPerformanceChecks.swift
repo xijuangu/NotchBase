@@ -139,7 +139,10 @@ enum PanelPerformanceChecks {
                 let onPage = layout.visibleModules(in: registry)
                 // 内容区最多 420 pt，采样卡片连同标题和间距超过 210 pt。
                 check(status.visible.isSubset(of: Set(onPage.prefix(2).map(\.id))))
-                if let first = onPage.first { check(status.visible.contains(first.id)) }
+                if let first = onPage.first {
+                    check(status.visible.contains(first.id),
+                          "第 \(layout.currentPage + 1) 页首张卡片应可见，已创建 \(status.views) 次视图")
+                }
             } else {
                 check(panel.mode == .hidden && windows.isEmpty && status.visible.isEmpty)
             }
@@ -197,9 +200,11 @@ enum PanelPerformanceChecks {
         }
 
         if cycles > 0 {
+            let sampledWindows = NSHashTable<NSWindow>.weakObjects()
             func cycle() async throws -> [Double] {
                 let open = await transition(.expanded)
                 _ = validate()
+                if let current = NSApp.windows.first(where: { $0.isVisible }) { sampledWindows.add(current) }
                 layout.setCurrentPage((layout.currentPage + 1) % pages)
                 try await Task.sleep(for: .milliseconds(300))
                 _ = validate()
@@ -220,8 +225,13 @@ enum PanelPerformanceChecks {
             let after = validate()
             let shows = after.shows - before.shows, hides = after.hides - before.hides
             check(shows == hides && shows >= cycles * 2)
+            // 每轮只打开一页、再翻一页。用本机首次展开的实际工厂次数作为每页的预算。
+            let builds = after.views - before.views
+            let budget = first.views * 2 * cycles
+            check(builds <= budget,
+                  "关闭的面板仍在构建卡片，\(cycles) 轮共创建 \(builds) 次视图，预计至多 \(budget) 次")
             print("PASS PERF cycles \(tag) n=\(cycles) warmup=\(pages) shows=\(shows) hides=\(hides) " +
-                  "view_builds=\(after.views - before.views) \(end.change(since: start)) " + String(format: "mid_mib=%.2f", midpoint.rss))
+                  "view_builds=\(builds) retained_windows=\(sampledWindows.allObjects.count) \(end.change(since: start)) " + String(format: "mid_mib=%.2f", midpoint.rss))
             for (index, event) in ["open_request", "open_settled", "close_request", "close_settled"].enumerated() {
                 let values = samples.map { $0[index] }.sorted()
                 func rank(_ p: Int) -> Double { values[(cycles * p + 99) / 100 - 1] }
