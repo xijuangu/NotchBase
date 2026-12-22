@@ -1,18 +1,23 @@
 # NotchBase
 
-**把常用工具放在屏幕顶端，伸手就能用。**
+**你的屏幕顶部，由你定义。**
 
-开会前，瞄一眼同事那边几点了。写代码时，在项目文件夹里打开熟悉的终端，顺手开一轮专注计时。做完移开鼠标，面板就会收起。
-
-NotchBase 是一款面向 **macOS 和 Windows 的高性能、可自定义顶部面板**。你可以只留一个倒计时，也可以把工作、协作和日常工具分成几页。随附模块各有独立设置，支持停用、移除和重新添加。还可以把别人分享的模块装进标准版，从顶部直接查看进度、余量或下一次提醒。
+NotchBase 是一款面向 **macOS 和 Windows 的高性能、可自定义顶部面板**。把常用工具排成几页，鼠标移开，面板就会收起。你可以只留一个倒计时，也可以安装别人分享的模块，或自己做一个。
 
 [下载](#下载) · [第一次打开](#第一次打开) · [安装模块](#安装别人分享的模块) · [让 AI 写一个模块](#让-ai-写一个模块) · [更新记录](CHANGELOG.md)
 
 <p align="center">
-  <img src="docs/notchbase-modules.png" width="46%" align="top" alt="Mac 上的第二页，专注计时下方是示例项目、文件夹和应用入口">
-  <img src="docs/windows-modules.png" width="46%" align="top" alt="Windows 面板展开后显示 CPU 与内存、专注计时和常用入口">
+  <a href="https://github.com/xijuangu/NotchBase/releases/tag/media-tide">
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcset="docs/showcase/notchbase-tide.jpg">
+      <img src="docs/showcase/notchbase-tide.webp" width="880" alt="NotchBase 宣传片《潮汐》片段。展开顶部面板，翻到独立安装的取色板，拖入插画并复制主色。">
+    </picture>
+  </a>
 </p>
-<p align="center"><sub>左侧是 Mac 的项目页示例，右侧是 Windows 首次展开的面板。</sub></p>
+<p align="center">
+  <strong>《潮汐》</strong>　<a href="https://github.com/xijuangu/NotchBase/releases/download/media-tide/NotchBase-1080p60.mp4">下载主片 · 58 秒</a>　·　<a href="https://github.com/xijuangu/NotchBase/releases/download/media-tide/NotchBase-15s-1080p60.mp4">下载短片 · 15 秒</a>　·　<a href="https://github.com/xijuangu/NotchBase/releases/tag/media-tide">4K 版与封面</a><br>
+  <sub>片中的取色板是用 NotchBase SDK 单独开发的 Mac 扩展。<a href="#让-ai-写一个模块">试着做一个自己的模块</a></sub>
+</p>
 
 ## 下载
 
@@ -29,6 +34,12 @@ NotchBase 是一款面向 **macOS 和 Windows 的高性能、可自定义顶部�
 
 - **Mac**　将鼠标移到屏幕顶部中央，点击紧凑提示中的图标。提示会出现在刘海两侧，或浮在外接屏的菜单栏下方。[Mac 使用指南](docs/USAGE.md)
 - **Windows**　点击屏幕顶部的灵动岛。全新安装默认常驻，不透明度为 70%。鼠标悬停时变为完全不透明，点击才展开，移出面板 0.25 秒后开始收起。[Windows 使用指南](docs/WINDOWS.md)
+
+<p align="center">
+  <img src="docs/notchbase-modules.png" width="46%" align="top" alt="Mac 上的第二页，专注计时下方是示例项目、文件夹和应用入口">
+  <img src="docs/windows-modules.png" width="46%" align="top" alt="Windows 面板展开后显示 CPU 与内存、专注计时和常用入口">
+</p>
+<p align="center"><sub>左侧是 Mac 的项目页示例，右侧是 Windows 首次展开的面板。</sub></p>
 
 **点哪个，就看哪个。** 点一下 CPU 图标看各个核心的负载，点一下倒计时回到计时卡片。即使模块在另一页的下方，面板也会自动翻页并滚到它的位置。你自己安装的原生模块也能放在这里。
 
