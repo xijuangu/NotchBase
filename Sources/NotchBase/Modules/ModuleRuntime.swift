@@ -65,7 +65,11 @@ final class ModuleRuntime {
         self.registry = registry
         self.editor = editor
         self.reveal = reveal
-        registry.didDisable = { [weak self] id in self?.editor.close(owner: id) }
+        registry.didDisable = { [weak self] id in
+            // A menu from the previous activation must stay invalid after a quick restart.
+            self?.revision = UUID()
+            self?.editor.close(owner: id)
+        }
     }
 
     func connect() {

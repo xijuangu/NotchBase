@@ -129,11 +129,15 @@ struct RuntimeChecks {
         tools.connect()
         let first = modules.modules[0] as! Card
         let previousHost = first.host!
+        let staleAction = tools.groups[0].entries[1].key
+        modules.setEnabled(false, for: first)
+        modules.setEnabled(true, for: first)
+        precondition(!tools.perform(staleAction) && editor.owner == nil, "请从重新启用后的菜单选择操作")
         let snapshot = tools.groups[0].entries[1].key
         modules.present(["text"])
         precondition(tools.perform(snapshot) && editor.owner == "text")
         precondition(modules.remove(first) && !modules.remove(first))
-        precondition(first.activity == ["activate", "show", "hide", "deactivate"])
+        precondition(first.activity == ["activate", "deactivate", "activate", "show", "hide", "deactivate"])
         precondition(editor.owner == nil && modules.modules.isEmpty && tools.groups.isEmpty)
         precondition(FileTransfer.textReceiver(in: modules, layout: layout) == nil)
         let relaunched = ModuleRegistry(defaults: store)
