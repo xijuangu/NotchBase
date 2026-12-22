@@ -21,7 +21,7 @@ private let scenarios: [Scenario] = [
     .init(name: "expanded", preferences: [:], mode: "expanded")
 ]
 
-private enum Failure: Error { case invalidApplication, invalidOptions, signing, launch, sampling, unexpectedWindow(String) }
+private enum Failure: Error { case invalidApplication, invalidOptions, signing, launch, sampling, preferences(String), unexpectedWindow(String) }
 
 private struct Reading {
     let rss: Double
@@ -77,6 +77,16 @@ private func run(_ scenario: Scenario, original: URL, seconds: TimeInterval, rep
     try sign.run()
     sign.waitUntilExit()
     guard sign.terminationStatus == 0 else { throw Failure.signing }
+    // Sandboxed domains can use the temporary home, while cfprefsd may broker the domain
+    // under the actual user. Seed both locations and require launch-time layout evidence.
+    let domains = UserDefaults.standard
+    guard domains.persistentDomain(forName: id) == nil else { throw Failure.preferences(scenario.name) }
+    defer {
+        domains.removePersistentDomain(forName: id)
+        _ = domains.synchronize()
+    }
+    domains.setPersistentDomain(scenario.preferences, forName: id)
+    _ = domains.synchronize()
     let prefs = preferences.appendingPathComponent(id + ".plist")
     try PropertyListSerialization.data(fromPropertyList: scenario.preferences, format: .binary, options: 0).write(to: prefs)
     let process = Process()
@@ -88,6 +98,17 @@ private func run(_ scenario: Scenario, original: URL, seconds: TimeInterval, rep
     defer { if process.isRunning { process.terminate() }; process.waitUntilExit() }
     Thread.sleep(forTimeInterval: 2)
     guard process.isRunning else { throw Failure.launch }
+    _ = domains.synchronize()
+    let local = try? PropertyListSerialization.propertyList(from: Data(contentsOf: prefs), format: nil) as? [String: Any]
+    let domainsAfterLaunch = [domains.persistentDomain(forName: id), local].compactMap { $0 }
+    guard domainsAfterLaunch.contains(where: { values in
+        let configured = values as NSDictionary
+        let match = scenario.preferences.allSatisfy { key, expected in
+            (configured[key] as? NSObject)?.isEqual(expected) == true
+        }
+        let count = (values["modules.order"] as? [String])?.count ?? 0
+        return match && count == (scenario.name == "empty" ? 0 : 6)
+    }) else { throw Failure.preferences(scenario.name) }
     let panel = panelHeight(process.processIdentifier)
     guard (scenario.mode == nil && panel == 0) || (scenario.mode != nil && panel > 0) else {
         print("Unexpected window height \(panel) for \(scenario.name). Keep the pointer away from the top edge.")
@@ -97,6 +118,7 @@ private func run(_ scenario: Scenario, original: URL, seconds: TimeInterval, rep
     for index in 1...repeats {
         Thread.sleep(forTimeInterval: seconds)
         let end = try Reading(process)
+        guard panelHeight(process.processIdentifier) == panel else { throw Failure.unexpectedWindow(scenario.name) }
         let metrics = String(format: "%.2fs CPU %.2fms RSS %.1f -> %.1fMiB", end.time - start.time, end.cpu - start.cpu, start.rss, end.rss)
         print("PERF \(scenario.name) #\(index) \(metrics) interrupt-wakeups \(end.wakeups - start.wakeups) window-height \(panel)")
         start = end
