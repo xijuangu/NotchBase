@@ -4,6 +4,12 @@
 
 记录 2026 年 12 月 22 日的候选构建。先用原来的模块完成一次升级，再从独立开发包做新模块。窗口测试数清可见卡片和刷新次数，完整应用另测 CPU 和内存。这样能分别回答“模块何时工作”和“整个应用用了多少资源”。
 
+## 交付来源
+
+两端应用都使用 [d0a5abe](https://github.com/xijuangu/NotchBase/commit/d0a5abe123d14ea471d538812b0ea6956d82d8fd) 的代码。从该提交到 2.3.0 标签只更新了文档。Mac 标准版使用本机 Apple 芯片构建，Windows 安装包取自[第 56 轮 Windows 作业](https://github.com/xijuangu/NotchBase/actions/runs/51011774681/job/157489620457)。开发包带有更新后的入门说明，示例、工具与 SDK 源码保持一致。下载文件、架构、签名状态和校验值见[正式发布页](https://github.com/xijuangu/NotchBase/releases/tag/v2.3.0)。
+
+[第 55 轮](https://github.com/xijuangu/NotchBase/actions/runs/51007065643)完成了两端和共享卡片互通检查。其后补充了原安装文件恢复、预览可见性和连续导入提示，分别通过本机 Mac 回归及第 56 轮 Windows 桌面检查。第 56 轮的 macOS 作业因托管运行器容量不足未能启动，互通作业已取消。本次沿用上述结果，未再执行标签工作流。下文表格标明各次性能对照使用的候选构建。
+
 ## 升级与开发
 
 | 路径 | 观察结果 |
