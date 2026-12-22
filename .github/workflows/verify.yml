@@ -140,13 +140,14 @@ jobs:
       - name: Verify settings across host upgrades and older SDK limits
         timeout-minutes: 5
         run: ./Tests/Compatibility/Windows/Run.ps1 -Baseline build/v222
-      - name: Test extension lifecycle
-        run: dotnet run --project windows/SdkChecks -c Release
       - name: Publish the self-contained standard build
         run: dotnet publish windows/NotchBase -c Release -r win-x64 --self-contained true -o build/windows/publish
       - name: Exercise WPF windows and user flows
         timeout-minutes: 5
         run: dotnet run --project windows/DesktopChecks -c Release
+      - name: Test extension lifecycle
+        if: ${{ !cancelled() }}
+        run: dotnet run --project windows/SdkChecks -c Release
       - name: Save UI checks and the exported card
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6

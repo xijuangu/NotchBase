@@ -138,8 +138,38 @@ internal static class OverlayChecks
         Pump();
         Require(host.Panel.Session.Expanded && host.Panel.Session.Page == host.Workspace.Find(Workspace.Timer)!.Page,
             "selecting compact timer opens its own page");
+        ScrollLiveCards(host);
         host.Panel.Collapse();
         Pump();
+    }
+
+    private static void ScrollLiveCards(DesktopHost host)
+    {
+        var model = host.Workspace;
+        model.Assign(Workspace.Timer, 0);
+        for (int i = 0; i < 5; ++i)
+        {
+            var card = new SharedCard(1, $"example.notes{i}", "笔记", "Example", 1,
+                Enumerable.Repeat(new CardItem("copy", "项目", "静态内容"), 6).ToArray());
+            model.Install(model.Preview(card));
+        }
+        model.Assign(model.Cards.Single(c => c.Value.Id == "dev.notchbase.worldclock").Key, 0);
+        var panel = host.Panel;
+        panel.Open(0);
+        Pump();
+        var viewport = SettingsChecks.Find<ScrollViewer>(panel.Surface).First();
+        Require(viewport.ScrollableHeight > 0 && panel.SamplingActive && panel.ClockActive,
+            "visible CPU and running timer start updates without native extensions");
+        viewport.ScrollToVerticalOffset(viewport.ScrollableHeight / 2);
+        Pump();
+        Require(!panel.SamplingActive && !panel.ClockActive && host.Timer.Status == TimerStatus.Running,
+            "scrolling to static cards suspends sampling and clock redraws without stopping the countdown");
+        viewport.ScrollToEnd();
+        Pump();
+        Require(!panel.SamplingActive && panel.ClockActive, "shared clock starts when scrolled into view");
+        viewport.ScrollToTop();
+        Pump();
+        Require(panel.SamplingActive && panel.ClockActive, "scrolling back resumes CPU and timer updates");
     }
 
     internal static Button? FindButton(DependencyObject root, string name)

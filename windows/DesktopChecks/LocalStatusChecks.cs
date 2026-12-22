@@ -19,7 +19,7 @@ internal static class LocalStatusChecks
         Directory.CreateDirectory(folder);
         var file = Path.Combine(folder, "demo.json");
         var quota = File.ReadAllText("Examples/LocalStatus/Quota.json");
-        File.WriteAllText(file, quota);
+        File.Copy("Examples/LocalStatus/Services.json", file);
         var package = Path.GetFullPath("build/windows/plugins/LocalStatus.notchplugin");
         using (var host = new DesktopHost(new StateStore(folder), testing: true))
         {
@@ -29,6 +29,25 @@ internal static class LocalStatusChecks
             // Synthetic selection keeps this test independent of system file-picker permissions.
             host.Options.ExtensionData[Id] = new() { ["source"] = file };
             host.Extensions.Install(host.Workspace, host.Extensions.Preview(host.Workspace, package), page: 1);
+
+            // Open before pinning so the first measurement only has the loading message.
+            host.Panel.Open(1);
+            WaitFor(host, "暂不可用");
+            var surface = host.Panel.Surface;
+            var footer = SettingsChecks.Find<TextBlock>(surface).Single(t => t.Text.StartsWith("更新于 ", StringComparison.Ordinal));
+            double bottom = footer.TranslatePoint(new Point(0, footer.ActualHeight), surface).Y;
+            double fullHeight = surface.ActualHeight;
+            Require(footer.ActualHeight > 0 && bottom <= fullHeight + 1,
+                $"async report must fit in the panel (footer bottom {bottom}, panel height {fullHeight})");
+
+            var refresh = OverlayChecks.FindButton(surface, "刷新");
+            File.WriteAllText(file, quota);
+            Click(host, "刷新");
+            WaitFor(host, "18:00");
+            Require(surface.ActualHeight < fullHeight && refresh == OverlayChecks.FindButton(surface, "刷新"),
+                "a shorter report shrinks the panel without replacing the card");
+            host.Panel.Collapse();
+
             host.Options.IslandModules = [Id];
             Require(host.Commit(), "pin local data card");
             WaitFor(host, "36%");

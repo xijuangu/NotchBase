@@ -64,7 +64,7 @@ internal static class Program
             "first compact presentation uses the latest status and ignores nested reveals");
         surface.SetCompactText("00:11");
         Check(label == "00:11", "compact changes reach the existing presentation immediately");
-        foreach (var invalid in new[] { "", "a\nb", "\u202e", "\ud800", new string('a', 25) })
+        foreach (var invalid in new[] { "", "a\nb", "\u202e", "\ud800", "\ue000", "\u034f", new string('a', 25) })
         {
             surface.SetCompactText("ok");
             surface.SetCompactText(invalid);

@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Threading;
 using NotchBase.Core;
 using static NotchBase.Desktop.Program;
 
@@ -65,7 +66,29 @@ internal static class HydrationChecks
         Pump();
         Click(restored, "查看喝水计数");
         AssertCount(restored, 3);
-        Console.WriteLine("PASS Hydration count 3, restart, disabled upgrade, 4, undo, restart at 3 on page two");
+        restored.Panel.Collapse();
+        Pump();
+        bool changed = false;
+        Application.Current.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () =>
+        {
+            var dialog = Application.Current.Windows.OfType<Window>()
+                .FirstOrDefault(w => w.IsVisible && w.Content is ScrollViewer);
+            if (dialog == null) return;
+            try
+            {
+                var goal = SettingsChecks.Find<ComboBox>(dialog).Single();
+                goal.SelectedItem = 12;
+                changed = goal.SelectedItem is 12;
+            }
+            finally { dialog.Close(); }
+        });
+        restored.Configure(Id);
+        Pump();
+        Require(changed && SettingsChecks.Find<TextBlock>(restored.Panel.Surface).Any(t => t.Text == "3/12"),
+            "editing a goal must immediately refresh the pinned counter");
+        Click(restored, "查看喝水计数");
+        AssertCount(restored, 3, 12);
+        Console.WriteLine("PASS Hydration count 3, restart, disabled upgrade, 4, undo, restart at 3 on page two and goal change");
     }
 
     private static void Install(DesktopHost host, string name, int page)
@@ -74,9 +97,9 @@ internal static class HydrationChecks
         host.Extensions.Install(host.Workspace, host.Extensions.Preview(host.Workspace, package), page);
     }
 
-    private static void AssertCount(DesktopHost host, int value) =>
+    private static void AssertCount(DesktopHost host, int value, int goal = 8) =>
         Require(host.Panel.Session.Page == 1 &&
-            SettingsChecks.Find<TextBlock>(host.Panel.Surface).Any(t => t.Text == $"{value} / 8 杯"),
+            SettingsChecks.Find<TextBlock>(host.Panel.Surface).Any(t => t.Text == $"{value} / {goal} 杯"),
             $"expect {value} glasses on the second page");
 
     private static void Click(DesktopHost host, string title)

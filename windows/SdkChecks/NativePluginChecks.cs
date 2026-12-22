@@ -200,6 +200,22 @@ internal static class NativePluginChecks
                         "safe mode reads the last diagnosis without loading a module");
                 var repair = host.Preview(model, next);
                 check(!repair.Installed && loads == checkpoint, "repair requires another explicit approval");
+                Environment.SetEnvironmentVariable(Mode, "activation");
+                check(Refused(() => host.Install(model, repair)) &&
+                    host.InstalledPlugin(Id)?.Diagnostic == new PluginDiagnostic("1.1.0", PluginStage.Load, PluginRecovery.Reimport),
+                    "failed repair of a damaged copy must still request reimport");
+                Environment.SetEnvironmentVariable(Mode, null);
+                File.Delete(Installed(nextInfo));
+                repair = host.Preview(model, next);
+                using (File.Open(Path.Combine(root.FullName, "profile.lock"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                    check(Refused(() => host.Install(model, repair)) &&
+                        host.InstalledPlugin(Id)?.Diagnostic == new PluginDiagnostic("1.1.0", PluginStage.Save, PluginRecovery.Reimport),
+                        "failed save with a missing copy must still request reimport");
+                check(!File.Exists(Installed(nextInfo)) && !host.HasSettings(Id) && model.Find(Id) is { Page: 2, Active: true } &&
+                    disk.Load().ExtensionData[Id]["count"] == "2", "failed repairs preserve placement and data without starting the module");
+                repair = host.Preview(model, next);
+                check(!repair.Installed && loads == checkpoint + 2, "only the two explicitly approved repairs ran module code");
+                checkpoint = loads;
                 host.Install(model, repair);
                 check(host.InstalledPlugin(Id)?.Diagnostic == new PluginDiagnostic("1.1.0"),
                     "successful same-version repair clears the error");
