@@ -101,6 +101,23 @@ if ($?) { .\build\windows\personal\NotchBase.exe }
 - `Resumed` 用于从系统睡眠返回后校准截止时刻。到点时更新卡片，再通过 `RequestReveal()` 请求短暂展示。返回 `false` 时等待下次手动打开。
 - [ModuleUI](../windows/SDK/ModuleUI.cs) 提供数值、进度、状态和操作按钮。可参考[轻计时](../windows/Examples/FocusLab/Module.cs)与[本地状态](../windows/Examples/LocalStatus/Module.cs)。使用这些接口时请注明需要 NotchBase 2.3.0。
 
+## 快捷操作和拖放
+
+先打开 [投放计数示例](../windows/Examples/DropCount/Module.cs)和配套[清单](../windows/Examples/DropCount/module.json)。它能接收文件与文字，并提供「清除结果」。在 `Windows` 目录执行以下命令可验证操作标识，再把两个本地文件拖到预览卡片上。
+
+```powershell
+.\Module.ps1 test .\Examples\DropCount -Trust -InvokeAction clear,clear
+.\Module.ps1 dev .\Examples\DropCount -Trust
+```
+
+在 `module.json` 中填写 `"minimumHostVersion": "2.5.0"` 和相应的 `capabilities`。每个接口对应一项声明。
+
+- **`actions`**　实现 `IModuleActionProvider`，返回当前可用的 `ModuleAction`。使用稳定标识和简短、可辨认的标题。宿主在打开菜单和点击操作时都会读取列表，请把实际工作放在回调里。前 64 个候选中最多显示 6 项。同一模块的标识和标题分别去重，保留首个有效项。长度上限分别为 80 和 40 个 UTF-16 代码单元。
+- **`fileDrop`**　实现 `IFileDropReceiver.ReceiveFiles`。展开的卡片一次可以接收最多 128 个本地文件或文件夹。上限按去重前的数量计算，交付时保留先后顺序。网络位置、目录链接和失效路径会让整次投放取消。
+- **`textDrop`**　实现 `ITextDropReceiver.ReceiveText`。支持 UTF-8 最多 64 KiB 的非空白文字，保留换行和制表符。含其他控制字符的文字会被拒绝。
+
+同时提供文件与文字时优先按文件处理。宿主只向指针下的那张卡片交付一次。先检查业务条件，接受后返回 `true`。返回 `false` 时请保持卡片原有内容。用户可以从提示确认是否接收。耗时工作移到后台，在 `Deactivate` 时取消。可用两个接收模块测试拖到不同目标、拖出取消和停用后的行为。
+
 ## 验证和分享
 
 用[独立开发包](NATIVE-MODULES.md#从独立开发包开始)创建项目后，在开发包的 `Windows` 目录运行以下命令。将 `..\Water` 换成项目路径。先审阅源码，确认可以用当前账户运行后再加 `-Trust`。

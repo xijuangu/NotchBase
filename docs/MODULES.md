@@ -206,7 +206,7 @@ var moduleActions: [ModuleAction] {
 | `presentEditor(title:content:)` | 在用户触发快捷操作的同步回调中申请独立编辑窗口。新窗口创建成功时返回 `true`。已有编辑器时返回 `false`，保留原草稿。若属于本模块，还会将原窗口置前。 |
 | `dismissEditor()` | 提交或取消后关闭本模块的编辑窗口。 |
 
-普通卡片保留前台应用的键盘焦点，文字输入交给独立编辑窗口。随附模块可在卡片内通过宿主内部的 `performModuleAction` 触发编辑。使用 SDK 时，从公开的快捷操作发起请求。
+普通卡片保留前台应用的键盘焦点，文字输入交给独立编辑窗口。从 2.5 起，原生模块可以从展开卡片的按钮直接发起快捷操作。在清单的 `capabilities` 中加入 `actions`，在 SwiftUI 视图声明 `@Environment(ModuleAction.perform) private var perform`。按钮调用 `perform("edit")`，对应操作在回调内同步请求编辑器。宿主会重新查找当前可用的操作。见[可复制的 Swift 片段](../SDK/README.md#在-mac-的卡片上输入文字)。
 
 ## 文件和文本投放
 

@@ -32,11 +32,12 @@
 
 | 想做的功能 | Swift | C# |
 | --- | --- | --- |
+| 处理文件或文字、提供快捷操作 | [投放计数](../SDK/Examples/DropCount/Module.swift) | [投放计数](../windows/Examples/DropCount/Module.cs) |
 | 保存杯数、设定目标和撤销 | [喝水计数](../SDK/Examples/Hydration.swift) | [喝水计数](../windows/Examples/Hydration/Hydration.cs) |
 | 暂停、继续、更新紧凑状态与到点提示 | [轻计时](../SDK/Examples/FocusLab/Module.swift) | [轻计时](../windows/Examples/FocusLab/Module.cs) |
 | 选择本地文件、显示进度与部分故障 | [本地状态](../SDK/Examples/LocalStatus/Module.swift) | [本地状态](../windows/Examples/LocalStatus/Module.cs) |
 
-在平台目录运行上表的 `check`、`dev`、`test` 和 `pack`，把项目目录换成 `Examples/FocusLab` 或 `Examples/LocalStatus` 即可。用户可在面板的交互设置中选择要常驻的模块。提醒由宿主决定何时展开，模块应在用户下次点开时仍能显示完成状态。轻计时保留所选时长，每次启用时等待用户手动开始。
+在平台目录运行上表的 `check`、`dev`、`test` 和 `pack`，把项目目录换成 `Examples/DropCount`、`Examples/FocusLab` 或 `Examples/LocalStatus` 即可。用户可在面板的交互设置中选择要常驻的模块。提醒由宿主决定何时展开，模块应在用户下次点开时仍能显示完成状态。轻计时保留所选时长，每次启用时等待用户手动开始。
 
 ### 本地状态的数据约定
 
@@ -111,6 +112,8 @@ Get-FileHash .\Counter.notchplugin -Algorithm SHA256
 4. **分享。** 文件名带上平台和版本。给出目标 NotchBase 版本、系统要求、用途、需要的权限、联网和本地存储说明、移除后保留的数据、试用步骤，以及整个文件的 SHA-256。通过可信渠道提供校验值。
 
 ## 运行与兼容性
+
+使用 2.5 的卡片操作入口或 Windows 拖放与快捷操作接口时，选择格式 2。两端的操作示例见 [Mac 编辑器](MODULES.md#接口和生命周期)与 [Windows 卡片投放](WINDOWS-MODULES.md#快捷操作和拖放)。
 
 2.5.0 可直接导入 2.2.2 开发包生成的计数器，已安装的旧包也可以沿用。使用 `ModuleUI` 或 `IModulePresentation` 的新模块请注明需要 2.3.0。2.2.2 可以读取格式 1 的清单，实际加载仍需要新版接口。升级前后测试见[兼容样本](../Tests/Compatibility/README.md)。
 
