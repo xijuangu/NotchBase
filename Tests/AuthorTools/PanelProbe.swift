@@ -12,9 +12,31 @@ final class PanelProbe: ModuleActionProviding, ObservableObject {
 
     private var task: Task<Void, Never>?
 
+    // Only the temporary, re-identified standard application receives this token.
+    // PanelPerformanceChecks and the installer continue to use in-memory counters.
+    private lazy var report: URL? = {
+        let env = ProcessInfo.processInfo.environment
+        guard let token = env["NOTCHBASE_FULL_APP_PROBE"], UUID(uuidString: token) != nil else { return nil }
+        let domain = "dev.notchbase.probe." + token
+        let home = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent(domain)
+        guard Bundle.main.bundleIdentifier == domain, env["HOME"] == home.path, env["CFFIXED_USER_HOME"] == home.path,
+              Bundle.main.bundleURL.deletingLastPathComponent().resolvingSymlinksInPath().path == home.path,
+              URL.applicationSupportDirectory.path == home.appendingPathComponent("Library/Application Support").path
+        else { return nil }
+        return home.appendingPathComponent("observations").appendingPathComponent(self.id)
+    }()
+
+    private func recordTransition() {
+        guard let report else { return }
+        let counts = [Int(ProcessInfo.processInfo.processIdentifier), starts, stops, shows, hides]
+        do { try JSONEncoder().encode(counts).write(to: report, options: .atomic) }
+        catch { fatalError("无法写入临时采样结果") }
+    }
+
     func activationDidChange(isActive: Bool) {
         precondition(task == nil && isActive == (starts == stops))
         if isActive { starts += 1 } else { stops += 1 }
+        recordTransition()
     }
 
     func panelVisibilityDidChange(isVisible: Bool) {
@@ -33,6 +55,11 @@ final class PanelProbe: ModuleActionProviding, ObservableObject {
             task?.cancel()
             task = nil
         }
+        recordTransition()
+    }
+
+    func makeCompactLeadingView() -> AnyView? {
+        report == nil ? nil : AnyView(Card(model: self, compact: true))
     }
 
     func makeExpandedView() -> AnyView {
@@ -42,8 +69,13 @@ final class PanelProbe: ModuleActionProviding, ObservableObject {
 
     private struct Card: View {
         @ObservedObject var model: PanelProbe
+        var compact = false
         var body: some View {
-            Text("采样 \(model.updates)").monospacedDigit().frame(height: 160)
+            if compact {
+                Text("\(model.updates % 100)").monospacedDigit().font(.caption2)
+            } else {
+                Text("采样 \(model.updates)").monospacedDigit().frame(height: 160)
+            }
         }
     }
 

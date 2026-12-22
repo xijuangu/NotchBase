@@ -68,6 +68,12 @@ jobs:
           cycles=5
           if [[ "$GITHUB_REF" == refs/tags/v* || "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then cycles=100; fi
           ./scripts/test_panel_performance.sh "$cycles" 2
+      - name: Sample native modules in the standard Mac app
+        timeout-minutes: 6
+        run: |
+          seconds=2
+          if [[ "$GITHUB_REF" == refs/tags/v* || "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then seconds=5; fi
+          ./scripts/test_full_app_performance.sh build/NotchBase.app "$seconds" 1
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: NotchBase-macOS
