@@ -15,7 +15,8 @@ downloads = {
     for platform in ('macOS-arm64-adhoc.zip', 'Windows-x64-Setup.exe', 'ModuleKit.zip')
     for checksum in ('', '.sha256')
 }
-sources = sorted([*root.glob('*.md'), *(root / 'docs').glob('*.md'), root / 'SDK/README.md'])
+sources = sorted([*root.glob('*.md'), *(root / 'docs').rglob('*.md'), root / 'SDK/README.md',
+                  *(root / 'SDK/skills').rglob('SKILL.md'), root / 'Tests/Compatibility/README.md'])
 pages = {}
 anchors = {}
 errors = []

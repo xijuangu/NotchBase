@@ -6,7 +6,7 @@
 
 ## 双端发布检查
 
-在项目根目录运行 `python3 scripts/check_version.py` 和 `python3 scripts/check_docs.py`。推送到 `release/` 下的分支后，[GitHub Actions](../.github/workflows/verify.yml) 在独立的 macOS 和 Windows 桌面运行检查。涉及安装、注册表和模拟系统鼠标的脚本限定在一次性的 GitHub 托管 Windows 环境中。
+在项目根目录运行 `python3 scripts/check_version.py` 和 `python3 scripts/check_docs.py`。拉取请求、主分支、`release/` 分支和版本标签会触发工作流，[GitHub Actions](../.github/workflows/verify.yml) 在独立的 macOS 和 Windows 桌面运行检查。涉及安装、注册表和模拟系统鼠标的脚本限定在一次性的 GitHub 托管 Windows 环境中。
 
 | 任务 | 验证内容 | 交付或复核 |
 | --- | --- | --- |
@@ -22,13 +22,33 @@
 
 `python3 scripts/package_module_kit.py` 按[固定清单](../scripts/package_module_kit.py)生成 `build/release/NotchBase-v<版本>-ModuleKit.zip` 和同名 `.sha256`。清单收录两端 SDK、示例、打包工具及其依赖的源码。两端在独立目录解压后编译示例，核对日志中的 ZIP 摘要。Mac 用解压后的 `macOS` 子目录作为 `./scripts/test_plugin_install.sh` 的参数。Windows 构建两个版本，再运行桌面、装卸和指针测试。
 
+运行 `python3 Tests/ModuleKitChecks.py` 核验目录、校验文件、示例身份和源码边界。对照 [2.2.2 的原始二进制](../Tests/Compatibility/README.md)，在隔离设置中从旧宿主切换到新宿主。将旧版源码放到 `build/v222` 后，Mac 可以传入第二个目录参数 `./scripts/test_plugin_install.sh SDK build/v222`，Windows 生成示例后运行 `.\Tests\Compatibility\Windows\Run.ps1 -Baseline build/v222`。工作流固定使用旧标签对应的提交。
+
 ## Windows 本地构建
 
 在 Windows 11 x64 上准备 .NET 10 SDK、PowerShell 7.2 以上和 Inno Setup 6.3 以上。先退出当前应用。在干净的源码目录中使用 PowerShell。
 
 ```powershell
-.\windows\Build-Plugin.ps1 -Source .\windows\Examples\Counter\Counter.cs -Author NotchBase -Version 1.0.0 -Output build/windows/plugins/Counter-v1.notchplugin
-.\windows\Build-Plugin.ps1 -Source .\windows\Examples\Counter\Counter.cs -Author NotchBase -Version 1.1.0 -Output build/windows/plugins/Counter-v2.notchplugin
+python scripts/package_module_kit.py
+$name = "NotchBase-v$((Get-Content VERSION -Raw).Trim())-ModuleKit"
+Expand-Archive -LiteralPath "build/release/$name.zip" -DestinationPath build/test-kit -Force
+$kit = (Resolve-Path "build/test-kit/$name/Windows").Path
+$tool = Join-Path $kit 'Module.ps1'
+$out = Join-Path $PWD 'build/windows/plugins'
+$counter = Join-Path $kit 'Examples/Counter/Counter.cs'
+& (Join-Path $kit 'Build-Plugin.ps1') -Source $counter -Author NotchBase -Version 1.0.0 -Output (Join-Path $out 'Counter-v1.notchplugin')
+& (Join-Path $kit 'Build-Plugin.ps1') -Source $counter -Author NotchBase -Version 1.1.0 -Output (Join-Path $out 'Counter-v2.notchplugin')
+.\windows\Test-Module.ps1 -Kit $kit -Output $out
+foreach ($sample in 'FocusLab', 'LocalStatus') {
+    $folder = Join-Path $kit "Examples/$sample"
+    $info = Get-Content (Join-Path $folder 'module.json') -Raw | ConvertFrom-Json
+    & $tool test $folder -Trust
+    & $tool pack $folder
+    $file = "$($info.id)-$($info.version).notchplugin"
+    Copy-Item -LiteralPath (Join-Path $folder $file) -Destination (Join-Path $out "$sample.notchplugin")
+}
+dotnet run --project windows/ExampleChecks -c Release
+dotnet run --project windows/LocalStatusChecks -c Release
 dotnet run --project windows/Checks -c Release
 dotnet run --project windows/SdkChecks -c Release
 dotnet run --project windows/DesktopChecks -c Release
@@ -51,6 +71,7 @@ dotnet publish windows/NotchBase -c Release -r win-x64 --self-contained true -o 
 ./scripts/test_plugin_install.sh
 ./scripts/test_file_drop.sh
 ./scripts/test_panel.sh
+./scripts/test_panel_performance.sh
 ./scripts/benchmark.sh
 ```
 
@@ -63,6 +84,7 @@ dotnet publish windows/NotchBase -c Release -r win-x64 --self-contained true -o 
 | `build_app.sh` | 生成标准版 `build/NotchBase.app`。完整 Xcode 优先使用 SwiftPM，命令行工具使用 `swiftc`。用 `NOTCHBASE_BUILD=swiftpm` 或 `NOTCHBASE_BUILD=swiftc` 指定构建方式，实际结果见 `build/build-method`。 |
 | `test_file_drop.sh` | 用独立拖动粘贴板和模拟拖动信息验证窗口层级、延迟松手、移动请求、自投、重复回调、类型变化和文本大小限制。 |
 | `test_panel.sh` | 验证日历切日与编辑窗口、常用入口分页、页面分组与预览、图钉、面板缩放与收起保护、换屏、拖出穿透和快速开合。 |
+| `test_panel_performance.sh` | 独立载入 0、1、6、12 个原生模块与两种十卡布局，分别测可见、隐藏、停用和百轮开合。 |
 | `benchmark.sh` | 在无界面进程中测量 CPU 与内存、文件中转两张卡片，见[性能基线](#性能基线)。 |
 
 运行两个窗口测试需要已登录的图形会话。先完成标准版构建，测试期间保持链接库稳定。用[人工验收](#人工验收与发布)补充真实跨应用拖放和系统日历写入。
@@ -74,10 +96,10 @@ dotnet publish windows/NotchBase -c Release -r win-x64 --self-contained true -o 
 ```bash
 ./scripts/package_release.sh
 python3 Tests/ReleaseChecks.py
-(cd build/release && shasum -a 256 -c NotchBase-v2.2.2-macOS-arm64-adhoc.zip.sha256)
+(cd build/release && shasum -a 256 -c NotchBase-v2.3.0-macOS-arm64-adhoc.zip.sha256)
 ```
 
-校验命令以 2.2.2 的 Apple Silicon 构建为例，执行时按实际版本与架构替换文件名。脚本检查标准构建的签名、版本、图标、资源、许可和源码摘要，读取应用架构后生成 ZIP 与同名 `.sha256` 文件。
+校验命令以 2.3.0 的 Apple Silicon 构建为例，执行时按实际版本与架构替换文件名。脚本检查标准构建的签名、版本、图标、资源、许可和源码摘要，读取应用架构后生成 ZIP 与同名 `.sha256` 文件。
 
 - **构建输入**　[build_manifest.py](../scripts/build_manifest.py) 汇总宿主和 SDK 源码、根清单、应用元数据、权限、图标及构建脚本，摘要写入 `Contents/Resources/Source.sha256`。改动这些输入后重新构建。
 - **交付文件**　选用 `build/release/` 下的 ZIP 和校验文件。ZIP 包含标准应用、`SharedCards/` 下的三张示例卡片、`LICENSE`、`NOTICE` 和 `THIRD_PARTY_NOTICES.txt`。每次重签或重新封装后都用最终 ZIP 的 SHA-256。
@@ -105,7 +127,7 @@ xcrun notarytool store-credentials NotchBase-notary
 ```bash
 ./scripts/check_signing.sh
 ./scripts/package_release.sh --notarize
-(cd build/release && shasum -a 256 -c NotchBase-v2.2.2-macOS-arm64-notarized.zip.sha256)
+(cd build/release && shasum -a 256 -c NotchBase-v2.3.0-macOS-arm64-notarized.zip.sha256)
 ```
 
 1. 脚本核对标准构建并复制到项目内的临时目录。在副本上启用强化运行时，按 [NotchBase.entitlements](../App/NotchBase.entitlements) 声明日历能力，使用时间戳正式签名，再执行 `codesign --verify --deep --strict`。
@@ -115,7 +137,26 @@ xcrun notarytool store-credentials NotchBase-notary
 
 ## 性能基线
 
-**Windows**　[桌面检查](../windows/InputChecks/Program.cs)在实际发布程序以 `--startup` 启动后，先让鼠标停在触发区域外。预热 1.8 秒后记录 5 秒内的进程 CPU 时间和结束时的工作集。可在窗口交互步骤的日志里搜索 `HIDDEN`。桌面测试还会核对切页、收起和暂停计时后相应的定时器停止。比较不同版本时请保持系统、运行时、硬件和显示器设置一致。
+[2.3.0 验收记录](VALIDATION-2.3.md)区分完整标准应用、带采样模块的窗口和独立组件。比较时保留设备、版本、预热、采样时长及干扰因素。
+
+**Windows**　[标准应用采样](../windows/InputChecks/FullAppProbe.cs)在托管桌面上运行自包含标准版，查看日志中的 `PASS PERF` 行可核对六种配置。检查窗口和定时器时，完成上文的编译后单独启动桌面测试进程。
+
+```powershell
+dotnet build windows/PerformanceFixtures -c Release -o build/windows/performance
+$env:NOTCHBASE_PERFORMANCE = '1'
+try { dotnet run --project windows/DesktopChecks -c Release }
+finally { Remove-Item Env:NOTCHBASE_PERFORMANCE }
+```
+
+**Mac 标准应用**　使用签名有效的标准版目录，光标远离屏幕顶部。下例按顺序测试六种设置，每种预热两秒，记录三段五秒样本。第三个参数后可再指定 `empty`、`default`、`hidden`、`compact-1`、`compact-2`、`expanded` 中的一项。
+
+```sh
+mkdir -p build/checks
+swiftc -swift-version 6 -O Tests/FullAppProbe.swift -o build/checks/full-app
+build/checks/full-app build/NotchBase.app 5 3
+```
+
+**长时间观察**　在独立桌面上运行 `build/checks/full-app build/NotchBase.app 300 288 hidden` 可按五分钟间隔观察 24 小时。窗口脚本支持 `./scripts/test_panel_performance.sh 1000 60`。Windows 可用环境变量 `NOTCHBASE_PERFORMANCE_IDLE_SECONDS` 延长各静置场景的采样时间。单列开合次数、内存趋势、更新次数和唤醒后的行为。机器休眠、人工操作和屏幕变化需单独标记。
 
 **macOS**　[性能探针](../Tests/PerformanceProbe.swift) 独立运行 CPU 与内存、文件中转两张卡片，使用临时目录并关闭文件列表恢复，以测量内存中的路径去重和投放路由。下面是 2.0.0 在 Apple Silicon、macOS 26.7、Swift 6.3.3、`-O` 下的一次记录。CPU 时间为进程在观察区间消耗的用户和系统时间之和。RSS 包含 Swift 运行时，发布次数来自监控模块的采样快照。
 

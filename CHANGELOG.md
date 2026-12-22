@@ -2,6 +2,13 @@
 
 [首页](README.md) · [Mac 使用指南](docs/USAGE.md) · [Windows 使用指南](docs/WINDOWS.md) · [公开下载](https://github.com/xijuangu/NotchBase/releases) · [路线图](docs/ROADMAP.md)
 
+## [2.3.0](https://github.com/xijuangu/NotchBase/releases/tag/v2.3.0) · 2026-12-22
+
+- **让自己的模块住进屏幕顶部。** 在 Mac 的紧凑提示和 Windows 的灵动岛里查看模块状态，点击后直达对应卡片。沿用 2.2.2 安装的模块、开关和分页。
+- **先试用，再安装。** [独立开发包](SDK/README.md)提供创建、检查、预览、测试和打包工具。用喝水计数练习保存进度与升级，试试轻计时，或用本地状态显示构建进度、额度与服务状态。三个示例按需单独安装。
+- **卡片跟着可见范围刷新。** 模块可以在滚出可见区域后暂停刷新，重新出现时更新。轻计时在隐藏时只等待截止时间。
+- **排查更新问题更方便。** 在模块的「来源与版本」里查看最近一次正常加载、失败阶段和恢复结果，按需复制诊断。[查看修复方法](docs/INSTALL-MODULES.md#出现问题时)
+
 ## [2.2.2](https://github.com/xijuangu/NotchBase/releases/tag/v2.2.2) · 2026-12-22
 
 - **从屏幕顶部直达模块。** 点击 Mac 的紧凑提示图标或 Windows 灵动岛里的模块摘要，面板会切到对应页，并把卡片滚到可见位置。你上次浏览的页码会保留。

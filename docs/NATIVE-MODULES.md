@@ -2,9 +2,56 @@
 
 [首页](../README.md) · [只想安装别人发来的文件](INSTALL-MODULES.md) · [Swift SDK](MODULES.md) · [Windows SDK](WINDOWS-MODULES.md)
 
-**编译一次自己的模块，双击就能在标准版里试用。** 下载 [NotchBase 2.2.2 模块开发包](https://github.com/xijuangu/NotchBase/releases/download/v2.2.2/NotchBase-v2.2.2-ModuleKit.zip)（[SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.2.2/NotchBase-v2.2.2-ModuleKit.zip.sha256)），解压后选择 `macOS` 或 `Windows` 目录。里面有完整的「随手计数」、SDK 源码和打包工具。使用者收到单个 `.notchplugin` 文件，就能直接导入已安装的 NotchBase。
+**编译一次自己的模块，双击就能在标准版里试用。** 下载 [NotchBase 2.3.0 模块开发包](https://github.com/xijuangu/NotchBase/releases/download/v2.3.0/NotchBase-v2.3.0-ModuleKit.zip)（[SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.3.0/NotchBase-v2.3.0-ModuleKit.zip.sha256)），解压后选择 `macOS` 或 `Windows` 目录。内含项目模板、独立预览、SDK 源码和示例。使用者收到单个 `.notchplugin` 文件，就能直接导入已安装的 NotchBase。
 
 如果想让两端直接打开同一份时钟、文字模板或网页列表，可以[用纯文本写一张共享卡片](INSTALL-MODULES.md#自己写一张卡片)。下面的示例适合需要交互、状态或独立设置的工具。
+
+## 从独立开发包开始
+
+开发新模块时，可以直接从**喝水计数**这个可持久化的项目开始。现有应用继续使用标准版。先按平台准备下文所列的工具，再在解压目录中选择一组命令。每次运行 `dev` 和 `test` 前先核对源码。它们会用当前系统账户的权限启动独立进程，预览期间使用临时配置。
+
+| 目标 | Mac，在 `macOS` 目录 | Windows，在 `Windows` 目录 |
+| --- | --- | --- |
+| 创建项目 | `python3 module.py init ../Water` | `.\Module.ps1 init ..\Water` |
+| 编译并检查清单 | `python3 module.py check ../Water` | `.\Module.ps1 check ..\Water` |
+| 试用界面，关窗后继续 | `python3 module.py dev ../Water --trust` | `.\Module.ps1 dev ..\Water -Trust` |
+| 验证视图和生命周期 | `python3 module.py test ../Water --trust` | `.\Module.ps1 test ..\Water -Trust` |
+| 生成安装文件和校验值 | `python3 module.py pack ../Water` | `.\Module.ps1 pack ..\Water` |
+
+`Water` 中有一份 `module.json` 与 `Module.swift` 或 `Module.cs`。清单填写 `id`、`title`、`summary`、`author`、`version` 和 `type`，最后一项是入口类型名。检查时将标识、标题和源码声明一起核对。第一次分享前使用自己的标识与署名，之后沿用。安装包名称由标识与版本组成，例如 `org.example.hydration-1.0.0.notchplugin`。
+
+用标准版安装，点击三次，退出再打开。接下来按[升级练习](../SDK/README.md#安装重启升级)开启撤销、增加版本号并重新打包。更新后进度与所在页应保留。也可以把[随包助手指引](../SDK/skills/notchbase-module-dev/SKILL.md)交给开发工具，用同样的操作验收它的结果。
+
+### 按需求选示例
+
+| 想做的功能 | Swift | C# |
+| --- | --- | --- |
+| 保存杯数、设定目标和撤销 | [喝水计数](../SDK/Examples/Hydration.swift) | [喝水计数](../windows/Examples/Hydration/Hydration.cs) |
+| 暂停、继续、更新紧凑状态与到点提示 | [轻计时](../SDK/Examples/FocusLab/Module.swift) | [轻计时](../windows/Examples/FocusLab/Module.cs) |
+| 选择本地文件、显示进度与部分故障 | [本地状态](../SDK/Examples/LocalStatus/Module.swift) | [本地状态](../windows/Examples/LocalStatus/Module.cs) |
+
+在平台目录运行上表的 `check`、`dev`、`test` 和 `pack`，把项目目录换成 `Examples/FocusLab` 或 `Examples/LocalStatus` 即可。用户可在面板的交互设置中选择要常驻的模块。提醒由宿主决定何时展开，模块应在用户下次点开时仍能显示完成状态。轻计时保留所选时长，每次启用时等待用户手动开始。
+
+### 本地状态的数据约定
+
+开发包的 `Data/` 目录有三份[可编辑的样本](../Examples/LocalStatus)。将生成结果的工具与显示结果的卡片分开。模块读取用户选择的本机普通 `.json` 文件，最大 64 KiB。请选择本地真实路径。读取时会检查文件、上级目录和所在卷，遇到重定向或网络位置时提示重新选择。
+
+```json
+{
+  "title": "今日额度",
+  "updatedAt": "2026-12-20T11:45:00Z",
+  "items": [
+    { "label": "剩余", "percent": 0, "status": "warning" },
+    { "label": "重置", "value": "18:00" }
+  ]
+}
+```
+
+- 根对象包含 `title`（1 至 40 个 Unicode 标量）、`updatedAt` 与 `items`。可以添加晚于更新时间的 `expiresAt`。均使用示例中的 UTC 整秒格式。达到截止时刻即标为过期。
+- `items` 包含 1 至 3 行。每行填写 `label`（1 至 24），选择整数 `percent`（0 至 100）或文字 `value`（1 至 64）之一。可选 `status` 为 `ok`、`warning` 或 `error`，默认 `ok`。采用可见单行文字，去掉首尾空白，字段名唯一且仅使用上述字段。
+- 用户选取文件后立即检查。卡片或紧凑提示可见时约每 30 秒复查，也可手动刷新。读同一文件失败时标出最近有效结果，换源或清除选择后丢弃旧值。路径保存在模块设置中，报告只保存在内存里。示例只读本地数据，生成和认证工作由外部工具负责。
+
+以下两节保留单独打包源文件或 DLL 的用法，适用于已有项目。
 
 ## 在 Mac 上做一个计数器
 
@@ -58,6 +105,8 @@ Get-FileHash .\Counter.notchplugin -Algorithm SHA256
 4. **分享。** 文件名带上平台和版本。给出目标 NotchBase 版本、系统要求、用途、需要的权限、联网和本地存储说明、移除后保留的数据、试用步骤，以及整个文件的 SHA-256。通过可信渠道提供校验值。
 
 ## 运行与兼容性
+
+2.3.0 可直接导入 2.2.2 开发包生成的计数器，已安装的旧包也可以沿用。使用 `ModuleUI` 或 `IModulePresentation` 的新模块请注明需要 2.3.0。2.2.2 可以读取格式 1 的清单，实际加载仍需要新版接口。升级前后测试见[兼容样本](../Tests/Compatibility/README.md)。
 
 两端共享安装交互、清单字段和版本规则。原生界面分别用 SwiftUI 或 WPF 实现，发布时分别生成 Mac 和 Windows 文件。用匹配目标应用的 SDK 构建，每次更换 SDK 或宿主版本都要检查加载和具体功能。[Swift 库演进说明](https://www.swift.org/blog/library-evolution/)介绍了二进制兼容性的条件。
 

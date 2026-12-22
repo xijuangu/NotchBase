@@ -12,7 +12,7 @@
 
 **从 2.0.0 或 2.0.1 升级**　Windows 2.2.0 移除了文件中转和文字暂存。升级前，请先保存正在编辑的内容。若关闭了退出恢复，先将需要的文字和文件路径另存，再从托盘退出。已保存的[旧版记录可以从通用设置取回](#退出后保留什么)。原来的默认布局会合为一页，自定义分页和顺序继续保留。
 
-1. 从 [v2.2.2 发布页](https://github.com/xijuangu/NotchBase/releases/tag/v2.2.2) 下载 [Windows 11 x64 安装包](https://github.com/xijuangu/NotchBase/releases/download/v2.2.2/NotchBase-v2.2.2-Windows-x64-Setup.exe) 和 [SHA-256 校验文件](https://github.com/xijuangu/NotchBase/releases/download/v2.2.2/NotchBase-v2.2.2-Windows-x64-Setup.exe.sha256)。
+1. 从 [v2.3.0 发布页](https://github.com/xijuangu/NotchBase/releases/tag/v2.3.0) 下载 [Windows 11 x64 安装包](https://github.com/xijuangu/NotchBase/releases/download/v2.3.0/NotchBase-v2.3.0-Windows-x64-Setup.exe) 和 [SHA-256 校验文件](https://github.com/xijuangu/NotchBase/releases/download/v2.3.0/NotchBase-v2.3.0-Windows-x64-Setup.exe.sha256)。
 2. 核对下载内容后运行安装包。安装范围为当前账户，默认目录是 `%LOCALAPPDATA%\Programs\NotchBase`。安装包已包含运行所需的 .NET。
 3. 点「完成」打开 NotchBase，也可以从开始菜单搜索 **NotchBase**。想登录时自动打开，请在「设置 → 通用」打开「登录时启动」。
 
@@ -24,7 +24,7 @@
 让安装包和校验文件保持原名，放在同一个文件夹。在该目录打开 PowerShell，用 [Get-FileHash](https://learn.microsoft.com/zh-cn/powershell/module/microsoft.powershell.utility/get-filehash) 比较校验值。
 
 ```powershell
-$file = 'NotchBase-v2.2.2-Windows-x64-Setup.exe'
+$file = 'NotchBase-v2.3.0-Windows-x64-Setup.exe'
 $expected = ((Get-Content -LiteralPath "$file.sha256" -Raw) -split '\s+')[0]
 (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -eq $expected
 ```
@@ -55,7 +55,7 @@ $expected = ((Get-Content -LiteralPath "$file.sha256" -Raw) -split '\s+')[0]
   <img src="windows-compact-clock.png" width="208" alt="常用入口与共享卡片中的上海时间">
 </p>
 
-灵动岛显示共享卡片里的第一个时钟。文字卡片、链接卡片和原生模块显示名称。停用其中一项时，另一项单独显示。两项都不可用时显示 NotchBase，点击可按平常的方式打开面板。重新启用后恢复之前的选择。
+灵动岛显示共享卡片里的第一个时钟。文字和链接卡片显示名称。原生模块可以显示杯数、剩余时间等实时状态，尚未提供状态时显示模块名称。停用其中一项时，另一项单独显示。两项都不可用时显示 NotchBase，点击可按平常的方式打开面板。重新启用后恢复之前的选择。
 
 拖动「灵动岛不透明度」可实时预览，范围为 20% 到 100%，默认 70%。选择点击展开时，鼠标悬停在灵动岛上会让它完全不透明，移开后恢复设定值。展开后的面板始终完全不透明。
 
@@ -90,6 +90,7 @@ $expected = ((Get-Content -LiteralPath "$file.sha256" -Raw) -split '\s+')[0]
 
 - **调整页面**　点右上角的页数选择 1 至 6 页。点模块旁的页码换页，点「…」调整顺序。点页标题或「预览」，再点一次或按 **Esc** 结束预览。
 - **管理模块**　点模块旁的齿轮打开独立设置。关闭开关可暂停使用。点「… → 移除模块」后，随附模块可从「已移除」重新添加。
+- **核对版本和恢复结果**　点已安装原生模块旁的「… → 来源与版本」查看最近一次正常加载。若更新出错，可点「复制诊断」把结果交给作者。
 - **安装原生模块**　在「模块与页面」按 Ctrl+O，或双击适用于 Windows 的 `.notchplugin` 文件。核对来源、版本和校验值，选择页面，勾选信任后再安装。点「安装并启用」，再点「查看模块」试用。[查看更新、移除和安全模式](INSTALL-MODULES.md)
 - **试用世界时钟**　把 `%LOCALAPPDATA%\Programs\NotchBase\SharedCards` 粘贴到资源管理器地址栏，找到 `WorldClock.notchmodule`。把它拖到「模块与页面」预览，核对内容后确认安装。
 - **分享卡片**　macOS 和 Windows 都能打开同一份 [`.notchmodule` 文件](INSTALL-MODULES.md)。在共享卡片旁点「… → 查看与导出」即可导出副本。需要自定义交互时，可[开发 Windows 模块](WINDOWS-MODULES.md)。

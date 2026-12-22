@@ -6,6 +6,8 @@
 
 需要自定义交互、局部状态或独立设置时，可以用 C# 和 WPF 编写 Windows 模块。下面的示例会把「随手计数」放在面板里。目标次数和进度在重启后保留。
 
+从空目录开始可用[独立开发包](NATIVE-MODULES.md#从独立开发包开始)的 `Module.ps1` 生成喝水计数项目。用 `dev` 预览卡片和设置，用「显示卡片」切换可见性，用「模拟唤醒」验证截止任务。临时配置保存在预览进程的内存中。下文保留直接打包已有 C# 文件的方式。
+
 ## 先试一张卡片
 
 在 Windows 11 x64 上准备 [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) 和 PowerShell。下载[独立模块开发包](NATIVE-MODULES.md)，在解压后的 `Windows` 目录打开 PowerShell。
@@ -72,9 +74,9 @@ if ($?) { .\build\windows\personal\NotchBase.exe }
 
 ## 生命周期与设置
 
-用户可以把已启用的原生模块放在[常驻灵动岛](WINDOWS.md#自定义常驻灵动岛)。收起时，宿主用 `NotchModule` 中的标题和图标显示入口。点击入口会展开对应页面，宿主在显示卡片时调用 `CreateView`。
+用户可以把已启用的原生模块放在[常驻灵动岛](WINDOWS.md#自定义常驻灵动岛)。收起时，宿主优先展示模块提交的紧凑状态。旧模块保留标题入口。点击入口会展开对应页面，宿主在显示卡片时调用 `CreateView`。
 
-[SDK 接口](../windows/SDK/Module.cs)由宿主在 UI 线程调用。构造函数仅初始化状态，后台任务从激活时开始。需要持续刷新的内容，可使用 WPF 视图的 `Loaded` 和 `Unloaded` 控制订阅。
+[SDK 接口](../windows/SDK/Module.cs)由宿主在 UI 线程调用。构造函数仅初始化状态，后台任务从激活时开始。需要持续刷新的内容，在激活时订阅可见性，在停用时解除订阅。
 
 | 时机 | 模块入口 | 建议做法 |
 | --- | --- | --- |
@@ -88,6 +90,14 @@ if ($?) { .\build\windows\personal\NotchBase.exe }
 设置按模块标识隔离，每个模块最多 32 项。键长上限为 64，值长上限为 4096，按 UTF-16 代码单元计。设置以明文保存在当前账户的 NotchBase 数据目录，请将凭据交给系统凭据管理器。设置、顺序和页码跟随标识保留，切回标准版后可继续使用其他卡片。
 
 在 UI 线程调用上下文。异步工作完成后，通过视图的 `Dispatcher` 回到 UI 线程并核对任务仍然有效。模块停用或设置窗口关闭后，对应的上下文失效。为自己的事件处理器和异步任务处理错误，避免影响其他卡片。
+
+### 紧凑状态、可见性和唤醒
+
+从 `Activate` 接收的上下文用 `context is IModulePresentation presentation` 判断可用能力。初次读取 `IsVisible`，后续监听 `VisibilityChanged`。展开卡片或紧凑指示可见时刷新，收起、切页或完全滚出视区时暂停界面任务。停用时解除事件并放开上下文。
+
+- `SetCompactText` 传入最多 24 个 UTF-16 代码单元的单行文本。传入 `null` 回到标题。内容改变时才提交。
+- `Resumed` 用于从系统睡眠返回后校准截止时刻。到点时更新卡片，再通过 `RequestReveal()` 请求短暂展示。返回 `false` 时等待下次手动打开。
+- [ModuleUI](../windows/SDK/ModuleUI.cs) 提供数值、进度、状态和操作按钮。可参考[轻计时](../windows/Examples/FocusLab/Module.cs)与[本地状态](../windows/Examples/LocalStatus/Module.cs)。使用这些接口时请注明需要 NotchBase 2.3.0。
 
 ## 验证和分享
 
