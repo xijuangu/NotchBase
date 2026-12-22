@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   macos:
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -238,7 +238,8 @@ jobs:
 
   interop:
     needs: windows
-    runs-on: macos-15
+    # The shared card reader uses Foundation only. Keep it independent of the arm64 build queue.
+    runs-on: macos-15-intel
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6

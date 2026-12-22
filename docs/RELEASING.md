@@ -6,12 +6,14 @@
 
 ## 双端发布检查
 
+标准应用、Swift 模块和窗口回归在 `macos-26` 的 Apple 芯片环境运行。互通作业只编译共享卡片的 Swift 读取器，使用 `macos-15-intel` 单独核验 Windows 导出。这样两项检查可分别排队。运行环境见 [GitHub 托管运行器规格](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)。
+
 在项目根目录运行 `python3 scripts/check_version.py` 和 `python3 scripts/check_docs.py`。拉取请求、主分支、`release/` 分支和版本标签会触发工作流，[GitHub Actions](../.github/workflows/verify.yml) 在独立的 macOS 和 Windows 桌面运行检查。涉及安装、注册表和模拟系统鼠标的脚本限定在一次性的 GitHub 托管 Windows 环境中。
 
 | 任务 | 验证内容 | 交付或复核 |
 | --- | --- | --- |
 | `macos` | Swift 规则、六模块组合、SDK 独立打包、原生模块安装与跨进程恢复、标准应用归档、真实窗口与隔离粘贴板 | `NotchBase-macOS` 与 `NotchBase-ModuleKit` 内的 ZIP 和校验文件 |
-| `windows` | C# 规则、SDK、WPF 桌面截图、标准安装、启动转交、覆盖升级、启动项、卸载、常驻交互、拖入共享卡片和原生模块、个人模块示例 | `NotchBase-Windows` 内的安装包和校验文件。`desktop-checks` 保存测试截图与导出的样例。 |
+| `windows` | C# 规则、SDK、WPF 桌面截图、标准安装、启动转交、覆盖升级、启动项、卸载、常驻交互、导入共享卡片和原生模块、快捷操作、跨进程文件和文字投放、个人模块示例 | `NotchBase-Windows` 内的安装包和校验文件。`desktop-checks` 保存测试截图与导出的样例。 |
 | `interop` | 用 macOS 的读取器打开 Windows 安装、更新后导出的文件，再导出并读回。反方向由 Swift 核对[实际导出样例](../Tests/Contracts/MacExport.notchmodule)的字节，Windows 解析这份样例并逐项比对。 | 时钟、含换行和特殊字符的文字、HTTPS 链接及身份字段一致。 |
 
 手动运行工作流、推送发布分支或版本标签时，下载 Windows 正式版 2.0.0 和 2.0.1，核对各自的 SHA-256 后分别安装并覆盖升级。测试使用合成数据，比对原件、旧暂存列表和自定义布局。普通拉取请求覆盖新装、同版本覆盖和卸载。
@@ -39,7 +41,9 @@ $counter = Join-Path $kit 'Examples/Counter/Counter.cs'
 & (Join-Path $kit 'Build-Plugin.ps1') -Source $counter -Author NotchBase -Version 1.0.0 -Output (Join-Path $out 'Counter-v1.notchplugin')
 & (Join-Path $kit 'Build-Plugin.ps1') -Source $counter -Author NotchBase -Version 1.1.0 -Output (Join-Path $out 'Counter-v2.notchplugin')
 .\windows\Test-Module.ps1 -Kit $kit -Output $out
-foreach ($sample in 'FocusLab', 'LocalStatus') {
+& $tool doctor
+& $tool test (Join-Path $kit 'Examples/DropCount') -Trust -InvokeAction clear,clear
+foreach ($sample in 'FocusLab', 'LocalStatus', 'DropCount') {
     $folder = Join-Path $kit "Examples/$sample"
     $info = Get-Content (Join-Path $folder 'module.json') -Raw | ConvertFrom-Json
     & $tool test $folder -Trust
@@ -96,10 +100,10 @@ dotnet publish windows/NotchBase -c Release -r win-x64 --self-contained true -o 
 ```bash
 ./scripts/package_release.sh
 python3 Tests/ReleaseChecks.py
-(cd build/release && shasum -a 256 -c NotchBase-v2.3.0-macOS-arm64-adhoc.zip.sha256)
+(cd build/release && shasum -a 256 -c NotchBase-v2.5.0-macOS-arm64-adhoc.zip.sha256)
 ```
 
-校验命令以 2.3.0 的 Apple Silicon 构建为例，执行时按实际版本与架构替换文件名。脚本检查标准构建的签名、版本、图标、资源、许可和源码摘要，读取应用架构后生成 ZIP 与同名 `.sha256` 文件。
+校验命令以 2.5.0 的 Apple Silicon 构建为例，执行时按实际版本与架构替换文件名。脚本检查标准构建的签名、版本、图标、资源、许可和源码摘要，读取应用架构后生成 ZIP 与同名 `.sha256` 文件。
 
 - **构建输入**　[build_manifest.py](../scripts/build_manifest.py) 汇总宿主和 SDK 源码、根清单、应用元数据、权限、图标及构建脚本，摘要写入 `Contents/Resources/Source.sha256`。改动这些输入后重新构建。
 - **交付文件**　选用 `build/release/` 下的 ZIP 和校验文件。ZIP 包含标准应用、`SharedCards/` 下的三张示例卡片、`LICENSE`、`NOTICE` 和 `THIRD_PARTY_NOTICES.txt`。每次重签或重新封装后都用最终 ZIP 的 SHA-256。
@@ -127,7 +131,7 @@ xcrun notarytool store-credentials NotchBase-notary
 ```bash
 ./scripts/check_signing.sh
 ./scripts/package_release.sh --notarize
-(cd build/release && shasum -a 256 -c NotchBase-v2.3.0-macOS-arm64-notarized.zip.sha256)
+(cd build/release && shasum -a 256 -c NotchBase-v2.5.0-macOS-arm64-notarized.zip.sha256)
 ```
 
 1. 脚本核对标准构建并复制到项目内的临时目录。在副本上启用强化运行时，按 [NotchBase.entitlements](../App/NotchBase.entitlements) 声明日历能力，使用时间戳正式签名，再执行 `codesign --verify --deep --strict`。
