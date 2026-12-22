@@ -17,18 +17,23 @@ internal static class PluginChecks
 {
     private const string Counter = "org.example.counter";
 
+    internal static void WriteWithRequirements(string output, byte[] package, params string[] capabilities)
+    {
+        var manifest = JsonNode.Parse(package)!.AsObject();
+        manifest["format"] = 2;
+        manifest["minimumHostVersion"] = "2.5.0";
+        manifest["capabilities"] = new JsonArray(capabilities.Select(name => JsonValue.Create(name)).ToArray());
+        File.WriteAllText(output, manifest.ToJsonString());
+    }
+
     internal static void Run(string folder)
     {
         PresentationChecks.Run(Path.Combine(folder, "presentation"));
         var first = Path.GetFullPath("Tests/Compatibility/Counter-222-Windows.notchplugin");
         string WithRequirements(string source, params string[] capabilities)
         {
-            var manifest = JsonNode.Parse(File.ReadAllBytes(source))!.AsObject();
-            manifest["format"] = 2;
-            manifest["minimumHostVersion"] = "2.5.0";
-            manifest["capabilities"] = new JsonArray(capabilities.Select(name => JsonValue.Create(name)).ToArray());
             var output = Path.Combine(folder, Path.GetFileName(source));
-            File.WriteAllText(output, manifest.ToJsonString());
+            WriteWithRequirements(output, File.ReadAllBytes(source), capabilities);
             return output;
         }
         var next = WithRequirements("build/windows/plugins/Counter-v2.notchplugin");

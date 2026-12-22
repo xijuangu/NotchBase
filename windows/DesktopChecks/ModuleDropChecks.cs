@@ -2,7 +2,6 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Reflection;
-using System.Text.Json.Nodes;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -23,11 +22,9 @@ internal static class ModuleDropChecks
         app.Extensions.Install(app.Workspace, app.Extensions.Preview(app.Workspace, package), 1);
         var fixture = Path.Combine(folder, "probe.notchplugin");
         var dll = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "DropFixture.dll"));
-        var manifest = JsonNode.Parse(PluginFile.Pack(dll, "Example", "1.0.0"))!.AsObject();
-        manifest["format"] = 2;
-        manifest["minimumHostVersion"] = "2.5.0";
-        manifest["capabilities"] = new JsonArray("fileDrop", "textDrop");
-        File.WriteAllText(fixture, manifest.ToJsonString());
+        void Prepare(string version) =>
+            PluginChecks.WriteWithRequirements(fixture, PluginFile.Pack(dll, "Example", version), "fileDrop", "textDrop");
+        Prepare("1.0.0");
         app.Extensions.Install(app.Workspace, app.Extensions.Preview(app.Workspace, fixture), 1);
         app.Panel.Open(1);
         Pump();
@@ -126,8 +123,7 @@ internal static class ModuleDropChecks
         // Simulate a replacement while the source is rendering its data. The old
         // card is still attached to the window during this particular callback.
         probe = Card("投放检查");
-        manifest["version"] = "1.1.0";
-        File.WriteAllText(fixture, manifest.ToJsonString());
+        Prepare("1.1.0");
         var update = app.Extensions.Preview(app.Workspace, fixture);
         var replacing = new DelayedText(() => app.Extensions.Install(app.Workspace, update, 1));
         Require(Drag(probe, replacing, DragDrop.PreviewDropEvent) == DragDropEffects.None &&

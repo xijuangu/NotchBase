@@ -1,7 +1,6 @@
 using System;
 using System.IO;
 using System.Linq;
-using System.Text.Json.Nodes;
 using System.Windows;
 using System.Windows.Controls;
 using NotchBase.Core;
@@ -29,14 +28,9 @@ internal static class ModuleActionChecks
             app.Start(false);
             PluginReview Prepare(string version, params string[] capabilities)
             {
-                var data = JsonNode.Parse(PluginFile.Pack(dll, "Example", version))!.AsObject();
-                if (capabilities.Length > 0)
-                {
-                    data["format"] = 2;
-                    data["minimumHostVersion"] = "2.5.0";
-                    data["capabilities"] = new JsonArray(capabilities.Select(name => JsonValue.Create(name)).ToArray());
-                }
-                File.WriteAllText(package, data.ToJsonString());
+                var data = PluginFile.Pack(dll, "Example", version);
+                if (capabilities.Length > 0) PluginChecks.WriteWithRequirements(package, data, capabilities);
+                else File.WriteAllBytes(package, data);
                 return app.Extensions.Preview(app.Workspace, package);
             }
             bool Rejected(PluginReview review)
