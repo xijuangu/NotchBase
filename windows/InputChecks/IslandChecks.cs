@@ -25,7 +25,7 @@ internal static class IslandChecks
         pointer.Move(away);
         // A solid green strip under the black surface makes alpha observable
         // without depending on the runner wallpaper or the button's grey wash.
-        WithWindow(new Rectangle(top.X - 140, top.Y, 280, 60), Color.Lime, _ =>
+        WithWindow(new Rectangle(top.X - 140, top.Y, 280, 60), Color.Lime, (_, _) =>
         {
             using var app = Process.Start(new ProcessStartInfo(exe) { UseShellExecute = false })!;
             try
@@ -203,17 +203,40 @@ internal static class IslandChecks
         }
     }
 
-    private static void CoverScreen(Pointer pointer, Point away, Point compact, int host) =>
-        WithWindow(Screen.PrimaryScreen!.Bounds, Color.Black, handle =>
+    private static void CoverScreen(Pointer pointer, Point away, Point compact, int host)
+    {
+        var panel = WindowFromPoint(compact);
+        // First activate a small window away from the island. Shown alone does not guarantee
+        // that the desktop will deliver the click to this process.
+        WithWindow(new Rectangle(away.X - 16, away.Y - 60, 180, 120), Color.Black, (form, handle) =>
         {
+            var pressed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            form.Invoke(() =>
+            {
+                form.MouseDown += (_, _) => pressed.TrySetResult();
+                form.TopMost = true;
+                form.BringToFront();
+                form.Activate();
+            });
+            Require(SpinWait.SpinUntil(() => WindowFromPoint(away) == handle, 2000), "fullscreen fixture can receive input");
             pointer.Press(away);
-            pointer.Release();
+            try { Require(pressed.Task.Wait(2000), "fullscreen fixture received the press"); }
+            finally { pointer.Release(); }
             Require(SpinWait.SpinUntil(() => GetForegroundWindow() == handle, 2000),
                 "borderless window is in the foreground");
-            Require(SpinWait.SpinUntil(() => !Hit(compact, host), 2500), "fullscreen hides the island");
+            Require(IsWindowVisible(panel) && Hit(compact, host), "small foreground window keeps the island visible");
+            form.Invoke(() =>
+            {
+                form.TopMost = false;
+                form.Bounds = Screen.PrimaryScreen!.Bounds;
+            });
+            // A covered island could also fail hit testing. Check the original window itself.
+            Require(SpinWait.SpinUntil(() => GetForegroundWindow() == handle && !IsWindowVisible(panel) &&
+                !Hit(compact, host), 3000), "fullscreen hides the island");
         });
+    }
 
-    private static void WithWindow(Rectangle bounds, Color background, Action<nint> test)
+    private static void WithWindow(Rectangle bounds, Color background, Action<Form, nint> test)
     {
         var ready = new TaskCompletionSource<(Form Window, nint Handle)>(TaskCreationOptions.RunContinuationsAsynchronously);
         var ui = new Thread(() =>
@@ -233,7 +256,7 @@ internal static class IslandChecks
         ui.SetApartmentState(ApartmentState.STA);
         ui.Start();
         var (form, handle) = ready.Task.WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
-        try { test(handle); }
+        try { test(form, handle); }
         finally
         {
             form.BeginInvoke((Action)form.Close);
