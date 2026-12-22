@@ -6,7 +6,7 @@
 
 ## 双端发布检查
 
-标准应用、Swift 模块和窗口回归在 `macos-26` 的 Apple 芯片环境运行。互通作业只编译共享卡片的 Swift 读取器，使用 `macos-15-intel` 单独核验 Windows 导出。这样两项检查可分别排队。运行环境见 [GitHub 托管运行器规格](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)。
+在 Mac 上完成应用和开发包构建后，可以手动运行工作流并勾选 `windows_only`。这次只运行 Windows 桌面检查、制作并验证当前用户安装包。下载同一轮 `desktop-checks` 中的 `contracts/Counterpart.notchmodule`，按下文在本机核验导出结果。
 
 在项目根目录运行 `python3 scripts/check_version.py` 和 `python3 scripts/check_docs.py`。拉取请求、主分支、`release/` 分支和版本标签会触发工作流，[GitHub Actions](../.github/workflows/verify.yml) 在独立的 macOS 和 Windows 桌面运行检查。涉及安装、注册表和模拟系统鼠标的脚本限定在一次性的 GitHub 托管 Windows 环境中。
 
@@ -15,6 +15,13 @@
 | `macos` | Swift 规则、六模块组合、SDK 独立打包、原生模块安装与跨进程恢复、标准应用归档、真实窗口与隔离粘贴板 | `NotchBase-macOS` 与 `NotchBase-ModuleKit` 内的 ZIP 和校验文件 |
 | `windows` | C# 规则、SDK、WPF 桌面截图、标准安装、启动转交、覆盖升级、启动项、卸载、常驻交互、导入共享卡片和原生模块、快捷操作、跨进程文件和文字投放、个人模块示例 | `NotchBase-Windows` 内的安装包和校验文件。`desktop-checks` 保存测试截图与导出的样例。 |
 | `interop` | 用 macOS 的读取器打开 Windows 安装、更新后导出的文件，再导出并读回。反方向由 Swift 核对[实际导出样例](../Tests/Contracts/MacExport.notchmodule)的字节，Windows 解析这份样例并逐项比对。 | 时钟、含换行和特殊字符的文字、HTTPS 链接及身份字段一致。 |
+
+本地复核互通时，将对应的 `desktop-checks` 解压到 `build/desktop-checks`，在本次发布的源码目录运行以下命令。
+
+```bash
+swiftc -swift-version 6 Sources/NotchBase/Modules/SharedCard.swift Tests/WindowsExportChecks.swift -o build/check-card
+build/check-card build/desktop-checks/contracts/Counterpart.notchmodule
+```
 
 手动运行工作流、推送发布分支或版本标签时，下载 Windows 正式版 2.0.0 和 2.0.1，核对各自的 SHA-256 后分别安装并覆盖升级。测试使用合成数据，比对原件、旧暂存列表和自定义布局。普通拉取请求覆盖新装、同版本覆盖和卸载。
 

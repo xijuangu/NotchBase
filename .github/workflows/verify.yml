@@ -5,6 +5,11 @@ on:
     tags: ['v*']
   pull_request:
   workflow_dispatch:
+    inputs:
+      windows_only:
+        description: "Only build and verify the Windows installer"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -15,7 +20,8 @@ concurrency:
 
 jobs:
   macos:
-    runs-on: macos-26
+    if: ${{ !inputs.windows_only }}
+    runs-on: macos-15
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -238,8 +244,8 @@ jobs:
 
   interop:
     needs: windows
-    # The shared card reader uses Foundation only. Keep it independent of the arm64 build queue.
-    runs-on: macos-15-intel
+    if: ${{ !inputs.windows_only }}
+    runs-on: macos-15
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
