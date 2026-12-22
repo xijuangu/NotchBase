@@ -28,7 +28,6 @@ private func fail(_ message: String) -> Never {
 
 private enum Mode: String, CaseIterable {
     case expanded = "展开", compact = "紧凑", settings = "设置", hidden = "隐藏"
-    var visible: Bool { self == .expanded || self == .compact }
 }
 
 @MainActor
@@ -36,6 +35,8 @@ private final class PreviewHost: NSObject, ObservableObject, ModuleHost, NSAppli
     let module: any NotchModule
     @Published private(set) var active = false
     @Published private(set) var mode = Mode.expanded
+    private(set) var compact: (leading: AnyView?, trailing: AnyView?) = (nil, nil)
+    private var visible = false
     private var editor: NSWindow?
 
     init(module: any NotchModule) {
@@ -48,18 +49,28 @@ private final class PreviewHost: NSObject, ObservableObject, ModuleHost, NSAppli
         guard active != value else { return }
         active = value
         if !value {
-            if mode.visible { module.panelVisibilityDidChange(isVisible: false) }
+            updateVisibility()
             dismissEditor()
         }
         module.activationDidChange(isActive: value)
-        if value && mode.visible { module.panelVisibilityDidChange(isVisible: true) }
+        if value { updateVisibility() }
     }
 
     func show(_ next: Mode) {
         guard mode != next else { return }
-        let changed = mode.visible != next.visible
         mode = next
-        if active && changed { module.panelVisibilityDidChange(isVisible: next.visible) }
+        updateVisibility()
+    }
+
+    private func updateVisibility() {
+        // Only module-provided views need updates. A fallback icon belongs to the host.
+        compact = active && mode == .compact
+            ? (module.makeCompactLeadingView(), module.makeCompactTrailingView())
+            : (nil, nil)
+        let next = active && (mode == .expanded || compact.leading != nil || compact.trailing != nil)
+        guard next != visible else { return }
+        visible = next
+        module.panelVisibilityDidChange(isVisible: next)
     }
 
     func reveal(for duration: Duration) -> Bool {
@@ -85,13 +96,15 @@ private final class PreviewHost: NSObject, ObservableObject, ModuleHost, NSAppli
 
     func check() {
         // Force SwiftUI to evaluate the views, not just their factories.
-        for next in [Mode.expanded, .compact, .settings, .hidden] {
+        // Return from hidden to compact before cycling activation.
+        for next in [Mode.expanded, .compact, .settings, .hidden, .compact] {
             show(next)
             let size = NSHostingView(rootView: PreviewCard(host: self)).fittingSize
             guard size.height.isFinite && size.width.isFinite else { fail("请检查视图尺寸。") }
         }
         enable(false)
         enable(true)
+        show(.hidden)
         show(.expanded)
         enable(false)
     }
@@ -115,8 +128,7 @@ private struct PreviewCard: View {
                     .padding(14)
                     .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
                 case .compact:
-                    let leading = module.makeCompactLeadingView()
-                    let trailing = module.makeCompactTrailingView()
+                    let (leading, trailing) = host.compact
                     HStack(spacing: 40) {
                         if let leading { leading.frame(width: 16, height: 16) }
                         if let trailing { trailing.frame(width: 16, height: 16) }

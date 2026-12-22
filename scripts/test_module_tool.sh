@@ -60,11 +60,20 @@ check_isolation() {
         exit 1
     fi
 }
-tool test "$project" --trust
-check_isolation
-for event in expanded compact settings shown hidden; do grep -qx "$event" "$PROBE_MARKER"; done
-test "$(grep -cx enabled "$PROBE_MARKER")" -eq 2
-test "$(grep -cx disabled "$PROBE_MARKER")" -eq 2
+check_visibility() {
+    local side="$1" expected="$2"
+    PROBE_COMPACT="$side" tool test "$project" --trust
+    check_isolation
+    for event in expanded compact settings; do grep -qx "$event" "$PROBE_MARKER"; done
+    test "$(grep -cx enabled "$PROBE_MARKER")" -eq 2
+    test "$(grep -cx disabled "$PROBE_MARKER")" -eq 2
+    test "$(grep -cx shown "$PROBE_MARKER")" -eq "$expected"
+    test "$(grep -cx hidden "$PROBE_MARKER")" -eq "$expected"
+    echo "PASS preview $side · $expected visibility intervals"
+}
+# Two expanded visits. Only real views resume on return to compact and on reactivation.
+check_visibility icon 2
+for side in leading trailing both; do check_visibility "$side" 4; done
 PROBE_QUIT=1 reject test "$project" --trust
 grep -q "测试提前结束" "$temp/rejected.log"
 PROBE_WINDOW=1 tool dev "$project" --trust

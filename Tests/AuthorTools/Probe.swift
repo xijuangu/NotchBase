@@ -8,6 +8,7 @@ final class HydrationModule: ConfigurableModule {
     let title = "喝水计数"
     let icon = "drop.fill"
     private let marker = ProcessInfo.processInfo.environment["PROBE_MARKER"]!
+    private let compact = ProcessInfo.processInfo.environment["PROBE_COMPACT"] ?? "leading"
     private var log: [String] = []
 
     init() {
@@ -43,7 +44,13 @@ final class HydrationModule: ConfigurableModule {
     func activationDidChange(isActive: Bool) { record(isActive ? "enabled" : "disabled") }
     func panelVisibilityDidChange(isVisible: Bool) { record(isVisible ? "shown" : "hidden") }
     func makeExpandedView() -> AnyView { record("expanded"); return AnyView(Text("Full")) }
-    func makeCompactLeadingView() -> AnyView? { record("compact"); return AnyView(Text("8")) }
+    func makeCompactLeadingView() -> AnyView? {
+        record("compact")
+        return compact == "leading" || compact == "both" ? AnyView(Text("8")) : nil
+    }
+    func makeCompactTrailingView() -> AnyView? {
+        return compact == "trailing" || compact == "both" ? AnyView(Text("9")) : nil
+    }
     func makeSettingsView() -> AnyView { record("settings"); return AnyView(Text("Goal")) }
     func restoreDefaults() {}
 }
