@@ -111,6 +111,12 @@ enum CompactPanelChecks {
             print("长页顶部卡片已在屏幕外，应停止刷新")
             exit(1)
         }
+        controller.session.isPinned = true
+        guard !controller.reveal(moduleID: b.id, duration: .seconds(1)) else {
+            print("自动提醒不应滚动已固定的页面")
+            exit(1)
+        }
+        controller.session.isPinned = false
         layout.turnPage(by: -1)
         try? await Task.sleep(for: .milliseconds(80))
         precondition(controller.session.revealRequest == nil, "手动翻页后应结束临时定位")

@@ -227,8 +227,12 @@ final class NotchCoordinator: ObservableObject {
     /// 快捷操作短暂定位到卡片，保留固定状态和浏览记录，优先处理正在进行的拖动。
     func reveal(moduleID: String, duration: Duration, userSelected: Bool = false) -> Bool {
         guard isRunning, registry.enabledIDs.contains(moduleID), !session.isExporting, !fileDrop.isActive,
-              !session.staysOpen || userSelected || pageLayout.pageIndex(forModuleID: moduleID) == pageLayout.currentPage,
               !screens.isEmpty else { return false }
+        // 自动提醒只在空闲桌面短暂展开，已打开的页面保持原来的位置和滚动进度。
+        if !userSelected {
+            guard desiredMode != .expanded, !holdsPanel, NSApp.keyWindow == nil,
+                  NSApp.modalWindow == nil, !NSApp.currentSystemPresentationOptions.contains(.fullScreen) else { return false }
+        }
         cancelReveal()
         cancelScheduledHide()
         show(.expanded)

@@ -4,6 +4,7 @@ import SwiftUI
 /// 与刘海窗口分离。仅响应用户主动选择的操作，避免普通悬停、翻页和投放抢走焦点。
 @MainActor
 final class ModuleEditor: NSObject, ModuleEditorPresenting, NSWindowDelegate {
+    var isEditing: Bool { window != nil }
     private var owner: String?
     private var window: EditorPanel?
     private let closeWarning: (String) -> String?

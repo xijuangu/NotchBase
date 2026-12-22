@@ -18,6 +18,7 @@ private final class ExamplePlugin: HostedModule {
 
 @MainActor
 private final class Editor: ModuleEditorPresenting {
+    let isEditing = false
     func open(owner: String, title: String, content: AnyView) -> Bool { false }
     func close(owner: String) {}
 }
