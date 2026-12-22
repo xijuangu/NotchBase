@@ -6,16 +6,10 @@ NotchBase 是一款面向 **macOS 和 Windows 的高性能、可自定义顶部�
 
 [下载](#下载) · [第一次打开](#第一次打开) · [安装模块](#安装别人分享的模块) · [让 AI 写一个模块](#让-ai-写一个模块) · [更新记录](CHANGELOG.md)
 
+https://github.com/user-attachments/assets/4c5cb768-31f2-4884-9eb7-26a3e8306104
+
 <p align="center">
-  <a href="https://github.com/xijuangu/NotchBase/releases/tag/media-tide">
-    <picture>
-      <source media="(prefers-reduced-motion: reduce)" srcset="docs/showcase/notchbase-tide.jpg">
-      <img src="docs/showcase/notchbase-tide.webp" width="880" alt="NotchBase 宣传片《潮汐》片段。展开顶部面板，翻到独立安装的取色板，拖入插画并复制主色。">
-    </picture>
-  </a>
-</p>
-<p align="center">
-  <strong>《潮汐》</strong>　<a href="https://github.com/xijuangu/NotchBase/releases/download/media-tide/NotchBase-1080p60.mp4">下载主片 · 58 秒</a>　·　<a href="https://github.com/xijuangu/NotchBase/releases/download/media-tide/NotchBase-15s-1080p60.mp4">下载短片 · 15 秒</a>　·　<a href="https://github.com/xijuangu/NotchBase/releases/tag/media-tide">4K 版与封面</a><br>
+  <strong>《潮汐》 · 58 秒</strong>　<a href="https://github.com/xijuangu/NotchBase/releases/tag/media-tide">精华短片、4K 原片与封面</a><br>
   <sub>片中的取色板是用 NotchBase SDK 单独开发的 Mac 扩展。<a href="#让-ai-写一个模块">试着做一个自己的模块</a></sub>
 </p>
 
