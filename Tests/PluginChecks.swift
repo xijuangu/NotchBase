@@ -241,9 +241,19 @@ enum PluginChecks {
         precondition(empty.modules.isEmpty)
         let retry = make(empty)
         try await inspect(retry, try sample("8.0.0"))
-        retry.pluginReview!.trusted = true
-        precondition(!retry.confirm(retry.pluginReview!) && retry.plugins.details(id) == nil)
-        precondition(empty.modules.isEmpty)
+        let failed = retry.pluginReview!
+        failed.trusted = true
+        precondition(!retry.confirm(failed))
+        guard retry.pluginReview === failed, !failed.trusted, !failed.installed,
+              let diagnostic = failed.diagnosticText, diagnostic.contains("失败阶段  加载模块"),
+              diagnostic.contains("恢复结果  未安装"), diagnostic.contains("最近一次正常加载  暂无记录"),
+              !diagnostic.contains("随手计数"), !diagnostic.contains("/"), !diagnostic.contains("notchplugin"),
+              retry.plugins.details(id) == nil, empty.modules.isEmpty else {
+            print("首次加载失败应保留一次性诊断，不写入安装记录")
+            exit(1)
+        }
+        precondition(!retry.confirm(failed))
+        retry.pluginReview = nil
         try await inspect(retry, original)
         retry.pluginReview!.trusted = true
         precondition(retry.confirm(retry.pluginReview!))

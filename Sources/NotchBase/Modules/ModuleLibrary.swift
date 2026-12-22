@@ -88,15 +88,18 @@ final class ModuleLibrary: ObservableObject {
     @discardableResult
     func confirm(_ request: PluginStore.Review, in layout: PageLayout? = nil) -> Bool {
         guard request === pluginReview, request.trusted, !request.installed else { return false }
-        pluginReview = nil
         do {
             try plugins.install(request)
+            pluginReview = nil
             let id = request.receipt.info.id
             if request.prior == nil { layout?.setPageIndex(request.placement, forModuleID: id) }
             installedID = id
             return true
         } catch {
-            self.error = error.localizedDescription
+            if !request.showsDiagnostic {
+                pluginReview = nil
+                self.error = error.localizedDescription
+            }
             return false
         }
     }

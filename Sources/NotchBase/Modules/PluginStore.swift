@@ -31,7 +31,7 @@ final class PluginStore {
             case .read: "读取文件"
             case .verify: "校验模块"
             case .load: "加载模块"
-            case .save: "保存更新"
+            case .save: "保存模块"
             case .interrupted: "启动中断"
             }
         }
@@ -45,7 +45,7 @@ final class PluginStore {
     }
 
     fileprivate enum Recovery: String, Codable {
-        case kept, restored, paused, reimport
+        case kept, restored, paused, reimport, notInstalled
 
         var title: String {
             switch self {
@@ -53,6 +53,7 @@ final class PluginStore {
             case .restored: "已恢复原版"
             case .paused: "已暂停加载"
             case .reimport: "请重新导入"
+            case .notInstalled: "未安装"
             }
         }
     }
@@ -94,7 +95,7 @@ final class PluginStore {
         let receipt: Receipt
         let prior: Receipt?
         let lastGood: String
-        fileprivate let problem: Problem?
+        @Published fileprivate var problem: Problem?
 
         var issue: String? {
             guard let problem else { return nil }
@@ -102,8 +103,10 @@ final class PluginStore {
             return "\(problem.stage.title)\(suffix)，\(problem.recovery.title)"
         }
 
+        var showsDiagnostic: Bool { installed || problem != nil }
+
         var diagnosticText: String? {
-            guard installed else { return nil }
+            guard showsDiagnostic else { return nil }
             let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
             let host = version?.range(of: #"^[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}\z"#, options: .regularExpression) == nil
                 ? nil : version
@@ -215,7 +218,7 @@ final class PluginStore {
     }
 
     func install(_ request: Review) throws {
-        guard !safeMode, request.trusted, let package = request.package else { throw PluginIssue("请重新选择模块。") }
+        guard !safeMode, request.trusted, request.problem == nil, let package = request.package else { throw PluginIssue("请重新选择模块。") }
         let receipt = request.receipt
         let id = receipt.info.id
         let existing = registry.modules.first { $0.id == id }
@@ -242,8 +245,14 @@ final class PluginStore {
             }
         } catch {
             removeIfUnused(receipt)
-            let intact = installed(id).flatMap { try? snapshot($0) } != nil
-            failed(id, stage, intact ? .kept : .reimport)
+            if let previous = installed(id) {
+                let intact = (try? snapshot(previous)) != nil
+                failed(id, stage, intact ? .kept : .reimport)
+            } else {
+                // 首次失败只留在当前确认窗口，关闭时连同待安装的包一起释放。
+                request.trusted = false
+                request.problem = Problem(stage: stage, recovery: .notInstalled)
+            }
             throw error
         }
         if enabled {

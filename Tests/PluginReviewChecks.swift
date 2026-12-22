@@ -22,7 +22,11 @@ enum PluginReviewChecks {
         var creations = 0
         let registry = ModuleRegistry(defaults: defaults)
         let library = ModuleLibrary(registry: registry, defaults: defaults, pluginDirectory: folder.appending(path: "Plugins"),
-                                    backend: .init(verify: { _ in }, load: { _ in creations += 1; return Counter() }))
+                                    backend: .init(verify: { _ in }, load: { url in
+                                        creations += 1
+                                        if try Data(contentsOf: url) == Data("2.0.0".utf8) { throw PluginIssue("测试用加载失败") }
+                                        return Counter()
+                                    }))
         let layout = PageLayout(defaults: defaults)
         layout.setPageCount(3)
         layout.setCurrentPage(1)
@@ -92,7 +96,19 @@ enum PluginReviewChecks {
         try await wait { window.attachedSheet == nil }
         library.removePlugin(registry.modules[0], from: layout)
         precondition(registry.modules.isEmpty)
-        print("安装窗口通过 · 信任默认关闭、确认后安装、跟随当前页面、停用更新重新确认、按需启用、已安装模块诊断")
+        let failureSheet = try await preview("2.0.0")
+        guard let failed = library.pluginReview else { throw PluginIssue("未打开待测工作表") }
+        failed.trusted = true
+        precondition(!library.confirm(failed, in: layout))
+        try await Task.sleep(for: .milliseconds(320))
+        guard window.attachedSheet === failureSheet, library.pluginReview === failed, !failed.trusted,
+              let text = failed.diagnosticText, text.contains("加载模块"), text.contains("未安装"),
+              !text.contains("测试用加载失败"), library.plugins.installed(id) == nil,
+              registry.modules.isEmpty else { throw PluginIssue("应只保留本次失败诊断") }
+        try capture(failureSheet, name: "plugin-failure")
+        library.pluginReview = nil
+        try await wait { window.attachedSheet == nil }
+        print("安装窗口通过 · 信任默认关闭、确认后安装、跟随当前页面、停用更新重新确认、按需启用、已安装模块与首次失败诊断")
     }
 
     private static func wait(for condition: () -> Bool) async throws {

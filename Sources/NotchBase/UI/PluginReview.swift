@@ -73,7 +73,7 @@ struct PluginReview: View {
                     }
                     Text(info.version).monospacedDigit()
                 }
-                if review.prior == nil {
+                if review.prior == nil && !review.showsDiagnostic {
                     ImportDestination(layout: layout, selection: $review.placement)
                 }
                 Divider()
@@ -93,7 +93,7 @@ struct PluginReview: View {
             if let report = review.diagnosticText {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
-                        Text("模块诊断").font(.headline)
+                        Text(review.installed ? "模块诊断" : "安装失败").font(.headline)
                         Spacer()
                         Button {
                             let pasteboard = NSPasteboard.general
@@ -105,10 +105,12 @@ struct PluginReview: View {
                         .accessibilityIdentifier("CopyModuleDiagnostic")
                         .help(report)
                     }
-                    HStack {
-                        Text("最近一次正常加载").foregroundStyle(.secondary)
-                        Spacer()
-                        Text(review.lastGood).monospacedDigit()
+                    if review.installed {
+                        HStack {
+                            Text("最近一次正常加载").foregroundStyle(.secondary)
+                            Spacer()
+                            Text(review.lastGood).monospacedDigit()
+                        }
                     }
                     if let issue = review.issue {
                         HStack(alignment: .firstTextBaseline) {
@@ -116,6 +118,10 @@ struct PluginReview: View {
                             Spacer(minLength: 12)
                             Text(issue).multilineTextAlignment(.trailing)
                         }
+                    }
+                    if !review.installed {
+                        Text("请核对模块要求的版本，或将诊断发给作者。")
+                            .font(.callout).foregroundStyle(.secondary)
                     }
                 }
             } else {
@@ -135,7 +141,7 @@ struct PluginReview: View {
             }
             HStack {
                 Spacer()
-                if review.installed {
+                if review.showsDiagnostic {
                     Button("完成") { dismiss() }.keyboardShortcut(.defaultAction)
                 } else {
                     Button("取消") { dismiss() }.keyboardShortcut(.cancelAction)
