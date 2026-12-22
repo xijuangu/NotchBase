@@ -59,6 +59,14 @@ internal static class PluginChecks
             Require(app.Workspace.Find(Counter) is { Active: true, Page: 1 } && app.HasCustomSettings(Counter),
                 "approved module starts on selected page");
             var settings = app.VisibleSettings!;
+            void CheckResult(string status)
+            {
+                settings.UpdateLayout();
+                var title = app.Workspace.Info(Counter).Title;
+                Require(SettingsChecks.Find<TextBlock>(settings).Any(t => t.Text == $"{status}「{title}」"),
+                    $"the settings result identifies the completed action: {status}");
+            }
+            CheckResult("已安装");
             Snapshot((FrameworkElement)settings.Content, "plugin-installed.png");
             Click(Control<Button>(settings, "ViewImportedModule")!);
             Pump();
@@ -105,10 +113,18 @@ internal static class PluginChecks
                 Snapshot((FrameworkElement)window.Content, "plugin-recovery.png");
                 Approve(window, "恢复原版");
             });
+            CheckResult("已恢复");
             Require(app.Workspace.Find(Counter) is { Active: false, Page: 1 } &&
                 app.Extensions.InstalledPlugin(Counter)?.Version == "1.0.0" &&
                 app.Options.ExtensionData[Counter]["count"] == "1", "restoring the previous file keeps data and switch");
             Review(() => app.ImportModule(next), window => Approve(window, "确认更新"));
+            CheckResult("已更新");
+            Review(() => app.InspectPlugin(Counter), ReadOnly);
+            File.Delete(Path.Combine(folder, "Plugins", pending.Info.PackageHash + ".notchplugin"));
+            Review(() => app.ImportModule(next), window => Approve(window, "重新安装"));
+            CheckResult("已重新安装");
+            Require(app.Workspace.Find(Counter) is { Active: false, Page: 1 } &&
+                app.Options.ExtensionData[Counter]["count"] == "1", "reinstall retains the disabled counter");
             Require(app.ChangeModule(Counter, true) && app.HasCustomSettings(Counter), "re-enable updated module");
             settings.Close();
         }

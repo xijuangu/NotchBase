@@ -171,12 +171,12 @@ internal sealed partial class ExtensionCatalog
             throw new InvalidDataException("无法为当前 Windows 账户保存授权。", e);
         }
         var prior = review.Previous?.Diagnostic ?? default;
-        // Replacing a missing copy while disabled resolves the repair without proving a new load.
-        if (review.Restoring) prior = prior with { Recovery = PluginRecovery.Restored };
-        else if (prior.Recovery == PluginRecovery.Reimport) prior = new(prior.LastGood);
+        // A disabled install keeps the last working version. Only the recovery
+        // itself reports the previous failure and its resolution.
         var receipt = new PluginReceipt(package.Info, review.FileName, proof, fallback, package.Icon)
         {
-            Diagnostic = enabled ? new(review.Version) : prior
+            Diagnostic = enabled ? new(review.Version) :
+                review.Restoring ? prior with { Recovery = PluginRecovery.Restored } : new(prior.LastGood)
         };
         try
         {

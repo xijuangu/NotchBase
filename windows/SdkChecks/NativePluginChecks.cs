@@ -190,6 +190,9 @@ internal static class NativePluginChecks
                     "first explicit enable after reimport uses the saved count");
                 host.Change(model, Id, false);
                 host.Install(model, host.Preview(model, next));
+                check(host.InstalledPlugin(Id)?.Diagnostic == new PluginDiagnostic("1.0.0") &&
+                    disk.Load().Plugins[Id].Diagnostic == new PluginDiagnostic("1.0.0"),
+                    "a pending update keeps the last working version and clears the previous restoration result");
                 Environment.SetEnvironmentVariable(Mode, "activation");
                 check(Refused(() => host.Change(model, Id, true)) && disk.Load().Plugins[Id].Info == firstInfo &&
                     !File.Exists(Installed(nextInfo)) && model.Find(Id) is { Page: 2, Enabled: false },

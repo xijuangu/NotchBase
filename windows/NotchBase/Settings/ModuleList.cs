@@ -12,12 +12,11 @@ namespace NotchBase.Desktop;
 
 public sealed partial class SettingsWindow
 {
-    internal void ShowImported(string id, bool updated)
+    internal void ShowImported(string id, string status)
     {
         SelectSection(0);
         if (Model.Find(id) is not { } entry) return;
         bool visible = entry.Active && !(host.SafeMode && host.IsPlugin(id));
-        string status = updated ? "已更新" : "已安装";
         string detail = visible ? $"第 {entry.Page + 1} 页" : "仍处于停用状态";
         var action = ButtonFor(visible ? "查看模块" : "在列表中显示", () =>
         {

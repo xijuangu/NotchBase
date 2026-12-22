@@ -39,7 +39,7 @@ internal sealed partial class DesktopHost
         }
 
         string? installed = null;
-        bool updated = false;
+        string status = "已安装";
         Modal(() =>
         {
             if (path == null)
@@ -65,7 +65,9 @@ internal sealed partial class DesktopHost
                     return;
                 }
                 installed = review.Id;
-                updated = review.PreviousVersion != null;
+                if (review.Restoring) status = "已恢复";
+                else if (review.PreviousVersion == review.Version) status = "已重新安装";
+                else if (review.PreviousVersion != null) status = "已更新";
             }
             else
             {
@@ -75,7 +77,7 @@ internal sealed partial class DesktopHost
                 if (!Prompt(preview) || review.Installed) return;
                 Workspace.Install(review, disk, preview.Page);
                 installed = review.Card.ModuleId;
-                updated = review.Previous != null;
+                if (review.Previous != null) status = "已更新";
             }
             ApplyChanges();
         });
@@ -84,16 +86,16 @@ internal sealed partial class DesktopHost
         if (VisibleSettings is { } window)
         {
             window.Activate();
-            window.ShowImported(installed, updated);
+            window.ShowImported(installed, status);
             return;
         }
         settingsWindow?.Refresh();
         if (Workspace.Active(installed) && !Panel.Session.Pinned)
         {
             RevealModule(installed);
-            Panel.Feedback(updated ? "已更新模块" : "已安装模块");
+            Panel.Feedback($"{status}模块");
         }
-        else Notify($"已{(updated ? "更新" : "安装")}「{Workspace.Info(installed).Title}」");
+        else Notify($"{status}「{Workspace.Info(installed).Title}」");
     }
 
     public void RevealModule(string id)
