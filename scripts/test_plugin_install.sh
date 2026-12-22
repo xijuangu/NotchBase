@@ -37,9 +37,10 @@ build_host() (
         SDK/Sources/NotchBaseSDK/*.swift
     swiftc "${target[@]}" -I "$out" "$out/NotchBaseSDK.o" \
         -Xlinker -exported_symbol -Xlinker '_$s12NotchBaseSDK*' -Xlinker -dead_strip \
-        Sources/NotchBase/Core/IslandMotion.swift \
+        Sources/NotchBase/Core/{Log,IslandMotion,PanelSession,ScreenGeometry,FileTransfer,FileDropController}.swift \
+        Sources/NotchBase/UI/PanelFileDrop.swift Sources/NotchBase/App/ModuleEditor.swift "$root/Tests/TestDrag.swift" \
         Sources/NotchBase/Modules/{NotchModule,ModuleSettings,PageLayout,ModuleRegistry,SharedCard,SharedCardModule}.swift \
-        Sources/NotchBase/Modules/{PluginPackage,NativePluginLoader,PluginStore,ModuleLibrary}.swift \
+        Sources/NotchBase/Modules/{PluginPackage,NativePluginLoader,PluginStore,ModuleLibrary,ModuleRuntime}.swift \
         "$root/Tests/PluginInstallChecks.swift" "$root/Tests/AuthorTools/InstalledExampleChecks.swift" -o "$out/$domain"
 )
 build_host "$root" "$stage"
