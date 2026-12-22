@@ -10,6 +10,14 @@ internal static class PluginChecks
 
     public static void Run(Action<bool, string> check)
     {
+        var legacy = PluginFile.Parse(File.ReadAllBytes("Tests/Compatibility/Counter-222-Windows.notchplugin"));
+        check(legacy.Icon == "\uE8EF", "the original v2.2.2 DLL declares a custom counter glyph");
+        var receipt = new PluginReceipt(legacy.Info, "Counter.notchplugin", "test-record", Icon: legacy.Icon);
+        check(receipt.Descriptor.Icon == "\uE8EF" &&
+            new PluginReceipt(legacy.Info, "Counter.notchplugin", "old-record").Descriptor.Icon == "\uE74C",
+            "a confirmed module uses the author's glyph and older receipts have a fallback");
+        foreach (string invalid in new[] { "", "\uE8EF\uE8EF", "\n", "\u200b", "\ud800" })
+            check((receipt with { Icon = invalid }).Descriptor.Icon == "\uE74C", "an invalid glyph has a safe fallback");
         var source = Path.GetFullPath("build/windows/plugins/Counter-v1.notchplugin");
         var next = Path.GetFullPath("build/windows/plugins/Counter-v2.notchplugin");
         check(PluginFile.IsPluginPath(source) && PluginFile.IsPluginPath(Path.ChangeExtension(source, ".NotchPlugin"))

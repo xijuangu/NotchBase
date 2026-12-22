@@ -18,6 +18,7 @@ internal static class PluginChecks
 
     internal static void Run(string folder)
     {
+        PresentationChecks.Run(Path.Combine(folder, "presentation"));
         var first = Path.GetFullPath("Tests/Compatibility/Counter-222-Windows.notchplugin");
         var next = Path.GetFullPath("build/windows/plugins/Counter-v2.notchplugin");
         string hash = Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(first)));
@@ -63,6 +64,17 @@ internal static class PluginChecks
                 AutomationProperties.GetName(Control<Button>(settings, "PreviewPanel")!) == "预览面板",
                 "success action ends previous preview and opens imported module");
             Increment(app, "1");
+            app.Options.IslandModules = [Counter];
+            app.Panel.Collapse();
+            Pump();
+            var legacy = OverlayChecks.FindButton(app.Panel.Surface, "查看随手计数")!;
+            Require(SettingsChecks.Find<TextBlock>(legacy).Any(t => t.Text == "随手计数") &&
+                SettingsChecks.Find<TextBlock>(legacy).Any(t => t.Text == "\uE8EF"),
+                "v2.2.2 launcher keeps the author's icon and title");
+            Click(legacy);
+            Pump();
+            Require(app.Panel.Session.Expanded && app.Panel.Session.Page == 1,
+                "v2.2.2 compact launcher opens its assigned page");
             app.Panel.Collapse();
             Require(app.ChangeModule(Counter, false) && !app.HasCustomSettings(Counter), "disable removes active settings");
             Review(() => app.ImportModule(next), window =>

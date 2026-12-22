@@ -108,7 +108,7 @@ internal sealed partial class ExtensionCatalog
             proof = Convert.ToBase64String(bytes);
         }
         catch (CryptographicException e) { throw new InvalidDataException("无法为当前 Windows 账户保存授权。", e); }
-        var receipt = new PluginReceipt(package.Info, review.FileName, proof, fallback);
+        var receipt = new PluginReceipt(package.Info, review.FileName, proof, fallback, package.Icon);
         var entry = enabled ? Prepare(package, receipt, checkView: true) :
             new Entry(null, review.Title) { Plugin = receipt };
         CommitPlugin(workspace, entry, package, page);
@@ -164,7 +164,8 @@ internal sealed partial class ExtensionCatalog
         Entry prepared;
         try
         {
-            prepared = Prepare(ReadApproved(receipt), receipt with { Previous = null }, checkView: enabling);
+            var package = ReadApproved(receipt);
+            prepared = Prepare(package, receipt with { Previous = null, Icon = package.Icon }, checkView: enabling);
         }
         catch (Exception e) when (receipt.Previous is { } previous)
         {
@@ -172,7 +173,11 @@ internal sealed partial class ExtensionCatalog
             throw new InvalidDataException("新版启动失败，已保留上个版本。请重新启用。", e);
         }
         if (enabling || prepared.Context!.Modified || receipt.Previous != null) CommitPlugin(workspace, prepared);
-        else Attach(prepared);
+        else
+        {
+            workspace.RefreshPluginIcon(prepared.Plugin!);
+            Attach(prepared);
+        }
     }
 
     private void CommitPlugin(Workspace workspace, Entry candidate, PluginFile? package = null, int page = 0)
@@ -196,7 +201,7 @@ internal sealed partial class ExtensionCatalog
         var receipt = candidate.Plugin!;
         var id = receipt.Info.Id;
         if (entries.TryGetValue(id, out var previous)) Stop(previous);
-        candidate.Context?.Attach();
+        candidate.Context?.Attach(TryReveal);
         entries[id] = candidate;
         int index = descriptors.FindIndex(m => m.Id == id);
         if (index >= 0) descriptors[index] = receipt.Descriptor;

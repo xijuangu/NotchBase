@@ -69,6 +69,8 @@ internal static class NativePluginChecks
                     "packing and review never load the DLL, write settings or create a plugin directory");
                 File.Copy(next, source, true);
                 host.Install(model, request, page: 2);
+                check(model.Info(Id).Icon == "\uE916" && disk.Load().Plugins[Id].Descriptor.Icon == "\uE916",
+                    "the approved module's declared glyph survives installation");
                 check(loads == 1 && host.HasSettings(Id) && model.Find(Id) is { Page: 2, Active: true } &&
                     disk.ReadPlugin(firstInfo).Info == firstInfo, "install reviewed bytes after sender replaces file");
                 Make("v1", "Example", "1.0.0");
@@ -145,8 +147,15 @@ internal static class NativePluginChecks
                 check(host.IsPlugin(Id) && !host.HasSettings(Id) && Refused(() => host.Preview(model, source)) &&
                     host.CreateView(Id) is TextBlock && loads == checkpoint, "safe mode leaves active plugins unloaded");
             }
-            using (var host = Open(out _))
-                check(loads == ++checkpoint && host.CreateView(Id) is Button { Content: "2" }, "approved update starts after restart");
+            // A profile last saved in 2.2.2 has no cached icon. Resolve it from
+            // the approved package on activation, without re-prompting for consent.
+            var legacy = disk.Load();
+            legacy.Plugins[Id] = legacy.Plugins[Id] with { Icon = null };
+            disk.Save(legacy);
+            using (var host = Open(out var reopened))
+                check(loads == ++checkpoint && host.CreateView(Id) is Button { Content: "2" } &&
+                    reopened.Info(Id).Icon == "\uE916" && host.Preview(reopened, next).Installed,
+                    "approved update starts after restart and restores the old receipt's icon");
 
             File.Copy(source, Installed(nextInfo), true);
             using (var host = Open(out var model))

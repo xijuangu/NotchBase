@@ -6,8 +6,9 @@ namespace NotchBase.Core;
 
 // Read only PE and CLI metadata. Loading the assembly or running attribute constructors
 // belongs to the host after approval, never to the preview or the author's packer.
-internal sealed record PluginMetadata(string Id, string Title, string Summary)
+internal sealed record PluginMetadata(string Id, string Title, string Summary, string Icon)
 {
+    internal string TypeName { get; init; } = "";
     private const string Invalid = "请选择只包含一个公开 NotchBase 模块的 Windows x64 或 Any CPU DLL。";
 
     public static PluginMetadata Read(byte[] dll)
@@ -39,6 +40,7 @@ internal sealed record PluginMetadata(string Id, string Title, string Summary)
                     var title = blob.ReadSerializedString();
                     if (id == null || title == null) throw new InvalidDataException(Invalid);
                     string summary = "";
+                    string? icon = null;
                     var count = blob.ReadUInt16();
                     for (int i = 0; i < count; ++i)
                     {
@@ -47,10 +49,16 @@ internal sealed record PluginMetadata(string Id, string Title, string Summary)
                         var name = blob.ReadSerializedString();
                         var value = blob.ReadSerializedString();
                         if (name == "Summary") summary = value ?? "";
-                        else if (name != "Icon") throw new InvalidDataException(Invalid);
+                        else if (name == "Icon") icon = value;
+                        else throw new InvalidDataException(Invalid);
                     }
                     if (blob.RemainingBytes != 0) throw new InvalidDataException(Invalid);
-                    module = new(id, title, summary);
+                    var ns = data.GetString(type.Namespace);
+                    var typeName = data.GetString(type.Name);
+                    module = new(id, title, summary, PluginFile.DisplayIcon(icon))
+                    {
+                        TypeName = ns.Length == 0 ? typeName : ns + "." + typeName
+                    };
                 }
             }
             return module ?? throw new InvalidDataException(Invalid);

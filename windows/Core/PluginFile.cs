@@ -18,13 +18,22 @@ public sealed class PluginFile
     private readonly byte[] snapshot;
     private readonly byte[] payload;
     public PluginIdentity Info { get; }
+    public string Icon { get; }
 
-    private PluginFile(PluginIdentity info, byte[] bytes, byte[] dll)
+    private PluginFile(PluginIdentity info, byte[] bytes, byte[] dll, string icon)
     {
         Info = info;
+        Icon = icon;
         snapshot = bytes;
         payload = dll;
     }
+
+    // Segoe Fluent Icons uses the BMP private-use range. Also accept one visible
+    // Unicode symbol (including surrogate pairs), never a label or control code.
+    public static string DisplayIcon(string? icon) =>
+        icon is { Length: 1 or 2 } && Rune.TryGetRuneAt(icon, 0, out var symbol) &&
+        symbol.Utf16SequenceLength == icon.Length && (symbol.Value is >= 0xE000 and <= 0xF8FF ||
+        Rune.IsSymbol(symbol) && symbol != Rune.ReplacementChar) ? icon : "\uE74C";
 
     internal void CopyTo(Stream target) => target.Write(snapshot);
     public Stream OpenPayload() => new MemoryStream(payload, writable: false);
@@ -82,7 +91,7 @@ public sealed class PluginFile
             var module = PluginMetadata.Read(dll);
             if (module.Id != info.Id || module.Title != info.Title)
                 throw new InvalidDataException("模块的名称或标识与程序中的声明不同，请联系作者。");
-            return new(info, bytes, dll);
+            return new(info, bytes, dll, module.Icon);
         }
         catch (Exception e) when (e is JsonException or InvalidOperationException or FormatException or ArgumentException)
         {

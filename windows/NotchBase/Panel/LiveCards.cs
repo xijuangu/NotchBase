@@ -19,6 +19,8 @@ internal sealed partial class IslandWindow
     private readonly DispatcherTimer samples = new(DispatcherPriority.Background);
     private readonly DispatcherTimer ticks = new(DispatcherPriority.Background);
     private readonly List<Action<DateTimeOffset>> timeLabels = [];
+    private readonly Dictionary<string, TextBlock> compactLabels = [];
+    private readonly List<string> visibleCards = [];
     private Action? updateTimer;
     private long displayedMinute = -1;
     internal bool SamplingActive => samples.IsEnabled;
@@ -54,6 +56,7 @@ internal sealed partial class IslandWindow
     {
         StopUpdates();
         timeLabels.Clear();
+        compactLabels.Clear();
         updateTimer = null;
         displayedMinute = -1;
         showUsage = null;
@@ -74,6 +77,31 @@ internal sealed partial class IslandWindow
             samples.Start();
         }
         if (timeLabels.Count > 0 || updateTimer != null) UpdateClocks();
+        if (!Session.Expanded || scroller == null)
+            host.Extensions.Present(compactLabels.Keys, ShowCompactText);
+    }
+
+    private void ShowCompactText(string id, string? value)
+    {
+        if (compactLabels.TryGetValue(id, out var caption))
+            caption.Text = value ?? Model.Info(id).Title;
+    }
+
+    // Measurement and settings previews can construct a card without showing
+    // it. Report only the current scroll viewport, including partial rows.
+    private void UpdateVisibleCards(object sender, RoutedEventArgs args)
+    {
+        if (disposed || host.Busy || !Session.Expanded || sender != scroller || args.OriginalSource != scroller ||
+            scroller is not { ViewportHeight: > 0, Content: StackPanel stack } viewport) return;
+        double start = viewport.VerticalOffset, end = start + viewport.ViewportHeight;
+        visibleCards.Clear();
+        foreach (FrameworkElement card in stack.Children)
+        {
+            if (card.Tag is not string id || card.ActualHeight <= 0) continue;
+            double top = card.TranslatePoint(new Point(), stack).Y;
+            if (top < end && top + card.ActualHeight > start) visibleCards.Add(id);
+        }
+        host.Extensions.Present(visibleCards);
     }
 
     private void UpdateClocks()
@@ -171,11 +199,13 @@ internal sealed partial class IslandWindow
         }
         else
         {
-            // Personal modules and shared actions get a launcher. The island
-            // never constructs the full page or displays a saved text payload.
+            // A native module can supply a short value. The same button owns
+            // navigation whether it shows that value or the original title.
             var count = id == Workspace.Links && Options.Shortcuts.Count > 0
                 ? Caption(Options.Shortcuts.Count.ToString(), 11, Soft).Gap(4) : null;
-            content.Children.Add(Line(Caption(info?.Title ?? "NotchBase", 12, Ink, true),
+            var caption = Caption(info?.Title ?? "NotchBase", 12, Ink, true);
+            if (id != null && host.Extensions.Descriptors.Any(m => m.Id == id)) compactLabels[id] = caption;
+            content.Children.Add(Line(caption,
                 Glyph(info?.Icon ?? "\uE8A9", 13, Accent).Gap(0, 0, 6), count));
         }
         var button = Tap(content, info == null ? "展开 NotchBase" : "查看" + info.Title, () =>

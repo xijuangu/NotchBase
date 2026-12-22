@@ -14,5 +14,6 @@
     <Compile Remove="Fixtures/**/*.cs;PluginFixture/**/*.cs" />
     <Compile Include="../NotchBase/Extensions/ExtensionCatalog.cs" LinkBase="Host" />
     <Compile Include="../NotchBase/Extensions/PluginRuntime.cs" LinkBase="Host" />
+    <Compile Include="../NotchBase/Extensions/ModulePresentation.cs" LinkBase="Host" />
   </ItemGroup>
 </Project>

@@ -52,6 +52,8 @@ internal sealed partial class IslandWindow : Window, IDisposable
     };
     public bool Interacting => menuCount > 0;
     public bool InFullScreen => Native.FullScreen(current, handle);
+    internal bool CanRevealAutomatically => !disposed && !Interacting && !Session.Expanded && !Session.Pinned &&
+        !Native.FullScreen(SelectedDisplay(), handle);
 
     public IslandWindow(DesktopHost owner, bool testing)
     {
@@ -282,6 +284,7 @@ internal sealed partial class IslandWindow : Window, IDisposable
             BeginRender();
             closing = null;
             ClearView();
+            EndRender();
             if (IsVisible) Hide();
             return;
         }
@@ -501,6 +504,11 @@ internal sealed partial class IslandWindow : Window, IDisposable
             PanningMode = PanningMode.VerticalOnly
         };
         scroller.Resources[typeof(ScrollBar)] = ScrollStyle;
+        if (host.Extensions.Descriptors.Count > 0)
+        {
+            scroller.Loaded += UpdateVisibleCards;
+            scroller.ScrollChanged += UpdateVisibleCards;
+        }
         var panel = Stack(header, scroller);
         return panel;
     }
