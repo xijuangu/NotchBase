@@ -59,7 +59,12 @@ enum PluginChecks {
             } catch {
                 precondition(expected != "accept", "\(name) · \(error.localizedDescription)")
                 if expected == "upgrade" {
-                    precondition(error.localizedDescription.contains(fields["minimumHostVersion"] as! String), name)
+                    precondition(error.localizedDescription.contains(fields["minimumHostVersion"] as! String) &&
+                                 error.localizedDescription.contains("2.5.0"), name)
+                }
+                if let field = entry["errorField"] as? String, !error.localizedDescription.contains(field) {
+                    print("\(name) 应指出 \(field) · \(error.localizedDescription)")
+                    exit(1)
                 }
             }
         }

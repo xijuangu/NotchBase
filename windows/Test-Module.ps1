@@ -37,6 +37,37 @@ function Assert-Rejected([scriptblock] $Operation, [string] $Message) {
     throw 'Expected the author tool to reject this operation.'
 }
 
+function Assert-Requirements([string] $Template, [string] $Archive) {
+    $contracts = Join-Path $PSScriptRoot '../Tests/Contracts/plugin-requirements.json'
+    foreach ($case in ([IO.File]::ReadAllText($contracts) | ConvertFrom-Json)) {
+        $result = if ($case.PSObject.Properties['projectResult']) { $case.projectResult } else { $case.result }
+        if ($result -eq 'skip') { continue }
+        $project = $Template | ConvertFrom-Json
+        foreach ($field in $case.fields.PSObject.Properties) {
+            if ($field.Name -ne 'format') {
+                $project | Add-Member -NotePropertyName $field.Name -NotePropertyValue $field.Value
+            }
+        }
+        [IO.File]::WriteAllText($manifest, ($project | ConvertTo-Json -Depth 5))
+        if ($result -eq 'accept') {
+            & $cli pack $folder
+            $packed = [IO.File]::ReadAllText($Archive) | ConvertFrom-Json
+            $expected = if ($case.fields.PSObject.Properties['capabilities']) { $case.fields.capabilities -join ',' } else { '' }
+            if ($packed.format -ne $case.fields.format -or ($packed.format -eq 2 -and (
+                $packed.minimumHostVersion -cne $case.fields.minimumHostVersion -or $packed.capabilities -isnot [array] -or
+                ($packed.capabilities -join ',') -cne $expected))) {
+                throw "Pack changed the requirements for $($case.name)."
+            }
+        }
+        else {
+            $message = if ($result -eq 'upgrade') { $case.fields.minimumHostVersion }
+                elseif ($case.PSObject.Properties['errorField']) { $case.errorField }
+                else { 'module.json' }
+            Assert-Rejected { & $cli pack $folder } ([regex]::Escape($message))
+        }
+    }
+}
+
 Push-Location -LiteralPath $root
 try {
     Assert-Rejected { & $cli test $folder -InvokeAction clear } 'pass -Trust'
@@ -148,20 +179,13 @@ static class LoadProbe {
     }
     Write-Host 'PASS author check validates metadata without loading the module'
 
-    $info | Add-Member -NotePropertyName minimumHostVersion -NotePropertyValue '2.5.0'
-    [IO.File]::WriteAllText($manifest, ($info | ConvertTo-Json))
-    & $cli pack $folder
     $path = Join-Path $folder 'org.example.hydration-1.0.0.notchplugin'
-    $packed = [IO.File]::ReadAllText($path) | ConvertFrom-Json
-    if ($packed.format -ne 2 -or $packed.minimumHostVersion -cne '2.5.0' -or
-        $packed.capabilities.Count -ne 0) {
-        throw 'Pack lost the host version or capabilities.'
-    }
+    Assert-Requirements $json $path
     [IO.File]::Delete($path)
     [IO.File]::Delete("$path.sha256")
     [IO.File]::WriteAllText($manifest, $json)
     if ([IO.File]::Exists($marker)) { throw 'Pack executed module code.' }
-    Write-Host 'PASS pack preserves the minimum host version without loading module code'
+    Write-Host 'PASS shared version and capability contracts without loading module code'
     if ([Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT) {
         & $cli test $folder -Trust
         $events = [IO.File]::ReadAllLines($marker)

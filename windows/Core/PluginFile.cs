@@ -101,9 +101,12 @@ public sealed class PluginFile
                     CardFile.Fields(root, fields);
                     break;
                 case "2":
+                    if (!root.TryGetProperty("minimumHostVersion", out var host) || host.ValueKind != JsonValueKind.String)
+                        throw new InvalidDataException("minimumHostVersion 应为版本号字符串，例如 \"2.5.0\"。");
+                    minimum = host.GetString();
+                    root.TryGetProperty("capabilities", out var list);
+                    capabilities = ReadCapabilities(list);
                     CardFile.Fields(root, [.. fields, "minimumHostVersion", "capabilities"]);
-                    minimum = root.GetProperty("minimumHostVersion").GetString();
-                    capabilities = ReadCapabilities(root.GetProperty("capabilities"));
                     break;
                 default:
                     throw new InvalidDataException("请使用格式版本 1 或 2 的模块包。");

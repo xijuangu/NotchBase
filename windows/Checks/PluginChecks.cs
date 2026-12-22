@@ -171,6 +171,8 @@ internal static class PluginChecks
                 if (result == "upgrade")
                     check(error.Message.Contains((string)package["minimumHostVersion"]!) &&
                         error.Message.Contains("2.5.0"), "upgrade identifies both required and installed host versions");
+                if ((string?)item["errorField"] is { } field)
+                    check(error.Message.Contains(field), $"{item["name"]} should name {field}: {error.Message}");
             }
             check(result == (string)item["result"]!, $"native module contract {item["name"]}: {result}");
         }

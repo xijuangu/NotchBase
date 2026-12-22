@@ -13,6 +13,8 @@ struct PluginIssue: LocalizedError {
 /// 一个安装文件只含一个平台的代码。预览与确认共享同一份只读快照。
 struct PluginPackage: Sendable {
     static let currentHostVersion = "2.5.0"
+    private static let invalidMinimum = PluginIssue("请向作者核对 minimumHostVersion，应为 2.5.0 或更高的三段版本号，每段省略前导零。")
+    private static let invalidCapabilities = PluginIssue("请向作者核对 capabilities，应为数组，仅支持 actions、fileDrop、textDrop，每项最多填写一次。")
 
     struct Info: Codable, Equatable, Sendable {
         let format: Int
@@ -57,11 +59,9 @@ struct PluginPackage: Sendable {
             case 1 where minimumHostVersion == nil && capabilities == nil: break
             case 2:
                 guard let minimumHostVersion, let minimum = Self.numbers(minimumHostVersion),
-                      !minimum.lexicographicallyPrecedes([2, 5, 0]),
-                      let capabilities, capabilities.count <= ModuleCapability.allCases.count,
-                      Set(capabilities).count == capabilities.count else {
-                    throw PluginIssue("请向作者核对模块要求的应用版本和功能。")
-                }
+                      !minimum.lexicographicallyPrecedes([2, 5, 0]) else { throw invalidMinimum }
+                guard let capabilities, capabilities.count <= ModuleCapability.allCases.count,
+                      Set(capabilities).count == capabilities.count else { throw invalidCapabilities }
                 let current = PluginPackage.currentHostVersion
                 guard let installed = Self.numbers(current), !installed.lexicographicallyPrecedes(minimum) else {
                     throw PluginIssue("此模块需要 NotchBase \(minimumHostVersion) 或更高版本。当前为 \(current)，请先更新应用。")
@@ -116,13 +116,25 @@ struct PluginPackage: Sendable {
     }
 
     static func parse(_ data: Data) throws -> Self {
-        let decoder = JSONDecoder()
-        guard data.count <= maximumBytes, let source = String(data: data, encoding: .utf8),
-              let contents = try? decoder.decode(Contents.self, from: data),
-              SharedCard.fieldCount(source) == (contents.info.format == 2 ? 11 : 9) else {
-            throw PluginIssue("无法读取模块包，请重新下载或联系作者。")
-        }
+        let invalid = PluginIssue("无法读取模块包，请重新下载或联系作者。")
+        guard data.count <= maximumBytes, let source = String(data: data, encoding: .utf8) else { throw invalid }
+        let contents: Contents
+        do {
+            contents = try JSONDecoder().decode(Contents.self, from: data)
+        } catch DecodingError.typeMismatch(_, let context), DecodingError.valueNotFound(_, let context),
+                DecodingError.dataCorrupted(let context) {
+            switch context.codingPath.first?.stringValue {
+            case "minimumHostVersion": throw invalidMinimum
+            case "capabilities": throw invalidCapabilities
+            default: throw invalid
+            }
+        } catch { throw invalid }
         let info = contents.info
+        guard SharedCard.fieldCount(source) == (info.format == 2 ? 11 : 9) else {
+            if info.format == 2 && info.minimumHostVersion == nil { throw invalidMinimum }
+            if info.format == 2 && info.capabilities == nil { throw invalidCapabilities }
+            throw invalid
+        }
         try info.validate()
         let encoded = contents.payload
         guard let binary = Data(base64Encoded: encoded), !binary.isEmpty, binary.count <= 8 * 1024 * 1024,

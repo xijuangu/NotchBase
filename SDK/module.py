@@ -89,10 +89,16 @@ final class StarterModule: NotchModule {{
     print(f"项目已创建 · {folder}")
 
 
-def metadata(pairs):
+def unique_fields(pairs):
     info = dict(pairs)
     if len(info) != len(pairs):
         raise ValueError("module.json 含有重复字段，请为每个字段保留一个值。")
+    return info
+
+
+def metadata(info):
+    if not isinstance(info, dict):
+        raise ValueError("请在 module.json 中填写一个模块对象。")
     required = TEMPLATE.keys()
     missing = required - info.keys()
     extra = info.keys() - required - {"minimumHostVersion", "capabilities"}
@@ -100,7 +106,7 @@ def metadata(pairs):
         raise ValueError("module.json 缺少字段 " + "、".join(sorted(missing)))
     if extra:
         raise ValueError("module.json 有多余字段 " + "、".join(sorted(extra)))
-    for key, value in pairs:
+    for key, value in info.items():
         if key == "capabilities":
             if not isinstance(value, list) or not all(isinstance(name, str) and name for name in value):
                 raise ValueError("module.json 的 capabilities 应为字符串数组。")
@@ -118,9 +124,7 @@ def build(folder, temp):
         raise ValueError("项目目录需包含本地文件 module.json 和 Module.swift。")
     if manifest.stat().st_size > 8192:
         raise ValueError("module.json 超过 8 KiB，请精简模块信息。")
-    info = json.loads(manifest.read_text(encoding="utf-8-sig"), object_pairs_hook=metadata)
-    if not isinstance(info, dict):
-        raise ValueError("请在 module.json 中填写一个模块对象。")
+    info = metadata(json.loads(manifest.read_text(encoding="utf-8-sig"), object_pairs_hook=unique_fields))
     # Reuse the distribution packer for metadata, type, link and signature checks.
     package = temp / "module.notchplugin"
     run_packer(info, "--output", package, source.absolute())
