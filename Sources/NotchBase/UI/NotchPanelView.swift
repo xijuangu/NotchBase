@@ -117,9 +117,9 @@ struct NotchPanelView: View {
         } else {
             VStack(spacing: 8) {
                 ForEach(modules, id: \.id) { module in
-                    ModuleCardView(module: module, session: session)
-                        // 更新包可能保留模块标识，实例变化时让卡片也切换到新版本。
-                        .id(ObjectIdentifier(module))
+                    ModuleCardView(module: module, registry: registry, session: session)
+                        // 同一实例快速停用再启用，也需要重新绑定卡片操作。
+                        .id(registry.activationIDs[module.id])
                         .onGeometryChange(for: Bool.self) { geometry in
                             guard let viewport = geometry.bounds(of: .scrollView) else { return true }
                             return viewport.maxY > 0 && viewport.minY < geometry.size.height

@@ -13,6 +13,8 @@ final class ModuleRegistry: ObservableObject {
     @Published private(set) var modules: [any NotchModule] = []
     /// 已启用模块的 id。
     @Published private(set) var enabledIDs: Set<String> = []
+    /// 同一标识重新启用或更新后，旧卡片保存的操作随上一次启用结束。
+    private(set) var activationIDs: [String: UUID] = [:]
 
     /// 随应用交付的模块保留构造方法，移除后只保留名称和标识，不再持有实例。
     struct BundleEntry: Identifiable {
@@ -110,6 +112,7 @@ final class ModuleRegistry: ObservableObject {
         saveOrder()
         if let next {
             if isEnabled(module) {
+                activationIDs[module.id] = nil
                 if presentedIDs.contains(module.id) { module.panelVisibilityDidChange(isVisible: false) }
                 module.activationDidChange(isActive: false)
                 didDisable?(module.id)
@@ -172,8 +175,9 @@ final class ModuleRegistry: ObservableObject {
     func setEnabled(_ enabled: Bool, for module: any NotchModule) {
         guard !(enabled && module is any DeferredModule), modules.contains(where: { $0 === module }),
               isEnabled(module) != enabled else { return }
-        if !enabled && presentedIDs.contains(module.id) {
-            module.panelVisibilityDidChange(isVisible: false)
+        if !enabled {
+            activationIDs[module.id] = nil
+            if presentedIDs.contains(module.id) { module.panelVisibilityDidChange(isVisible: false) }
         }
         enabledOverrides[module.id] = enabled
         defaults.set(enabledOverrides, forKey: Key.enabledOverrides)
@@ -251,6 +255,7 @@ final class ModuleRegistry: ObservableObject {
     func shutdown() {
         present([])
         let active = enabledModules
+        activationIDs.removeAll()
         enabledIDs = []
         for module in active {
             module.activationDidChange(isActive: false)
@@ -259,10 +264,12 @@ final class ModuleRegistry: ObservableObject {
     }
 
     private func refreshEnabledIDs() {
-        enabledIDs = Set(modules.filter { module in
+        let enabled = Set(modules.filter { module in
             guard !(module is any DeferredModule) else { return false }
             if pluginIDs.contains(module.id) { return shouldLoadPlugin(module.id) }
             return enabledOverrides[module.id] ?? module.isEnabledByDefault
         }.map(\.id))
+        for id in enabled where activationIDs[id] == nil { activationIDs[id] = UUID() }
+        enabledIDs = enabled
     }
 }

@@ -278,17 +278,30 @@ enum PanelPerformanceChecks {
             }
             let extra = first.builds - initial
             first.target = root.appending(path: "changed")
-            _ = try await rendered(first)
+            let oldAction = try await rendered(first).onCompletion
             let next = LiveCard(root.appending(path: "replacement"))
             check(registry.detach(first, replacingWith: next))
-            var invoked = false
+            var calls = 0
             panel.session.performAction = { id, action in
-                invoked = id == next.id && action == "test"
-                return invoked
+                guard id == next.id && action == "test" else { return false }
+                calls += 1
+                return true
             }
-            let drag = try await rendered(next)
-            drag.onCompletion?([], true)
-            check(invoked && next.builds > 0, "替换后的模块应使用当前会话的操作")
+            let replacementAction = try await rendered(next).onCompletion
+            oldAction?([], true)
+            check(calls == 0, "旧卡片不应触发同标识的新模块")
+            replacementAction?([], true)
+            check(calls == 1 && next.builds > 0, "替换后的模块应使用当前会话的操作")
+            // 在同一轮主线程回调内切换开关，SwiftUI 可以合并两次刷新。
+            registry.setEnabled(false, for: next)
+            replacementAction?([], true)
+            registry.setEnabled(true, for: next)
+            replacementAction?([], true)
+            check(calls == 1, "停用前保留的操作在重新启用后仍应失效")
+            next.target = root.appending(path: "restarted")
+            let currentAction = try await rendered(next).onCompletion
+            currentAction?([], true)
+            check(calls == 2, "重新启用后新卡片可执行操作")
             _ = await transition(.hidden)
             check(extra == 0, "切换图钉 6 次，额外调用了 \(extra) 次卡片工厂")
             print("PASS Panel · 图钉切换 6 次无需重建卡片，动态刷新、拖放目标、同标识替换和操作派发正常")
