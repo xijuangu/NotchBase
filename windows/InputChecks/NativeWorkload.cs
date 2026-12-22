@@ -178,6 +178,7 @@ internal static class NativeWorkload
         }
         pointer.Move(first);
         FullAppProbe.Measure(app, $"{name} state=expanded page={pages} cards={size}", Expanded);
+        FullAppProbe.Measure(app, $"{name} state=expanded-repeat page={pages} cards={size}", Expanded);
     }
 
     // Re-read the first control's bounds while WPF settles the ScrollViewer. Other

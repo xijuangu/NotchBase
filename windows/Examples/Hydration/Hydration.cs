@@ -6,7 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Data;
 using NotchBase.SDK;
 
-[NotchModule("org.example.hydration", "喝水计数", Icon = "\uE9CA", Summary = "记录喝水杯数，重启后继续")]
+[NotchModule("org.example.hydration", "喝水计数", Icon = "\U0001F4A7", Summary = "记录喝水杯数，重启后继续")]
 public sealed class HydrationModule : IConfigurableModule, INotifyPropertyChanged
 {
     // 升级练习：改为 true，再将 module.json 中的版本改为 1.1.0。

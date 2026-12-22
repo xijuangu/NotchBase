@@ -36,10 +36,6 @@ internal static class HydrationChecks
             var progress = SettingsChecks.Find<ProgressBar>(first.Panel.Surface).Single();
             Require(progress.Value == 3d / 8 && progress.ActualWidth > 30,
                 "the SDK progress bar shows the actual fraction");
-            var glow = progress.Template.FindName("PART_GlowRect", progress) as FrameworkElement;
-            var initial = glow?.Margin;
-            PumpFor(460);
-            Console.WriteLine($"SDK progress at rest: glow={glow != null} animation={glow?.HasAnimatedProperties} moving={initial != glow?.Margin}");
             first.Panel.Collapse();
             Pump();
             Require(SettingsChecks.Find<TextBlock>(first.Panel.Surface).Any(t => t.Text == "3/8"),
@@ -95,6 +91,8 @@ internal static class HydrationChecks
             "editing a goal must immediately refresh the pinned counter");
         Click(restored, "查看喝水计数");
         AssertCount(restored, 3, 12);
+        Require(SettingsChecks.Find<ProgressBar>(restored.Panel.Surface).Single().Value == .25,
+            "the card updates its progress to three out of twelve");
         Console.WriteLine("PASS Hydration count 3, restart, disabled upgrade, 4, undo, restart at 3 on page two and goal change");
     }
 
