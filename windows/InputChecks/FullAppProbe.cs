@@ -42,10 +42,8 @@ internal static class FullAppProbe
             }
             try
             {
-                using var app = Process.Start(new ProcessStartInfo(exe, "--startup") { UseShellExecute = false })!;
-                try
+                Launch(pointer, exe, name, app =>
                 {
-                    Require(app.WaitForInputIdle(15000) && !app.HasExited, $"published host started for {name}");
                     var left = FindControl(app.Id, first);
                     var right = second == null ? left : FindControl(app.Id, second);
                     Measure(app, name, () => Hit(left, app.Id) && Hit(right, app.Id) &&
@@ -56,15 +54,25 @@ internal static class FullAppProbe
                     Require(SpinWait.SpinUntil(() => Hit(below, app.Id), 3000), "default island opens the panel");
                     var timer = FindControl(app.Id, "开始");
                     Measure(app, "expanded", () => Hit(below, app.Id) && Hit(timer, app.Id));
-                }
-                finally
-                {
-                    pointer.Release();
-                    if (!app.HasExited) app.Kill();
-                    Require(app.WaitForExit(5000), $"probe stopped for {name}");
-                }
+                });
             }
             finally { File.Delete(settings); }
+        }
+    }
+
+    internal static void Launch(Pointer pointer, string exe, string name, Action<Process> exercise)
+    {
+        using var app = Process.Start(new ProcessStartInfo(exe, "--startup") { UseShellExecute = false })!;
+        try
+        {
+            Require(app.WaitForInputIdle(15000) && !app.HasExited, $"published host started for {name}");
+            exercise(app);
+        }
+        finally
+        {
+            pointer.Release();
+            if (!app.HasExited) app.Kill();
+            Require(app.WaitForExit(5000), $"probe stopped for {name}");
         }
     }
 

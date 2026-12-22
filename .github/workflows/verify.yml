@@ -166,10 +166,12 @@ jobs:
         run: |
           $release = $env:GITHUB_EVENT_NAME -eq 'workflow_dispatch' -or $env:GITHUB_REF -like 'refs/heads/release/*' -or $env:GITHUB_REF -like 'refs/tags/v*'
           ./windows/Installer/Test.ps1 -FromPreviousReleases:$release
-      - name: Test collapse, window movement and both module formats in settings
+      - name: Test input, installation and native workloads in the published app
         if: ${{ !cancelled() && hashFiles('build/windows/publish/NotchBase.exe') != '' }}
-        timeout-minutes: 4
+        timeout-minutes: 6
         run: |
+          dotnet build windows/PerformanceFixtures -c Release -o build/windows/performance
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           dotnet run --project windows/InputChecks -c Release -- --standard
           if ($LASTEXITCODE -eq 77) {
             Write-Host '::warning::No interactive input desktop. Native input remains unverified.'
@@ -191,10 +193,7 @@ jobs:
         timeout-minutes: 6
         env:
           NOTCHBASE_PERFORMANCE: '1'
-        run: |
-          dotnet build windows/PerformanceFixtures -c Release -o build/windows/performance
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          dotnet run --project windows/DesktopChecks -c Release --no-build
+        run: dotnet run --project windows/DesktopChecks -c Release --no-build
       - name: Verify the example personal build separately
         if: ${{ !cancelled() }}
         timeout-minutes: 5

@@ -58,6 +58,7 @@ internal static class Program
                 FullAppProbe.Run(pointer, exe, profile);
                 ExerciseStandard(pointer, exe, profile);
                 PluginChecks.Run(pointer, exe, profile);
+                NativeWorkload.Run(pointer, exe, profile);
             }
             return 0;
         }
