@@ -119,11 +119,13 @@ final class PluginStore {
         }
 
         fileprivate let package: PluginPackage?
+        fileprivate let originalProblem: Problem?
         @Published var trusted = false
         @Published var placement = 0
 
         fileprivate init(receipt: Receipt, prior: Receipt?, package: PluginPackage?,
-                         lastGood: String? = nil, problem: Problem? = nil) {
+                         lastGood: String? = nil, problem: Problem? = nil, originalProblem: Problem? = nil) {
+            self.originalProblem = originalProblem
             self.lastGood = lastGood ?? "暂无记录"
             self.problem = problem
             self.receipt = receipt
@@ -133,6 +135,7 @@ final class PluginStore {
 
         var installed: Bool { package == nil }
         var repair: Bool { !installed && prior?.fileHash == receipt.fileHash }
+        var restoresOriginal: Bool { originalProblem != nil }
     }
 
     private static let key = "modules.nativePlugins.v1"
@@ -167,6 +170,16 @@ final class PluginStore {
                       lastGood: record.lastGood, problem: record.problem)
     }
 
+    // 停用更新失败且备用副本不可用时，允许用户重新确认当时保留的那一份原件。
+    private func restorableProblem(for receipt: Receipt) -> Problem? {
+        let id = receipt.info.id
+        guard let record = records[id], record.problem?.recovery == .reimport,
+              !registry.shouldLoadPlugin(id), let previous = record.fallback,
+              previous.fileHash == receipt.fileHash, previous.info == receipt.info,
+              previous.info.parts.lexicographicallyPrecedes(record.current.info.parts) else { return nil }
+        return record.problem
+    }
+
     func inspect(_ package: PluginPackage, filename: String) throws -> Review {
         guard !safeMode else { throw PluginIssue("安全模式下，原生模块已暂停。请正常启动 NotchBase 后再安装。") }
         let info = package.info
@@ -184,7 +197,10 @@ final class PluginStore {
                     return review
                 }
             } else if !prior.info.parts.lexicographicallyPrecedes(info.parts) {
-                throw PluginIssue("已安装 \(prior.info.version) 版，请向作者获取更高版本。")
+                guard let problem = restorableProblem(for: receipt) else {
+                    throw PluginIssue("已安装 \(prior.info.version) 版，请向作者获取更高版本。")
+                }
+                return Review(receipt: receipt, prior: prior, package: package, originalProblem: problem)
             }
         } else {
             guard registry.availableForPlugin(info.id) else { throw PluginIssue("已有模块使用此标识，请联系作者。") }
@@ -223,6 +239,7 @@ final class PluginStore {
         let id = receipt.info.id
         let existing = registry.modules.first { $0.id == id }
         guard receipt.fileHash == package.fileHash, receipt.info == package.info, request.prior == installed(id),
+              !request.restoresOriginal || request.originalProblem == restorableProblem(for: receipt),
               existing.map({ registry.isPlugin($0) }) ?? (registry.availableForPlugin(id) && request.prior == nil) else {
             throw PluginIssue("模块列表已变化，请重新确认安装。")
         }
@@ -245,6 +262,8 @@ final class PluginStore {
             }
         } catch {
             removeIfUnused(receipt)
+            // 写入失败时保留恢复入口，允许用户稍后重试。
+            if request.restoresOriginal { throw error }
             if let previous = installed(id) {
                 let intact = (try? snapshot(previous)) != nil
                 failed(id, stage, intact ? .kept : .reimport)
@@ -258,8 +277,9 @@ final class PluginStore {
         if enabled {
             loaded(receipt)
         } else {
-            save(Installation(current: receipt, fallback: fallback == receipt ? nil : fallback,
-                              lastGood: records[id]?.lastGood), id: id)
+            let restored = request.originalProblem.map { Problem(stage: $0.stage, recovery: .restored) }
+            save(Installation(current: receipt, fallback: fallback?.fileHash == receipt.fileHash ? nil : fallback,
+                              lastGood: records[id]?.lastGood, problem: restored), id: id)
         }
         registry.saveOrder()
     }
@@ -286,6 +306,9 @@ final class PluginStore {
                 loaded(previous, problem: problem)
             } catch {
                 failed(module.id, stage, stage.recovery)
+                if stage.recovery == .reimport {
+                    throw PluginIssue("原版副本也无法读取。请重新导入原版安装文件。")
+                }
                 throw error
             }
             throw PluginIssue("新版加载失败，已恢复到 \(previous.info.version) 版。")

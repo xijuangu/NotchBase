@@ -90,9 +90,10 @@ enum PluginChecks {
         func make(_ registry: ModuleRegistry, safe: Bool = false) -> ModuleLibrary {
             ModuleLibrary(registry: registry, defaults: defaults, pluginDirectory: folder, safeMode: safe, backend: backend)
         }
-        func inspect(_ library: ModuleLibrary, _ data: Data) async throws {
-            try data.write(to: path)
-            precondition(library.open([path]))
+        func inspect(_ library: ModuleLibrary, _ data: Data, at url: URL? = nil) async throws {
+            let file = url ?? path
+            try data.write(to: file)
+            precondition(library.open([file]))
             let deadline = ContinuousClock.now + .seconds(5)
             while library.reading && .now < deadline { try await Task.sleep(for: .milliseconds(5)) }
             precondition(!library.reading)
@@ -274,15 +275,61 @@ enum PluginChecks {
         let valid = make(resumed)
         valid.restore()
         expectReport(valid, "1.0.0")
+        layout.setPageIndex(2, forModuleID: id)
+        let step = ModuleSettingsStore(id, initial: 1, defaults: defaults)
+        step.save(10)
         resumed.setEnabled(false, for: resumed.modules[0])
         try await inspect(valid, try sample("9.0.0"))
         valid.pluginReview!.trusted = true
         precondition(valid.confirm(valid.pluginReview!))
+        // 在新版尚未尝试加载前，原包仍按普通降级处理。
+        try await inspect(valid, original)
+        precondition(valid.pluginReview == nil && valid.error != nil)
         try FileManager.default.removeItem(at: folder.appending(path: PluginPackage.digest(original) + ".notchplugin"))
         valid.enablePlugin(resumed.modules[0])
         precondition(resumed.enabledModules.isEmpty)
         expectReport(valid, "1.0.0", "读取文件", "请重新导入", version: "9.0.0")
-        valid.removePlugin(resumed.modules[0], from: layout)
+        precondition(valid.error?.contains("重新导入原版安装文件") == true)
+        resumed.shutdown()
+        let paused = ModuleRegistry(defaults: defaults)
+        let recover = make(paused)
+        recover.restore()
+        // 再次尝试启用时发现原版副本内容也有误。此前预览失效。
+        try await inspect(recover, original)
+        let outdated = recover.pluginReview!
+        try sample("1.5.0").write(to: folder.appending(path: PluginPackage.digest(original) + ".notchplugin"))
+        recover.enablePlugin(paused.modules[0])
+        expectReport(recover, "1.0.0", "校验模块", "请重新导入", version: "9.0.0")
+        outdated.trusted = true
+        guard !recover.confirm(outdated) else {
+            print("故障记录已变化，需要重新预览恢复文件")
+            exit(1)
+        }
+        let beforeRecovery = requests.count
+        for data in [try sample("0.9.0"), try sample("1.0.0", ["summary": "另一份同版文件"]),
+                     try sample("1.0.0", ["author": "其他人"])] {
+            try await inspect(recover, data)
+            precondition(recover.pluginReview == nil && recover.error != nil)
+        }
+        // 用户重新下载了原文件。文件名可以变化，必须再次确认来源。
+        try await inspect(recover, original, at: root.appending(path: "随手计数 (1).notchplugin"))
+        guard let restore = recover.pluginReview, restore.restoresOriginal, !restore.trusted, !restore.installed,
+              !recover.confirm(restore, in: layout) else {
+            print("备用副本丢失后，应允许用户重新选择原件并确认恢复")
+            exit(1)
+        }
+        restore.trusted = true
+        precondition(recover.confirm(restore, in: layout))
+        precondition(requests.count == beforeRecovery && paused.enabledModules.isEmpty)
+        precondition(layout.pageIndex(forModuleID: id) == 2 && step.load() == 10)
+        expectReport(recover, "1.0.0", "校验模块", "已恢复原版")
+        let recordData = defaults.dictionary(forKey: key)![id] as! Data
+        let restored = try JSONSerialization.jsonObject(with: recordData) as! [String: Any]
+        precondition(restored["fallback"] == nil, "同一原件不能成为自己的备用副本")
+        recover.enablePlugin(paused.modules[0])
+        precondition(requests.count == beforeRecovery + 1 && requests.last == "1.0.0")
+        precondition(paused.enabledModules.count == 1 && step.load() == 10)
+        recover.removePlugin(paused.modules[0], from: layout)
         let link = root.appending(path: "redirect")
         let target = root.appending(path: "staging")
         try FileManager.default.createDirectory(at: target, withIntermediateDirectories: false)
@@ -293,6 +340,6 @@ enum PluginChecks {
         redirected.pluginReview!.trusted = true
         precondition(!redirected.confirm(redirected.pluginReview!) && targetRegistry.modules.isEmpty)
         precondition(!FileManager.default.fileExists(atPath: target.appending(path: "Plugins").path))
-        print("原生模块通过 · 文件校验、预览不执行、同意快照、停用更新回滚、加载中断、安全模式、重启、异常诊断、备用副本丢失、篡改与移除")
+        print("原生模块通过 · 文件校验、预览不执行、同意快照、停用更新回滚、加载中断、安全模式、重启、异常诊断、备用副本丢失后重选原件、篡改与移除")
     }
 }

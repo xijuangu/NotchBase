@@ -39,6 +39,7 @@ struct PluginReview: View {
     }
 
     private var action: String {
+        if review.restoresOriginal { return "恢复原版" }
         if review.repair { return "重新安装" }
         return review.prior == nil ? "安装并启用" : "确认更新"
     }
@@ -135,7 +136,9 @@ struct PluginReview: View {
                     Toggle("我信任此模块的来源", isOn: $review.trusted).toggleStyle(.checkbox)
                         .accessibilityIdentifier("TrustNativePlugin")
                 }
-                if review.prior != nil {
+                if review.restoresOriginal {
+                    Text("恢复后保留原有设置、页码和顺序，模块保持停用。").font(.callout).foregroundStyle(.secondary)
+                } else if review.prior != nil {
                     Text(review.repair ? "将修复本机副本，保留所在页、顺序和启用状态。" : "更新后保留所在页、顺序和启用状态。").font(.callout).foregroundStyle(.secondary)
                 }
             }
