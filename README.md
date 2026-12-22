@@ -4,12 +4,12 @@
 
 NotchBase 是一款面向 **macOS 和 Windows 的高性能、可自定义顶部面板**。把常用工具排成几页，鼠标移开，面板就会收起。你可以只留一个倒计时，也可以安装别人分享的模块，或自己做一个。
 
-[下载](#下载) · [第一次打开](#第一次打开) · [安装模块](#安装别人分享的模块) · [让 AI 写一个模块](#让-ai-写一个模块) · [更新记录](CHANGELOG.md)
+[官网](https://xijuangu.github.io/NotchBase/) · [下载](#下载) · [第一次打开](#第一次打开) · [安装模块](#安装别人分享的模块) · [让 AI 写一个模块](#让-ai-写一个模块) · [更新记录](CHANGELOG.md)
 
 https://github.com/user-attachments/assets/4c5cb768-31f2-4884-9eb7-26a3e8306104
 
 <p align="center">
-  <strong>《潮汐》 · 58 秒</strong>　<a href="https://github.com/xijuangu/NotchBase/releases/tag/media-tide">精华短片、4K 原片与封面</a><br>
+  <strong>《潮汐》 · 58 秒</strong>　<a href="https://xijuangu.github.io/NotchBase/#film">按章节观看</a>　·　<a href="https://github.com/xijuangu/NotchBase/releases/tag/media-tide">15 秒短片、4K 原片与封面</a><br>
   <sub>片中的取色板是用 NotchBase SDK 单独开发的 Mac 扩展。<a href="#让-ai-写一个模块">试着做一个自己的模块</a></sub>
 </p>
 
