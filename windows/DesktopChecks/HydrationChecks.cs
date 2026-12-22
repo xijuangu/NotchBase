@@ -28,6 +28,8 @@ internal static class HydrationChecks
             Click(first, "查看喝水计数");
             Require(first.Panel.Session.Page == 1 && OverlayChecks.FindButton(first.Panel.Surface, Undo) == null,
                 "the original template opens on page two without undo");
+            Require(SettingsChecks.Find<TextBlock>(first.Panel.Surface).Any(t => t.Text == "\uEB42" && t.ActualWidth > 0),
+                "the card uses the water drop in the host's icon font");
             for (int count = 1; count <= 3; ++count)
             {
                 Click(first, "+1 杯");
