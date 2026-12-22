@@ -14,3 +14,12 @@
 - Mac 执行 `./scripts/test_plugin_install.sh SDK build/v222`。旧宿主安装计数器，保存第三页、步长 10 与停用状态。新宿主重新启用并检查实际增加量。
 - Windows 先按[构建说明](../../docs/RELEASING.md#windows-本地构建)生成示例，再运行 `./Tests/Compatibility/Windows/Run.ps1 -Baseline build/v222`。通过 WPF 选页和授权，在用户数据目录的测试替身中保留开关、目标与计数，换新版宿主后继续点击。
 - 两个旧宿主都尝试安装依赖新接口的「轻计时」。核对限制提示、旧包可用性、授权和备份。新宿主还需直接安装冻结样本，核对两条路径上的安装记录。
+
+## 来源与版本窗口
+
+每一列都用相同的示例状态比较两个宿主。Mac 的工作表测试使用启用后的「随手计数」1.1.0，Windows 在升级测试中使用第 3 页的 1.0.0，当前计数 2、目标 12。2.3.0 窗口增加最近一次正常加载的版本与「复制诊断」。Windows 同时沿用原包中的计算器图标。
+
+| 宿主 | macOS | Windows |
+| --- | --- | --- |
+| 2.2.2 | ![Mac 已安装模块详情](Screens/macOS-222.png) | ![Windows 已安装模块详情](Screens/Windows-222.png) |
+| 2.3.0 | ![Mac 版本与诊断](Screens/macOS-230.png) | ![Windows 版本与诊断](Screens/Windows-230.png) |
