@@ -31,6 +31,7 @@ internal static class PluginChecks
             Require(app.Commit(), "two destination pages");
             app.OpenSettings();
             Pump();
+            FailedFirstInstall(app, folder);
             Review(() => app.ImportModule(first), window =>
             {
                 var cancel = Control<Button>(window, "DismissPlugin")!;
@@ -151,6 +152,42 @@ internal static class PluginChecks
     {
         Click(OverlayChecks.FindButton(app.Panel.Surface, "加一次")!);
         Require(app.Options.ExtensionData[Counter]["count"] == count, "SDK interaction " + count);
+    }
+
+    private static void FailedFirstInstall(DesktopHost app, string folder)
+    {
+        const string mode = "NOTCHBASE_TEST_PLUGIN_MODE";
+        string? original = Environment.GetEnvironmentVariable(mode);
+        var path = Path.Combine(folder, "probe-private.notchplugin");
+        var dll = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "PluginFixture.dll"));
+        File.WriteAllBytes(path, PluginFile.Pack(dll, "Example", "1.0.0"));
+        var review = app.Extensions.Preview(app.Workspace, path);
+        try
+        {
+            Environment.SetEnvironmentVariable(mode, "activation");
+            app.Extensions.Install(app.Workspace, review);
+            throw new InvalidOperationException("Expected the first activation to fail");
+        }
+        catch (IOException) { }
+        finally { Environment.SetEnvironmentVariable(mode, original); }
+
+        string? copied = null;
+        Review(() => new PluginReviewWindow(review, pages: 2, copy: value => copied = value).ShowDialog(), window =>
+        {
+            Require(window.Title == "安装失败" && !window.Trusted &&
+                Control<CheckBox>(window, "TrustPlugin") == null && Control<ComboBox>(window, "ImportPage") == null &&
+                Control<Button>(window, "ConfirmPlugin") == null, "first failure offers information without a second consent");
+            Click(Control<Button>(window, "CopyDiagnostic")!);
+            Require(copied != null && copied.Contains("加载模块") && copied.Contains("未安装") &&
+                copied.Contains(review.Id) && !copied.Contains("probe-private") && !copied.Contains("987"),
+                "only the sanitized first failure can be copied");
+            Click(Control<Button>(window, "DismissPlugin")!);
+        });
+        var saved = new StateStore(folder).Load();
+        Require(!app.IsPlugin(review.Id) && !saved.Plugins.ContainsKey(review.Id) &&
+            !saved.ExtensionData.ContainsKey(review.Id) && app.Workspace.Find(review.Id) == null &&
+            !File.Exists(Path.Combine(folder, "Plugins", review.PackageHash + ".notchplugin")),
+            "first failure leaves no installed copy, draft, placement or approval");
     }
 
     private static void ReadOnly(PluginReviewWindow window)
