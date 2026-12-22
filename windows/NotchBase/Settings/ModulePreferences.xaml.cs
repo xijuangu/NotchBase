@@ -70,7 +70,7 @@ internal sealed partial class ModulePreferences : Window
                 {
                     bool valid = focus?.Seconds != null && rest?.Seconds != null;
                     Save.IsEnabled = valid;
-                    hint.Text = valid ? "这里设置默认时长。只改本轮时长，可直接点击面板上的时间。"
+                    hint.Text = valid ? "在这里设置默认时长。临时调整本轮时长，请点击面板上的时间。"
                                       : "每段至少 1 秒。小时范围为 0–99，分钟和秒为 0–59。";
                     hint.SetResourceReference(ForegroundProperty, valid ? "Muted" : "Error");
                 }
@@ -88,7 +88,7 @@ internal sealed partial class ModulePreferences : Window
                     Pair(Label("首选终端"), Choice("首选终端", draft.Terminal,
                         [("auto", "自动选择"), ("wt", "Windows Terminal"), ("powershell", "PowerShell"), ("cmd", "命令提示符")],
                         t => draft.Terminal = t, 185)));
-                Note("点击入口旁的「…」，选择「在终端中打开」。选择文件时会打开它所在的文件夹。");
+                Note("用「… → 在终端中打开」进入文件夹或文件所在目录。");
                 break;
         }
     }

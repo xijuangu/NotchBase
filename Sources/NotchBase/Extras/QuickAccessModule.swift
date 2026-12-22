@@ -97,7 +97,7 @@ final class QuickAccessModule: ConfigurableModule, ModuleActionProviding, Hosted
     let id = "quick-access"
     let title = "常用入口"
     let icon = "star.square"
-    let summary = "一键打开常用应用、文件和文件夹"
+    let summary = "一键打开应用、文件或文件夹"
     let isEnabledByDefault = false
 
     struct Options: Codable, Equatable {
@@ -308,7 +308,7 @@ final class QuickAccessModule: ConfigurableModule, ModuleActionProviding, Hosted
             }
             warnings.removeValue(forKey: id)
             do { try await workspace.open(directory, in: application) }
-            catch { terminalFailure("\(terminal.title) 无法打开该目录", for: id) }
+            catch { terminalFailure("\(terminal.title) 无法打开此文件夹", for: id) }
         }
     }
 
@@ -324,7 +324,7 @@ final class QuickAccessModule: ConfigurableModule, ModuleActionProviding, Hosted
         guard active, let index = entries.firstIndex(where: { $0.id == id }) else { return }
         let url = entries[index].url
         if !workspace.exists(url) {
-            warnings[id] = "原件暂不可用，点按重试"
+            warnings[id] = "暂时无法打开，点击重试"
         } else if inFinder {
             warnings.removeValue(forKey: id)
             workspace.reveal(url)
@@ -333,7 +333,7 @@ final class QuickAccessModule: ConfigurableModule, ModuleActionProviding, Hosted
             warnings.removeValue(forKey: id)
             return
         } else {
-            warnings[id] = "打开失败，可在访达中查看"
+            warnings[id] = "打开失败，可在访达中查看原文件"
         }
         page = index / pageSize
         host?.reveal(for: .seconds(4))
@@ -351,7 +351,7 @@ private struct QuickAccessCard: View {
                         .foregroundStyle(.mint).accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 3) {
                         Text("选择应用、文件或文件夹").font(.system(size: 12, weight: .medium))
-                        Text("按住 ⌘ 可同时选择多项").font(.system(size: 11)).foregroundStyle(.secondary)
+                        Text("按住 ⌘ 可选择多项").font(.system(size: 11)).foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 0)
                     NotchButton(title: "添加入口", action: model.choose)
@@ -446,14 +446,14 @@ private struct QuickAccessSettings: View {
             }
             Divider()
             PreferenceRow {
-                PreferenceToggle("显示所在文件夹名称", isOn: $model.options.showsFolder)
+                PreferenceToggle("显示所在文件夹", isOn: $model.options.showsFolder)
             }
             Divider()
             PreferenceRow {
-                PreferenceToggle("将前 6 个入口加入快捷操作", isOn: $model.options.showsShortcuts)
+                PreferenceToggle("在「快捷操作」中显示前 6 个入口", isOn: $model.options.showsShortcuts)
             }
         }
-        Text("右键点按面板，或在设置中按 ⌘K，即可从「常用入口」菜单选择一项。")
+        Text("右键点击面板，或在设置中按 ⌘K，再选择「常用入口」。")
             .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         PreferenceGroup("打开方式") {
             PreferenceRow {
@@ -468,10 +468,10 @@ private struct QuickAccessSettings: View {
                 }
                 .labelsHidden().fixedSize()
                 .disabled(!installed && model.preferredTerminal == .terminal)
-                .help(installed ? "选择打开目录的终端" : "安装 iTerm2 后即可在这里选择")
+                .help(installed ? "选择打开文件夹的终端" : "安装 iTerm2 后即可在这里选择")
             }
         }
-        Text("点入口旁的「…」，用首选终端打开文件夹或文件所在目录。")
+        Text("点击入口旁的「…」，用首选终端进入文件夹或文件所在目录。")
             .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     }
 }

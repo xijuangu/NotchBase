@@ -13,7 +13,7 @@ final class SystemMonitorModule: ConfigurableModule, ModuleActionProviding, Obse
     let id = "system-monitor"
     let title = "CPU 与内存"
     let icon = "cpu"
-    let summary = "查看各核心负载和内存构成"
+    let summary = "查看各核心负载与内存构成"
 
     struct Options: Codable, Equatable {
         enum Interval: Int, Codable, CaseIterable {
@@ -46,7 +46,7 @@ final class SystemMonitorModule: ConfigurableModule, ModuleActionProviding, Obse
 
     var moduleActions: [ModuleAction] {
         [ModuleAction(id: "toggle-cores",
-                      title: options.showsCores ? "仅显示 CPU 总占用" : "分开显示每个 CPU 核心",
+                      title: options.showsCores ? "只显示 CPU 总占用率" : "显示各核心负载",
                       icon: "chart.bar") { [weak self] in self?.options.showsCores.toggle() }]
     }
 
@@ -137,14 +137,14 @@ private struct SystemMonitorSettings: View {
             }
             Divider()
             PreferenceRow {
-                PreferenceToggle("分开显示每个 CPU 核心", isOn: $model.options.showsCores)
+                PreferenceToggle("显示各核心负载", isOn: $model.options.showsCores)
             }
             Divider()
             PreferenceRow {
                 PreferenceToggle("显示内存构成", isOn: $model.options.showsMemoryBreakdown)
             }
         }
-        Text("卡片和紧凑指示都隐藏时，监控会自动暂停。")
+        Text("面板和紧凑提示都未显示此模块时，暂停采样。")
             .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     }
 }
@@ -207,7 +207,7 @@ private struct SystemMonitorView: View {
         .frame(width: 90)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title + " 占用")
-        .accessibilityValue(value == "—" ? "等待读数" : value)
+        .accessibilityValue(value == "—" ? "正在采样" : value)
     }
 
     private var memoryBar: some View {
@@ -253,7 +253,7 @@ private struct SystemMonitorView: View {
                 }
                 .accessibilityElement()
                 .accessibilityLabel("核心 \(i + 1)")
-                .accessibilityValue(model.sample.cpu == nil ? "等待读数" : value.formatted(.percent.precision(.fractionLength(0))))
+                .accessibilityValue(model.sample.cpu == nil ? "正在采样" : value.formatted(.percent.precision(.fractionLength(0))))
             }
         }
         .frame(height: 24)

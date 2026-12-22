@@ -42,7 +42,7 @@ struct CalendarEditor: View {
                 Label(message, systemImage: "exclamationmark.triangle")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                ProgressView("正在准备日程…").frame(maxWidth: .infinity, maxHeight: .infinity)
+                ProgressView("正在加载日程…").frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             Divider()
             actions.padding(.top, 14)
@@ -189,7 +189,7 @@ struct CalendarEditor: View {
                             .strokeBorder(selected && choosingTime ? accent : .clear)
                             .allowsHitTesting(false)
                     }
-                    .help("点按选择小时和分钟，或直接键入时间")
+                    .help("点击选择时、分，也可直接输入时间")
                     .padding(.trailing, 14)
                 }
             }
@@ -203,17 +203,17 @@ struct CalendarEditor: View {
 
     @ViewBuilder private var status: some View {
         if openFailed {
-            Label("无法打开系统「日历」。", systemImage: "exclamationmark.triangle")
+            Label("无法打开系统日历，请稍后重试。", systemImage: "exclamationmark.triangle")
         } else if let message = session.failure {
             Label(message, systemImage: "exclamationmark.triangle")
         } else if let restriction = session.detail?.restriction {
-            Label(restriction + "，可在系统日历中查看", systemImage: "lock").foregroundStyle(.secondary)
+            Label(restriction + "，请在系统日历中查看", systemImage: "lock").foregroundStyle(.secondary)
         } else if !session.draft.title.isEmpty && session.draft.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             Label("请填写日程标题", systemImage: "exclamationmark.triangle").foregroundStyle(.red)
         } else if let duration = session.draft.durationLabel(in: session.calendar) {
             Label(duration, systemImage: "clock").foregroundStyle(.secondary)
         } else {
-            Label(session.draft.allDay ? "结束日期请选择当天或之后的日期" : "结束时间需晚于开始时间",
+            Label(session.draft.allDay ? "结束日期应与开始日期相同或更晚" : "结束时间需晚于开始时间",
                   systemImage: "exclamationmark.triangle").foregroundStyle(.red)
         }
     }

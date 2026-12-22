@@ -29,6 +29,14 @@ struct PluginReview: View {
     @State private var showDetails = false
 
     private var info: PluginPackage.Info { review.receipt.info }
+    private func digest(_ label: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(label).fontWeight(.medium)
+            Text(verbatim: value).font(.system(size: 11, design: .monospaced))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
     private var action: String {
         if review.repair { return "重新安装" }
         return review.prior == nil ? "安装并启用" : "确认更新"
@@ -43,7 +51,7 @@ struct PluginReview: View {
                     .background(.tint.opacity(0.11), in: RoundedRectangle(cornerRadius: 12))
                 VStack(alignment: .leading, spacing: 5) {
                     Text(verbatim: info.title).font(.title2.bold()).lineLimit(2)
-                    Text("原生模块 · macOS · Apple 芯片").font(.callout).foregroundStyle(.secondary)
+                    Text("原生模块 · macOS · Apple 芯片（arm64）").font(.callout).foregroundStyle(.secondary)
                 }
             }
             if !info.summary.isEmpty {
@@ -51,7 +59,7 @@ struct PluginReview: View {
             }
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text("作者").foregroundStyle(.secondary)
+                    Text("作者署名").foregroundStyle(.secondary)
                     Spacer(minLength: 18)
                     Text(verbatim: info.author).lineLimit(2).multilineTextAlignment(.trailing).help(info.author)
                 }
@@ -70,11 +78,10 @@ struct PluginReview: View {
                 Divider()
                 DisclosureGroup("来源与校验", isExpanded: $showDetails) {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(verbatim: review.receipt.filename).lineLimit(2).truncationMode(.middle)
-                        Text(verbatim: info.id).foregroundStyle(.secondary)
-                        Text("文件 SHA-256").fontWeight(.medium)
-                        Text(verbatim: review.receipt.fileHash).font(.system(size: 11, design: .monospaced))
-                            .fixedSize(horizontal: false, vertical: true)
+                        Text(verbatim: "来源文件　" + review.receipt.filename).lineLimit(2).truncationMode(.middle).help(review.receipt.filename)
+                        Text(verbatim: "模块标识　" + info.id).foregroundStyle(.secondary)
+                        digest("文件 SHA-256", review.receipt.fileHash)
+                        digest("程序 SHA-256", info.sha256)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .font(.caption).textSelection(.enabled).padding(.top, 8)
@@ -85,7 +92,7 @@ struct PluginReview: View {
             if !review.installed {
                 VStack(alignment: .leading, spacing: 10) {
                     Label {
-                        Text("模块会在 NotchBase 中运行，拥有与应用相同的权限。署名由分享者填写。")
+                        Text("模块会在 NotchBase 内运行，拥有相同权限，可访问文件和网络。署名由分享者填写，请核对来源。")
                             .font(.callout).fixedSize(horizontal: false, vertical: true)
                     } icon: {
                         Image(systemName: "exclamationmark.shield").foregroundStyle(.orange)
@@ -94,7 +101,7 @@ struct PluginReview: View {
                         .accessibilityIdentifier("TrustNativePlugin")
                 }
                 if review.prior != nil {
-                    Text("沿用当前开关、顺序和所在页。").font(.callout).foregroundStyle(.secondary)
+                    Text(review.repair ? "将修复本机副本，保留所在页、顺序和启用状态。" : "更新后保留所在页、顺序和启用状态。").font(.callout).foregroundStyle(.secondary)
                 }
             }
             HStack {

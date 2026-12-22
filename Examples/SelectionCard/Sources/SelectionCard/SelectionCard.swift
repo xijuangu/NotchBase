@@ -9,7 +9,7 @@ public final class SelectionCard: TextDropReceiving, ModuleActionProviding, Host
     public let id = "example.selection-count"
     public let title = "字符统计"
     public let icon = "textformat.123"
-    public let summary = "统计拖入或手动输入的文字，仅保留字符数"
+    public let summary = "统计拖入或输入的文字，只保留字符数"
     public let isEnabledByDefault = false
 
     @Published public private(set) var characterCount: Int?
@@ -61,7 +61,7 @@ private struct CounterView: View {
             if let count = model.characterCount {
                 Text("\(count) 个字符").monospacedDigit()
             } else {
-                Text("把选中的文字拖到面板")
+                Text("将选中的文字拖到面板")
             }
             Spacer()
         }

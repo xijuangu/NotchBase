@@ -2,6 +2,13 @@
 
 [首页](README.md) · [Mac 使用指南](docs/USAGE.md) · [Windows 使用指南](docs/WINDOWS.md) · [公开下载](https://github.com/xijuangu/NotchBase/releases) · [路线图](docs/ROADMAP.md)
 
+## [2.2.1](https://github.com/xijuangu/NotchBase/releases/tag/v2.2.1) · 2026-12-22
+
+- **Windows 首次启动就能看到灵动岛。** 平时保持 70% 不透明度，悬停时完全不透明，点击展开。鼠标移出面板后，默认等待 0.25 秒开始收起。已有用户沿用原来的显示方式和延迟。[调整灵动岛](docs/WINDOWS.md#自定义常驻灵动岛)
+- **在两端更容易找到设置。** 「面板与交互」按当前显示方式说明如何展开面板。Mac 的文件中转和文字暂存会分别说明保存什么、何时恢复，以及关闭恢复后的变化。
+- **安装、更新和修复各有明确提示。** 在「来源与校验」中查看文件和程序的 SHA-256，核对来源后再确认。更新时保留模块所在页、顺序和启用状态。[安装模块](docs/INSTALL-MODULES.md)
+- **开发包和使用指南同步更新。** 首页新增[可复制的 AI 提示词](README.md#让-ai-写一个模块)，也可以直接从两端的计数器示例开始。
+
 ## [2.2.0](https://github.com/xijuangu/NotchBase/releases/tag/v2.2.0) · 2026-12-22
 
 - **标准版可以直接安装原生模块。** 双击 `.notchplugin`，核对来源与版本，选好页面再确认信任。新版本沿用开关、排序和页面。原有 `.notchmodule` 共享卡片继续兼容两端。[查看安装和恢复步骤](docs/INSTALL-MODULES.md)

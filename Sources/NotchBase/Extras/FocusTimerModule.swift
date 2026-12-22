@@ -39,7 +39,7 @@ final class FocusTimerModule: ModuleWithTemporaryWork, ConfigurableModule, Modul
     let id = "focus-timer"
     let title = "专注计时"
     let icon = "timer"
-    let summary = "分别设置专注和休息时长，到点提醒"
+    let summary = "设置专注和休息时长，到点提醒"
     let isEnabledByDefault = false
     var disableWarning: String? {
         state == .running || state == .paused ? "将取消本轮\(phase.rawValue)计时。" : nil
@@ -144,7 +144,7 @@ final class FocusTimerModule: ModuleWithTemporaryWork, ConfigurableModule, Modul
 
     // 运行中允许加时，累计时长可能超过一次能设置的最大值。
     private var repeatSeconds: Int { min(length, Self.maximum) }
-    var resetLabel: String { "重新准备\(phase.rawValue) · \(formatted(repeatSeconds))" }
+    var resetLabel: String { "恢复本轮\(phase.rawValue)时长 · \(formatted(repeatSeconds))" }
 
     private func formatted(_ seconds: Int) -> String {
         String(format: "%02d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60)
@@ -398,7 +398,7 @@ private struct FocusTimerCard: View {
             HStack(spacing: 6) {
                 let standard = model.defaultSeconds(for: model.phase)
                 if model.secondsLeft != standard {
-                    IconButton(systemName: "arrow.uturn.backward", accessibilityLabel: "恢复本轮默认时长") {
+                    IconButton(systemName: "arrow.uturn.backward", accessibilityLabel: "恢复当前模式的默认时长") {
                         model.chooseSeconds(standard, for: model.phase)
                     }.help("恢复当前模式的默认时长")
                 }
@@ -429,7 +429,7 @@ private struct FocusTimerCard: View {
             .accessibilityElement(children: .combine)
             Spacer(minLength: 2)
             IconButton(systemName: "arrow.counterclockwise", accessibilityLabel: model.resetLabel, action: model.reset).help(model.resetLabel)
-            IconButton(systemName: "pencil", accessibilityLabel: "调整下一轮时长", action: model.prepareNext)
+            IconButton(systemName: "pencil", accessibilityLabel: "设置下一轮时长", action: model.prepareNext)
             if model.canStartNext {
                 NotchButton(title: model.nextLabel) { model.start(model.phase.next) }
             }
@@ -479,7 +479,7 @@ private struct TimerDigits: View {
                 } label: { digits }
                 .menuStyle(.borderlessButton).menuIndicator(.hidden)
                 .frame(width: 44, height: 30)
-                .help("选择\(unit)，点按或长按箭头微调")
+                .help("选择\(unit)，点击或长按箭头微调")
             }
             arrow("down", unit: unit, by: -step)
         }
@@ -517,7 +517,7 @@ private struct FocusTimerSettings: View {
                 Divider()
                 row(.rest, seconds: $model.options.restSeconds)
             }
-            Text("点数字选择时、分、秒，点按或长按箭头微调。默认时长从下一轮生效。")
+            Text("默认时长从下一轮生效。临时调整时，点击或长按面板上的箭头。")
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
         .fixedSize(horizontal: false, vertical: true)

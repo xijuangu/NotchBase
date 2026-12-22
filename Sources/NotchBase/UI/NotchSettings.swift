@@ -16,7 +16,7 @@ struct NotchSettings: View {
                 refreshDisplays()
             }
 
-        PreferenceGroup("紧凑指示") {
+        PreferenceGroup("紧凑提示") {
             ZStack(alignment: .top) {
                 LinearGradient(colors: [Color(red: 0.12, green: 0.27, blue: 0.37), .teal.opacity(0.6), .mint.opacity(0.48)],
                                startPoint: .bottomLeading, endPoint: .topTrailing)
@@ -38,25 +38,30 @@ struct NotchSettings: View {
             }
         }
 
+        if settings.hoverMode == .peek {
+            Text("带刘海的屏幕会先显示紧凑提示，其他屏幕会直接展开面板。")
+                .font(.callout).foregroundStyle(.secondary)
+        }
+
         PreferenceGroup("鼠标行为") {
             PreferenceRow {
-                Text("移到刘海时")
+                Text("鼠标移到屏幕顶部中央时")
                 Spacer()
-                Picker("移到刘海时", selection: $settings.hoverMode) {
+                Picker("鼠标移到屏幕顶部中央时", selection: $settings.hoverMode) {
                     ForEach(HoverMode.allCases) { mode in Text(mode.title).tag(mode) }
                 }
                 .labelsHidden()
             }
             if settings.hoverMode != .off {
                 Divider()
-                PreferenceRow { delay("悬停后唤起", selection: $settings.hoverDelay, values: AppSettings.hoverDelays) }
+                PreferenceRow { delay("悬停延迟", selection: $settings.hoverDelay, values: AppSettings.hoverDelays) }
             }
             Divider()
             PreferenceRow {
-                delay("移开后收起", selection: $settings.hideDelay, values: AppSettings.hideDelays)
+                delay("收起延迟", selection: $settings.hideDelay, values: AppSettings.hideDelays)
             }
         }
-        Text("点图钉让面板保持展开，再点一次或收起面板即可取消固定。")
+        Text("点击图钉可固定面板。再次点击图钉或收起面板即可取消固定。")
             .font(.callout).foregroundStyle(.secondary)
     }
 
@@ -105,7 +110,7 @@ struct NotchSettings: View {
             "从任意屏幕顶部中央打开面板。固定后，面板会留在当前屏幕。"
         case .fixed(let id):
             displays.contains { $0.id == id }
-                ? "在所选屏幕上显示。屏幕断开时自动切换到其他屏幕。"
+                ? "所选屏幕断开时自动切换，重新连接后切回。"
                 : "暂时使用自动模式，重新连接后会回到选定的屏幕。"
         }
     }
@@ -121,7 +126,7 @@ struct NotchSettings: View {
             }
             ForEach(registry.modules, id: \.id) { module in
                 if CompactContent.view(module, side: .leading, allowOpposite: true) != nil {
-                    Text(module.title + (registry.isEnabled(module) ? "" : "（已关闭）"))
+                    Text(module.title + (registry.isEnabled(module) ? "" : "（已停用）"))
                         .tag(Optional(module.id))
                         .disabled(!registry.isEnabled(module))
                 }

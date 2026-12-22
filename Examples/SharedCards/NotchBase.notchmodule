@@ -3,16 +3,16 @@
   "id": "dev.notchbase.notchbase",
   "title": "NotchBase 手册",
   "author": "NotchBase",
-  "version": 1,
+  "version": 2,
   "items": [
     {
       "kind": "link",
-      "title": "查看更新",
+      "title": "查看发布版本",
       "value": "https://github.com/xijuangu/NotchBase/releases"
     },
     {
       "kind": "link",
-      "title": "安装共享模块",
+      "title": "安装模块",
       "value": "https://github.com/xijuangu/NotchBase/blob/main/docs/INSTALL-MODULES.md"
     },
     {

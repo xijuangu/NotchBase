@@ -141,15 +141,15 @@ targets: [
 
 | 接口 | 约定 |
 | --- | --- |
-| `id` | 使用带作者或项目前缀的稳定、非空标识，如 `example.local-time`。开关、顺序、页码和紧凑指示都用它索引。随附模块移除后仍保留 ID，重名注册返回 `false`。 |
+| `id` | 使用带作者或项目前缀的稳定、非空标识，如 `example.local-time`。开关、顺序、页码和紧凑提示都用它索引。随附模块移除后仍保留 ID，重名注册返回 `false`。 |
 | `title`、`icon`、`summary` | 名称、SF Symbols 图标名和可选说明。 |
 | `isEnabledByDefault` | 默认 `true`。建议将需要额外授权或处理敏感内容的模块设为 `false`。已保存的选择优先。 |
 | `makeExpandedView()` | 返回卡片主体。宿主绘制标题、图标、背景和边距。 |
 | `makeCompactLeadingView()`、`makeCompactTrailingView()` | 默认 `nil`。设置预览和布局计算会多次请求视图，按现有数据渲染即可。 |
 | `activationDidChange(isActive:)` | 注册时收到初始状态，随后跟随开关。停用时释放资源。 |
-| `panelVisibilityDidChange(isVisible:)` | 卡片或紧凑指示可见时开始采样和订阅。两者都隐藏时暂停。 |
+| `panelVisibilityDidChange(isVisible:)` | 卡片或紧凑提示可见时开始采样和订阅。两者都隐藏时暂停。 |
 
-从紧凑态切到展开态时，一直可见的模块持续运行。设置里的紧凑指示样例使用现有数据，点按「预览」则展开真实面板并触发可见性回调。参考 [CPU 与内存](../Sources/NotchBase/BuiltIn/SystemMonitorModule.swift) 的 `startSampling()` 和 `stopSampling()`，让启停方法可重复调用，停止时取消计时器、通知和异步任务。
+从紧凑态切到展开态时，一直可见的模块持续运行。设置里的紧凑提示样例使用现有数据，点按「预览」则展开真实面板并触发可见性回调。参考 [CPU 与内存](../Sources/NotchBase/BuiltIn/SystemMonitorModule.swift) 的 `startSampling()` 和 `stopSampling()`，让启停方法可重复调用，停止时取消计时器、通知和异步任务。
 
 ## 独立设置
 
@@ -214,7 +214,7 @@ var moduleActions: [ModuleAction] {
 ## 界面与兼容性
 
 - 卡片按自然尺寸布局。面板内容宽 380 pt，卡片左右各留 13 pt。内容过高时由面板滚动。使用 `GeometryReader` 时指定高度。
-- 每侧紧凑指示占 16 × 16 pt。自动模式按用户顺序选择本侧首个可用指示。模块停用后回退到默认标记。用文字、图标或勾选显示状态，给纯图标按钮添加 `accessibilityLabel`。
+- 每侧紧凑提示占 16 × 16 pt。自动模式按用户顺序选择本侧首个可用指示。模块停用后回退到默认标记。用文字、图标或勾选显示状态，给纯图标按钮添加 `accessibilityLabel`。
 - 宿主管理开合、翻页和卡片高度变化。局部反馈用 SwiftUI 动画并尊重系统减弱动态效果。为列表项提供稳定标识，让业务更新独立于动画时序。
 - 请用匹配目标宿主版本的 SDK 编译模块。使用其他版本前，先在目标版本验证二进制加载和可选能力。`FileDragHandle`、`PanelSession`、`ModuleRegistry`、`.animateChange` 属于应用内部实现，修改宿主时可参考[文件中转视图](../Sources/NotchBase/BuiltIn/FileShelfView.swift)。
 
@@ -225,6 +225,6 @@ var moduleActions: [ModuleAction] {
 ## 提交前检查
 
 1. 运行 `./scripts/test.sh` 和 `./scripts/build_app.sh --local`。涉及窗口或投放时补做[集成测试](RELEASING.md)。
-2. 将卡片移到空页，再测试组内排序、停用和恢复。核对设置与面板顺序一致，重开后保留选择。检查紧凑指示、长内容和多屏布局。
+2. 将卡片移到空页，再测试组内排序、停用和恢复。核对设置与面板顺序一致，重开后保留选择。检查紧凑提示、长内容和多屏布局。
 3. 快速开合、翻页和停用，核对监听器和计时器数量。模拟展示或编辑请求被拒，检查原有内容是否保留。
 4. 在访达实测单项、多项、取消和拖出。自动测试使用隔离偏好、临时存储与系统服务替身。

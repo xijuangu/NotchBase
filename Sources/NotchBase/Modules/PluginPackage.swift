@@ -24,10 +24,10 @@ struct PluginPackage: Sendable {
         }
 
         func validate() throws {
-            guard format == 1 else { throw PluginIssue("请向作者获取兼容当前 NotchBase 的模块。") }
+            guard format == 1 else { throw PluginIssue("请向作者获取兼容当前 NotchBase 版本的模块。") }
             guard platform == "macos-arm64" else {
                 throw PluginIssue(platform == "windows-x64"
-                    ? "这是 Windows 模块。请向作者获取 Apple 芯片 Mac 版。"
+                    ? "此模块适用于 Windows。请向作者获取 Apple 芯片 Mac 版。"
                     : "请选择适用于 Apple 芯片 Mac 的模块。")
             }
             guard SharedCard.validID(id), !id.hasPrefix("shared."),
@@ -76,7 +76,7 @@ struct PluginPackage: Sendable {
         guard data.count <= maximumBytes, let source = String(data: data, encoding: .utf8),
               let contents = try? decoder.decode(Contents.self, from: data),
               SharedCard.fieldCount(source) == 9 else {
-            throw PluginIssue("无法读取 .notchplugin，请重新下载模块或联系作者。")
+            throw PluginIssue("无法读取模块包，请重新下载或联系作者。")
         }
         let info = contents.info
         try info.validate()

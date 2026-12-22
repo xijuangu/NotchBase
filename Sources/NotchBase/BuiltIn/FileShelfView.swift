@@ -17,11 +17,11 @@ struct FileShelfView: View {
                             Text("拖入文件或文件夹").font(.system(size: 12, weight: .medium))
                             transferInfo
                         }
-                        Text(model.options.restoreOnLaunch ? "路径保存在本机，下次打开时恢复" : "临时记录路径，退出时清空")
+                        Text(model.options.restoreOnLaunch ? "只保存路径，下次启动时恢复列表" : "临时记录路径，退出应用时清空")
                             .font(.system(size: 11)).foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 0)
-                    NotchButton(title: "选择文件", action: model.chooseFiles)
+                    NotchButton(title: "添加文件", action: model.chooseFiles)
                 }
                 .padding(.horizontal, 12).frame(minHeight: 58)
                 .background(.mint.opacity(0.045), in: RoundedRectangle(cornerRadius: 10))
@@ -70,7 +70,7 @@ struct FileShelfView: View {
         let parent = url.deletingLastPathComponent().lastPathComponent
         let folder = parent.isEmpty ? "/" : parent
         let filename = url.lastPathComponent.isEmpty ? "/" : url.lastPathComponent
-        let hint = "找不到原件，请检查位置或重新拖入"
+        let hint = "找不到原文件，请检查位置或重新拖入"
         let name = model.options.showsFolder ? url.path : filename
         return HStack(spacing: 6) {
             HStack(spacing: 9) {
@@ -102,7 +102,7 @@ struct FileShelfView: View {
             Menu {
                 Button("在访达中显示") { model.showInFinder(url) }
                 Divider()
-                Button("移出列表，保留原件") { model.remove([url]) }
+                Button("移出列表，保留原文件") { model.remove([url]) }
             } label: {
                 Image(systemName: "ellipsis").frame(width: 24, height: 24)
             }
@@ -116,12 +116,12 @@ struct FileShelfView: View {
     private var footer: some View {
         HStack(spacing: 6) {
             if model.confirmingClear {
-                Text("清空 \(model.files.count) 项？原件会保留")
+                Text("清空 \(model.files.count) 项？原文件会保留")
                 Spacer(minLength: 0)
                 Button("确认清空", action: model.confirmClear).foregroundStyle(.orange)
                 Button("取消", action: model.cancelClear).frame(minWidth: 48)
             } else {
-                IconButton(systemName: "plus", accessibilityLabel: "选择文件", action: model.chooseFiles)
+                IconButton(systemName: "plus", accessibilityLabel: "添加文件", action: model.chooseFiles)
                 if model.files.count > 1 {
                     Label("拖出全部 \(model.files.count) 项", systemImage: "arrow.up.forward.square")
                         .padding(.horizontal, 7).frame(height: 24)

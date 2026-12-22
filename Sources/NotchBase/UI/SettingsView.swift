@@ -2,7 +2,7 @@ import SwiftUI
 
 private enum PreferencesPage: String, CaseIterable {
     case modules = "模块与页面"
-    case notch = "刘海与交互"
+    case notch = "面板与交互"
     case general = "通用"
 
     var symbol: String {
@@ -114,6 +114,8 @@ struct SettingsView: View {
                     pageLayout.setPageIndex(page, forModuleID: review.card.moduleID)
                 }
             }
+            .tint(accent)
+            .background(Color(nsColor: .windowBackgroundColor))
         }
         .sheet(item: $library.pluginReview) { review in
             PluginReview(review: review, layout: pageLayout) {
@@ -122,7 +124,7 @@ struct SettingsView: View {
             .tint(accent)
             .background(Color(nsColor: .windowBackgroundColor))
         }
-        .alert("无法载入模块", isPresented: Binding(
+        .alert("无法打开模块", isPresented: Binding(
             get: { library.error != nil }, set: { if !$0 { library.error = nil } }
         )) {
             Button("好", role: .cancel) {}
@@ -131,9 +133,9 @@ struct SettingsView: View {
 
     private var openingHint: String {
         switch settings.hoverMode {
-        case .peek: "将鼠标移到屏幕顶部中央，点按提示展开。点「…」可排序或移除模块。"
-        case .expand: "将鼠标移到屏幕顶部中央即可展开。点「…」可排序或移除模块。"
-        case .off: "从菜单栏的 NotchBase 菜单展开面板。点「…」可排序或移除模块。"
+        case .peek: "鼠标移到屏幕顶部中央。若出现提示，点击展开。用「…」调整顺序或移除模块。"
+        case .expand: "鼠标移到屏幕顶部中央即可展开面板。用「…」调整顺序或移除模块。"
+        case .off: "可从菜单栏的 NotchBase 图标展开面板。用「…」调整顺序或移除模块。"
         }
     }
 
@@ -213,7 +215,7 @@ struct SettingsView: View {
             }
             if launchAtLogin.requiresApproval {
                 PreferenceRow {
-                    Text("请在系统设置的「登录项与扩展」中允许 NotchBase。").font(.caption)
+                    Text("请在系统设置的登录项中允许 NotchBase 启动。").font(.caption)
                     Spacer()
                     Button("打开登录项") { launchAtLogin.openSettings() }
                 }
@@ -228,8 +230,8 @@ struct SettingsView: View {
             }
         }
         Text(settings.hoverMode == .off
-             ? "关闭悬停后，菜单栏图标会保持显示，方便从菜单展开面板。"
-             : "再次从「应用程序」打开 NotchBase，即可回到设置。")
+             ? "悬停已关闭。点击屏幕右上角的 NotchBase 图标，选择「展开面板」。"
+             : "菜单栏图标位于屏幕右上角。隐藏后，可从「应用程序」再次打开 NotchBase 进入设置。")
             .font(.callout).foregroundStyle(.secondary)
 
         PreferenceGroup("关于") {

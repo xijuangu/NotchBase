@@ -4,7 +4,7 @@ import Foundation
 enum HoverMode: String, CaseIterable, Identifiable {
     /// 显示紧凑提示，点击后展开。
     case peek
-    /// 直接展开面板。
+    /// 直接展开。
     case expand
     /// 关闭悬停，通过菜单栏展开。
     case off
@@ -13,9 +13,9 @@ enum HoverMode: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .peek: "显示提示，点击后展开"
-        case .expand: "直接展开面板"
-        case .off: "不响应"
+        case .peek: "显示紧凑提示，点击展开"
+        case .expand: "直接展开"
+        case .off: "关闭悬停"
         }
     }
 }

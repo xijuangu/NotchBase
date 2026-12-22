@@ -1,6 +1,6 @@
 # NotchBase Module Kit
 
-这里有两个可以独立编译的随手计数模块。选好平台，改一个示例，生成一个 `.notchplugin` 文件，就能在已经安装的 NotchBase 里使用。接收者只需安装适用平台的 NotchBase 2.2 或兼容版本。
+从「随手计数」开始，独立编译一个可直接安装的 `.notchplugin` 模块。Mac 使用 SwiftUI，Windows 使用 C# 和 WPF。接收者只需安装适用平台的 NotchBase 2.2 或兼容版本。
 
 ## 在 Apple 芯片 Mac 上试用
 
@@ -11,7 +11,7 @@ cd macOS
 bash build_plugin.sh --example
 ```
 
-双击当前目录生成的 `Counter.notchplugin`。在预览里选好页码，核对来源，勾选信任后点「安装并启用」。在面板点一次「+1」，再到模块设置里把步长改为 5。
+双击当前目录生成的 `Counter.notchplugin`。在预览里选好页码，核对「来源与校验」，勾选「我信任此模块的来源」，点击「安装并启用」。在面板点一次「+1」，再到模块设置里把步长改为 5。
 
 ## 在 Windows 上试用
 
@@ -22,7 +22,7 @@ cd Windows
 .\Build-Plugin.ps1 -Source .\Examples\Counter\Counter.cs -Author NotchBase -Version 1.0.0 -Output .\Counter.notchplugin
 ```
 
-双击生成的 `Counter.notchplugin`，在预览里选好页码，核对来源并确认信任。安装后试试加减计数，再到模块设置里修改目标次数。
+双击生成的 `Counter.notchplugin`，在预览里选好页码，核对「来源与校验」，勾选「我信任此模块的来源」，点击「安装并启用」。安装后试试加减计数，再到模块设置里修改目标次数。
 
 ## 做自己的模块
 

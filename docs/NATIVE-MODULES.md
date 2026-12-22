@@ -2,7 +2,7 @@
 
 [首页](../README.md) · [只想安装别人发来的文件](INSTALL-MODULES.md) · [Swift SDK](MODULES.md) · [Windows SDK](WINDOWS-MODULES.md)
 
-**编译一次自己的模块，双击就能在标准版里试用。** 下载 [NotchBase 2.2.0 模块开发包](https://github.com/xijuangu/NotchBase/releases/download/v2.2.0/NotchBase-v2.2.0-ModuleKit.zip)（[SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.2.0/NotchBase-v2.2.0-ModuleKit.zip.sha256)），解压后选择 `macOS` 或 `Windows` 目录。里面有完整的「随手计数」、SDK 源码和打包工具。使用者收到单个 `.notchplugin` 文件，就能直接导入已安装的 NotchBase。
+**编译一次自己的模块，双击就能在标准版里试用。** 下载 [NotchBase 2.2.1 模块开发包](https://github.com/xijuangu/NotchBase/releases/download/v2.2.1/NotchBase-v2.2.1-ModuleKit.zip)（[SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.2.1/NotchBase-v2.2.1-ModuleKit.zip.sha256)），解压后选择 `macOS` 或 `Windows` 目录。里面有完整的「随手计数」、SDK 源码和打包工具。使用者收到单个 `.notchplugin` 文件，就能直接导入已安装的 NotchBase。
 
 如果想让两端直接打开同一份时钟、文字模板或网页列表，可以[用纯文本写一张共享卡片](INSTALL-MODULES.md#自己写一张卡片)。下面的示例适合需要交互、状态或独立设置的工具。
 

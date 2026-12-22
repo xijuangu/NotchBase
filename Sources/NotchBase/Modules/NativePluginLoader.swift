@@ -22,8 +22,8 @@ enum NativePluginLoader {
             switch self {
             case .format: "请选择适用于 Apple 芯片 Mac 的原生模块。"
             case .signature: "模块签名验证失败，请向作者获取完整的安装文件。"
-            case .load: "macOS 无法载入模块，请向作者核对系统版本、签名和 SDK 兼容性。"
-            case .entry: "找不到模块入口，请使用当前版本的 NotchBase SDK 重新打包。"
+            case .load: "macOS 无法加载模块，请向作者核对系统版本、签名和 SDK 兼容性。"
+            case .entry: "找不到模块入口，请向作者获取用当前 SDK 打包的版本。"
             case .module: "模块初始化失败，请联系作者。"
             }
         }

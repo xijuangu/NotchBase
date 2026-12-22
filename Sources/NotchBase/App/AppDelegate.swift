@@ -17,8 +17,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             )
             if !pendingFiles.isEmpty {
                 let alert = NSAlert()
-                alert.messageText = "另一份 NotchBase 已在运行"
-                alert.informativeText = "请在已打开的 NotchBase 中选择「设置 → 模块与页面 → 导入模块…」。"
+                alert.messageText = "NotchBase 已在运行"
+                alert.informativeText = "请在已打开的 NotchBase 中前往「设置 → 模块与页面」，点击「导入模块」。"
                 alert.runModal()
             }
             NSApp.terminate(nil)

@@ -58,7 +58,7 @@ internal sealed class PluginReviewWindow : Window
         actions.HorizontalAlignment = HorizontalAlignment.Right;
         if (!review.Installed)
         {
-            var permission = Label("原生模块会在 NotchBase 中运行，拥有与应用相同的权限，可访问文件和网络。署名由分享者填写，请核对来源。", 13);
+            var permission = Label("模块会在 NotchBase 内运行，拥有相同权限，可访问文件和网络。署名由分享者填写，请核对来源。", 13);
             permission.Foreground = new SolidColorBrush(Color.FromRgb(110, 65, 10));
             footer.Children.Add(new Border
             {

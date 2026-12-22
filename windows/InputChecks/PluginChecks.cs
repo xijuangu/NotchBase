@@ -49,8 +49,9 @@ internal static class PluginChecks
             // binary and use the installed copy and persisted counter across processes.
             Launch("--startup", process =>
             {
-                pointer.Move(pointer.Top);
-                Thread.Sleep(1000);
+                Require(SavedCount(settings) == "1", "counter value available before reopening");
+                Click(process, "展开 NotchBase");
+                Thread.Sleep(450);
                 Click(process, "加一次");
                 Require(SpinWait.SpinUntil(() => SavedCount(settings) == "2", 5000), "plugin and data survive process restart");
             });

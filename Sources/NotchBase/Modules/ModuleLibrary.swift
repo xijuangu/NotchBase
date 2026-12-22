@@ -49,7 +49,7 @@ final class ModuleLibrary: ObservableObject {
     func open(_ urls: [URL]) -> Bool {
         guard !busy else { return false }
         guard urls.count == 1, let url = urls.first else {
-            error = "请一次选择一个共享卡片或原生模块。"
+            error = "请一次选择一个文件，支持共享卡片和原生模块。"
             return false
         }
         error = nil
@@ -62,7 +62,7 @@ final class ModuleLibrary: ObservableObject {
                     switch url.pathExtension.lowercased() {
                     case "notchmodule": return .shared(try SharedCard.read(url))
                     case "notchplugin": return .plugin(try PluginPackage.read(url))
-                    default: throw PluginIssue("请选择 .notchmodule 共享卡片或 .notchplugin 原生模块。")
+                    default: throw PluginIssue("请选择共享卡片（.notchmodule）或原生模块（.notchplugin）。")
                     }
                 }
             }.value
@@ -119,7 +119,7 @@ final class ModuleLibrary: ObservableObject {
         let old = (matching as? SharedCardModule)?.card
         if let old {
             guard card.author == old.author else {
-                error = "新文件与已安装卡片的署名不同。请先向分享者核对来源。"
+                error = "此卡片的署名与已安装的版本不同，请核对来源。"
                 return
             }
             guard card.version > old.version || card == old else {
@@ -127,7 +127,7 @@ final class ModuleLibrary: ObservableObject {
                 return
             }
         } else {
-            guard matching == nil else { error = "已有模块使用这个标识，请联系分享者更换标识。"; return }
+            guard matching == nil else { error = "已有模块使用此标识，请联系分享者更换标识。"; return }
             guard records.count < 24 || records[card.moduleID] != nil else {
                 error = "最多安装 24 张共享卡片，请先移除暂时不用的卡片。"
                 return
@@ -158,7 +158,7 @@ final class ModuleLibrary: ObservableObject {
             registry.saveOrder()
         } else {
             review = nil
-            error = "模块列表已发生变化。请重新导入并确认。"
+            error = "模块列表已变化，请重新导入并确认。"
             return false
         }
         records[module.id] = data

@@ -2,15 +2,17 @@
 
 [首页](../README.md) · [安装别人分享的模块](INSTALL-MODULES.md) · [开发 Windows 模块](WINDOWS-MODULES.md)
 
-把最常用的项目文件夹加到屏幕顶部。在「常用入口」点「添加」，选好文件夹，下次就能一键打开。旁边的「…」还可以直接在这个目录启动终端。
+首次安装后，点击屏幕顶部中央的灵动岛。试试在「常用入口」点「添加」，选择项目文件夹。下次点名称就能打开它，点旁边的「…」可直接在这个目录启动终端。
 
 <p align="center"><img src="windows-modules.png" width="412" alt="Windows 默认面板显示 CPU 与内存、专注计时和常用入口"></p>
 
 ## 安装与升级
 
+**沿用现有配置**　从旧版升级会保留常驻、悬停、不透明度和收起延迟。想体验新装时的交互，请打开「常驻灵动岛」，将「灵动岛不透明度」设为 70%，关闭「悬停展开」，把「收起延迟」设为 0.25 秒。
+
 **从 2.0.0 或 2.0.1 升级**　Windows 2.2.0 移除了文件中转和文字暂存。升级前，请先保存正在编辑的内容。若关闭了退出恢复，先将需要的文字和文件路径另存，再从托盘退出。已保存的[旧版记录可以从通用设置取回](#退出后保留什么)。原来的默认布局会合为一页，自定义分页和顺序继续保留。
 
-1. 从 [v2.2.0 发布页](https://github.com/xijuangu/NotchBase/releases/tag/v2.2.0) 下载 [Windows 11 x64 安装包](https://github.com/xijuangu/NotchBase/releases/download/v2.2.0/NotchBase-v2.2.0-Windows-x64-Setup.exe) 和 [SHA-256 校验文件](https://github.com/xijuangu/NotchBase/releases/download/v2.2.0/NotchBase-v2.2.0-Windows-x64-Setup.exe.sha256)。
+1. 从 [v2.2.1 发布页](https://github.com/xijuangu/NotchBase/releases/tag/v2.2.1) 下载 [Windows 11 x64 安装包](https://github.com/xijuangu/NotchBase/releases/download/v2.2.1/NotchBase-v2.2.1-Windows-x64-Setup.exe) 和 [SHA-256 校验文件](https://github.com/xijuangu/NotchBase/releases/download/v2.2.1/NotchBase-v2.2.1-Windows-x64-Setup.exe.sha256)。
 2. 核对下载内容后运行安装包。安装范围为当前账户，默认目录是 `%LOCALAPPDATA%\Programs\NotchBase`。安装包已包含运行所需的 .NET。
 3. 点「完成」打开 NotchBase，也可以从开始菜单搜索 **NotchBase**。想登录时自动打开，请在「设置 → 通用」打开「登录时启动」。
 
@@ -22,7 +24,7 @@
 让安装包和校验文件保持原名，放在同一个文件夹。在该目录打开 PowerShell，用 [Get-FileHash](https://learn.microsoft.com/zh-cn/powershell/module/microsoft.powershell.utility/get-filehash) 比较校验值。
 
 ```powershell
-$file = 'NotchBase-v2.2.0-Windows-x64-Setup.exe'
+$file = 'NotchBase-v2.2.1-Windows-x64-Setup.exe'
 $expected = ((Get-Content -LiteralPath "$file.sha256" -Raw) -split '\s+')[0]
 (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -eq $expected
 ```
@@ -33,18 +35,18 @@ $expected = ((Get-Content -LiteralPath "$file.sha256" -Raw) -split '\s+')[0]
 
 ## 打开面板与退出
 
-- **展开与收起**　将鼠标移到屏幕顶部中央，稍作停留。移开鼠标自动收起。点图钉可保持展开，再点一次取消固定。
+- **点击展开**　首次安装默认常驻。鼠标移到灵动岛上时，它会变为完全不透明，方便看清数据。点击展开面板。移出面板 0.25 秒后开始收起，点图钉可保持展开，再点一次取消固定。
 - **翻页**　有多页时，点顶部圆点切换页面，或在面板上滚动鼠标滚轮。内容较长时，滚轮用于上下查看，按住 **Shift** 再滚动即可翻页。
-- **常驻灵动岛**　在「设置 → 面板与交互」打开常驻开关，收起后就能在顶部看到选定的内容。[选择显示模块和不透明度](#自定义常驻灵动岛)
-- **找到托盘图标**　看任务栏右侧时钟附近，或点向上的小箭头展开隐藏图标。左键点 NotchBase 图标可展开或收起面板，右键打开快捷操作菜单。
+- **改变打开方式**　在「设置 → 面板与交互」开启「悬停展开」，即可将鼠标移到屏幕顶部中央自动展开。想让顶部平时保持空白，可再关闭「常驻灵动岛」。两个开关都关时，可从任务栏打开面板。
+- **找到任务栏图标**　看任务栏右侧时钟附近，或点向上的小箭头展开隐藏图标。左键点 NotchBase 图标可展开或收起面板，右键打开快捷操作菜单。
 - **退出应用**　关闭设置窗口后仍可从屏幕顶部打开面板。要完全退出，在托盘菜单选择退出，或在设置窗口按 **Ctrl+Q**。
 
 ## 自定义常驻灵动岛
 
-打开「设置 → 面板与交互 → 常驻灵动岛」，在「显示模块」中选择。
+在「设置 → 面板与交互」开启「常驻灵动岛」后，用「显示的模块」选择内容。
 
 - **自动**　平时显示 CPU 与内存。开始计时后，显示当前阶段和剩余时间。
-- **固定一项**　选一个已启用的模块，第二项保留「仅此一项」。例如，固定「专注计时」后，准备开始的时长也能一直看见。
+- **固定一项**　选一个已启用的模块，第二项保留「仅显示第一项」。例如，固定「专注计时」后，准备开始的时长也能一直看见。
 - **并排两项**　在第二个菜单选另一个模块。比如左侧显示 CPU 与内存，右侧显示倒计时。点击其中一项会打开它所在的页面。在左侧菜单选右侧正在显示的模块可以交换位置。选回「自动」即可恢复默认方式。
 
 <p align="center">
@@ -53,9 +55,9 @@ $expected = ((Get-Content -LiteralPath "$file.sha256" -Raw) -split '\s+')[0]
   <img src="windows-compact-clock.png" width="208" alt="常用入口与共享卡片中的上海时间">
 </p>
 
-常驻岛显示共享卡片里的第一个时钟。文字卡片、链接卡片和个人模块显示名称。停用其中一项时，另一项单独显示。两项都不可用时显示 NotchBase，重新启用后恢复之前的选择。
+灵动岛显示共享卡片里的第一个时钟。文字卡片、链接卡片和原生模块显示名称。停用其中一项时，另一项单独显示。两项都不可用时显示 NotchBase，重新启用后恢复之前的选择。
 
-拖动「不透明度」可以实时预览。范围是 20% 到 100%，默认 80%。调节只影响收起的小岛，展开时面板始终清晰。
+拖动「灵动岛不透明度」可实时预览，范围为 20% 到 100%，默认 70%。选择点击展开时，鼠标悬停在灵动岛上会让它完全不透明，移开后恢复设定值。展开后的面板始终完全不透明。
 
 <p align="center">
   <img src="windows-compact.png" width="150" alt="常驻灵动岛显示 CPU 与内存占用">
@@ -66,7 +68,7 @@ $expected = ((Get-Content -LiteralPath "$file.sha256" -Raw) -split '\s+')[0]
 <details>
 <summary>查看并排显示和不透明度设置</summary>
 
-<img src="windows-interaction.png" width="750" alt="常驻岛同时显示 CPU 与内存、专注计时，不透明度为 80%">
+<img src="windows-interaction.png" width="750" alt="灵动岛同时显示 CPU 与内存、专注计时，不透明度为 70%">
 
 </details>
 
@@ -80,15 +82,15 @@ $expected = ((Get-Content -LiteralPath "$file.sha256" -Raw) -split '\s+')[0]
 | 专注计时 | 选择专注或休息，直接调时、分、秒。暂停或结束后点重置，回到本轮的类型和完整时长。 |
 | 常用入口 | 添加应用、文件或项目目录。可在模块设置里选择每页显示 1 至 10 项。 |
 
-要在项目目录打开终端，请在文件夹入口旁点「…」，选择用终端打开。「常用入口设置 → 首选终端」默认优先使用 Windows Terminal，找不到时使用 PowerShell。也可手动选用 Windows Terminal、PowerShell 或命令提示符。
+要在项目目录打开终端，请在文件夹入口旁点「…」，选择「在终端中打开」。「常用入口设置 → 首选终端」默认优先使用 Windows Terminal，找不到时使用 PowerShell。也可手动选用 Windows Terminal、PowerShell 或命令提示符。
 
 ## 整理页面与添加卡片
 
-点齿轮打开「模块与页面」。在设置窗口按 **Ctrl+K**，选择「常用入口」可直接打开前 6 项。想精简菜单，可在「常用入口设置」关闭「将前 6 个入口加入快捷操作」。
+点齿轮打开「模块与页面」。在设置窗口按 **Ctrl+K**，选择「常用入口」可直接打开前 6 项。想精简菜单，可在「常用入口设置」关闭「在『快捷操作』中显示前 6 个入口」。
 
 - **调整页面**　点右上角的页数选择 1 至 6 页。点模块旁的页码换页，点「…」调整顺序。点页标题或「预览」，再点一次或按 **Esc** 结束预览。
 - **管理模块**　点模块旁的齿轮打开独立设置。关闭开关可暂停使用。点「… → 移除模块」后，随附模块可从「已移除」重新添加。
-- **安装原生模块**　在「模块与页面」按 Ctrl+O，或双击适用于 Windows 的 `.notchplugin` 文件。核对来源、版本和校验值，选择页面，勾选信任后再安装。点「查看模块」直接打开新卡片。[查看更新、移除和安全模式](INSTALL-MODULES.md)
+- **安装原生模块**　在「模块与页面」按 Ctrl+O，或双击适用于 Windows 的 `.notchplugin` 文件。核对来源、版本和校验值，选择页面，勾选信任后再安装。点「安装并启用」，再点「查看模块」试用。[查看更新、移除和安全模式](INSTALL-MODULES.md)
 - **试用世界时钟**　把 `%LOCALAPPDATA%\Programs\NotchBase\SharedCards` 粘贴到资源管理器地址栏，找到 `WorldClock.notchmodule`。把它拖到「模块与页面」预览，核对内容后确认安装。
 - **分享卡片**　macOS 和 Windows 都能打开同一份 [`.notchmodule` 文件](INSTALL-MODULES.md)。在共享卡片旁点「… → 查看与导出」即可导出副本。需要自定义交互时，可[开发 Windows 模块](WINDOWS-MODULES.md)。
 
@@ -106,5 +108,5 @@ $expected = ((Get-Content -LiteralPath "$file.sha256" -Raw) -split '\s+')[0]
 
 - **看到设置损坏的提示**　可在数据目录的 `settings.recovered.json` 查看原设置。
 - **提示其他会话已更新设置**　请关闭其他会话中的 NotchBase，重新打开应用读取最新设置。
-- **移到顶部没有展开**　从开始菜单再次打开 NotchBase，在「面板与交互」检查「悬停展开」和所选显示器。使用全屏应用时可先退出全屏再试。
+- **悬停时只看到小岛**　点击即可展开。希望悬停就打开时，在「面板与交互」开启「悬停展开」。全屏应用会暂时隐藏灵动岛，退出全屏后恢复。
 - **双击模块后出现应用选择**　选择 NotchBase 作为打开方式，也可以在「模块与页面」点「导入模块」选择文件。

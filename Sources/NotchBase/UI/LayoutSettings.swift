@@ -35,7 +35,7 @@ struct LayoutSettings: View {
                 }
                 .disabled(library.busy)
                 .keyboardShortcut("o", modifiers: .command)
-                .help("打开或拖入 .notchmodule 共享卡片、.notchplugin 原生模块")
+                .help("选择或拖入共享卡片（.notchmodule）或原生模块（.notchplugin）")
                 .accessibilityLabel("导入模块")
                 if !registry.removedBundles.isEmpty {
                     Menu {
@@ -46,19 +46,19 @@ struct LayoutSettings: View {
                         }
                     } label: {
                         Label("已移除 · \(registry.removedBundles.count)", systemImage: "arrow.counterclockwise")
-                    }.fixedSize().help("重新添加内置模块，沿用原来的设置")
+                    }.fixedSize().help("重新添加随附模块，保留原有设置")
                 }
                 if !registry.enabledIDs.isEmpty || layout.pageCount > 1 { pages }
             }
             if library.plugins.safeMode {
-                Label("安全模式 · 原生模块已暂停。可在「…」中停用或移除模块。", systemImage: "shield")
+                Label("安全模式下，原生模块已暂停。可在「…」中停用或移除模块。", systemImage: "shield")
                     .font(.callout).foregroundStyle(.secondary)
             }
             if let id = library.installedID,
                let module = registry.modules.first(where: { $0.id == id }) {
                 HStack(spacing: 8) {
                     Image(systemName: "checkmark.circle.fill").foregroundStyle(.tint)
-                    Text(module.title + (registry.isEnabled(module) ? " 已启用" : " 已更新，保持停用"))
+                    Text("「" + module.title + (registry.isEnabled(module) ? "」已启用" : "」已更新，仍处于停用状态"))
                         .lineLimit(1).truncationMode(.middle)
                     Spacer()
                     if registry.isEnabled(module) {
@@ -122,11 +122,11 @@ struct LayoutSettings: View {
         VStack(spacing: 8) {
             Image(systemName: "square.dashed").font(.title).foregroundStyle(.secondary)
             if !inactive.isEmpty {
-                Text("从下方启用第一张卡片").fontWeight(.medium)
+                Text("在下方启用模块").fontWeight(.medium)
             } else if !registry.removedBundles.isEmpty {
-                Text("在「已移除」中重新添加卡片").fontWeight(.medium)
+                Text("从「已移除」重新添加模块").fontWeight(.medium)
             } else {
-                Link("了解如何安装共享模块 ↗", destination: URL(string: "https://github.com/xijuangu/NotchBase/blob/main/docs/INSTALL-MODULES.md")!)
+                Link("查看模块安装指南 ↗", destination: URL(string: "https://github.com/xijuangu/NotchBase/blob/main/docs/INSTALL-MODULES.md")!)
             }
         }
         .frame(maxWidth: .infinity, minHeight: 100)
@@ -153,8 +153,8 @@ struct LayoutSettings: View {
 
     private func setPageCount(_ count: Int) {
         guard count < layout.pageCount else { layout.setPageCount(count); return }
-        pending = Confirmation(title: "将面板减少为 \(count) 页？",
-                               detail: "后续页面的卡片会移到第 \(count) 页。以后增加页数时，可手动调整卡片位置。",
+        pending = Confirmation(title: "将面板页数减至 \(count) 页？",
+                               detail: "后续页面的模块会移到第 \(count) 页。再次增加页数时，需手动移回。",
                                action: "减少页数") { layout.setPageCount(count) }
     }
 
@@ -200,7 +200,7 @@ struct LayoutSettings: View {
             }
         }
         .fixedSize()
-        .accessibilityLabel("移入模块到第 \(index + 1) 页")
+        .accessibilityLabel("将模块移到第 \(index + 1) 页")
         .help("从其他页面移入一个已启用模块")
     }
 
@@ -273,9 +273,9 @@ struct LayoutSettings: View {
                 Button("查看与导出…", systemImage: "square.and.arrow.up") {
                     library.inspect(shared.card)
                 }
-                Button("移除共享模块…", systemImage: "trash", role: .destructive) {
-                    pending = Confirmation(title: "移除“\(shared.title)”？",
-                        detail: "将删除本机副本并保留原文件。以后可重新导入 .notchmodule 文件。",
+                Button("移除共享卡片…", systemImage: "trash", role: .destructive) {
+                    pending = Confirmation(title: "移除「\(shared.title)」？",
+                        detail: "将删除已安装的卡片。原文件会保留，可随时重新导入。",
                         action: "移除") { library.remove(shared, from: layout) }
                 }
             } else if registry.isPlugin(module) {
@@ -289,8 +289,8 @@ struct LayoutSettings: View {
                     }
                 }
                 Button("移除原生模块…", systemImage: "trash", role: .destructive) {
-                    pending = Confirmation(title: "移除“\(module.title)”？",
-                        detail: "删除安装副本并撤销信任。原文件保留，之后可以重新导入。",
+                    pending = Confirmation(title: "移除「\(module.title)」？",
+                        detail: "将删除已安装的模块并撤销信任。原文件会保留，重新导入时需再次确认。",
                         action: "移除") { library.removePlugin(module, from: layout) }
                 }
             } else if registry.canRemove(module) {
@@ -299,8 +299,8 @@ struct LayoutSettings: View {
                     let work = module as? any ModuleWithTemporaryWork
                     let shelf = module as? any ShelfRestoring
                     let warning = shelf == nil ? work?.disableWarning : work?.editorCloseWarning
-                    pending = Confirmation(title: "移除“\(module.title)”？",
-                        detail: [warning, shelf?.removalDescription, "从「已移除」重新添加时，会沿用原来的设置和页面位置。"]
+                    pending = Confirmation(title: "移除「\(module.title)」？",
+                        detail: [warning, shelf?.removalDescription, "可从「已移除」重新添加，沿用原来的设置和页面。"]
                             .compactMap { $0 }.joined(separator: "\n"), action: "移除") { registry.remove(module) }
                 }
             }
@@ -315,7 +315,7 @@ struct LayoutSettings: View {
         if enabled, registry.isPlugin(module) {
             library.enablePlugin(module)
         } else if !enabled, let warning = (module as? any ModuleWithTemporaryWork)?.disableWarning {
-            pending = Confirmation(title: "停用“\(module.title)”？", detail: warning, action: "停用") {
+            pending = Confirmation(title: "停用「\(module.title)」？", detail: warning, action: "停用") {
                 registry.setEnabled(false, for: module)
             }
         } else {

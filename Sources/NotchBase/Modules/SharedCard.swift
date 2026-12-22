@@ -50,13 +50,13 @@ struct SharedCard: Codable, Equatable, Sendable {
         let fd = url.withUnsafeFileSystemRepresentation { path in
             path.map { Darwin.open($0, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC | O_NOCTTY) } ?? -1
         }
-        guard fd >= 0 else { throw Invalid("请检查读取权限，再选择原文件。") }
+        guard fd >= 0 else { throw Invalid("请检查读取权限，然后重新选择原文件。") }
         defer { Darwin.close(fd) }
         var file = stat()
         var volume = statfs()
         guard fstat(fd, &file) == 0, file.st_mode & S_IFMT == S_IFREG,
               fstatfs(fd, &volume) == 0, volume.f_flags & UInt32(MNT_LOCAL) != 0 else {
-            throw Invalid("请先把模块保存为本机的普通文件。")
+            throw Invalid("请先将模块保存为本机的普通文件。")
         }
         guard file.st_size > 0, file.st_size <= limit else {
             throw Invalid("请选择完整的模块文件，大小上限为 " + (limit == maximumBytes ? "16 KiB" : "12 MiB") + "。")
@@ -69,22 +69,22 @@ struct SharedCard: Codable, Equatable, Sendable {
     }
 
     static func parse(_ data: Data) throws -> SharedCard {
-        guard data.count <= maximumBytes else { throw Invalid("模块文件最大为 16 KiB。") }
+        guard data.count <= maximumBytes else { throw Invalid("卡片大小上限为 16 KiB。") }
         guard let source = String(data: data, encoding: .utf8),
               let card = try? JSONDecoder().decode(SharedCard.self, from: data) else {
             throw Invalid("请向分享者确认文件完整，格式为 .notchmodule。")
         }
-        guard card.format == 1 else { throw Invalid("这张卡片使用了其他格式。请向分享者索取格式版本 1 的文件。") }
+        guard card.format == 1 else { throw Invalid("请选择格式版本 1 的共享卡片。") }
         // 所有字段都是必填项。解码成功后，多一个键就意味着多余字段或重名字段。
         guard fieldCount(source) == 6 + 3 * card.items.count else {
             throw Invalid("请移除额外或重复字段，检查整数格式和末尾逗号。")
         }
         guard validID(card.id) else {
-            throw Invalid("模块标识应使用小写反向域名，例如 org.example.clock，最多 80 字节。")
+            throw Invalid("卡片标识应使用小写反向域名，例如 org.example.clock，最多 80 字节。")
         }
-        guard card.version > 0 else { throw Invalid("模块版本必须是正整数。") }
+        guard card.version > 0 else { throw Invalid("卡片版本号需为正整数。") }
         guard displayText(card.title, limit: 32), displayText(card.author, limit: 32) else {
-            throw Invalid("模块名称和作者需各填 1 到 32 个字符，避免首尾空格及隐藏字符。")
+            throw Invalid("卡片名称和署名需各填 1 到 32 个字符，避免首尾空格及隐藏字符。")
         }
         guard (1...6).contains(card.items.count) else { throw Invalid("一张卡片可包含 1 到 6 行内容。") }
 

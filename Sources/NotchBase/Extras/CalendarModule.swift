@@ -130,10 +130,10 @@ struct CalendarDetail: Equatable, Sendable {
 }
 
 enum CalendarIssue: String, Error {
-    case unavailable = "请检查日历权限并重新连接。"
-    case noCalendar = "请在「日历」中选择可编辑的默认日历。"
-    case changed = "日程或日历已更改，请重新打开后核对。"
-    case readOnly = "请在「日历」中管理这条日程。"
+    case unavailable = "请允许完整访问日历，然后重新连接。"
+    case noCalendar = "请在系统日历中选择可编辑的默认日历。"
+    case changed = "日程或日历已更改，请重新打开这条日程并核对。"
+    case readOnly = "请在系统日历中管理这条日程。"
 }
 
 protocol CalendarManaging: CalendarEventSource {
@@ -188,7 +188,7 @@ private actor SystemCalendarSource: CalendarManaging {
     private static func restriction(_ event: EKEvent) -> String? {
         guard event.calendar?.allowsContentModifications == true else { return "只读日历" }
         if event.isDetached || event.hasRecurrenceRules { return "重复日程" }
-        if event.hasAttendees || event.organizer != nil { return "邀请日程" }
+        if event.hasAttendees || event.organizer != nil { return "受邀日程" }
         return nil
     }
 
@@ -296,7 +296,7 @@ final class CalendarModule: ModuleWithTemporaryWork, ConfigurableModule, HostedM
     let id = "calendar"
     let title = "日历日程"
     let icon = "calendar"
-    let summary = "浏览月历，连接系统日历后管理日程"
+    let summary = "查看月历，连接系统日历后添加和编辑日程"
     let isEnabledByDefault = false
 
     struct Options: Codable, Equatable {
@@ -446,7 +446,7 @@ final class CalendarModule: ModuleWithTemporaryWork, ConfigurableModule, HostedM
         guard let key = entry.reference, entries.contains(entry) else { return }
         requested = key
         defer { requested = nil }
-        if !perform("detail") { notice = "暂时无法打开日程" }
+        if !perform("detail") { notice = "暂时无法打开日程，请重试" }
     }
 
     private func openEditor(_ reference: CalendarReference?) {
@@ -772,7 +772,7 @@ final class CalendarEdit: ObservableObject {
                 guard !Task.isCancelled else { return }
                 owner?.endEdit(self, updated: value?.start ?? day.start)
             } catch {
-                failure = (error as? CalendarIssue)?.rawValue ?? "更新失败，请检查日历权限或稍后重试。"
+                failure = (error as? CalendarIssue)?.rawValue ?? "日程更新失败，请检查日历权限后重试。"
             }
         }
     }
@@ -881,12 +881,12 @@ private struct CalendarCard: View {
             HStack {
                 Text("管理日程需要完整日历访问权限")
                 Spacer()
-                NotchButton(title: "连接日程…") { model.connectEvents() }
+                NotchButton(title: "连接系统日历…") { model.connectEvents() }
                     .help("连接后可查看和管理所选日期的日程")
             }
         case .requesting:
             HStack {
-                Text("等待日历授权…")
+                Text("正在等待日历授权…")
                 Spacer()
                 NotchButton(title: "取消连接") { model.disconnectEvents() }
             }
@@ -977,7 +977,7 @@ private struct CalendarCard: View {
 
     private func blockedMessage(_ access: CalendarAccess) -> String {
         switch access {
-        case .denied, .writeOnly: "请在系统设置的「隐私与安全性 → 日历」中允许完整访问"
+        case .denied, .writeOnly: "请在「系统设置 → 隐私与安全性 → 日历」中允许完整访问"
         case .restricted: "此设备已限制日历访问"
         default: "未连接日历，请稍后重试"
         }
@@ -994,7 +994,7 @@ private struct CalendarSettings: View {
                 Divider()
                 PreferenceRow { PreferenceToggle("显示日程标题", isOn: $model.options.showsTitles) }
             }
-            Text("关闭「显示日程标题」后，卡片会用「已有安排」代替标题。点开日程可查看完整标题。")
+            Text("关闭后，面板用「已有安排」代替标题。打开日程详情可查看完整标题。")
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
     }

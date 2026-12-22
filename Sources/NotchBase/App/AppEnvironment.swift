@@ -40,7 +40,7 @@ final class AppEnvironment {
         pageLayout: pageLayout,
         session: coordinator.session,
         launchAtLogin: launchAtLogin,
-        version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "2.2.0",
+        version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "2.2.1",
         onPreview: { [weak self] page, module in self?.coordinator.togglePreview(page: page, moduleID: module) },
         onActions: { [weak self] in self?.statusItem.presentActions() },
         onQuit: { NSApp.terminate(nil) }
@@ -90,7 +90,7 @@ final class AppEnvironment {
         guard !settingsWindow.hasSheet, !library.busy else {
             let alert = NSAlert()
             alert.messageText = "请先完成当前操作"
-            alert.informativeText = "完成或取消后，请重新打开要导入的模块。"
+            alert.informativeText = "完成或取消当前操作后，请重新打开模块文件。"
             alert.runModal()
             return
         }

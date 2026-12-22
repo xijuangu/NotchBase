@@ -18,9 +18,9 @@ struct SharedCardReview: View {
     private var hasLinks: Bool { card.items.contains { $0.kind == .link } }
     private var hasCopy: Bool { card.items.contains { $0.kind == .copy } }
     private var notice: String {
-        var details = ["署名由分享者填写，请核对来源。卡片以明文保存在本机。"]
-        if hasLinks { details.append("点按卡片上的链接可打开网页。") }
-        if hasCopy { details.append("点按复制按钮可将文字存入剪贴板。") }
+        var details = ["署名由分享者填写，请核对来源。卡片内容以明文保存在本机。"]
+        if hasLinks { details.append("点击链接会打开网页。") }
+        if hasCopy { details.append("点击复制按钮会将文字复制到剪贴板。") }
         return details.joined()
     }
 
@@ -44,7 +44,7 @@ struct SharedCardReview: View {
                 if review.installed {
                     Text("已安装此版本").fontWeight(.medium)
                 } else if let old = review.prior {
-                    Text("将替换“\(old.title)”第 \(old.version) 版，保留开关、排序和所在页。")
+                    Text("更新「\(old.title)」第 \(old.version) 版后保留所在页、顺序和启用状态。")
                         .fontWeight(.medium)
                 } else {
                     Text("请核对以下 \(card.items.count) 项内容").fontWeight(.medium)
@@ -79,7 +79,7 @@ struct SharedCardReview: View {
         .frame(width: 400, alignment: .leading)
         .padding(22)
         .onExitCommand { dismiss() }
-        .alert("未能导出副本", isPresented: Binding(get: { exportError != nil }, set: { if !$0 { exportError = nil } })) {
+        .alert("导出副本失败", isPresented: Binding(get: { exportError != nil }, set: { if !$0 { exportError = nil } })) {
             Button("好", role: .cancel) {}
         } message: { Text(exportError ?? "") }
     }

@@ -7,13 +7,13 @@ final class FileShelfModule: ModuleWithTemporaryWork, FileDropReceiving, Configu
     let id = "file-shelf"
     let title = "文件中转"
     let icon = "tray.and.arrow.down"
-    let summary = "拖入文件或文件夹，稍后拖到其他应用"
+    let summary = "暂放文件或文件夹，稍后拖到其他应用"
     let isEnabledByDefault = true
     var disableWarning: String? { snapshotWarning }
     var quitWarning: String? { snapshotWarning }
-    let resetDescription = "将开启退出恢复，文件路径会保存在这台 Mac 上。"
-    let removalDescription = "将清空文件列表和本机保存的路径，原件保留在原处。"
-    let transferHelp = "列表只记录路径，清空后原件仍在原处。文件移动或改名后，请重新拖入。外接磁盘上的文件需先连接磁盘。"
+    let resetDescription = "将开启「启动时恢复文件列表」，文件路径会以明文保存在这台 Mac 上。"
+    let removalDescription = "将清空列表和本机保存的路径，保留原文件。"
+    let transferHelp = "列表只记录文件路径。清空列表会保留原文件。移动或重命名文件后，请重新拖入。使用外接磁盘上的文件前，请先连接磁盘。"
 
     struct Options: Codable, Equatable {
         var showsFolder = true
@@ -84,7 +84,7 @@ final class FileShelfModule: ModuleWithTemporaryWork, FileDropReceiving, Configu
             restorePending = false
             snapshotWarning = nil
         } catch {
-            snapshotWarning = "读取上次的文件列表失败，请稍后重试"
+            snapshotWarning = "无法读取上次的文件列表，请稍后重新拖入"
         }
     }
 
@@ -97,7 +97,7 @@ final class FileShelfModule: ModuleWithTemporaryWork, FileDropReceiving, Configu
             try snapshot.save(paths)
             snapshotWarning = nil
         } catch {
-            snapshotWarning = paths.isEmpty ? "删除本机文件列表失败" : "保存文件列表失败，下次打开时可能缺少最新更改"
+            snapshotWarning = paths.isEmpty ? "未能删除本机保存的文件路径" : "文件列表保存失败，下次启动时可能缺少最新更改"
         }
     }
 
@@ -242,15 +242,15 @@ struct FileShelfSettings: View {
     var body: some View {
         PreferenceGroup("中转列表") {
             PreferenceRow {
-                PreferenceToggle("在文件名下显示所在文件夹", isOn: $model.options.showsFolder)
+                PreferenceToggle("显示所在文件夹", isOn: $model.options.showsFolder)
             }
             Divider()
             PreferenceRow {
-                PreferenceToggle("成功拖出后从列表移除", isOn: $model.options.removeAfterDrag)
+                PreferenceToggle("拖出成功后移出列表", isOn: $model.options.removeAfterDrag)
             }
             Divider()
             PreferenceRow {
-                PreferenceToggle("退出后恢复文件列表", isOn: $model.options.restoreOnLaunch)
+                PreferenceToggle("启动时恢复文件列表", isOn: $model.options.restoreOnLaunch)
             }
         }
         if let warning = model.snapshotWarning {
@@ -258,7 +258,7 @@ struct FileShelfSettings: View {
         }
         Text(model.transferHelp)
             .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-        Text("开启恢复时，文件路径以明文保存在本机。关闭后会删除已保存的路径，当前列表可用到退出。")
+        Text("开启后，文件路径以明文保存在这台 Mac 上。关闭后删除已保存的路径，当前列表可用到退出应用。")
             .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     }
 }

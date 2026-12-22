@@ -7,19 +7,19 @@ final class TextShelfModule: ModuleWithTemporaryWork, ShelfRestoring, TextDropRe
     let id = "text-shelf"
     let title = "文字暂存"
     let icon = "text.quote"
-    let summary = "拖入或输入文字，点按整行复制原文"
+    let summary = "拖入或输入文字，点击任意一行复制原文"
     let isEnabledByDefault = false
-    let resetDescription = "将开启退出恢复，暂存文字会以明文保存在这台 Mac 上。"
+    let resetDescription = "将开启「启动时恢复暂存文字」，原文会以明文保存在这台 Mac 上。"
     let removalDescription = "将清空暂存列表和本机保存的文字。"
     var disableWarning: String? {
         var warnings: [String] = []
         if let snapshotWarning { warnings.append(snapshotWarning + "。") }
         if !options.restoreOnLaunch && !entries.isEmpty { warnings.append("暂存的 \(entries.count) 段文字将被清空。") }
-        if pendingDraft { warnings.append("尚未保存的编辑将丢失。") }
+        if pendingDraft { warnings.append("未保存的文字将丢失。") }
         return warnings.isEmpty ? nil : warnings.joined()
     }
     var quitWarning: String? { disableWarning }
-    var editorCloseWarning: String? { pendingDraft ? "关闭后，刚才编辑的文字将丢失。" : nil }
+    var editorCloseWarning: String? { pendingDraft ? "关闭后，未保存的文字将丢失。" : nil }
     static let maxBytes = 64 * 1024
 
     struct Options: Codable, Equatable {
@@ -113,7 +113,7 @@ final class TextShelfModule: ModuleWithTemporaryWork, ShelfRestoring, TextDropRe
             try snapshot.save(texts)
             snapshotWarning = nil
         } catch {
-            snapshotWarning = texts.isEmpty ? "删除本机暂存文字失败" : "保存暂存文字失败，下次打开时可能缺少最新更改"
+            snapshotWarning = texts.isEmpty ? "未能删除本机保存的文字" : "暂存文字保存失败，下次启动时可能缺少最新更改"
         }
     }
 
@@ -190,7 +190,7 @@ final class TextShelfModule: ModuleWithTemporaryWork, ShelfRestoring, TextDropRe
         let removed = next.count - options.capacity.rawValue
         if id == nil && identical == nil && removed > 0 {
             next.removeLast(removed)
-            showFeedback("已替换最早 \(removed) 段", undoable: true)
+            showFeedback("已替换最早的 \(removed) 段", undoable: true)
         } else if id != nil && identical != nil {
             showFeedback("已合并重复文字", undoable: true)
         } else {
@@ -281,7 +281,7 @@ final class TextShelfModule: ModuleWithTemporaryWork, ShelfRestoring, TextDropRe
         if let id, !entries.contains(where: { $0.id == id }) { return }
         requestedID = id
         defer { requestedID = nil }
-        if !perform(id == nil ? "new" : "edit") { showFeedback("编辑器不可用") }
+        if !perform(id == nil ? "new" : "edit") { showFeedback("暂时无法打开编辑器，请稍后再试") }
     }
 
     private func openEditor(for id: UUID?) {
@@ -328,7 +328,7 @@ private struct TextShelfCard: View {
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 3) {
                         Text("拖入选中的文字").font(.system(size: 12, weight: .medium))
-                        Text(model.feedback ?? (model.options.restoreOnLaunch ? "原文保存在本机，下次打开时恢复" : "停用或退出时清空"))
+                        Text(model.feedback ?? (model.options.restoreOnLaunch ? "保存原文，下次启动时恢复" : "停用模块或退出应用时清空"))
                             .font(.system(size: 11)).foregroundStyle(.secondary)
                     }
                     Spacer()
@@ -448,7 +448,7 @@ private struct TextShelfSettings: View {
             }
             Divider()
             PreferenceRow {
-                PreferenceToggle("退出后恢复暂存文字", isOn: $model.options.restoreOnLaunch)
+                PreferenceToggle("启动时恢复暂存文字", isOn: $model.options.restoreOnLaunch)
             }
         }
         if let warning = model.snapshotWarning {
@@ -458,9 +458,9 @@ private struct TextShelfSettings: View {
             Text("现有 \(model.entries.count) 段。下次新增时仅保留最近 \(model.options.capacity.rawValue) 段。")
                 .font(.callout).foregroundStyle(.orange)
         }
-        Text("开启恢复时，暂存文字以明文保存在本机。关闭后会删除本机副本，当前列表可用到停用或退出。")
+        Text("开启后，暂存文字以明文保存在这台 Mac 上。关闭后删除已保存的副本，当前列表会在停用模块或退出应用时清空。")
             .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-        Text("每段最多 64 KiB。列表满时，新文字会替换最早的一段。")
+        Text("每段最多 64 KiB。列表满后，新增文字会替换最早的一段。")
             .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     }
 }
@@ -502,7 +502,7 @@ private struct TextShelfEditor: View {
                 if oversized {
                     Text("每段最多 64 KiB").foregroundStyle(.orange)
                 } else if missing {
-                    Text("原文字已移除").foregroundStyle(.secondary)
+                    Text("原来的文字已移除").foregroundStyle(.secondary)
                 } else {
                     Text("\(text.count) 字符").foregroundStyle(.secondary)
                 }
@@ -515,7 +515,7 @@ private struct TextShelfEditor: View {
                     Button("继续编辑", role: .cancel) {}
                     Button("放弃更改", role: .destructive) { model.cancelDraft(in: sessionID) }
                 }
-                Button(missing ? "另存为新段" : "保存") {
+                Button(missing ? "另存为新的一段" : "保存") {
                     _ = model.saveDraft(text, replacing: missing ? nil : originalID, in: sessionID)
                 }
                 .keyboardShortcut(.return, modifiers: .command)

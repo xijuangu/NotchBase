@@ -50,7 +50,7 @@ struct ModuleSettingsSheet: View {
             .fixedSize(horizontal: false, vertical: true)
             HStack {
                 Button("恢复默认设置…") { confirmingReset = true }
-                    .confirmationDialog("恢复“\(module.title)”的默认设置？", isPresented: $confirmingReset, titleVisibility: .visible) {
+                    .confirmationDialog("恢复「\(module.title)」的默认设置？", isPresented: $confirmingReset, titleVisibility: .visible) {
                         Button("恢复默认设置", role: .destructive) { module.restoreDefaults() }
                     } message: {
                         if let shelf = module as? any ShelfRestoring {

@@ -19,14 +19,14 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>2.2.0</string>
+	<string>2.2.1</string>
 	<key>CFBundleVersion</key>
-	<string>27</string>
+	<string>28</string>
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>
 			<key>CFBundleTypeName</key>
-			<string>NotchBase 共享模块</string>
+			<string>NotchBase 共享卡片</string>
 			<key>CFBundleTypeRole</key>
 			<string>Viewer</string>
 			<key>LSHandlerRank</key>
@@ -55,7 +55,7 @@
 			<key>UTTypeIdentifier</key>
 			<string>dev.notchbase.shared-card</string>
 			<key>UTTypeDescription</key>
-			<string>NotchBase 共享模块</string>
+			<string>NotchBase 共享卡片</string>
 			<key>UTTypeConformsTo</key>
 			<array>
 				<string>public.json</string>
@@ -87,7 +87,7 @@
 		</dict>
 	</array>
 	<key>NSCalendarsFullAccessUsageDescription</key>
-	<string>在面板中查看、新建和编辑日程。点按保存或确认删除时，NotchBase 会更新系统日历。</string>
+	<string>在面板中查看和管理日程。保存或确认删除后，更改会同步到系统日历。</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.utilities</string>
 	<key>LSMinimumSystemVersion</key>

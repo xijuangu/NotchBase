@@ -87,7 +87,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
 
     private func rebuild(_ menu: NSMenu) {
         menu.removeAllItems()
-        let title = coordinator.mode == .expanded ? "收起刘海面板" : "展开刘海面板"
+        let title = coordinator.mode == .expanded ? "收起面板" : "展开面板"
         menu.addItem(withTitle: title, action: #selector(togglePanel), keyEquivalent: "").target = self
         menu.addItem(.separator())
         appendActions(to: menu)

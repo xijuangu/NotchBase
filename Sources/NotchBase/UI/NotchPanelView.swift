@@ -60,7 +60,7 @@ struct NotchPanelView: View {
                        accessibilityLabel: session.isPinned ? "取消固定" : "固定面板",
                        active: session.isPinned) { session.isPinned.toggle() }
             IconButton(systemName: "gearshape", accessibilityLabel: "设置", action: onOpenSettings)
-            IconButton(systemName: "chevron.up", accessibilityLabel: "收起", action: onCollapse)
+            IconButton(systemName: "chevron.up", accessibilityLabel: "收起面板", action: onCollapse)
         }
     }
 

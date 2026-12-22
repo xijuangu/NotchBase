@@ -79,7 +79,7 @@ final class PluginStore {
     }
 
     func inspect(_ package: PluginPackage, filename: String) throws -> Review {
-        guard !safeMode else { throw PluginIssue("当前为安全模式。正常启动后可以安装原生模块。") }
+        guard !safeMode else { throw PluginIssue("安全模式下，原生模块已暂停。请正常启动 NotchBase 后再安装。") }
         let info = package.info
         let prior = installed(info.id)
         let receipt = Receipt(info: info, filename: filename, fileHash: package.fileHash)
@@ -88,7 +88,7 @@ final class PluginStore {
             guard let existing = registry.modules.first(where: { $0.id == info.id }), registry.isPlugin(existing) else {
                 throw PluginIssue("已安装模块的标识发生冲突，请先核对模块来源。")
             }
-            guard prior.info.author == info.author else { throw PluginIssue("新旧模块的署名不同。请先向作者核对来源。") }
+            guard prior.info.author == info.author else { throw PluginIssue("此模块的署名与已安装的版本不同，请核对来源。") }
             if prior.fileHash == package.fileHash {
                 if (existing as? DeferredPlugin)?.problem == nil, (try? snapshot(prior)) != nil {
                     return Review(receipt: prior, prior: prior, package: nil)
@@ -97,7 +97,7 @@ final class PluginStore {
                 throw PluginIssue("已安装 \(prior.info.version) 版，请向作者获取更高版本。")
             }
         } else {
-            guard registry.availableForPlugin(info.id) else { throw PluginIssue("已有模块使用这个标识，请联系作者。") }
+            guard registry.availableForPlugin(info.id) else { throw PluginIssue("已有模块使用此标识，请联系作者。") }
             guard records.count < 12 else { throw PluginIssue("最多安装 12 个原生模块，请先移除暂时不用的模块。") }
         }
         return Review(receipt: receipt, prior: prior, package: package)
@@ -113,7 +113,7 @@ final class PluginStore {
             }
             do {
                 guard !FileManager.default.fileExists(atPath: marker(receipt).path) else {
-                    throw PluginIssue("上次加载中断。检查来源后，可以手动启用或移除。")
+                    throw PluginIssue("上次加载中断。请核对来源，再手动启用或移除此模块。")
                 }
                 try activate(receipt, replacing: nil)
                 if record.fallback != nil { save(Installation(current: receipt, fallback: nil), id: id) }
@@ -153,7 +153,7 @@ final class PluginStore {
     }
 
     func enable(_ module: any NotchModule) throws {
-        guard !safeMode else { throw PluginIssue("退出后正常打开 NotchBase，即可启用原生模块。") }
+        guard !safeMode else { throw PluginIssue("请正常启动 NotchBase 后再启用原生模块。") }
         guard registry.isPlugin(module), let record = records[module.id] else { throw changed }
         if !(module is DeferredPlugin) {
             registry.setEnabled(true, for: module)
@@ -176,7 +176,7 @@ final class PluginStore {
         save(nil, id: module.id)
     }
 
-    private var changed: PluginIssue { PluginIssue("这个模块已发生变化，请重新打开设置。") }
+    private var changed: PluginIssue { PluginIssue("模块已变化，请重新打开设置。") }
 
     private func activate(_ receipt: Receipt, replacing old: (any NotchModule)?, package: PluginPackage? = nil) throws {
         let current = try package ?? snapshot(receipt)
@@ -216,7 +216,7 @@ final class PluginStore {
         try ensureFolder()
         let package = try PluginPackage.read(archive(item))
         guard package.info == item.info, package.fileHash == item.fileHash else {
-            throw PluginIssue("安装副本已经改变，请重新导入可信的原文件。")
+            throw PluginIssue("本机副本已变化，请重新导入可信的原文件。")
         }
         return package
     }
