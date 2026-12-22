@@ -175,9 +175,26 @@ enum PanelPerformanceChecks {
         }
 
         _ = await transition(.expanded)
+        let first = validate()
+        check(first.shows == first.visible.count && first.hides == 0,
+              "屏外卡片不应在首帧短暂启动，显示 \(first.shows) 次，实际可见 \(first.visible.count) 张")
         try await sample("expanded")
         _ = await transition(.hidden)
         try await sample("hidden")
+
+        if pages == 1 && count > 2, let last = registry.enabledModules.last {
+            _ = await transition(.expanded)
+            panel.session.revealRequest = .init(moduleID: last.id)
+            try await Task.sleep(for: .milliseconds(400))
+            check(Counters(registry).visible.contains(last.id), "长页应能滚动至最后一张卡片")
+            _ = await transition(.hidden)
+            let hidden = validate()
+            _ = await transition(.expanded)
+            let reopened = validate()
+            check(reopened.shows - hidden.shows == reopened.visible.count && reopened.hides == hidden.hides,
+                  "重开长页时，上一轮可见的页尾卡片应保持暂停")
+            _ = await transition(.hidden)
+        }
 
         if cycles > 0 {
             func cycle() async throws -> [Double] {

@@ -150,6 +150,39 @@ enum CompactPanelChecks {
         precondition(layout.currentPage == 0 && controller.session.revealRequest == nil, "停用或默认提示应打开记住的页")
         controller.hide()
         await settle(.compact)
+        // 同页上下滚动只改变可见范围，临时撤销应保留到换页或主动收起。
+        let shelfRoot = URL.temporaryDirectory.appending(path: suite)
+        defer { try? FileManager.default.removeItem(at: shelfRoot) }
+        let shelf = TextShelfModule(defaults: defaults, snapshot: ShelfSnapshot(.text, directory: shelfRoot))
+        shelf.options.restoreOnLaunch = false
+        layout.setPageIndex(2, forModuleID: shelf.id)
+        registry.register(shelf)
+        registry.setEnabled(true, for: shelf)
+        precondition(shelf.receiveText("布局测试"))
+        controller.togglePreview(page: 2, moduleID: shelf.id)
+        await settle(.expanded)
+        precondition(!above.visible)
+        shelf.remove(shelf.entries[0].id)
+        precondition(shelf.canUndo)
+        // 等移除动作把文字行替换为撤销按钮，再进行独立的滚动操作。
+        try? await Task.sleep(for: .milliseconds(250))
+        controller.togglePreview(page: 2, moduleID: above.id)
+        for _ in 0..<30 where !above.visible { try? await Task.sleep(for: .milliseconds(40)) }
+        guard above.visible, shelf.canUndo else {
+            print("同页滚动到顶部时应保留文字暂存的撤销机会，顶部可见 \(above.visible)，可撤销 \(shelf.canUndo)，定位 \(controller.session.revealRequest?.moduleID ?? "无")")
+            exit(1)
+        }
+        controller.togglePreview(page: 2, moduleID: shelf.id)
+        try? await Task.sleep(for: .milliseconds(350))
+        shelf.undoChange()
+        precondition(!above.visible && shelf.entries.first?.text == "布局测试")
+        shelf.remove(shelf.entries[0].id)
+        layout.turnPage(by: -1)
+        try? await Task.sleep(for: .milliseconds(200))
+        precondition(!shelf.canUndo)
+        controller.togglePreview()
+        await settle(.compact)
+
         settings.alwaysShowCompact = false
         await settle(.hidden)
         precondition(!window.isVisible && !a.visible && !spacer.visible)
@@ -181,9 +214,14 @@ enum CompactPanelChecks {
             }
             for _ in 0..<60 where !onScreen(other) { try? await Task.sleep(for: .milliseconds(50)) }
             precondition(onScreen(other), "紧凑提示应跟随鼠标切换屏幕")
-            move(outside)
-            controller.togglePreview(page: 1)
+            // 从设置切换屏幕时，指针监视器可能还没收到新坐标。
+            pointer.point = outside
+            controller.togglePreview(page: 2, moduleID: shelf.id)
             await settle(.expanded)
+            guard controller.session.revealRequest?.moduleID == shelf.id, !above.visible else {
+                print("跨屏预览应保留目标并滚到长页底部")
+                exit(1)
+            }
             precondition(onScreen(screen) && controller.session.isPreviewing, "从当前屏幕预览时应保留预览状态")
             controller.togglePreview()
             await settle(.compact)

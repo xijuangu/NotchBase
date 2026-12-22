@@ -38,7 +38,8 @@ final class NotchCoordinator: ObservableObject {
     /// 手动收起时若指针仍在刘海上，等指针移出后再恢复悬停响应。
     private var hoverSuppressed = false
     let session = PanelSession()
-    private var offscreenCards = Set<String>()
+    // 等布局报告卡片进入视口，再启动可见期间的工作。
+    private var visibleCards = Set<String>()
     private lazy var fileDrop = FileDropController(session: session, resolve: { [weak self] in
         guard let self else { return nil }
         return FileTransfer.receiver(in: self.registry, layout: self.pageLayout)
@@ -112,9 +113,9 @@ final class NotchCoordinator: ObservableObject {
         isRunning = true
         refreshDisplays()
         session.cardVisibility = { [weak self] id, visible in
-            guard let self else { return }
-            let changed = visible ? offscreenCards.remove(id) != nil : offscreenCards.insert(id).inserted
-            if changed && desiredMode == .expanded { scheduleModuleUpdate() }
+            guard let self, desiredMode == .expanded else { return }
+            let changed = visible ? visibleCards.insert(id).inserted : visibleCards.remove(id) != nil
+            if changed { scheduleModuleUpdate() }
         }
         panel.configure()
         panel.onWindowRestored = { [weak self] in
@@ -235,8 +236,8 @@ final class NotchCoordinator: ObservableObject {
         }
         cancelReveal()
         cancelScheduledHide()
-        show(.expanded)
         pageLayout.reveal(moduleID)
+        show(.expanded, preservePage: true)
         session.revealRequest = .init(moduleID: moduleID)
         pointerEnteredPanel = true
         revealTask = Task { [weak self] in
@@ -283,8 +284,8 @@ final class NotchCoordinator: ObservableObject {
         cancelReveal()
         cancelScheduledHide()
         session.isPreviewing = true
-        show(.expanded)
         if let page { pageLayout.revealPage(page) }
+        show(.expanded, preservePage: page != nil)
         session.revealRequest = moduleID.map { .init(moduleID: $0) }
     }
 
@@ -325,8 +326,8 @@ final class NotchCoordinator: ObservableObject {
             registry.present(Set(slots))
         case .expanded:
             let page = Set(pageLayout.visibleModules(in: registry).map(\.id))
-            offscreenCards.formIntersection(page)
-            registry.present(page.subtracting(offscreenCards))
+            visibleCards.formIntersection(page)
+            registry.present(visibleCards, page: page)
         }
     }
 
@@ -350,6 +351,7 @@ final class NotchCoordinator: ObservableObject {
         pointerReturn.cancel()
         if resolved == .expanded && !preservePage { pageLayout.beginPresentation() }
         if resolved != .expanded {
+            visibleCards.removeAll(keepingCapacity: true)
             session.isPreviewing = false
             trackingMenus.removeAll()
             cancelReveal()

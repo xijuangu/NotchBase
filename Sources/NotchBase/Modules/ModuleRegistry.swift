@@ -28,6 +28,7 @@ final class ModuleRegistry: ObservableObject {
     var didDisable: ((String) -> Void)?
     private var order: [String]
     private var presentedIDs: Set<String> = []
+    private var pageIDs: Set<String> = []
     private var enabledOverrides: [String: Bool]
     private let defaults: UserDefaults
 
@@ -208,11 +209,15 @@ final class ModuleRegistry: ObservableObject {
     }
 
     /// 只有实际出现在当前页或紧凑指示中的模块需要工作。两种形态共用的模块保持运行。
-    func present(_ ids: Set<String>) {
+    func present(_ ids: Set<String>, page: Set<String> = []) {
         let changed = presentedIDs.symmetricDifference(ids)
+        let departed = pageIDs.subtracting(page)
         presentedIDs = ids
-        for module in enabledModules where changed.contains(module.id) {
-            module.panelVisibilityDidChange(isVisible: ids.contains(module.id))
+        pageIDs = page
+        guard !changed.isEmpty || !departed.isEmpty else { return }
+        for module in enabledModules {
+            if changed.contains(module.id) { module.panelVisibilityDidChange(isVisible: ids.contains(module.id)) }
+            if departed.contains(module.id) { (module as? any PageExitObserving)?.pageDidClose() }
         }
     }
 
