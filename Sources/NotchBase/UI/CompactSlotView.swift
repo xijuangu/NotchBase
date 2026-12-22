@@ -9,6 +9,7 @@ enum CompactSide {
 struct CompactContent {
     let moduleID: String
     let indicator: AnyView
+    private(set) var usesModuleView = true
 
     static func view(_ module: any NotchModule, side: CompactSide, allowOpposite: Bool) -> AnyView? {
         switch side {
@@ -24,7 +25,11 @@ struct CompactContent {
         let opposite = side == .leading ? settings.trailing : settings.leading
         if let selected {
             guard let module = modules.first(where: { $0.id == selected }) else { return nil }
-            return view(module, side: side, allowOpposite: true).map { CompactContent(moduleID: module.id, indicator: $0) }
+            if let indicator = view(module, side: side, allowOpposite: true) {
+                return CompactContent(moduleID: module.id, indicator: indicator)
+            }
+            let icon = NSImage(systemSymbolName: module.icon, accessibilityDescription: nil) == nil ? "square.grid.2x2" : module.icon
+            return CompactContent(moduleID: module.id, indicator: AnyView(Image(systemName: icon)), usesModuleView: false)
         }
         for module in modules where module.id != opposite {
             if let indicator = view(module, side: side, allowOpposite: false) {

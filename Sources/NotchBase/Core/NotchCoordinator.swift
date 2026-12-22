@@ -38,6 +38,7 @@ final class NotchCoordinator: ObservableObject {
     /// 手动收起时若指针仍在刘海上，等指针移出后再恢复悬停响应。
     private var hoverSuppressed = false
     let session = PanelSession()
+    private var offscreenCards = Set<String>()
     private lazy var fileDrop = FileDropController(session: session, resolve: { [weak self] in
         guard let self else { return nil }
         return FileTransfer.receiver(in: self.registry, layout: self.pageLayout)
@@ -110,6 +111,11 @@ final class NotchCoordinator: ObservableObject {
         guard !isRunning, !hasStopped else { return }
         isRunning = true
         refreshDisplays()
+        session.cardVisibility = { [weak self] id, visible in
+            guard let self else { return }
+            let changed = visible ? offscreenCards.remove(id) != nil : offscreenCards.insert(id).inserted
+            if changed && desiredMode == .expanded { scheduleModuleUpdate() }
+        }
         panel.configure()
         panel.onWindowRestored = { [weak self] in
             guard let self else { return }
@@ -307,12 +313,16 @@ final class NotchCoordinator: ObservableObject {
         case .hidden:
             registry.present([])
         case .compact:
-            let slots = [CompactSide.leading, .trailing].compactMap { side in
-                CompactContent.resolve(registry.enabledModules, settings: settings, side: side)?.moduleID
+            let slots = [CompactSide.leading, .trailing].compactMap { side -> String? in
+                guard let slot = CompactContent.resolve(registry.enabledModules, settings: settings, side: side),
+                      slot.usesModuleView else { return nil }
+                return slot.moduleID
             }
             registry.present(Set(slots))
         case .expanded:
-            registry.present(Set(pageLayout.visibleModules(in: registry).map(\.id)))
+            let page = Set(pageLayout.visibleModules(in: registry).map(\.id))
+            offscreenCards.formIntersection(page)
+            registry.present(page.subtracting(offscreenCards))
         }
     }
 

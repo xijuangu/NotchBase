@@ -5,10 +5,10 @@ private final class StubModule: NotchModule {
     let id: String
     let title = "模块"
     let icon = "cube"
-    let side: CompactSide
+    let side: CompactSide?
     var visibility: [Bool] = []
 
-    init(_ id: String, side: CompactSide = .leading) {
+    init(_ id: String, side: CompactSide? = .leading) {
         self.id = id
         self.side = side
     }
@@ -104,6 +104,12 @@ struct LayoutChecks {
         reopened.setPageCount(0)
         precondition(reopened.pageCount == 1 && reopened.currentPage == 0)
         precondition(PageLayout(defaults: store).pageIndex(forModuleID: b.id) == 0)
+        let legacy = StubModule("org.example.legacy", side: nil)
+        registry.registerPlugin(legacy)
+        settings.leading = legacy.id
+        guard slot(.leading) == legacy.id else { print("缺少旧模块的手动紧凑入口"); exit(1) }
+        settings.leading = nil
+        precondition(slot(.leading) != legacy.id, "图标回退只用于手动固定")
         checkPageGroups()
         print("布局检查通过 · 菜单入口、延时、顺序、紧凑提示、自动分组、页内移动、分页、持久化、模块按需启停")
     }

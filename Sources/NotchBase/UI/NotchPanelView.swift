@@ -116,7 +116,16 @@ struct NotchPanelView: View {
                            hasRegisteredModules: !registry.modules.isEmpty || !registry.removedBundles.isEmpty, onOpenSettings: onOpenSettings)
         } else {
             VStack(spacing: 8) {
-                ForEach(modules, id: \.id) { module in ModuleCardView(module: module).id(module.id) }
+                ForEach(modules, id: \.id) { module in
+                    ModuleCardView(module: module)
+                        .onGeometryChange(for: Bool.self) { geometry in
+                            guard let viewport = geometry.bounds(of: .scrollView) else { return true }
+                            return viewport.maxY > 0 && viewport.minY < geometry.size.height
+                        } action: { visible in
+                            session.cardVisibility(module.id, visible)
+                        }
+                        .id(module.id)
+                }
             }
         }
     }

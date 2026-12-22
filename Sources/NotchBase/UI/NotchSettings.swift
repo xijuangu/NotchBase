@@ -133,11 +133,9 @@ struct NotchSettings: View {
                 Text(removed.map { $0.title + "（已移除）" } ?? "模块暂不可用").tag(Optional(id)).disabled(true)
             }
             ForEach(registry.modules, id: \.id) { module in
-                if CompactContent.view(module, side: .leading, allowOpposite: true) != nil {
-                    Text(module.title + (registry.isEnabled(module) ? "" : "（已停用）"))
-                        .tag(Optional(module.id))
-                        .disabled(!registry.isEnabled(module))
-                }
+                Text(module.title + (registry.isEnabled(module) ? "" : "（已停用）"))
+                    .tag(Optional(module.id))
+                    .disabled(!registry.isEnabled(module))
             }
         }
         .frame(maxWidth: 205)

@@ -14,6 +14,7 @@ enum CompactPanelChecks {
 
         init(_ id: String) { self.id = id }
         func makeExpandedView() -> AnyView {
+            if id == "above" { return AnyView(Color.blue.frame(height: 44)) }
             if id == "spacer" { return AnyView(Color.gray.frame(height: 480)) }
             return AnyView(Color(red: 1, green: 0, blue: 1).frame(height: 44))
         }
@@ -38,11 +39,12 @@ enum CompactPanelChecks {
         settings.alwaysShowCompact = true
         let registry = ModuleRegistry(defaults: defaults)
         let layout = PageLayout(defaults: defaults)
-        let a = Card("a"), spacer = Card("spacer"), b = Card("b")
-        for module in [a, spacer, b] { registry.register(module) }
+        let a = Card("a"), above = Card("above"), spacer = Card("spacer"), b = Card("b")
+        for module in [a, above, spacer, b] { registry.register(module) }
         layout.setPageCount(3)
         layout.rememberPage = true
         layout.setPageIndex(1, forModuleID: a.id)
+        layout.setPageIndex(2, forModuleID: above.id)
         layout.setPageIndex(2, forModuleID: spacer.id)
         layout.setPageIndex(2, forModuleID: b.id)
         let g = screen.screenGeometry
@@ -105,6 +107,10 @@ enum CompactPanelChecks {
             return min(pixel.redComponent, pixel.blueComponent) - pixel.greenComponent > 0.4
         }
         precondition(CGFloat(visibleRows.count) / window.backingScaleFactor >= 40, "应能看到长页底部的目标卡片")
+        guard !above.visible && b.visible && spacer.visible else {
+            print("长页顶部卡片已在屏幕外，应停止刷新")
+            exit(1)
+        }
         layout.turnPage(by: -1)
         try? await Task.sleep(for: .milliseconds(80))
         precondition(controller.session.revealRequest == nil, "手动翻页后应结束临时定位")
@@ -112,6 +118,14 @@ enum CompactPanelChecks {
         move(outside)
         await settle(.compact)
         precondition(controller.session.revealRequest == nil && !spacer.visible)
+        settings.leading = above.id
+        try? await Task.sleep(for: .milliseconds(100))
+        precondition(!above.visible, "仅显示图标时无需刷新卡片内容")
+        click(-dx)
+        await settle(.expanded)
+        precondition(layout.currentPage == 2 && above.visible && !b.visible, "点图标应返回长页顶部")
+        controller.hide()
+        await settle(.compact)
         settings.trailing = a.id
         settings.leading = b.id
         click(dx)
