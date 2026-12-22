@@ -56,7 +56,7 @@ Windows 的 `check` 还会读取程序集元数据，将标识、标题、简介
 两端都带有 `Examples/FocusLab` 和 `Examples/LocalStatus`。从上面的平台目录继续执行，把命令中的 `../Water` 或 `..\Water` 换成对应示例目录，直接从 `check` 开始。
 
 - **轻计时**　选择 15 秒并开始，收起面板。到点后重新展开查看完成状态。暂停、继续、重置后核对所选时长。退出应用或停用后保留时长，下一次手动开始。面板由宿主控制，固定、全屏或编辑时可稍后查看。
-- **本地状态**　在卡片中选择开发包根目录下的 `Data/Quota.json`、`Build.json` 或 `Services.json`。先复制一份再编辑，例如将剩余额度改为 0，保存并点击刷新。卡片可见时约每 30 秒复查。选取的路径保存在本机，上次有效数据留在本次内存中。换文件或清除选择时重新开始。
+- **本地状态**　将开发包中的 `Data/Quota.json` 复制到本机普通文件夹，在卡片中选中这份副本。把副本里的 `percent` 从 36 改为 0，保存后点「刷新」，剩余额度应变为 0%。还可以试用 `Data/Build.json` 和 `Data/Services.json`。卡片或紧凑指示可见时约每 30 秒复查。选取的路径保存在本机，上次有效数据留在本次内存中。换文件或清除选择时重新开始。
 - **随手计数**　旧版作者入口继续可用。在 `macOS` 下运行 `bash build_plugin.sh --example`，或在 `Windows` 下运行 `.\Build-Plugin.ps1 -Source .\Examples\Counter\Counter.cs -Author NotchBase -Version 1.0.0 -Output .\Counter.notchplugin`。此示例展示最初的平台接口，喝水计数提供统一的升级练习。
 
 本地状态接受最大 64 KiB 的本地普通 JSON 文件。文件夹和文件都应使用真实路径。根对象提供标题、更新时间和 1 至 3 行数据，可加到期时间。时间使用 UTC，例如 `2026-12-20T12:00:00Z`。每行包含 `label`，并选用整数 `percent`（0 到 100）或文字 `value`。可选的 `status` 支持 `ok`、`warning`、`error`。同一个文件暂时不可读时，卡片标明上次有效结果。示例只展示数据，文件由你自己的工具更新。

@@ -26,7 +26,7 @@
 
 ## Windows 本地构建
 
-在 Windows 11 x64 上准备 .NET 10 SDK、PowerShell 7.2 以上和 Inno Setup 6.3 以上。先退出当前应用。在干净的源码目录中使用 PowerShell。
+在 Windows 11 x64 上准备 .NET 10 SDK、Python 3、PowerShell 7.2 以上和 Inno Setup 6.3 以上。先退出当前应用。在干净的源码目录中使用 PowerShell。
 
 ```powershell
 python scripts/package_module_kit.py
@@ -155,6 +155,8 @@ mkdir -p build/checks
 swiftc -swift-version 6 -O Tests/FullAppProbe.swift -o build/checks/full-app
 build/checks/full-app build/NotchBase.app 5 3
 ```
+
+对比两个版本时，用 `xcrun vtool -show-build build/NotchBase.app/Contents/MacOS/NotchBase` 记录链接的 SDK。先用相同的构建环境按旧、新、新、旧的顺序测量。若之前对照的构建环境不同，可再用第二套环境构建这两个版本，分别比较同一环境下的 CPU 时间、RSS 和中断唤醒次数。
 
 **Mac 外装模块**　运行 `./scripts/test_full_app_performance.sh build/NotchBase.app 5 1`，参数依次是标准版、每段秒数和重复段数。脚本编译 12 个带计数器的测试包。每组用临时目录和临时标识启动标准版副本，等待窗口出现后预热两秒。用 `READY` 查看窗口出现的时刻，用 `PERF native` 查看可见数量、CPU、内存和唤醒。另用 `./scripts/test_panel_performance.sh 100 2` 在真实窗口中记录布局、视图创建和开合耗时。
 
