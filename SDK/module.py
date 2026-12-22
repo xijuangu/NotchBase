@@ -140,10 +140,11 @@ def publish(folder, info, package):
     print(f"已打包 · {target} · Apple 芯片 · 本机临时签名\nSHA-256  {digest}")
 
 
-def preview(command, info, package, actions):
+def preview(command, package, actions):
     temp = package.parent
     binary = temp / "module.dylib"
-    binary.write_bytes(base64.b64decode(json.loads(package.read_bytes())["payload"], validate=True))
+    manifest = json.loads(package.read_bytes())
+    binary.write_bytes(base64.b64decode(manifest.pop("payload"), validate=True))
     compiler = ["xcrun", "swiftc", "-swift-version", "6", "-target", "arm64-apple-macos14.0",
                 "-parse-as-library", "-O", "-wmo"]
     sdk = temp / "NotchBaseSDK.o"
@@ -159,9 +160,7 @@ def preview(command, info, package, actions):
     home.mkdir()
     env = dict(os.environ, HOME=str(home), CFFIXED_USER_HOME=str(home), TMPDIR=str(temp))
     try:
-        invocation = [host, command, binary, info["id"], info["title"]]
-        invocation.append(",".join(info.get("capabilities", [])) if "minimumHostVersion" in info else "-")
-        invocation.extend(actions)
+        invocation = [host, command, binary, json.dumps(manifest, ensure_ascii=False), *actions]
         subprocess.run(invocation, cwd=home, env=env, check=True,
                        timeout=30 if command == "test" else None)
     finally:
@@ -216,7 +215,7 @@ pack   在项目目录生成 .notchplugin 和 .sha256""")
         if args.command == "pack":
             publish(args.folder, info, package)
         elif args.trust:
-            preview(args.command, info, package, args.action)
+            preview(args.command, package, args.action)
         else:
             print(f"编译检查通过 · {info['title']} {info['version']} · 未运行模块")
 

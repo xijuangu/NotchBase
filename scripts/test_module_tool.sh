@@ -200,4 +200,7 @@ reject test "$entry" --trust --action typo
 grep -q 'typo.*edit' "$temp/rejected.log"
 tool test "$entry" --trust --action edit --action edit > "$temp/interactive.log"
 test "$(grep -c 'PASS editor requested by action' "$temp/interactive.log")" -eq 2
-echo "PASS opt-in interactive tests and editor boundaries"
+grep -q 'PASS rejected stale card' "$temp/interactive.log"
+PROBE_EDITOR=1 tool dev "$entry" --trust > "$temp/editor.log"
+grep -q 'PASS original editor brought forward' "$temp/editor.log"
+echo "PASS opt-in interactive tests, editor focus and retired card actions"
