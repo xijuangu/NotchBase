@@ -139,7 +139,7 @@ xcrun notarytool store-credentials NotchBase-notary
 
 [2.3.0 验收记录](VALIDATION-2.3.md)区分完整标准应用、带采样模块的窗口和独立组件。比较时保留设备、版本、预热、采样时长及干扰因素。
 
-**Windows**　[标准应用采样](../windows/InputChecks/FullAppProbe.cs)在托管桌面上运行自包含标准版，查看日志中的 `PASS PERF` 行可核对六种配置。检查窗口和定时器时，完成上文的编译后单独启动桌面测试进程。
+**Windows**　[标准应用采样](../windows/InputChecks/FullAppProbe.cs)在托管桌面上运行自包含标准版，查看日志中的 `PASS PERF` 行可核对六种配置。[外装模块测试](../windows/InputChecks/NativeWorkload.cs)通过同一个应用导入独立的示例包，核对授权、页面、可点击位置和每页的进度条数量，再按模块数分别记录紧凑和展开开销。五页场景先在末页按钮上连续观察两段，再移到卡片标题。检查窗口和定时器时，完成上文的编译后单独启动桌面测试进程。
 
 ```powershell
 dotnet build windows/PerformanceFixtures -c Release -o build/windows/performance
@@ -155,6 +155,8 @@ mkdir -p build/checks
 swiftc -swift-version 6 -O Tests/FullAppProbe.swift -o build/checks/full-app
 build/checks/full-app build/NotchBase.app 5 3
 ```
+
+**Mac 外装模块**　运行 `./scripts/test_full_app_performance.sh build/NotchBase.app 5 1`，参数依次是标准版、每段秒数和重复段数。脚本编译 12 个带计数器的测试包。每组用临时目录和临时标识启动标准版副本，等待窗口出现后预热两秒。用 `READY` 查看窗口出现的时刻，用 `PERF native` 查看可见数量、CPU、内存和唤醒。另用 `./scripts/test_panel_performance.sh 100 2` 在真实窗口中记录布局、视图创建和开合耗时。
 
 **长时间观察**　在独立桌面上运行 `build/checks/full-app build/NotchBase.app 300 288 hidden` 可按五分钟间隔观察 24 小时。窗口脚本支持 `./scripts/test_panel_performance.sh 1000 60`。Windows 可用环境变量 `NOTCHBASE_PERFORMANCE_IDLE_SECONDS` 延长各静置场景的采样时间。单列开合次数、内存趋势、更新次数和唤醒后的行为。机器休眠、人工操作和屏幕变化需单独标记。
 
