@@ -2,6 +2,13 @@
 
 [首页](README.md) · [Mac 使用指南](docs/USAGE.md) · [Windows 使用指南](docs/WINDOWS.md) · [公开下载](https://github.com/xijuangu/NotchBase/releases) · [路线图](docs/ROADMAP.md)
 
+## [2.5.0](https://github.com/xijuangu/NotchBase/releases/tag/v2.5.0) · 2026-12-22
+
+- **先看模块适不适合。** 安装新版原生模块时，先看所需的应用版本和模块功能。升级应用会保留已安装的模块和分页。
+- **在 Windows 直接操作模块。** 右键点击面板，按模块名找快捷操作。把本地文件或选中的文字拖到展开的目标卡片，松手交给它处理。
+- **在 Mac 卡片里开始编辑。** 作者可以让卡片上的按钮和快捷操作打开同一个输入窗口。切页和停用后，过期的操作会失效。
+- **用自己的名字创建第一张卡片。** [模块开发包](SDK/README.md)新增环境检查、空白项目、按操作标识测试和「投放计数」示例。可以先在独立窗口试用交互，再安装到标准版。
+
 ## [2.3.0](https://github.com/xijuangu/NotchBase/releases/tag/v2.3.0) · 2026-12-22
 
 - **让自己的模块住进屏幕顶部。** 在 Mac 的紧凑提示和 Windows 的灵动岛里查看模块状态，点击后直达对应卡片。沿用 2.2.2 安装的模块、开关和分页。
