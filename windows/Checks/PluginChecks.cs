@@ -15,11 +15,48 @@ internal static class PluginChecks
         foreach (var invalid in new[] { null, " ", "a\nb", "\ufffd", "\u202e", "\ud800", "x\ue000", "\u034f", new string('a', 25) })
             check(PluginFile.CompactLabel(invalid) == null, "host and author preview reject invalid compact text");
 
-        var legacy = PluginFile.Parse(File.ReadAllBytes("Tests/Compatibility/Counter-222-Windows.notchplugin"));
+        var legacyBytes = File.ReadAllBytes("Tests/Compatibility/Counter-222-Windows.notchplugin");
+        var legacy = PluginFile.Parse(legacyBytes);
+        Requirements(check, legacyBytes);
+        var modern = JsonNode.Parse(legacyBytes)!.AsObject();
+        modern["format"] = 2;
+        modern["minimumHostVersion"] = "2.5.0";
+        modern["capabilities"] = new JsonArray();
+        var current = PluginFile.Parse(JsonSerializer.SerializeToUtf8Bytes(modern));
+        check(current.Info.Id == Id && current.Info.Sha256 == legacy.Info.Sha256 &&
+            current.Info.PackageHash != legacy.Info.PackageHash, "format 2 can require a host without adding entry points");
+        modern["capabilities"] = new JsonArray("textDrop", "actions", "fileDrop");
+        var declared = PluginFile.Parse(JsonSerializer.SerializeToUtf8Bytes(modern));
+        var approval = new PluginReceipt(declared.Info, "Counter.notchplugin", "test-record");
+        foreach (var damaged in new[]
+        {
+            declared.Info with { MinimumHostVersion = null }, declared.Info with { MinimumHostVersion = "2.5.00" },
+            declared.Info with { Capabilities = (PluginCapabilities)8 }
+        })
+        {
+            var preferences = new Preferences { Plugins = { [Id] = approval with { Info = damaged } } };
+            check(!new Workspace(preferences).Settings.Plugins.ContainsKey(Id),
+                "damaged requirements cannot authorize extra host entry points after restart");
+        }
+        var profile = Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, $"nb-approved-{Guid.NewGuid():N}"));
+        try
+        {
+            var disk = new StateStore(profile.FullName);
+            new Workspace(disk.Load()).SavePlugin(Id, approval, declared, true, disk);
+            var reopened = disk.Load().Plugins[Id];
+            check(reopened == approval && disk.ReadPlugin(reopened.Info).Info == declared.Info &&
+                reopened.Info.MinimumHostVersion == "2.5.0" &&
+                reopened.Info.Capabilities == (PluginCapabilities.Actions | PluginCapabilities.FileDrop | PluginCapabilities.TextDrop),
+                "a module with actions and drops keeps its complete approval across restarts");
+        }
+        finally { profile.Delete(true); }
         check(legacy.Icon == "\uE8EF", "the original v2.2.2 DLL declares a custom counter glyph");
         var receipt = new PluginReceipt(legacy.Info, "Counter.notchplugin", "test-record", Icon: legacy.Icon);
         var stored = JsonNode.Parse(JsonSerializer.SerializeToUtf8Bytes(receipt))!.AsObject();
         stored.Remove("Diagnostic");
+        check(legacy.Info.MinimumHostVersion == null && legacy.Info.Capabilities == PluginCapabilities.None &&
+            stored["Info"]!["MinimumHostVersion"] == null && stored["Info"]!["Capabilities"] == null,
+            "legacy approvals keep their original shape and no new entry points");
         var reports = new JsonObject { [Id] = stored };
         PluginReceipt Restore() => new JsonObject { ["Plugins"] = reports.DeepClone() }
             .Deserialize<Preferences>()!.Plugins[Id];
@@ -113,6 +150,30 @@ internal static class PluginChecks
         var folder = Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, $"nb-plugins-{Guid.NewGuid():N}"));
         try { Store(folder.FullName, check, bytes, update); }
         finally { folder.Delete(true); }
+    }
+
+    private static void Requirements(Action<bool, string> check, byte[] legacy)
+    {
+        var cases = JsonNode.Parse(File.ReadAllBytes("Tests/Contracts/plugin-requirements.json"))!.AsArray();
+        foreach (var item in cases)
+        {
+            var package = JsonNode.Parse(legacy)!.AsObject();
+            foreach (var (name, value) in item!["fields"]!.AsObject()) package[name] = value?.DeepClone();
+            string result;
+            try
+            {
+                _ = PluginFile.Parse(JsonSerializer.SerializeToUtf8Bytes(package));
+                result = "accept";
+            }
+            catch (InvalidDataException error)
+            {
+                result = error.Message.Contains("更新 NotchBase") ? "upgrade" : "reject";
+                if (result == "upgrade")
+                    check(error.Message.Contains((string)package["minimumHostVersion"]!) &&
+                        error.Message.Contains("2.5.0"), "upgrade identifies both required and installed host versions");
+            }
+            check(result == (string)item["result"]!, $"native module contract {item["name"]}: {result}");
+        }
     }
 
     private static bool Rejects(Action action)

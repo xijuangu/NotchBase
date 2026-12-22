@@ -2,16 +2,30 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace NotchBase.Core;
 
+[Flags]
+public enum PluginCapabilities { None = 0, Actions = 1, FileDrop = 2, TextDrop = 4 }
+
 public sealed record PluginIdentity(string Id, string Title, string Author, string Version,
-    string Summary, string Sha256, string PackageHash);
+    string Summary, string Sha256, string PackageHash)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? MinimumHostVersion { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public PluginCapabilities Capabilities { get; init; }
+}
 
 /// A preview owns the complete bytes. Installation never reopens a sender's path.
 public sealed class PluginFile
 {
     public const string Platform = "windows-x64";
+    // The extracted Module Kit builds this reader without the repository's VERSION file.
+    public const string CurrentHostVersion = "2.5.0";
+    private static readonly Version FirstVersionWithCapabilities = new(2, 5, 0);
     public const int MaxBytes = 12 * 1024 * 1024;
     public const int MaxPayload = 8 * 1024 * 1024;
     private const string Invalid = "无法读取模块包，请重新下载或联系作者。";
@@ -78,14 +92,35 @@ public sealed class PluginFile
         {
             using var doc = JsonDocument.Parse(bytes, new JsonDocumentOptions { MaxDepth = 2 });
             var root = doc.RootElement;
-            CardFile.Fields(root, "format", "platform", "id", "title", "author", "version", "summary", "sha256", "payload");
-            if (root.GetProperty("format").GetRawText() != "1") throw new InvalidDataException("请使用格式版本 1 的模块包。");
+            string[] fields = ["format", "platform", "id", "title", "author", "version", "summary", "sha256", "payload"];
+            string? minimum = null;
+            var capabilities = PluginCapabilities.None;
+            switch (root.TryGetProperty("format", out var format) ? format.GetRawText() : null)
+            {
+                case "1":
+                    CardFile.Fields(root, fields);
+                    break;
+                case "2":
+                    CardFile.Fields(root, [.. fields, "minimumHostVersion", "capabilities"]);
+                    minimum = root.GetProperty("minimumHostVersion").GetString();
+                    capabilities = ReadCapabilities(root.GetProperty("capabilities"));
+                    break;
+                default:
+                    throw new InvalidDataException("请使用格式版本 1 或 2 的模块包。");
+            }
             string Field(string key) => root.GetProperty(key).GetString() ?? throw new InvalidDataException(Invalid);
             if (Field("platform") != Platform)
                 throw new InvalidDataException(Field("platform") == "macos-arm64"
                     ? "此模块适用于 Mac。请向作者获取 Windows x64 版。" : "请选择适用于 Windows x64 的模块包。");
+            if (minimum != null)
+            {
+                if (!ValidMinimum(minimum))
+                    throw new InvalidDataException("minimumHostVersion 请填写 2.5.0 或更高版本，使用三段数字，省略前导零。");
+                if (Version.Parse(minimum) > Version.Parse(CurrentHostVersion))
+                    throw new InvalidDataException($"此模块需要 NotchBase {minimum} 或更高版本，当前为 {CurrentHostVersion}。请先更新 NotchBase。");
+            }
             var info = new PluginIdentity(Field("id"), Field("title"), Field("author"), Field("version"),
-                Field("summary"), Field("sha256"), hash);
+                Field("summary"), Field("sha256"), hash) { MinimumHostVersion = minimum, Capabilities = capabilities };
             if (!Valid(info)) throw new InvalidDataException("请检查模块标识、版本、标题、署名和摘要。");
             var encoded = Field("payload");
             if (encoded.Length == 0 || encoded.Length > (MaxPayload + 2) / 3 * 4 || encoded.Any(char.IsWhiteSpace))
@@ -104,10 +139,36 @@ public sealed class PluginFile
         }
     }
 
+    private static PluginCapabilities ReadCapabilities(JsonElement list)
+    {
+        if (list.ValueKind != JsonValueKind.Array || list.GetArrayLength() > 3)
+            throw new InvalidDataException("capabilities 应为数组，可填写 actions、fileDrop 和 textDrop。");
+        var flags = PluginCapabilities.None;
+        foreach (var item in list.EnumerateArray())
+        {
+            var flag = (item.ValueKind == JsonValueKind.String ? item.GetString() : null) switch
+            {
+                "actions" => PluginCapabilities.Actions,
+                "fileDrop" => PluginCapabilities.FileDrop,
+                "textDrop" => PluginCapabilities.TextDrop,
+                _ => throw new InvalidDataException("capabilities 仅支持 actions、fileDrop 和 textDrop。")
+            };
+            if ((flags & flag) != 0) throw new InvalidDataException("请移除 capabilities 中的重复项。");
+            flags |= flag;
+        }
+        return flags;
+    }
+
     internal static bool Valid(PluginIdentity info) => !string.IsNullOrEmpty(info.Id) &&
         CardFile.ValidId(info.Id) && !info.Id.StartsWith("shared.", StringComparison.Ordinal) &&
         Label(info.Title, 40) && Label(info.Author, 60) && (info.Summary == "" || Label(info.Summary, 160)) &&
-        ValidVersion(info.Version) && IsHash(info.Sha256) && IsHash(info.PackageHash);
+        ValidVersion(info.Version) && IsHash(info.Sha256) && IsHash(info.PackageHash) &&
+        (info.MinimumHostVersion == null ? info.Capabilities == PluginCapabilities.None :
+            ValidMinimum(info.MinimumHostVersion) && (info.Capabilities & ~(PluginCapabilities.Actions |
+                PluginCapabilities.FileDrop | PluginCapabilities.TextDrop)) == 0);
+
+    private static bool ValidMinimum(string value) =>
+        ValidVersion(value) && Version.Parse(value) >= FirstVersionWithCapabilities;
 
     internal static bool ValidVersion(string? version) =>
         version is { Length: >= 5 and <= 17 } && version.Split('.') is [var major, var minor, var patch] &&
@@ -122,15 +183,26 @@ public sealed class PluginFile
 
     private static string Digest(byte[] bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));
 
-    public static byte[] Pack(byte[] dll, string author, string version)
+    private static readonly JsonSerializerOptions PackageJson = new()
     {
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
+    };
+
+    public static byte[] Pack(byte[] dll, string author, string version) => Pack(dll, author, version, null, null);
+
+    internal static byte[] Pack(byte[] dll, string author, string version, string? minimumHostVersion, string[]? capabilities)
+    {
+        if (minimumHostVersion == null && capabilities != null)
+            throw new InvalidDataException("请在 module.json 中为 capabilities 填写 minimumHostVersion。");
+        if (minimumHostVersion != null) capabilities ??= [];
         if (dll.Length is 0 or > MaxPayload) throw new InvalidDataException("DLL 最大为 8 MiB。");
         var module = PluginMetadata.Read(dll);
         var bytes = JsonSerializer.SerializeToUtf8Bytes(new
         {
-            format = 1, platform = Platform, id = module.Id, title = module.Title, author, version,
-            summary = module.Summary, sha256 = Digest(dll), payload = dll
-        });
+            format = minimumHostVersion == null ? 1 : 2, platform = Platform, id = module.Id,
+            title = module.Title, author, version, summary = module.Summary, sha256 = Digest(dll),
+            payload = dll, minimumHostVersion, capabilities
+        }, PackageJson);
         _ = ParseOwned(bytes, null);
         return bytes;
     }

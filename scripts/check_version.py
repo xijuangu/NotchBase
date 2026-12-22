@@ -17,4 +17,11 @@ if info["CFBundleShortVersionString"] != version or info["CFBundleIdentifier"] !
 source = (ROOT / "Sources/NotchBase/App/AppEnvironment.swift").read_text(encoding="utf-8")
 if f'?? "{version}"' not in source:
     raise SystemExit("请同步 macOS 的备用版本号")
+for location, key in [
+    ("Sources/NotchBase/Modules/PluginPackage.swift", "currentHostVersion"),
+    ("windows/Core/PluginFile.cs", "CurrentHostVersion"),
+    ("SDK/build_plugin.sh", "CURRENT_HOST_VERSION"),
+]:
+    if f'{key} = "{version}"' not in (ROOT / location).read_text(encoding="utf-8"):
+        raise SystemExit(f"请同步 {location} 的模块兼容版本")
 print(f"NotchBase {version} · macOS build {info['CFBundleVersion']}")

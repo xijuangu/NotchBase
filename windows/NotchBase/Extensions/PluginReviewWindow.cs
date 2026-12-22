@@ -118,7 +118,19 @@ internal sealed class PluginReviewWindow : Window
             summary.Margin = new Thickness(0, 0, 0, 8);
             body.Children.Add(summary);
         }
-        body.Children.Add(Group([Detail("作者署名", review.Author), Detail("来源文件", review.FileName)]));
+        var metadata = new List<FrameworkElement>();
+        if (review.MinimumHostVersion is { } minimum)
+        {
+            metadata.Add(Detail("应用要求", $"NotchBase {minimum} 或更高版本"));
+            var features = new List<string>();
+            if (review.Capabilities.HasFlag(PluginCapabilities.Actions)) features.Add("快捷操作");
+            if (review.Capabilities.HasFlag(PluginCapabilities.FileDrop)) features.Add("接收文件");
+            if (review.Capabilities.HasFlag(PluginCapabilities.TextDrop)) features.Add("接收文字");
+            if (features.Count > 0) metadata.Add(Detail("模块功能", string.Join("、", features)));
+        }
+        metadata.Add(Detail("作者署名", review.Author));
+        metadata.Add(Detail("来源文件", review.FileName));
+        body.Children.Add(Group(metadata));
         if (review.DiagnosticText is { } report)
         {
             var feedback = Label("", 12, "Deep");

@@ -19,6 +19,8 @@ internal sealed class PluginReview(ExtensionCatalog owner, PluginIdentity info, 
     public string Title => info.Title;
     public string Author => info.Author;
     public string Version => info.Version;
+    public string? MinimumHostVersion => info.MinimumHostVersion;
+    public PluginCapabilities Capabilities => info.Capabilities;
     public string Summary => info.Summary;
     public string Platform => PluginFile.Platform;
     public string Sha256 => info.Sha256;

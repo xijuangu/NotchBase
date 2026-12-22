@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
+using System.Text.Json.Nodes;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -20,7 +21,17 @@ internal static class PluginChecks
     {
         PresentationChecks.Run(Path.Combine(folder, "presentation"));
         var first = Path.GetFullPath("Tests/Compatibility/Counter-222-Windows.notchplugin");
-        var next = Path.GetFullPath("build/windows/plugins/Counter-v2.notchplugin");
+        string WithRequirements(string source, params string[] capabilities)
+        {
+            var manifest = JsonNode.Parse(File.ReadAllBytes(source))!.AsObject();
+            manifest["format"] = 2;
+            manifest["minimumHostVersion"] = "2.5.0";
+            manifest["capabilities"] = new JsonArray(capabilities.Select(name => JsonValue.Create(name)).ToArray());
+            var output = Path.Combine(folder, Path.GetFileName(source));
+            File.WriteAllText(output, manifest.ToJsonString());
+            return output;
+        }
+        var next = WithRequirements("build/windows/plugins/Counter-v2.notchplugin");
         string hash = Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(first)));
         var disk = new StateStore(folder);
         using (var app = new DesktopHost(disk, testing: true))
@@ -45,7 +56,22 @@ internal static class PluginChecks
                 Require(fingerprint is { IsReadOnly: true } && fingerprint.Text == hash, "complete package hash available");
                 Click(cancel);
             });
+            var module = WithRequirements(first, "textDrop", "actions", "fileDrop");
+            var review = app.Extensions.Preview(app.Workspace, module);
+            Require(review.Capabilities == (PluginCapabilities.Actions | PluginCapabilities.FileDrop | PluginCapabilities.TextDrop),
+                "the preview describes only the declared host entry points");
+            Review(() => app.ImportModule(module), window =>
+            {
+                string text = string.Join("\n", SettingsChecks.Find<TextBlock>(window).Where(t => t.IsVisible).Select(t => t.Text));
+                Require(text.Contains("应用要求") && text.Contains("NotchBase 2.5.0 或更高版本") &&
+                    text.Contains("模块功能") && text.Contains("快捷操作、接收文件、接收文字") &&
+                    text.Contains("可访问文件和网络") && !window.Trusted && !Control<Button>(window, "ConfirmPlugin")!.IsEnabled,
+                    "host requirements and native execution warning are visible before trust");
+                Snapshot((FrameworkElement)window.Content, "plugin-requirements.png");
+                Click(Control<Button>(window, "DismissPlugin")!);
+            });
             Require(!app.IsPlugin(Counter) && app.Workspace.Find(Counter) == null &&
+                !File.Exists(Path.Combine(folder, "Plugins", review.PackageHash + ".notchplugin")) &&
                 !File.Exists(Path.Combine(folder, "Plugins", hash + ".notchplugin")), "cancel leaves package uninstalled");
             app.TogglePreview(0);
             app.PreviewChanged();
@@ -227,6 +253,9 @@ internal static class PluginChecks
 
     private static void ReadOnly(PluginReviewWindow window)
     {
+        var labels = SettingsChecks.Find<TextBlock>(window).Select(t => t.Text).ToList();
+        Require(labels.Contains("应用要求") && labels.Contains("NotchBase 2.5.0 或更高版本") && !labels.Contains("模块功能"),
+            "installed details retain the minimum version and omit an empty feature list");
         Require(Control<Button>(window, "CopyDiagnostic") != null &&
             SettingsChecks.Find<TextBlock>(window).Any(t => t.Text == "最近一次正常加载") &&
             !SettingsChecks.Find<TextBlock>(window).Any(t => t.Text == "最近问题"),
