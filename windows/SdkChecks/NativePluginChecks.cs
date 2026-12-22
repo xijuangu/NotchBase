@@ -126,7 +126,13 @@ internal static class NativePluginChecks
                     "disabling retires prior views and settings access");
                 checkpoint = loads;
                 File.Delete(Installed(firstInfo));
+                check(Refused(() => host.Change(model, Id, true)) &&
+                    host.InstalledPlugin(Id)?.Diagnostic == new PluginDiagnostic("1.0.0", PluginStage.Read, PluginRecovery.Reimport),
+                    "enabling a missing copy requests reimport without loading code");
                 host.Install(model, host.Preview(model, source));
+                check(host.InstalledPlugin(Id)?.Problem == null &&
+                    disk.Load().Plugins[Id].Diagnostic == new PluginDiagnostic("1.0.0"),
+                    "repairing a disabled copy clears the reimport request and keeps the last working version");
                 check(loads == checkpoint && disk.Load().Plugins[Id].Previous == null &&
                     disk.ReadPlugin(firstInfo).Info == firstInfo && model.Find(Id) is { Page: 2, Enabled: false },
                     "repairing a disabled module keeps it disabled and avoids a self-referencing fallback");

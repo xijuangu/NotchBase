@@ -73,6 +73,8 @@ internal sealed partial class ExtensionCatalog
     private void RememberProblem(string id, PluginStage stage, PluginRecovery recovery)
     {
         if (!entries.TryGetValue(id, out var entry) || entry.Plugin is not { } current) return;
+        // A failed repair can leave an approval without a usable local copy.
+        if (recovery == PluginRecovery.Kept && !HasApprovedCopy(current)) recovery = PluginRecovery.Reimport;
         var next = current with { Diagnostic = new(current.Diagnostic.LastGood, stage, recovery) };
         if (current == next) return;
         settings.Plugins[id] = entry.Plugin = next;
@@ -113,8 +115,7 @@ internal sealed partial class ExtensionCatalog
         else if (info.PackageHash == previous.Info.PackageHash)
         {
             // The same approved file can repair a missing or damaged local copy.
-            try { _ = ReadApproved(previous); installed = true; }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException) { }
+            installed = HasApprovedCopy(previous);
         }
         else
         {
@@ -149,9 +150,12 @@ internal sealed partial class ExtensionCatalog
             proof = Convert.ToBase64String(bytes);
         }
         catch (CryptographicException e) { throw new InvalidDataException("无法为当前 Windows 账户保存授权。", e); }
+        var prior = review.Previous?.Diagnostic ?? default;
+        // Replacing a missing copy while disabled resolves the repair without proving a new load.
+        if (prior.Recovery == PluginRecovery.Reimport) prior = new(prior.LastGood);
         var receipt = new PluginReceipt(package.Info, review.FileName, proof, fallback, package.Icon)
         {
-            Diagnostic = enabled ? new(review.Version) : review.Previous?.Diagnostic ?? default
+            Diagnostic = enabled ? new(review.Version) : prior
         };
         try
         {
@@ -193,6 +197,12 @@ internal sealed partial class ExtensionCatalog
     }
 
     private static byte[] Purpose(string id) => Encoding.UTF8.GetBytes("NotchBase/Plugin/v1/" + id);
+
+    private bool HasApprovedCopy(PluginReceipt receipt)
+    {
+        try { _ = ReadApproved(receipt); return true; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException) { return false; }
+    }
 
     private PluginFile ReadApproved(PluginReceipt receipt)
     {
