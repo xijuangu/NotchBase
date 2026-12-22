@@ -2,7 +2,8 @@ import SwiftUI
 
 struct ModuleCardView: View {
     let module: any NotchModule
-    @EnvironmentObject private var session: PanelSession
+    // 卡片只转发操作。图钉等会话变化由实际读取状态的子视图观察。
+    let session: PanelSession
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {

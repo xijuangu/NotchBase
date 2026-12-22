@@ -1,9 +1,39 @@
 import AppKit
 import Combine
+import SwiftUI
 import Darwin
 
 private func check(_ valid: Bool, _ message: String = "", line: Int = #line) {
     guard valid else { print("面板采样失败 · 第 \(line) 行 \(message)"); exit(1) }
+}
+
+/// 同 ID 的两个版本故意按 ID 判等，验证宿主识别实例替换和子视图自身的订阅。
+@MainActor
+private final class LiveCard: ImportedModule, ObservableObject, Equatable {
+    let id = "org.example.live-card"
+    let title = "动态卡片"
+    let icon = "doc"
+    private(set) var builds = 0
+    @Published var target: URL
+
+    init(_ target: URL) { self.target = target }
+    nonisolated static func == (lhs: LiveCard, rhs: LiveCard) -> Bool { lhs.id == rhs.id }
+
+    func makeExpandedView() -> AnyView {
+        builds += 1
+        return AnyView(Content(model: self))
+    }
+
+    private struct Content: View {
+        @ObservedObject var model: LiveCard
+        @EnvironmentObject var session: PanelSession
+        @Environment(\.performModuleAction) var perform
+        var body: some View {
+            let url = model.target.appending(path: session.isPinned ? "pinned" : "normal")
+            FileDragHandle(urls: [url], onCompletion: { _, _ in _ = perform("test") }, onMissingFile: { _ in })
+                .frame(height: 32)
+        }
+    }
 }
 
 private struct Resources {
@@ -141,7 +171,6 @@ enum PanelPerformanceChecks {
             for await mode in panel.$mode.values where mode == target { break }
             let end = ProcessInfo.processInfo.systemUptime
             check(panel.mode == target)
-            _ = validate()
             return ((returned - start) * 1000, (end - start) * 1000)
         }
 
@@ -153,10 +182,12 @@ enum PanelPerformanceChecks {
         if cycles > 0 {
             func cycle() async throws -> [Double] {
                 let open = await transition(.expanded)
+                _ = validate()
                 layout.setCurrentPage((layout.currentPage + 1) % pages)
                 try await Task.sleep(for: .milliseconds(300))
                 _ = validate()
                 let close = await transition(.hidden)
+                _ = validate()
                 return [open.request, open.settled, close.request, close.settled]
             }
             for _ in 0..<pages { _ = try await cycle() }
@@ -184,5 +215,56 @@ enum PanelPerformanceChecks {
         for module in registry.enabledModules { registry.setEnabled(false, for: module) }
         check(registry.enabledModules.isEmpty)
         try await sample("disabled")
+
+        // 在空模块组的所有采样完成后验证卡片更新，避免把辅助视图计入基线。
+        if count == 0 {
+            let first = LiveCard(root.appending(path: "first"))
+            check(registry.register(first))
+            _ = await transition(.expanded)
+            func source(_ view: NSView) -> FileDragSourceView? {
+                if let drag = view as? FileDragSourceView { return drag }
+                for child in view.subviews {
+                    if let drag = source(child) { return drag }
+                }
+                return nil
+            }
+            guard let content = NSApp.windows.first(where: { $0.isVisible && $0.delegate is FileDropController })?.contentView
+            else { fatalError("缺少测试面板") }
+            func rendered(_ card: LiveCard) async throws -> FileDragSourceView {
+                let expected = card.target.appending(path: panel.session.isPinned ? "pinned" : "normal")
+                let deadline = ContinuousClock.now + .seconds(2)
+                while ContinuousClock.now < deadline {
+                    if let drag = source(content), drag.urls == [expected] && drag.session === panel.session { return drag }
+                    try await Task.sleep(for: .milliseconds(10))
+                }
+                print("更新失败 · 目标 \(expected.lastPathComponent) 版本 \(card.target.lastPathComponent) " +
+                      "实际 \(source(content)?.urls.first?.lastPathComponent ?? "未挂载") " +
+                      "版本 \(source(content)?.urls.first?.deletingLastPathComponent().lastPathComponent ?? "未挂载") " +
+                      "工厂调用 \(card.builds) 次")
+                exit(1)
+            }
+            _ = try await rendered(first)
+            let initial = first.builds
+            for _ in 0..<6 {
+                panel.session.isPinned.toggle()
+                _ = try await rendered(first)
+            }
+            let extra = first.builds - initial
+            first.target = root.appending(path: "changed")
+            _ = try await rendered(first)
+            let next = LiveCard(root.appending(path: "replacement"))
+            check(registry.detach(first, replacingWith: next))
+            var invoked = false
+            panel.session.performAction = { id, action in
+                invoked = id == next.id && action == "test"
+                return invoked
+            }
+            let drag = try await rendered(next)
+            drag.onCompletion?([], true)
+            check(invoked && next.builds > 0, "替换后的模块应使用当前会话的操作")
+            _ = await transition(.hidden)
+            check(extra == 0, "切换图钉 6 次，额外调用了 \(extra) 次卡片工厂")
+            print("PASS Panel · 图钉切换 6 次无需重建卡片，动态刷新、拖放目标、同标识替换和操作派发正常")
+        }
     }
 }
