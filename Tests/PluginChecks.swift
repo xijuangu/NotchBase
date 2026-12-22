@@ -135,6 +135,7 @@ enum PluginChecks {
         accepted.trusted = true
         precondition(library.confirm(accepted))
         precondition(requests == ["1.0.0"] && !library.confirm(accepted))
+        precondition(library.lastImport?.result == "已安装" && library.lastImport?.requestID == accepted.id)
         let installed = first.modules.last as! ExamplePlugin
         precondition(installed.id == id && first.isEnabled(installed) && installed.active)
         layout.setPageIndex(2, forModuleID: id)
@@ -177,6 +178,7 @@ enum PluginChecks {
         reloaded.pluginReview!.trusted = true
         precondition(reloaded.confirm(reloaded.pluginReview!))
         precondition(requests.count == count && !fresh.isEnabled(fresh.modules[0]))
+        precondition(reloaded.lastImport?.result == "已更新")
         expectReport(reloaded, "1.1.0", version: "1.2.0")
         reloaded.enablePlugin(fresh.modules[0])
         precondition(requests.last == "1.2.0" && fresh.isEnabled(fresh.modules[0]))
@@ -231,6 +233,7 @@ enum PluginChecks {
         try await inspect(repair, try sample("1.2.0"))
         repair.pluginReview!.trusted = true
         precondition(repair.confirm(repair.pluginReview!))
+        precondition(repair.lastImport?.result == "已重新安装")
         precondition(damaged.enabledModules.count == 1)
         expectReport(repair, "1.2.0")
         repair.removePlugin(damaged.modules[0], from: layout)
@@ -320,6 +323,10 @@ enum PluginChecks {
         }
         restore.trusted = true
         precondition(recover.confirm(restore, in: layout))
+        guard recover.lastImport?.result == "已恢复" && recover.lastImport?.requestID == restore.id else {
+            print("用户确认恢复原件后，设置窗口应显示已恢复")
+            exit(1)
+        }
         precondition(requests.count == beforeRecovery && paused.enabledModules.isEmpty)
         precondition(layout.pageIndex(forModuleID: id) == 2 && step.load() == 10)
         expectReport(recover, "1.0.0", "校验模块", "已恢复原版")

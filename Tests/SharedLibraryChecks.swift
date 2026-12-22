@@ -57,7 +57,7 @@ enum SharedLibraryChecks {
         let installed = registry.modules[0] as! SharedCardModule
         precondition(installed.card == original && registry.isEnabled(installed))
         let source = try SharedCard.read(file)
-        precondition(source == upgrade && library.installedID == installed.id)
+        precondition(source == upgrade && library.lastImport?.moduleID == installed.id && library.lastImport?.result == "已安装")
 
         library.inspect(original)
         let duplicate = library.review!
@@ -81,6 +81,7 @@ enum SharedLibraryChecks {
         reopened.inspect(upgrade)
         let update = reopened.review!
         precondition(update.prior == original && reopened.confirm(update))
+        precondition(reopened.lastImport?.result == "已更新" && reopened.lastImport?.requestID == update.id)
         let updated = fresh.modules[0] as! SharedCardModule
         precondition(updated.card == upgrade && !fresh.isEnabled(updated))
         precondition(PageLayout(defaults: defaults).pageIndex(forModuleID: updated.id) == 1)

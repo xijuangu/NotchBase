@@ -87,8 +87,8 @@ struct SettingsView: View {
                         }
                         .scrollBounceBehavior(.basedOnSize)
                         .id(page)
-                        .onChange(of: library.installedID) {
-                            if library.installedID != nil { proxy.scrollTo("module-list", anchor: .top) }
+                        .onChange(of: library.lastImport) {
+                            if library.lastImport != nil { proxy.scrollTo("module-list", anchor: .top) }
                         }
                     }
                     .transition(motion.pageTransition)
