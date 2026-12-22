@@ -53,7 +53,7 @@ internal static class NativeWorkload
             var receipts = installed.RootElement.GetProperty("Plugins");
             Console.WriteLine("PERF native setup: published standard app, static SDK cards, built-ins off, " +
                 "hover off, reduced motion, one launch per layout, warmup_ms=1000 sample_ms=3000");
-            foreach (var (count, pages) in new[] { (0, 1), (1, 1), (6, 1), (10, 1), (10, 5), (12, 1) })
+            foreach (var (count, pages) in new[] { (0, 1), (1, 1), (2, 1), (6, 1), (10, 1), (10, 5), (12, 1) })
             {
                 var selected = probes[..count];
                 using (var file = new FileStream(settings, FileMode.Truncate, FileAccess.Write))
@@ -169,8 +169,15 @@ internal static class NativeWorkload
             }
             first = CheckPage(panel, OnPanel, probes[(page * size)..((page + 1) * size)]);
         }
-        FullAppProbe.Measure(app, $"{name} state=expanded page={pages} cards={size}",
-            () => OnPanel(below) && OnPanel(first));
+        bool Expanded() => OnPanel(below) && OnPanel(first);
+        if (pages > 1)
+        {
+            // Separate the hover over the last page button from the cost of the cards.
+            FullAppProbe.Measure(app, $"{name} state=page-button page={pages} cards={size}", Expanded);
+            FullAppProbe.Measure(app, $"{name} state=page-button-repeat page={pages} cards={size}", Expanded);
+        }
+        pointer.Move(first);
+        FullAppProbe.Measure(app, $"{name} state=expanded page={pages} cards={size}", Expanded);
     }
 
     // Re-read the first control's bounds while WPF settles the ScrollViewer. Other

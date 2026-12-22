@@ -53,7 +53,11 @@ internal static class FullAppProbe
                     pointer.Release();
                     Require(SpinWait.SpinUntil(() => Hit(below, app.Id), 3000), "default island opens the panel");
                     var timer = FindControl(app.Id, "开始");
-                    Measure(app, "expanded", () => Hit(below, app.Id) && Hit(timer, app.Id));
+                    bool Expanded() => Hit(below, app.Id) && Hit(timer, app.Id);
+                    Measure(app, "expanded", Expanded);
+                    Measure(app, "expanded-repeat", Expanded);
+                    pointer.Move(below);
+                    Measure(app, "expanded-away-from-header", Expanded);
                 });
             }
             finally { File.Delete(settings); }
