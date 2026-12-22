@@ -103,10 +103,14 @@ if ($?) { .\build\windows\personal\NotchBase.exe }
 
 ## 验证和分享
 
+用[独立开发包](NATIVE-MODULES.md#从独立开发包开始)创建项目后，在开发包的 `Windows` 目录运行以下命令。将 `..\Water` 换成项目路径。先审阅源码，确认可以用当前账户运行后再加 `-Trust`。
+
 ```powershell
-dotnet run --project windows/SdkChecks -c Release
+.\Module.ps1 check ..\Water
+.\Module.ps1 test ..\Water -Trust
+.\Module.ps1 pack ..\Water
 ```
 
-[SDK 检查](../windows/SdkChecks/Program.cs)在独立程序集里编译示例，用临时设置验证开关、重启恢复、设置窗口和异常处理。提交改动前，再用标准版安装生成的文件，试一次实际的翻页、开合和停用。
+用标准版安装项目目录中生成的 `.notchplugin`，试一次翻页、开合、停用和重启。分享时附上安装文件、SHA-256、适用的 NotchBase 版本、权限与数据保存说明，以及一步可验证的试用操作。macOS 原生模块使用 [Swift SDK](MODULES.md)，两端通用的时钟、文字和链接可另附一份共享卡片。
 
-分享原生模块时，附上 `.notchplugin` 文件、SHA-256、适用的 NotchBase 版本、权限与数据保存说明，以及一步可验证的试用操作。macOS 原生模块使用 [Swift SDK](MODULES.md)，两端通用的时钟、文字和链接可另附一份共享卡片。
+维护 NotchBase 源码时，在仓库根目录运行 `dotnet run --project windows/SdkChecks -c Release`。[SDK 检查](../windows/SdkChecks/Program.cs)在独立程序集里编译示例，用临时设置验证开关、重启恢复、设置窗口和异常处理。

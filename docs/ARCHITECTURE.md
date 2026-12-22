@@ -89,6 +89,7 @@ main.swift → AppDelegate → AppEnvironment
 - **Mac**　[ModuleLibrary](../Sources/NotchBase/Modules/ModuleLibrary.swift) 在后台读取文件。[PluginStore](../Sources/NotchBase/Modules/PluginStore.swift) 用 `modules.nativePlugins.v1` 保存已同意的安装记录，文件收在应用支持目录的 `NotchBase/Plugins`。每次按需加载前核对副本和摘要，临时目录只写入这一份映像。[NativePluginLoader](../Sources/NotchBase/Modules/NativePluginLoader.swift) 验证 Mach-O 架构与签名，通过单一工厂取得 Swift 实例并核对标识与标题。加载中断留下标记时，下次启动先暂停该项。新旧实例交接时撤销原宿主连接，已载入的 Swift 映像保留到进程退出。
 - **Windows**　[PluginFile](../windows/Core/PluginFile.cs) 和 [PluginMetadata](../windows/Core/PluginMetadata.cs) 读取清单与程序集元数据。[PluginStore](../windows/Core/PluginStore.cs) 管理副本及当前用户的 DPAPI 凭据。[PluginRuntime](../windows/NotchBase/Extensions/PluginRuntime.cs) 通过独立程序集上下文复用宿主的 SDK 类型。异常路径测试覆盖激活、视图、旧设置、失效上下文与回退。
 - **状态交接**　首次安装可选页码。更新要求同一 ID、相同署名和更高版本，保留开关、顺序与页码。停用时更新保留一份上个版本，首次成功启用后再清除。安全模式阻止导入模块启动，支持移除。使用原生模块需要信任作者，共享宿主进程的具体含义见[开发指南](NATIVE-MODULES.md#运行与兼容性)。
+- **恢复原版**　停用期间更新后，如果首次启用失败且备用副本不可用，用户可以重新导入上一份安装文件。预览按原记录核对标识、作者、版本和整包摘要，确认时复核停用状态与故障记录。恢复沿用原设置和布局，清空备用记录，等待用户手动启用。
 - **诊断**　成功加载后记下模块版本，失败时记录阶段和恢复结果。历史版本没有诊断字段时照常恢复授权。复制文本按批准的字段组装，原始错误、路径和业务数据留在本机。
 - **独立开发包**　[打包清单](../scripts/package_module_kit.py)只收录 SDK、开发命令、预览程序、公开示例、样本和文档。检查与打包读取声明，执行阶段另起预览进程并使用临时配置。安装到标准版后，模块数据和用户选择由原有存储接口接管。
 

@@ -232,7 +232,18 @@ var moduleActions: [ModuleAction] {
 
 ## 提交前检查
 
-1. 运行 `./scripts/test.sh` 和 `./scripts/build_app.sh --local`。涉及窗口或投放时补做[集成测试](RELEASING.md)。
-2. 将卡片移到空页，再测试组内排序、停用和恢复。核对设置与面板顺序一致，重开后保留选择。检查紧凑提示、长内容和多屏布局。
-3. 快速开合、翻页和停用，核对监听器和计时器数量。模拟展示或编辑请求被拒，检查原有内容是否保留。
-4. 在访达实测单项、多项、取消和拖出。自动测试使用隔离偏好、临时存储与系统服务替身。
+用[独立开发包](NATIVE-MODULES.md#从独立开发包开始)创建项目后，在开发包的 `macOS` 目录运行以下命令。将 `../Water` 换成项目路径。先审阅源码，确认可以用当前账户运行后再加 `--trust`。
+
+```sh
+python3 module.py check ../Water
+python3 module.py test ../Water --trust
+python3 module.py pack ../Water
+```
+
+用标准版安装项目目录中生成的 `.notchplugin`，再按模块功能检查实际操作。
+
+1. 将卡片移到空页，测试排序、停用和恢复。核对设置与面板顺序一致，重开后保留选择。检查紧凑提示、长内容和多屏布局。
+2. 快速开合、翻页和停用，核对监听器和计时器数量。模拟展示或编辑请求被拒，检查原有内容是否保留。
+3. 支持拖放时，在访达实测单项、多项、取消和拖出。
+
+维护 NotchBase 源码时，在仓库根目录运行 `./scripts/test.sh`。涉及窗口或投放时补做[集成测试](RELEASING.md)。维护个人版时另用 `./scripts/build_app.sh --local` 构建。
