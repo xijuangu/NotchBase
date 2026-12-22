@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
+using NotchBase.Core;
 using static NotchBase.Desktop.SettingsUi;
 
 namespace NotchBase.Desktop;
@@ -33,7 +34,8 @@ internal sealed class PluginReviewWindow : Window
     internal PluginReviewWindow(PluginReview review, int pages = 1, int currentPage = 0, Action<string>? copy = null)
     {
         Page = Math.Clamp(currentPage, 0, pages - 1);
-        bool update = review.PreviousVersion != null && !review.Installed;
+        bool readOnly = review.Installed || review.InstallFailed;
+        bool update = review.PreviousVersion != null && !readOnly;
         bool repair = update && review.PreviousVersion == review.Version;
         string assembly = typeof(PluginReviewWindow).Assembly.GetName().Name!;
         Resources = new ResourceDictionary
@@ -41,7 +43,7 @@ internal sealed class PluginReviewWindow : Window
             Source = new Uri($"/{assembly};component/Settings/SettingsTheme.xaml", UriKind.Relative)
         };
         SetResourceReference(StyleProperty, "Surface");
-        Title = review.Installed ? "模块信息" : repair ? "重新安装模块" : update ? "更新模块" : "导入模块";
+        Title = review.InstallFailed ? "安装失败" : review.Installed ? "模块信息" : repair ? "重新安装模块" : update ? "更新模块" : "导入模块";
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         SizeToContent = SizeToContent.Height;
         Width = Math.Min(492, SystemParameters.WorkArea.Width - 24);
@@ -52,13 +54,13 @@ internal sealed class PluginReviewWindow : Window
         var footer = new StackPanel { Margin = new Thickness(22, 10, 22, 20) };
         DockPanel.SetDock(footer, Dock.Bottom);
         layout.Children.Add(footer);
-        var dismiss = ButtonFor(review.Installed ? "关闭" : "取消", Close);
+        var dismiss = ButtonFor(readOnly ? "关闭" : "取消", Close);
         dismiss.IsCancel = dismiss.IsDefault = true;
         AutomationProperties.SetAutomationId(dismiss, "DismissPlugin");
         Loaded += (_, _) => dismiss.Focus();
         var actions = Inline(dismiss);
         actions.HorizontalAlignment = HorizontalAlignment.Right;
-        if (!review.Installed)
+        if (!readOnly)
         {
             var permission = Label("模块会在 NotchBase 内运行，拥有相同权限，可访问文件和网络。署名由分享者填写，请核对来源。", 13);
             permission.Foreground = new SolidColorBrush(Color.FromRgb(110, 65, 10));
@@ -135,11 +137,16 @@ internal sealed class PluginReviewWindow : Window
             button.Margin = Gap;
             AutomationProperties.SetAutomationId(button, "CopyDiagnostic");
             body.Children.Add(Pair(Heading("模块诊断"), Inline(feedback, button)));
-            var rows = new List<FrameworkElement> { Detail("最近一次正常加载", review.LastGood) };
+            var rows = new List<FrameworkElement>();
+            if (review.Installed) rows.Add(Detail("最近一次正常加载", review.LastGood));
             if (review.Problem is { } issue) rows.Add(Detail("最近问题", issue));
             body.Children.Add(Group(rows));
+            if (review.InstallFailed)
+                body.Children.Add(Label(review.Diagnostic.Stage == PluginStage.Save
+                    ? "请检查当前账户能否保存模块，再试一次。"
+                    : "请核对模块要求的版本，或将诊断发给作者。", 13, "Muted"));
         }
-        if (review.PreviousVersion == null && !review.Installed && pages > 1)
+        if (review.PreviousVersion == null && !readOnly && pages > 1)
             body.Children.Add(ImportDestination.Picker(pages, Page, page => Page = page));
         if (update)
         {

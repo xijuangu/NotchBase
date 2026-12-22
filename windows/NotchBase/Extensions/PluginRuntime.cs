@@ -26,13 +26,20 @@ internal sealed class PluginReview(ExtensionCatalog owner, PluginIdentity info, 
     public string FileName { get; } = fileName;
     public string? PreviousVersion => Previous?.Info.Version;
     public bool Installed { get; } = installed;
-    public PluginDiagnostic Diagnostic { get; } = installed ? previous?.Diagnostic ?? default : default;
+    public PluginDiagnostic Diagnostic { get; private set; } = installed ? previous?.Diagnostic ?? default : default;
+    internal bool InstallFailed => !Installed && Diagnostic.Stage != PluginStage.None;
+
+    // A failed first install has no receipt. Its report lives only until this dialog closes.
+    internal void FirstFailure(PluginStage stage)
+    {
+        if (Previous == null) Diagnostic = new(null, stage);
+    }
     public string LastGood => Diagnostic.LastGood ?? "暂无记录";
     public string? Problem => Diagnostic.Stage == PluginStage.None ? null :
         $"{StageName(Diagnostic.Stage)}失败，{Recovery}";
 
     // An explicit allowlist keeps sender metadata, exception messages and paths out of reports.
-    public string? DiagnosticText => !Installed ? null : string.Join(Environment.NewLine,
+    public string? DiagnosticText => !Installed && !InstallFailed ? null : string.Join(Environment.NewLine,
         "平台  Windows x64", $"NotchBase  {typeof(PluginReview).Assembly.GetName().Version!.ToString(3)}",
         $"模块标识  {Id}", $"模块版本  {Version}", $"最近一次正常加载  {LastGood}",
         $"失败阶段  {StageName(Diagnostic.Stage)}", $"恢复结果  {Recovery}");
@@ -40,10 +47,10 @@ internal sealed class PluginReview(ExtensionCatalog owner, PluginIdentity info, 
     internal static string StageName(PluginStage stage) => stage switch
     {
         PluginStage.Read => "读取文件", PluginStage.Verify => "校验模块", PluginStage.Load => "加载模块",
-        PluginStage.View => "创建界面", PluginStage.Save => "保存更新", _ => "暂无记录"
+        PluginStage.View => "创建界面", PluginStage.Save => "保存模块", _ => "暂无记录"
     };
 
-    private string Recovery => Diagnostic.Recovery switch
+    private string Recovery => InstallFailed ? "未安装" : Diagnostic.Recovery switch
     {
         PluginRecovery.Kept => "已保留原版", PluginRecovery.Restored => "已恢复原版",
         PluginRecovery.Paused => "已暂停加载", PluginRecovery.Reimport => "请重新导入",
@@ -133,7 +140,7 @@ internal sealed partial class ExtensionCatalog
     public void Install(Workspace workspace, PluginReview review, int page = 0)
     {
         RequireAvailable(workspace);
-        if (review.Owner != this || review.Installed || review.Snapshot is not { } package ||
+        if (review.Owner != this || review.Installed || review.InstallFailed || review.Snapshot is not { } package ||
             review.Previous != settings.Plugins.GetValueOrDefault(review.Id) ||
             review.Previous != entries.GetValueOrDefault(review.Id)?.Plugin)
             throw new InvalidDataException("模块列表已变化，请重新预览。");
@@ -149,7 +156,11 @@ internal sealed partial class ExtensionCatalog
                 Purpose(review.Id), DataProtectionScope.CurrentUser);
             proof = Convert.ToBase64String(bytes);
         }
-        catch (CryptographicException e) { throw new InvalidDataException("无法为当前 Windows 账户保存授权。", e); }
+        catch (CryptographicException e)
+        {
+            review.FirstFailure(PluginStage.Save);
+            throw new InvalidDataException("无法为当前 Windows 账户保存授权。", e);
+        }
         var prior = review.Previous?.Diagnostic ?? default;
         // Replacing a missing copy while disabled resolves the repair without proving a new load.
         if (prior.Recovery == PluginRecovery.Reimport) prior = new(prior.LastGood);
@@ -165,7 +176,13 @@ internal sealed partial class ExtensionCatalog
         }
         catch (LoadFailure failure)
         {
+            review.FirstFailure(failure.Stage);
             RememberProblem(review.Id, failure.Stage, PluginRecovery.Kept);
+            throw;
+        }
+        catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            review.FirstFailure(PluginStage.Save);
             throw;
         }
     }

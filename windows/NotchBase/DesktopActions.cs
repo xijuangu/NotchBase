@@ -58,7 +58,12 @@ internal sealed partial class DesktopHost
                 var review = Extensions.Preview(Workspace, path);
                 var preview = new PluginReviewWindow(review, Options.Pages, Panel.Session.Page);
                 if (!Prompt(preview) || review.Installed || !preview.Trusted) return;
-                Extensions.Install(Workspace, review, preview.Page);
+                try { Extensions.Install(Workspace, review, preview.Page); }
+                catch (Exception) when (review.InstallFailed)
+                {
+                    Prompt(new PluginReviewWindow(review));
+                    return;
+                }
                 installed = review.Id;
                 updated = review.PreviousVersion != null;
             }
