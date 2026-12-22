@@ -145,9 +145,7 @@ internal sealed class PreviewContext(string title) : IModuleContext, IModulePres
 
     public void SetCompactText(string? text)
     {
-        if (Current)
-            Compact.Text = text is { Length: <= 24 } && !string.IsNullOrWhiteSpace(text) && CardFile.Plain(text)
-                ? text.Trim() : title;
+        if (Current) Compact.Text = PluginFile.CompactLabel(text) ?? title;
     }
 
     public bool RequestReveal()

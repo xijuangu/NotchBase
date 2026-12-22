@@ -10,6 +10,11 @@ internal static class PluginChecks
 
     public static void Run(Action<bool, string> check)
     {
+        check(PluginFile.CompactLabel(" 3/8 ") == "3/8" &&
+            PluginFile.CompactLabel(new string('a', 24))?.Length == 24, "compact label trims and respects the limit");
+        foreach (var invalid in new[] { null, " ", "a\nb", "\ufffd", "\u202e", "\ud800", "x\ue000", "\u034f", new string('a', 25) })
+            check(PluginFile.CompactLabel(invalid) == null, "host and author preview reject invalid compact text");
+
         var legacy = PluginFile.Parse(File.ReadAllBytes("Tests/Compatibility/Counter-222-Windows.notchplugin"));
         check(legacy.Icon == "\uE8EF", "the original v2.2.2 DLL declares a custom counter glyph");
         var receipt = new PluginReceipt(legacy.Info, "Counter.notchplugin", "test-record", Icon: legacy.Icon);

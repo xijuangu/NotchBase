@@ -1,8 +1,7 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
-using System.Text;
+using NotchBase.Core;
 using NotchBase.SDK;
 
 namespace NotchBase.Desktop;
@@ -46,16 +45,11 @@ internal sealed partial class ExtensionCatalog
         public void SetCompactText(string? text)
         {
             if (!Current) return;
-            string? value = Valid(text) ? text!.Trim() : null;
+            string? value = PluginFile.CompactLabel(text);
             if (label == value) return;
             label = value;
             display?.Invoke(id, label);
         }
-
-        private static bool Valid(string? text) => text is { Length: <= 24 } && !string.IsNullOrWhiteSpace(text) &&
-            text.EnumerateRunes().All(c => c != Rune.ReplacementChar && Rune.GetUnicodeCategory(c) is not
-                (UnicodeCategory.Control or UnicodeCategory.Format or UnicodeCategory.LineSeparator or
-                UnicodeCategory.ParagraphSeparator or UnicodeCategory.OtherNotAssigned));
 
         public void Present(bool shown, Action<string, string?>? compact)
         {

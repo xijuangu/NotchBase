@@ -35,6 +35,11 @@ public sealed class PluginFile
         symbol.Utf16SequenceLength == icon.Length && (symbol.Value is >= 0xE000 and <= 0xF8FF ||
         Rune.IsSymbol(symbol) && symbol != Rune.ReplacementChar) ? icon : "\uE74C";
 
+    // Both the installed module and the independent preview fall back to the launcher.
+    public static string? CompactLabel(string? text) =>
+        text is { Length: <= 24 } && !string.IsNullOrWhiteSpace(text) && CardFile.Plain(text) &&
+        !text.EnumerateRunes().Contains(Rune.ReplacementChar) ? text.Trim() : null;
+
     internal void CopyTo(Stream target) => target.Write(snapshot);
     public Stream OpenPayload() => new MemoryStream(payload, writable: false);
     public static bool IsPluginPath(string path) => LocalPaths.ValidPath(path) &&
