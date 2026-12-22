@@ -143,6 +143,7 @@ try {
     $probe = @'
 
 static class LoadProbe {
+    private static bool restarted;
     private const string Marker = @"__MARKER__";
     #pragma warning disable CA2255 // An initializer is exactly what the no-execution test probes.
     [System.Runtime.CompilerServices.ModuleInitializer]
@@ -154,8 +155,10 @@ static class LoadProbe {
 
     internal static void Begin(IModuleContext context)
     {
-        if (context.Read("probe") != null || !context.Write("probe", "temp") || context.Read("probe") != "temp")
-            throw new Exception("Expected a fresh, writable preview context.");
+        if (context.Read("probe") != (restarted ? "temp" : null) ||
+            !context.Write("probe", "temp") || context.Read("probe") != "temp")
+            throw new Exception("Expected temporary settings to stay within one preview process.");
+        restarted = true;
         System.IO.File.AppendAllText(Marker, "\nsettings");
         if (!System.IO.File.Exists(Marker + ".dev")) return;
         _ = Task.Run(async () => { await Task.Delay(12000); Environment.Exit(3); });
@@ -189,7 +192,8 @@ static class LoadProbe {
     if ([Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT) {
         & $cli test $folder -Trust
         $events = [IO.File]::ReadAllLines($marker)
-        if ($events[1] -ne 'settings' -or [IO.Directory]::Exists($events[0])) { throw 'Test settings or cleanup failed.' }
+        if ($events.Count -ne 3 -or $events[1] -ne 'settings' -or $events[2] -ne 'settings' -or
+            [IO.Directory]::Exists($events[0])) { throw 'Test settings or cleanup failed.' }
         Write-Host 'PASS isolated WPF preview, lifecycle, resume and disposal'
 
         [IO.File]::WriteAllText("$marker.quit", '')
@@ -230,6 +234,7 @@ static class LoadProbe {
         throw 'The original four positional arguments must still produce Counter.'
     }
     Write-Host 'PASS original build command with positional arguments'
+    & (Join-Path $PSScriptRoot 'Tools/Test-Preview.ps1') -Kit ([IO.Path]::GetDirectoryName($cli)) -Root $root
 }
 finally {
     Pop-Location
