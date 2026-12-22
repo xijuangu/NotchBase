@@ -61,6 +61,9 @@ try {
             if ($Action -eq 'test' -and !$child.WaitForExit(30000)) { throw 'Module test timed out after 30 seconds.' }
             $child.WaitForExit()
             if ($child.ExitCode -ne 0) { throw "Module $Action failed. Review the preview output." }
+            if ($Action -eq 'test' -and ![IO.File]::Exists([IO.Path]::ChangeExtension($package, '.tested'))) {
+                throw 'Module test exited before completing the preview. Check startup and lifecycle callbacks.'
+            }
         }
         finally {
             if (!$child.HasExited) { $child.Kill(); $child.WaitForExit() }

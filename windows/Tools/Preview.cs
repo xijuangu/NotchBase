@@ -16,26 +16,31 @@ internal static class Preview
         if (args is not ["--trust", "dev" or "test", var path]) return 2;
         try
         {
-            var package = PluginFile.Read(Path.GetFullPath(path));
+            var packagePath = Path.GetFullPath(path);
+            var package = PluginFile.Read(packagePath);
             var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
             using var stream = package.OpenPayload();
             var assembly = AssemblyLoadContext.Default.LoadFromStream(stream);
             var type = assembly.ExportedTypes.Single(t => t.GetCustomAttribute<NotchModuleAttribute>() != null);
             var module = (INotchModule)Activator.CreateInstance(type)!;
             var context = new PreviewContext(package.Info.Title);
+            bool tested = false;
+            int status;
             try
             {
                 module.Activate(context);
-                var window = CreateWindow(module, context, package.Info.Title, args[1] == "test");
-                int status = app.Run(window);
+                var window = CreateWindow(module, context, package.Info.Title, args[1] == "test" ? () => tested = true : null);
+                status = app.Run(window);
                 context.Present(false);
-                return status;
             }
             finally
             {
                 context.Dispose();
                 module.Deactivate();
             }
+            // A module may terminate the process with code zero before these checks run.
+            if (tested && status == 0) File.WriteAllText(Path.ChangeExtension(packagePath, ".tested"), "");
+            return status;
         }
         catch (Exception error)
         {
@@ -44,8 +49,9 @@ internal static class Preview
         }
     }
 
-    private static Window CreateWindow(INotchModule module, PreviewContext context, string title, bool test)
+    private static Window CreateWindow(INotchModule module, PreviewContext context, string title, Action? completeTest)
     {
+        bool test = completeTest != null;
         var content = new StackPanel { Margin = new Thickness(18) };
         var indicator = new DockPanel { Margin = new Thickness(0, 0, 0, 14) };
         indicator.Children.Add(ModuleUI.Status("紧凑指示"));
@@ -91,12 +97,13 @@ internal static class Preview
         controls.Children.Add(toggle);
         controls.Children.Add(ModuleUI.ActionButton("模拟唤醒", context.Resume));
         window.Loaded += (_, _) => ShowCard(true);
-        if (test) window.ContentRendered += (_, _) =>
+        if (completeTest != null) window.ContentRendered += (_, _) =>
         {
             ShowCard(false);
             context.Resume();
             ShowCard(true);
             window.UpdateLayout();
+            completeTest();
             window.Close();
         };
         return window;
@@ -156,5 +163,5 @@ internal sealed class PreviewContext(string title) : IModuleContext, IModulePres
         VisibilityChanged?.Invoke(shown);
     }
     internal void Resume() => Resumed?.Invoke();
-    public void Dispose() { open = false; VisibilityChanged = null; Resumed = null; }
+    public void Dispose() { open = false; values.Clear(); VisibilityChanged = null; Resumed = null; }
 }
