@@ -40,6 +40,7 @@ jobs:
       - name: Build a module with the standalone SDK and test the installed copy
         run: |
           python3 scripts/package_module_kit.py
+          python3 Tests/ModuleKitChecks.py
           kit="NotchBase-v$(cat VERSION)-ModuleKit"
           (cd build/release && shasum -a 256 -c "$kit.zip.sha256")
           unzip -q "build/release/$kit.zip" -d "$RUNNER_TEMP/Author Kit"
@@ -80,6 +81,8 @@ jobs:
         run: |
           python scripts/package_module_kit.py
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python Tests/ModuleKitChecks.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $version = (Get-Content -LiteralPath VERSION -Raw).Trim()
           $kit = "NotchBase-v$version-ModuleKit"
           $unpacked = Join-Path $env:RUNNER_TEMP 'Author Kit'
@@ -93,6 +96,12 @@ jobs:
             ./Build-Plugin.ps1 -Source $example -Author NotchBase -Version 1.1.0 -Output (Join-Path $output 'Counter-v2.notchplugin')
           } finally { Pop-Location }
           if ((Get-ChildItem -LiteralPath $output -Filter 'Counter-v*.notchplugin').Count -ne 2) { throw 'Missing standalone plugins' }
+          ./windows/Test-Module.ps1 -Kit $sdk -Output $output
+          $tool = Join-Path $sdk 'Module.ps1'
+          $timer = Join-Path $sdk 'Examples/FocusLab'
+          & $tool test $timer -Trust
+          & $tool pack $timer
+          Copy-Item -LiteralPath (Join-Path $timer 'org.example.focus-lab-1.0.0.notchplugin') -Destination (Join-Path $output 'FocusLab.notchplugin')
       - name: Run shared contracts and Windows rules
         run: |
           python Tests/Compatibility/verify.py
@@ -100,6 +109,8 @@ jobs:
           python scripts/check_version.py
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python scripts/check_docs.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet run --project windows/ExampleChecks -c Release
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           dotnet run --project windows/Checks -c Release
       - name: Test extension lifecycle

@@ -1,0 +1,108 @@
+#!/bin/bash
+# Check the standalone tool outside the app repo, including a path with spaces and non-ASCII text.
+set -euo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd)"
+kit="$(cd "${1:-$root/SDK}" && pwd)"
+out=""
+if [[ -n "${2:-}" ]]; then
+    mkdir -p "$2"
+    out="$(cd "$2" && pwd)"
+fi
+mkdir -p "$root/build/sdk-check"
+temp="$(mktemp -d "$root/build/sdk-check/author.XXXXXX")"
+trap 'rm -rf "$temp"' EXIT
+export CLANG_MODULE_CACHE_PATH="${CLANG_MODULE_CACHE_PATH:-$root/build/sdk-check/cache}"
+cd "$temp"
+sdk="$temp/作者 工具"
+project="$temp/喝水 记录"
+mkdir "$sdk"
+cp -R "$kit"/{module.py,Examples,Sources,Tools,build_plugin.sh} "$sdk/"
+
+tool() { python3 "$sdk/module.py" "$@"; }
+reject() {
+    if tool "$@" > "$temp/rejected.log" 2>&1; then
+        echo "Unexpected success: $*" >&2
+        exit 1
+    fi
+    if grep -q Traceback "$temp/rejected.log"; then cat "$temp/rejected.log" >&2; exit 1; fi
+}
+
+tool init "$project"
+test -f "$project/Module.swift"
+test -f "$project/module.json"
+reject init "$project"
+echo "PASS standalone module project"
+
+# Check and pack must compile the project without running its initializer.
+cp "$project/Module.swift" "$temp/template"
+cp "$root/Tests/AuthorTools/Probe.swift" "$project/Module.swift"
+export PROBE_MARKER="$temp/ran" ORIGINAL_HOME="$HOME"
+tool check "$project"
+test ! -e "$PROBE_MARKER"
+test ! -e "$project/org.example.hydration-1.0.0.notchplugin"
+tool pack "$project"
+test ! -e "$PROBE_MARKER"
+(cd "$project" && shasum -a 256 -c org.example.hydration-1.0.0.notchplugin.sha256)
+echo "PASS check and pack keep module code dormant"
+reject dev "$project"
+grep -q -- '--trust' "$temp/rejected.log"
+reject test "$project"
+grep -q -- '--trust' "$temp/rejected.log"
+reject dev "$project" --tru
+test ! -e "$PROBE_MARKER"
+check_isolation() {
+    local domain
+    domain="$(sed -n '2p' "$PROBE_MARKER")"
+    [[ "$domain" == NotchBasePreview-* ]]
+    test ! -e "$(head -n 1 "$PROBE_MARKER")"
+    if /usr/bin/defaults read "$domain" preview-canary >/dev/null 2>&1; then
+        echo "Preview preferences survived exit" >&2
+        exit 1
+    fi
+}
+tool test "$project" --trust
+check_isolation
+for event in expanded compact settings shown hidden; do grep -qx "$event" "$PROBE_MARKER"; done
+test "$(grep -cx enabled "$PROBE_MARKER")" -eq 2
+test "$(grep -cx disabled "$PROBE_MARKER")" -eq 2
+PROBE_QUIT=1 reject test "$project" --trust
+grep -q "测试提前结束" "$temp/rejected.log"
+PROBE_WINDOW=1 tool dev "$project" --trust
+grep -qx window "$PROBE_MARKER"
+check_isolation
+echo "PASS explicit trust, temporary profiles, visibility, lifecycle and preview window"
+mv "$temp/template" "$project/Module.swift"
+
+# Authoring mistakes are rejected before a release can replace the previous package.
+cp "$project/module.json" "$temp/manifest"
+sed 's/"喝水计数"/"不一致"/' "$temp/manifest" > "$project/module.json"
+reject test "$project" --trust
+grep -q "id 和 title" "$temp/rejected.log"
+for edit in 's/"HydrationModule"/"HydrationModule()"/' 's/"1.0.0"/"1.0.0.1"/' \
+    's/"org.example.hydration"/"..\/outside"/' 's/^{$/{"version": "1.0.0",/' 's/^{$/{"extra": true,/'; do
+    sed "$edit" "$temp/manifest" > "$project/module.json"
+    reject pack "$project"
+done
+mv "$temp/manifest" "$project/module.json"
+mv "$project/Module.swift" "$temp/template"
+ln -s "$temp/template" "$project/Module.swift"
+reject pack "$project"
+unlink "$project/Module.swift"
+mv "$temp/template" "$project/Module.swift"
+(cd "$project" && shasum -a 256 -c org.example.hydration-1.0.0.notchplugin.sha256)
+echo "PASS invalid metadata, identity mismatch and source links rejected"
+
+# Build the upgrade exercise exactly as documented, starting from the untouched template.
+tool pack "$project"
+sed -i '' 's/let supportsUndo = false/let supportsUndo = true/' "$project/Module.swift"
+sed -i '' 's/"1.0.0"/"1.1.0"/' "$project/module.json"
+tool test "$project" --trust
+tool pack "$project"
+(cd "$project" && shasum -a 256 -c org.example.hydration-*.sha256)
+if [[ -n "$out" ]]; then
+    for file in "$project"/org.example.hydration-*.notchplugin{,.sha256}; do
+        test ! -L "$out/${file##*/}"
+        cp "$file" "$out/"
+    done
+fi
+echo "PASS independent hydration v1.0.0 and v1.1.0"

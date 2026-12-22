@@ -1,0 +1,8 @@
+{
+  "id": "org.example.hydration",
+  "title": "喝水计数",
+  "summary": "记录喝水杯数，重启后继续",
+  "author": "Example",
+  "version": "1.0.0",
+  "type": "HydrationModule"
+}

@@ -24,6 +24,8 @@ internal static class Program
             PersistenceChecks.Run(Path.Combine(folder, "persistence"));
             DropChecks.Run();
             PluginChecks.Run(Path.Combine(folder, "plugins"));
+            HydrationChecks.Run(Path.Combine(folder, "hydration"));
+            FocusLabChecks.Run(Path.Combine(folder, "focus-lab"));
             var disk = new StateStore(folder);
             using var host = new DesktopHost(disk, testing: true);
             host.Workspace.Settings.ReduceMotion = true;

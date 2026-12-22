@@ -31,7 +31,7 @@ enum PluginInstallChecks {
         let saved = root.appendingPathComponent("prefs.plist")
         let archive = root.appendingPathComponent("plugins")
         let defaults = IsolatedDefaults()
-        if phase != "first" {
+        if phase != "first" && phase != "examples-first" {
             let payload = try Data(contentsOf: saved)
             defaults.values = try PropertyListSerialization.propertyList(from: payload, format: nil) as! [String: Any]
         }
@@ -40,7 +40,7 @@ enum PluginInstallChecks {
         let library = ModuleLibrary(registry: registry, defaults: defaults, pluginDirectory: archive, safeMode: phase == "safe")
         library.restore()
 
-        func install(_ file: String) async throws {
+        func install(_ file: String, _ page: Int = 0) async throws {
             let url = root.appendingPathComponent(file + ".notchplugin")
             precondition(library.open([url]))
             let until = ContinuousClock.now + .seconds(10)
@@ -50,7 +50,8 @@ enum PluginInstallChecks {
             precondition(!review.trusted && !library.confirm(review))
             precondition(!loaded(review.receipt.info))
             review.trusted = true
-            precondition(library.confirm(review), library.error ?? "安装未成功")
+            review.placement = page
+            precondition(library.confirm(review, in: layout), library.error ?? "安装未成功")
             precondition(loaded(review.receipt.info))
         }
 
@@ -67,6 +68,8 @@ enum PluginInstallChecks {
         }
 
         switch phase {
+        case "examples-first", "examples-update", "examples-reopen":
+            try await InstalledExampleChecks.run(phase: phase, registry: registry, layout: layout, install: install)
         case "first":
             precondition(registry.modules.isEmpty)
             try await install("Counter")

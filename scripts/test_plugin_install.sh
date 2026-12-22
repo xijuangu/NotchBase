@@ -10,7 +10,14 @@ cd "$root"
 python3 Tests/Compatibility/verify.py
 mkdir -p build/sdk-check
 stage="$(mktemp -d "$PWD/build/sdk-check/install.XXXXXX")"
-trap 'rm -rf "$stage"' EXIT
+# Give this host its own defaults domain even when preferences are brokered by cfprefsd.
+domain="NotchBaseInstall-$(uuidgen)"
+host="$stage/$domain"
+cleanup() {
+    /usr/bin/defaults delete "$domain" >/dev/null 2>&1 || true
+    rm -rf "$stage"
+}
+trap cleanup EXIT
 export CLANG_MODULE_CACHE_PATH="${CLANG_MODULE_CACHE_PATH:-$PWD/build/sdk-check/cache}"
 export TMPDIR="$stage"
 
@@ -24,7 +31,7 @@ swiftc "${target[@]}" -I "$stage" "$stage/NotchBaseSDK.o" \
     Sources/NotchBase/Core/IslandMotion.swift \
     Sources/NotchBase/Modules/{NotchModule,ModuleSettings,PageLayout,ModuleRegistry,SharedCard,SharedCardModule}.swift \
     Sources/NotchBase/Modules/{PluginPackage,NativePluginLoader,PluginStore,ModuleLibrary}.swift \
-    Tests/PluginInstallChecks.swift -o "$stage/host"
+    Tests/PluginInstallChecks.swift Tests/AuthorTools/InstalledExampleChecks.swift -o "$host"
 
 "$kit/build_plugin.sh" --example -o "$stage/Counter.notchplugin"
 sed 's/initial: 1, defaults:/initial: 5, defaults:/' "$kit/Examples/Counter.swift" > "$stage/Counter.swift"
@@ -61,7 +68,24 @@ for variant in current frozen; do
         cp "$stage/Counter.notchplugin" "$profile/"
     fi
     for phase in first update enable safe remove gone; do
-        CFFIXED_USER_HOME="$profile/home" HOME="$profile/home" "$stage/host" "$profile" "$phase"
+        CFFIXED_USER_HOME="$profile/home" HOME="$profile/home" "$host" "$profile" "$phase"
     done
     echo "PASS $variant · standalone module lifecycle"
 done
+
+# The starter and timer must install without linking their sources into the host.
+if [[ -f "$kit/module.py" ]]; then
+    profile="$stage/examples"
+    mkdir -p "$profile/home"
+    swiftc "${target[@]}" -I "$stage" "$stage/NotchBaseSDK.o" \
+        "$kit/Examples/FocusLab/Module.swift" Tests/FocusLabChecks.swift -o "$stage/focus"
+    "$stage/focus"
+    ./scripts/test_module_tool.sh "$kit" "$profile"
+    cp -R "$kit/Examples/FocusLab" "$profile/timer"
+    python3 "$kit/module.py" test "$profile/timer" --trust
+    python3 "$kit/module.py" pack "$profile/timer"
+    cp "$profile/timer/org.example.focus-lab-1.0.0.notchplugin" "$profile/"
+    for phase in examples-first examples-update examples-reopen; do
+        CFFIXED_USER_HOME="$profile/home" HOME="$profile/home" "$host" "$profile" "$phase"
+    done
+fi
