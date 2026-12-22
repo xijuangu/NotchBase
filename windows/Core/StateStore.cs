@@ -64,10 +64,10 @@ public sealed partial class StateStore(string folder)
             Update(() =>
             {
                 CheckRevision(revision);
-                if (IsLink(backup)) throw new IOException("请检查设置备份文件的链接。");
+                if (IsLink(backup)) throw new IOException("设置备份指向其他位置，请检查文件链接。");
                 File.Copy(SettingsPath, backup, true);
             });
-            notices.Add($"已跳过损坏的设置。你可以在这里查看原始记录。\n{backup}");
+            notices.Add($"部分设置无法读取。原始记录已备份到以下位置。\n{backup}");
         }
         return value;
     }
@@ -80,7 +80,7 @@ public sealed partial class StateStore(string folder)
         {
             Directory.CreateDirectory(DirectoryPath);
             var guard = Path.Combine(DirectoryPath, "profile.lock");
-            if (IsLink(DirectoryPath) || IsLink(guard)) throw new IOException("请检查 NotchBase 本机数据目录的链接。");
+            if (IsLink(DirectoryPath) || IsLink(guard)) throw new IOException("数据文件夹指向其他位置，请检查文件链接。");
             using var lease = File.Open(guard, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
             changes();
         }
@@ -162,6 +162,6 @@ public sealed partial class StateStore(string folder)
         }
         catch (FileNotFoundException) { }
         if (current != expected)
-            throw new IOException("本机记录已在其他窗口或会话中更改。请保留当前内容，重新打开 NotchBase 后再试。");
+            throw new IOException("另一窗口或会话已更改设置。请保留当前内容，重新打开 NotchBase 后再试。");
     }
 }

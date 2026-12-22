@@ -62,7 +62,7 @@ internal sealed partial class ModulePreferences : Window
                 Rows(Pair(Label("刷新间隔"), Choice("刷新间隔", draft.SampleSeconds,
                         new[] { 1, 2, 5, 10 }.Select(n => (n, $"{n} 秒")), n => draft.SampleSeconds = n)),
                     Toggle("显示各核心负载", draft.ShowCores, v => draft.ShowCores = v));
-                Note("卡片和紧凑提示都隐藏时暂停采样。");
+                Note("面板和灵动岛都未显示此模块时，暂停采样。");
                 break;
             case Workspace.Timer:
                 var hint = Label("", 13, "Muted");
@@ -70,8 +70,8 @@ internal sealed partial class ModulePreferences : Window
                 {
                     bool valid = focus?.Seconds != null && rest?.Seconds != null;
                     Save.IsEnabled = valid;
-                    hint.Text = valid ? "这里设置默认时长。本轮时长可直接在面板上调整。"
-                                      : "每段至少 1 秒。小时可填 0 至 99，分钟和秒可填 0 至 59。";
+                    hint.Text = valid ? "这里设置默认时长。只改本轮时长，可直接点击面板上的时间。"
+                                      : "每段至少 1 秒。小时范围为 0–99，分钟和秒为 0–59。";
                     hint.SetResourceReference(ForegroundProperty, valid ? "Muted" : "Error");
                 }
                 focus = new Duration("专注", draft.FocusSeconds, Validate);
@@ -84,11 +84,11 @@ internal sealed partial class ModulePreferences : Window
                 Rows(Pair(Label("每页最多显示"), Choice("每页最多显示", draft.ShortcutCount,
                         Enumerable.Range(1, 10).Select(n => (n, $"{n} 项")), n => draft.ShortcutCount = n)),
                     Toggle("显示所在文件夹", draft.ShortcutFolders, v => draft.ShortcutFolders = v),
-                    Toggle("将前 6 个入口加入快捷操作", draft.ShortcutActions, v => draft.ShortcutActions = v),
+                    Toggle("在「快捷操作」中显示前 6 个入口", draft.ShortcutActions, v => draft.ShortcutActions = v),
                     Pair(Label("首选终端"), Choice("首选终端", draft.Terminal,
                         [("auto", "自动选择"), ("wt", "Windows Terminal"), ("powershell", "PowerShell"), ("cmd", "命令提示符")],
                         t => draft.Terminal = t, 185)));
-                Note("在入口的「…」菜单里选择用终端打开项目文件夹。");
+                Note("点击入口旁的「…」，选择「在终端中打开」。选择文件时会打开它所在的文件夹。");
                 break;
         }
     }

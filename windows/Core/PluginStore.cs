@@ -57,7 +57,7 @@ public sealed partial class Workspace
         if (previous == null && (next == null || package == null || slot is { Imported: false } ||
                 catalog.ContainsKey(id) || Settings.Plugins.Count >= MaxPlugins) || next != null && !next.Valid(id) ||
                 package != null && package.Info != next?.Info)
-            throw new InvalidDataException("模块列表已更改，请重新预览。");
+            throw new InvalidDataException("模块列表已变化，请重新预览。");
         bool cleaned = true;
         try
         {
@@ -140,7 +140,7 @@ public sealed partial class StateStore
     {
         Directory.CreateDirectory(PluginDirectory);
         var target = PluginPath(package.Info.PackageHash);
-        if (IsLink(PluginDirectory) || IsLink(target)) throw new IOException("请检查模块目录的链接。");
+        if (IsLink(PluginDirectory) || IsLink(target)) throw new IOException("模块文件夹包含链接，请使用本机的普通文件夹。");
         bool added = !File.Exists(target);
         var temp = Path.Combine(PluginDirectory, $".{Guid.NewGuid():N}.tmp");
         try

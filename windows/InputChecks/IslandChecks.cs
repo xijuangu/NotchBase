@@ -13,6 +13,75 @@ namespace NotchBase.InputChecks;
 // Native input keeps the real pointer observer active during every press.
 internal static class IslandChecks
 {
+    public static void FirstLaunch(Pointer pointer, string exe, string profile)
+    {
+        var area = Screen.PrimaryScreen!.WorkingArea;
+        var away = new Point(area.Left + 20, area.Top + area.Height / 2);
+        var top = pointer.Top;
+        var below = new Point(top.X, top.Y + 100);
+        var settings = Path.Combine(profile, "settings.json");
+        pointer.Move(away);
+        // A solid green strip under the black surface makes alpha observable
+        // without depending on the runner wallpaper or the button's grey wash.
+        WithWindow(new Rectangle(top.X - 140, top.Y, 280, 60), Color.Lime, _ =>
+        {
+            using var app = Process.Start(new ProcessStartInfo(exe) { UseShellExecute = false })!;
+            try
+            {
+                Require(app.WaitForInputIdle(15000) && !app.HasExited, "fresh install opened normally");
+                var target = FindControl(app.Id, "展开 NotchBase");
+                Thread.Sleep(600);
+                Require(Hit(target, app.Id) && !Hit(below, app.Id), "fresh install stays compact");
+                int idle = Green();
+                Require(idle is >= 64 and <= 90, $"70% island over green ({idle})");
+                pointer.Move(target);
+                Thread.Sleep(650);
+                int hovered = Green();
+                Require(hovered <= 5 && !Hit(below, app.Id) && Hit(target, app.Id),
+                    $"hover is opaque without opening ({hovered})");
+                pointer.Move(away);
+                Thread.Sleep(400);
+                Require(Math.Abs(Green() - idle) <= 5, "leaving restores configured opacity");
+                pointer.Press(target, 35);
+                pointer.Release();
+                Require(SpinWait.SpinUntil(() => Hit(below, app.Id), 3000), "click opens the panel");
+                FindControl(app.Id, "开始");
+                Thread.Sleep(450);
+                var watch = Stopwatch.StartNew();
+                pointer.Move(away);
+                Require(SpinWait.SpinUntil(() => !Hit(below, app.Id), 3000) && watch.ElapsedMilliseconds >= 220,
+                    $"panel respects exit delay before shrinking ({watch.ElapsedMilliseconds} ms including animation)");
+                Thread.Sleep(450);
+                Require(Hit(target, app.Id) && Math.Abs(Green() - idle) <= 5, "docked panel returns to idle opacity");
+            }
+            finally
+            {
+                pointer.Release();
+                if (!app.HasExited) { app.Kill(); app.WaitForExit(5000); }
+                File.Delete(settings);
+            }
+        });
+
+        int Green()
+        {
+            using var pixel = new Bitmap(1, 1);
+            using (var graphics = Graphics.FromImage(pixel))
+            {
+                nint screen = GetDC(0);
+                var target = graphics.GetHdc();
+                try
+                {
+                    // SRCCOPY | CAPTUREBLT includes the layered island window.
+                    if (!BitBlt(target, 0, 0, 1, 1, screen, top.X - 30, top.Y + 2, 0x40CC0020))
+                        throw new InvalidOperationException("Failed to read desktop test pixel.");
+                }
+                finally { graphics.ReleaseHdc(target); ReleaseDC(0, screen); }
+            }
+            var color = pixel.GetPixel(0, 0);
+            return color.G - color.R;
+        }
+    }
+
     public static void Run(Pointer pointer, string exe, string profile)
     {
         var settings = Path.Combine(profile, "settings.json");
@@ -96,7 +165,17 @@ internal static class IslandChecks
         }
     }
 
-    private static void CoverScreen(Pointer pointer, Point away, Point compact, int host)
+    private static void CoverScreen(Pointer pointer, Point away, Point compact, int host) =>
+        WithWindow(Screen.PrimaryScreen!.Bounds, Color.Black, handle =>
+        {
+            pointer.Press(away);
+            pointer.Release();
+            Require(SpinWait.SpinUntil(() => GetForegroundWindow() == handle, 2000),
+                "borderless window is in the foreground");
+            Require(SpinWait.SpinUntil(() => !Hit(compact, host), 2500), "fullscreen hides the island");
+        });
+
+    private static void WithWindow(Rectangle bounds, Color background, Action<nint> test)
     {
         var ready = new TaskCompletionSource<(Form Window, nint Handle)>(TaskCreationOptions.RunContinuationsAsynchronously);
         var ui = new Thread(() =>
@@ -105,8 +184,8 @@ internal static class IslandChecks
             {
                 using var cover = new Form
                 {
-                    Text = "Fullscreen fixture", FormBorderStyle = FormBorderStyle.None,
-                    StartPosition = FormStartPosition.Manual, Bounds = Screen.PrimaryScreen!.Bounds
+                    Text = "Island fixture", FormBorderStyle = FormBorderStyle.None,
+                    StartPosition = FormStartPosition.Manual, Bounds = bounds, BackColor = background
                 };
                 cover.Shown += (_, _) => ready.SetResult((cover, cover.Handle));
                 Application.Run(cover);
@@ -116,18 +195,11 @@ internal static class IslandChecks
         ui.SetApartmentState(ApartmentState.STA);
         ui.Start();
         var (form, handle) = ready.Task.WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
-        try
-        {
-            pointer.Press(away);
-            pointer.Release();
-            Require(SpinWait.SpinUntil(() => GetForegroundWindow() == handle, 2000),
-                "borderless window is in the foreground");
-            Require(SpinWait.SpinUntil(() => !Hit(compact, host), 2500), "fullscreen hides the island");
-        }
+        try { test(handle); }
         finally
         {
             form.BeginInvoke((Action)form.Close);
-            Require(ui.Join(3000), "fullscreen fixture closed");
+            Require(ui.Join(3000), "island fixture closed");
         }
     }
 
@@ -137,6 +209,10 @@ internal static class IslandChecks
         return id == process;
     }
 
+    [DllImport("user32.dll")] private static extern nint GetDC(nint window);
+    [DllImport("user32.dll")] private static extern int ReleaseDC(nint window, nint dc);
+    [DllImport("gdi32.dll")] private static extern bool BitBlt(nint destination, int x, int y, int width, int height,
+        nint source, int sourceX, int sourceY, uint operation);
     [DllImport("user32.dll")] internal static extern nint WindowFromPoint(Point point);
     [DllImport("user32.dll")] internal static extern bool IsWindowVisible(nint window);
     [DllImport("user32.dll")] private static extern nint GetForegroundWindow();

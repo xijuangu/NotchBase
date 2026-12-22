@@ -30,7 +30,11 @@ internal static class Program
             Require(IslandWindow.PreviewLine(" \n 你好 \t 🐚 \r\n 再见  ") == "你好 🐚 再见", "preview keeps words intact");
             var longPreview = IslandWindow.PreviewLine(new string('字', 95) + "🦊" + new string('x', 60000));
             Require(longPreview.EndsWith("🦊…", StringComparison.Ordinal) && longPreview.Length < 100, "bounded Unicode preview");
-            host.Start(false);
+            host.Start(true);
+            Pump();
+            Require(host.Panel.IsVisible && !host.Panel.Session.Expanded && host.Options.Island &&
+                !host.Options.Hover && host.Options.IslandOpacity == 70 && host.Options.CloseDelay == 250,
+                "first launch stays compact until clicked");
             OverlayChecks.DisplayCoordinates();
             host.Panel.Open(0, 5000);
             Pump();
@@ -80,6 +84,8 @@ internal static class Program
             Pump();
             Snapshot(host.Panel.Surface, "cards.png");
             Require(host.Panel.ClockActive && !host.Panel.SamplingActive, "visible shared clocks");
+            host.Options.Island = false;
+            host.Options.Hover = true;
             host.Panel.Collapse();
             Pump();
             Require(!host.Panel.IsVisible, "fully hidden");

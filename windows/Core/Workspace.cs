@@ -19,24 +19,34 @@ public sealed class Placement
     [JsonIgnore] public bool Active => Enabled && !Removed;
 }
 
-public sealed class Preferences
+public sealed class Preferences : IJsonOnDeserializing
 {
+    // Files written before these options were introduced inherited the hidden
+    // panel and hover defaults. Explicit saved values replace these on read.
+    void IJsonOnDeserializing.OnDeserializing()
+    {
+        Island = false;
+        IslandOpacity = 80;
+        Hover = true;
+        CloseDelay = 500;
+    }
+
     internal string? Revision { get; set; }
     public int Schema { get; init; } = 1;
     public int Pages { get; set; } = 1;
     public int LastPage { get; set; }
     public bool RememberPage { get; set; }
-    public bool Island { get; set; }
-    public int IslandOpacity { get; set; } = 80;
+    public bool Island { get; set; } = true;
+    public int IslandOpacity { get; set; } = 70;
     [JsonConverter(typeof(IslandSelection))]
     public string[] IslandModules
     {
         get;
         set => field = value is null or [] ? [] : value.Where(IslandId).Distinct().Take(2).ToArray();
     } = [];
-    public bool Hover { get; set; } = true;
+    public bool Hover { get; set; }
     public int OpenDelay { get; set; } = 180;
-    public int CloseDelay { get; set; } = 500;
+    public int CloseDelay { get; set; } = 250;
     public string Display { get; set; } = "pointer";
     public bool ReduceMotion { get; set; }
     public int SampleSeconds { get; set; } = 2;
@@ -145,9 +155,9 @@ public sealed partial class Workspace
     public const string Monitor = "system-monitor", Timer = "focus-timer", Links = "quick-access";
     public static IReadOnlyList<ModuleInfo> BuiltIns { get; } =
     [
-        new(Monitor, "CPU 与内存", "查看各核心负载和内存用量", "\uE950"),
-        new(Timer, "专注计时", "分别安排专注与休息，到点提醒", "\uE916"),
-        new(Links, "常用入口", "打开应用、文件或项目文件夹", "\uE734")
+        new(Monitor, "CPU 与内存", "查看各核心负载与内存用量", "\uE950"),
+        new(Timer, "专注计时", "设置专注和休息时长，到点提醒", "\uE916"),
+        new(Links, "常用入口", "一键打开应用、文件或文件夹", "\uE734")
     ];
 
     public Preferences Settings { get; }
@@ -164,7 +174,7 @@ public sealed partial class Workspace
         foreach (var module in extensions ?? [])
         {
             if (!CardFile.ValidId(module.Id) || module.Id.StartsWith("shared.", StringComparison.Ordinal) ||
-                !catalog.TryAdd(module.Id, module)) throw new InvalidDataException("请检查个人模块标识和重复项。");
+                !catalog.TryAdd(module.Id, module)) throw new InvalidDataException("无法添加此模块。请检查模块标识是否有效且唯一。");
             Place(module.Id);
         }
         foreach (var (id, json) in settings.Cards)
@@ -271,9 +281,9 @@ public sealed partial class Workspace
         if (cards.TryGetValue(frozen.ModuleId, out var old))
         {
             if (old.Author.Normalize() != frozen.Author.Normalize())
-                throw new InvalidDataException("同一标识的卡片需要相同的署名。");
+                throw new InvalidDataException("此卡片的署名与已安装的版本不同，请核对来源。");
             bool same = frozen.Version == old.Version && frozen.Title == old.Title && frozen.Items.SequenceEqual(old.Items);
-            if (!same && frozen.Version <= old.Version) throw new InvalidDataException("请选用版本更高的卡片。");
+            if (!same && frozen.Version <= old.Version) throw new InvalidDataException("已安装相同或更高版本的卡片。请选择更新的版本。");
             return new(frozen, Settings.Cards[frozen.ModuleId], same);
         }
         if (cards.Count >= 24) throw new InvalidDataException("最多安装 24 张共享卡片，请先移除暂时不用的卡片。");

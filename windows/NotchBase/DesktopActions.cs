@@ -12,7 +12,7 @@ namespace NotchBase.Desktop;
 
 internal static class ModuleFiles
 {
-    public const string Help = "请选择或拖入一份本机的 .notchmodule 或 .notchplugin 文件。";
+    public const string Help = "请一次选择一个本机文件，支持 .notchmodule 和 .notchplugin。";
     public static bool Accepts(string path) => CardFile.IsCardPath(path) || PluginFile.IsPluginPath(path);
 }
 
@@ -34,7 +34,7 @@ internal sealed partial class DesktopHost
         if (Busy || editor != null)
         {
             editor?.Activate();
-            Notify("请先处理当前窗口，再导入另一个模块。");
+            Notify("请先完成或取消当前操作，再导入模块。");
             return;
         }
 
@@ -54,7 +54,7 @@ internal sealed partial class DesktopHost
             }
             if (PluginFile.IsPluginPath(path))
             {
-                if (SafeMode) throw new InvalidOperationException("安全模式已暂停原生模块。请退出并正常打开 NotchBase 后再安装。");
+                if (SafeMode) throw new InvalidOperationException("安全模式下，原生模块已暂停。请正常启动 NotchBase 后再安装。");
                 var review = Extensions.Preview(Workspace, path);
                 var preview = new PluginReviewWindow(review, Options.Pages, Panel.Session.Page);
                 if (!Prompt(preview) || review.Installed || !preview.Trusted) return;
@@ -176,7 +176,7 @@ internal sealed partial class DesktopHost
 
     internal static void Launch(string path, bool reveal = false)
     {
-        if (!File.Exists(path) && !Directory.Exists(path)) throw new FileNotFoundException("找不到原件，请检查文件位置。");
+        if (!File.Exists(path) && !Directory.Exists(path)) throw new FileNotFoundException("找不到此入口指向的文件或文件夹，请检查路径。");
         if (reveal)
         {
             var args = new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"))
@@ -199,13 +199,13 @@ internal sealed partial class DesktopHost
     public void Terminal(string path)
     {
         var folder = Directory.Exists(path) ? path : File.Exists(path) ? Path.GetDirectoryName(path) : null;
-        if (folder == null || !Directory.Exists(folder)) throw new DirectoryNotFoundException("找不到项目文件夹，请检查原件位置。");
+        if (folder == null || !Directory.Exists(folder)) throw new DirectoryNotFoundException("找不到文件夹，请检查入口指向的路径。");
         string wt = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "WindowsApps", "wt.exe");
         string shell = Options.Terminal == "auto" ? File.Exists(wt) ? "wt" : "powershell" : Options.Terminal;
         string exe = shell switch
         {
             "wt" when File.Exists(wt) => wt,
-            "wt" => throw new FileNotFoundException("请检查 Windows Terminal，或在常用入口设置中选用其他终端。"),
+            "wt" => throw new FileNotFoundException("找不到 Windows Terminal。请在「常用入口」设置中选择其他终端。"),
             "cmd" => Path.Combine(Environment.SystemDirectory, "cmd.exe"),
             _ => Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe")
         };
@@ -249,7 +249,7 @@ internal sealed partial class DesktopHost
             if (Options.ShortcutActions)
                 foreach (var path in Options.Shortcuts.Take(6))
                     links.Items.Add(ActionItem(Path.GetFileName(path) is { Length: > 0 } name ? name : path, () => Launch(path)));
-            links.Items.Add(ActionItem("添加入口…", () => Choose(false)));
+            links.Items.Add(ActionItem("添加应用或文件…", () => Choose(false)));
             links.Items.Add(ActionItem("添加文件夹…", () => Choose(true)));
             menu.Items.Add(links);
         }

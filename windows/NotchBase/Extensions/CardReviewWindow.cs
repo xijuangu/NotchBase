@@ -81,11 +81,11 @@ internal sealed class CardReviewWindow : Window
             body.Children.Add(ImportDestination.Picker(pages, Page, page => Page = page));
         if (update)
         {
-            var change = Label($"更新「{previous!.Title}」后将保留页码、顺序和开关。", 13, "Deep");
+            var change = Label($"更新「{previous!.Title}」后保留所在页、顺序和启用状态。", 13, "Deep");
             change.Margin = new Thickness(0, 0, 0, 8);
             body.Children.Add(change);
         }
-        body.Children.Add(Label("署名由分享者填写。卡片以明文保存在本机。", 12.5, "Muted"));
+        body.Children.Add(Label("署名由分享者填写，请核对来源。卡片内容以明文保存在本机。", 12.5, "Muted"));
 
         var scroll = new ScrollViewer
         {
@@ -103,8 +103,8 @@ internal sealed class CardReviewWindow : Window
         var (caption, symbol) = item.Kind switch
         {
             "clock" => ("时钟", "\uE917"),
-            "copy" => ("文字", "\uE8C8"),
-            "link" => ("网页", "\uE71B"),
+            "copy" => ("复制文字", "\uE8C8"),
+            "link" => ("打开网页", "\uE71B"),
             _ => throw new ArgumentException("请检查共享卡片的条目类型。")
         };
         var glyph = Glyph(symbol, 14);

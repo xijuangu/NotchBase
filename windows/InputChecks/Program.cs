@@ -47,7 +47,11 @@ internal static class Program
         if (example) return ExerciseCounter(pointer, exe, Path.Combine(profile, "settings.json"));
         try
         {
-            if (args[0] == "--island") IslandChecks.Run(pointer, exe, profile);
+            if (args[0] == "--island")
+            {
+                IslandChecks.FirstLaunch(pointer, exe, profile);
+                IslandChecks.Run(pointer, exe, profile);
+            }
             else
             {
                 ExerciseStandard(pointer, exe, profile);
@@ -67,6 +71,9 @@ internal static class Program
         var settings = Path.Combine(profile, "settings.json");
         using var fixture = new CardSource();
         var source = fixture.Position;
+        Directory.CreateDirectory(profile);
+        using (var input = new StreamWriter(new FileStream(settings, FileMode.CreateNew, FileAccess.Write)))
+            input.Write("""{"Island":false,"Hover":true}""");
         pointer.Move(source);
         using var host = Process.Start(new ProcessStartInfo(exe, "--startup") { UseShellExecute = false })!;
         try
@@ -86,7 +93,7 @@ internal static class Program
             pointer.Move(top);
             Thread.Sleep(1000);
             Require(IslandChecks.Hit(FindControl(host.Id, "开始"), host.Id), "the timer is visible on the default page");
-            var close = FindControl(host.Id, "收起");
+            var close = FindControl(host.Id, "收起面板");
             Require(IslandChecks.Hit(close, host.Id), "the header can receive input");
             var panel = IslandChecks.WindowFromPoint(close);
             pointer.Press(close);

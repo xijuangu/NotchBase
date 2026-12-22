@@ -21,6 +21,10 @@ public sealed partial class SettingsWindow : Window
     private Workspace Model => host.Workspace;
     private Preferences Options => Model.Settings;
     private int section;
+    private string OpenHint => Options.Hover
+        ? "鼠标移到屏幕顶部中央即可展开面板。"
+        : Options.Island ? "点击屏幕顶部的灵动岛展开面板。"
+                         : "可点击任务栏通知区域的 NotchBase 图标展开面板。";
     private readonly string[] titles = ["模块与页面", "面板与交互", "通用"];
     private const string Repository = "https://github.com/xijuangu/NotchBase";
     private string previewTrigger = "PreviewPanel";
@@ -225,7 +229,7 @@ public sealed partial class SettingsWindow : Window
         Identify(island, "Island");
         var position = new List<FrameworkElement>
         {
-            Pair(Caption("常驻灵动岛", "收起时，在屏幕顶部保留紧凑提示。"), island)
+            Pair(Caption("常驻灵动岛", "面板收起后，仍在屏幕顶部显示的模块摘要。"), island)
         };
         if (Options.Island)
         {
@@ -240,11 +244,12 @@ public sealed partial class SettingsWindow : Window
         Identify(hover, "Hover");
         var controls = new List<FrameworkElement>
         {
-            Pair(Caption("悬停展开", Options.Hover ? "将鼠标移到屏幕顶部中央。" : "可从任务栏的 NotchBase 图标打开面板。"), hover)
+            Pair(Caption("悬停展开", Options.Island && !Options.Hover
+                ? "点击灵动岛展开面板。悬停时灵动岛完全不透明。" : OpenHint), hover)
         };
         if (Options.Hover)
-            controls.Add(Delay("悬停后展开", Options.OpenDelay, [0, 100, 180, 300, 500, 750, 1000], v => Options.OpenDelay = v));
-        controls.Add(Delay("移开后收起", Options.CloseDelay, [100, 250, 500, 750, 1000, 1500, 2000], v => Options.CloseDelay = v));
+            controls.Add(Delay("展开延迟", Options.OpenDelay, [0, 100, 180, 300, 500, 750, 1000], v => Options.OpenDelay = v));
+        controls.Add(Delay("收起延迟", Options.CloseDelay, [100, 250, 500, 750, 1000, 1500, 2000], v => Options.CloseDelay = v));
         controls.Add(Pair(Label("减少动态效果"), Switch("减少动态效果", Options.ReduceMotion, v =>
         {
             Options.ReduceMotion = v;
@@ -252,7 +257,7 @@ public sealed partial class SettingsWindow : Window
         })));
         Body.Children.Add(Heading("鼠标与动画"));
         Body.Children.Add(Group(controls));
-        Body.Children.Add(Label("点图钉可保持面板展开，再点一次取消固定。", 13, "Muted"));
+        Body.Children.Add(Label("点击图钉可固定面板。再次点击图钉或收起面板即可取消固定。", 13, "Muted"));
     }
 
     private FrameworkElement IslandModules()
@@ -272,7 +277,7 @@ public sealed partial class SettingsWindow : Window
 
         ComboBox Picker(string selected, bool primary)
         {
-            var choices = new List<(string Id, string Title)> { ("", primary ? "自动" : "仅此一项") };
+            var choices = new List<(string Id, string Title)> { ("", primary ? "自动" : "仅显示第一项") };
             choices.AddRange(active.Where(item => primary || item.Id != first));
             if (selected != "" && !Model.Active(selected))
             {
@@ -289,7 +294,7 @@ public sealed partial class SettingsWindow : Window
                 else Apply(first, id);
             }, first == "" ? 220 : 134);
             Identify(picker, primary ? "IslandModule1" : "IslandModule2");
-            picker.ToolTip = first == "" ? "按计时状态自动切换" : picker.SelectedItem;
+            picker.ToolTip = first == "" ? "计时期间显示倒计时，空闲时显示 CPU 与内存" : picker.SelectedItem;
             return picker;
         }
 
@@ -300,7 +305,7 @@ public sealed partial class SettingsWindow : Window
             next.Margin = Gap;
             row.Children.Add(next);
         }
-        return Pair(Label("显示模块"), row);
+        return Pair(Label("显示的模块"), row);
     }
 
     private FrameworkElement IslandOpacity()
@@ -341,7 +346,7 @@ public sealed partial class SettingsWindow : Window
         slider.PreviewKeyUp += (_, _) => { keyHeld = false; SaveValue(); };
         slider.LostKeyboardFocus += (_, _) => { keyHeld = false; SaveValue(); };
         slider.Unloaded += (_, _) => SaveValue();
-        return Pair(Label("不透明度"), Inline(slider, value));
+        return Pair(Label("灵动岛不透明度"), Inline(slider, value));
     }
 
     private FrameworkElement Delay(string title, int current, int[] values, Action<int> save)
@@ -365,17 +370,17 @@ public sealed partial class SettingsWindow : Window
         var access = new List<FrameworkElement>
         {
             Pair(Label("登录时启动"), toggle),
-            Pair(Caption("快捷操作", "在设置中按 Ctrl+K，快速访问已启用的模块。"),
+            Pair(Caption("快捷操作", "在设置中按 Ctrl+K，或右键点击任务栏通知区域的 NotchBase 图标。"),
                 ButtonFor("打开", host.OpenActions, "\uE945"))
         };
         if (host.HasLegacyRecords)
-            access.Add(Pair(Caption("旧版暂存", "用记事本查看以前保存的文字或文件路径。"),
+            access.Add(Pair(Caption("旧版暂存", "打开文件夹，查看旧版保存的文字和文件路径。"),
                 ButtonFor("打开文件夹", host.ShowLegacyRecords, "\uE8B7", name: "打开旧版暂存文件夹")));
         Body.Children.Add(Group(access));
         Body.Children.Add(Heading("关于"));
         Body.Children.Add(Group([
             Pair(Caption("NotchBase", VersionLabel.Text),
-                ButtonFor("查看更新", () => Open(Repository + "/releases"), "\uE8A7")),
+                ButtonFor("查看发布版本", () => Open(Repository + "/releases"), "\uE8A7")),
             Pair(Label("使用与扩展"), Inline(
                 ButtonFor("使用指南", () => Open(Repository + "/blob/main/docs/WINDOWS.md"), style: "Quiet"),
                 ButtonFor("安装模块", () => Open(Repository + "/blob/main/docs/INSTALL-MODULES.md"), style: "Quiet"),

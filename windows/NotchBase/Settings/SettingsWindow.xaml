@@ -45,7 +45,7 @@
                 <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
                     <TextBlock FontFamily="{StaticResource Symbols}" FontSize="30" Foreground="{StaticResource Accent}"
                                Text="&#xE896;" HorizontalAlignment="Center" Margin="0,0,0,12"/>
-                    <TextBlock Text="松开即可预览模块" FontSize="18" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                    <TextBlock Text="松开以预览模块" FontSize="18" FontWeight="SemiBold" HorizontalAlignment="Center"/>
                     <TextBlock Text=".notchmodule  ·  .notchplugin" Margin="0,6,0,0" HorizontalAlignment="Center"
                                Foreground="{StaticResource Muted}"/>
                 </StackPanel>

@@ -46,7 +46,8 @@ internal static class SettingsChecks
                     "global end preview remains visible");
                 Click(end);
                 Settle(window);
-                Require(host.PreviewPage == null && !host.Panel.IsVisible, "preview ended " + id);
+                Require(host.PreviewPage == null && !host.Panel.Session.Expanded && host.Panel.IsVisible &&
+                    host.Panel.Surface.ActualHeight <= 32, "preview returns to the compact island " + id);
             }
         }
         finally { window.Close(); }
@@ -69,6 +70,8 @@ internal static class SettingsChecks
             Require(!Find<Button>(surface).Any(b => AutomationProperties.GetAutomationId(b) == "RestoreModules"),
                 "no retired modules in restore menu");
             Require(window.BrandIcon.Source != null, "application icon");
+            Require(Find<TextBlock>(surface).Any(t => t.Text.StartsWith("点击屏幕顶部的灵动岛展开面板。", StringComparison.Ordinal)),
+                "default opening hint describes a click");
             snapshot(surface, "settings.png");
             var import = Control<Button>(surface, "ImportModule");
             Require(AutomationProperties.GetName(import) == "导入模块" &&
@@ -144,14 +147,13 @@ internal static class SettingsChecks
             Click((Button)window.Navigation.Children[1]);
             Settle(window);
             Require(!window.AllowDrop && window.SectionTitle.Text == "面板与交互", "interaction page");
-            Require(!Find<Slider>(surface).Any() && !Find<ComboBox>(surface).Any(c =>
-                AutomationProperties.GetAutomationId(c) == "IslandModule1"), "compact options hidden while off");
-            Control<CheckBox>(surface, "Island").IsChecked = true;
-            Settle(window);
+            Require(Control<CheckBox>(surface, "Island").IsChecked == true && Control<CheckBox>(surface, "Hover").IsChecked == false &&
+                Find<TextBlock>(surface).Any(t => t.Text.Contains("悬停时灵动岛完全不透明", StringComparison.Ordinal)) &&
+                Find<ComboBox>(surface).Any(c => c.SelectedItem is "0.25 秒"), "click-only defaults and explanation");
             var opacity = Control<Slider>(surface, "IslandOpacity");
-            Require(opacity.Value == 80 && opacity.Minimum == 20 && opacity.Maximum == 100 &&
+            Require(opacity.Value == 70 && opacity.Minimum == 20 && opacity.Maximum == 100 &&
                 opacity.SmallChange == 5 && opacity.IsSnapToTickEnabled, "compact opacity range and default");
-            Require(Find<TextBlock>(surface).Any(item => item.Text == "80%"), "current opacity shown");
+            Require(Find<TextBlock>(surface).Any(item => item.Text == "70%"), "current opacity shown");
             Require(Control<ComboBox>(surface, "IslandModule1").SelectedItem is "自动" &&
                 !Find<ComboBox>(surface).Any(c => AutomationProperties.GetAutomationId(c) == "IslandModule2"),
                 "automatic mode needs one selector");
@@ -159,30 +161,38 @@ internal static class SettingsChecks
             void KeyEvent(RoutedEvent type) => opacity.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice,
                 PresentationSource.FromVisual(opacity), Environment.TickCount, Key.Left) { RoutedEvent = type });
             KeyEvent(Keyboard.PreviewKeyDownEvent);
-            opacity.Value = 75;
-            opacity.Value = 70;
-            Require(user.Previews == 2 && user.Saves == 0 && settings.IslandOpacity == 70 &&
-                Find<TextBlock>(surface).Any(item => item.Text == "70%"), "live preview through key repeat");
+            opacity.Value = 65;
+            opacity.Value = 60;
+            Require(user.Previews == 2 && user.Saves == 0 && settings.IslandOpacity == 60 &&
+                Find<TextBlock>(surface).Any(item => item.Text == "60%"), "live preview through key repeat");
             KeyEvent(Keyboard.PreviewKeyUpEvent);
             Require(user.Saves == 1 && Control<Slider>(surface, "IslandOpacity") == opacity,
                 "one write at end of adjustment without rebuilding the slider");
             user.SaveAllowed = false;
             opacity.Value = 40;
-            Require(user.Saves == 2 && settings.IslandOpacity == 70 && opacity.Value == 70,
+            Require(user.Saves == 2 && settings.IslandOpacity == 60 && opacity.Value == 60,
                 "failed opacity write rolls back the preview");
             user.SaveAllowed = true;
             Control<CheckBox>(surface, "Island").IsChecked = false;
             Settle(window);
-            Require(settings.IslandOpacity == 70 && !Find<Slider>(surface).Any(), "hiding preserves the value");
+            Require(settings.IslandOpacity == 60 && !Find<Slider>(surface).Any() && !Find<ComboBox>(surface).Any(c =>
+                AutomationProperties.GetAutomationId(c) == "IslandModule1"), "hiding keeps opacity and hides compact controls");
+            Control<CheckBox>(surface, "Hover").IsChecked = true;
+            Settle(window);
+            Require(Find<TextBlock>(surface).Any(item => item.Text == "展开延迟") &&
+                Find<TextBlock>(surface).Any(item => item.Text.StartsWith("鼠标移到屏幕顶部中央", StringComparison.Ordinal)),
+                "hover reveals only its own delay and hint");
             Control<CheckBox>(surface, "Hover").IsChecked = false;
             Settle(window);
-            Require(Find<TextBlock>(surface).Any(item => item.Text == "可从任务栏的 NotchBase 图标打开面板。"),
+            Require(Find<TextBlock>(surface).Any(item => item.Text == "可点击任务栏通知区域的 NotchBase 图标展开面板。"),
                 "tray hint when hover is off");
+            snapshot(surface, "settings-tray.png");
             Click((Button)window.Navigation.Children[2]);
             Settle(window);
             Button? LegacyButton() => Find<Button>(surface)
                 .SingleOrDefault(button => AutomationProperties.GetName(button) == "打开旧版暂存文件夹");
             Require(window.SectionTitle.Text == "通用" && LegacyButton() == null, "clean profile has no legacy entry");
+            snapshot(surface, "settings-general.png");
             user.HasLegacyRecords = true;
             window.Refresh();
             Settle(window);
@@ -191,7 +201,7 @@ internal static class SettingsChecks
             Require(user.Revealed, "manual access to previous records");
             Click((Button)window.Navigation.Children[0]);
             window.UpdateLayout();
-            Require(Find<TextBlock>(surface).Any(item => item.Text.StartsWith("可从任务栏的 NotchBase 图标展开面板。", StringComparison.Ordinal)),
+            Require(Find<TextBlock>(surface).Any(item => item.Text.StartsWith("可点击任务栏通知区域的 NotchBase 图标展开面板。", StringComparison.Ordinal)),
                 "module list shows the tray hint when hover is off");
             Preview();
             Require(user.PreviewPage == 0, "return to module page");
@@ -232,10 +242,12 @@ internal static class SettingsChecks
                 }
                 else if (module.Id == Workspace.Links)
                 {
+                    snapshot(surface, "settings-links.png");
                     var count = Find<ComboBox>(surface).Single(c => AutomationProperties.GetName(c) == "每页最多显示");
                     Require(count.Items.Count == 10, "entry page sizes");
                     count.SelectedIndex = 7;
                 }
+                else snapshot(surface, "settings-monitor.png");
             }
             finally { if (editor.IsVisible) editor.Close(); }
         }
@@ -271,7 +283,7 @@ internal static class SettingsChecks
             }
 
             Select(1, "CPU 与内存");
-            Require(Pick(2).SelectedItem is "仅此一项" && !Pick(2).Items.Contains("CPU 与内存") &&
+            Require(Pick(2).SelectedItem is "仅显示第一项" && !Pick(2).Items.Contains("CPU 与内存") &&
                 settings.IslandModules.SequenceEqual([Workspace.Monitor]), "single module, no duplicate choice");
             Select(2, "专注计时");
             Require(settings.IslandModules.SequenceEqual([Workspace.Monitor, Workspace.Timer]) &&
@@ -300,7 +312,7 @@ internal static class SettingsChecks
                 Pick(1).Text.Contains("停用") && Pick(2).Text.Contains("不可用") &&
                 !Pick(1).Items.Contains("常用入口") && !Pick(2).Items.Contains(personal.Title),
                 "unavailable selections are explained and other disabled modules excluded");
-            Select(2, "仅此一项");
+            Select(2, "仅显示第一项");
             Require(settings.IslandModules.SequenceEqual([personal.Id]), "clear only the second selection");
             Select(1, "自动");
             Require(settings.IslandModules.Length == 0 && !Find<ComboBox>(surface).Any(c =>

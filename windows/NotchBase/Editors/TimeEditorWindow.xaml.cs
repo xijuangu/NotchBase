@@ -32,7 +32,7 @@ internal sealed partial class TimeEditorWindow : Window
         int initial = timer.Seconds;
         bool paused = status == TimerStatus.Paused;
         Heading.Text = timer.Phase + (paused ? "剩余时间" : "时长");
-        Reset.Content = paused ? "还原" : "恢复默认";
+        Reset.Content = paused ? "还原剩余时间" : "恢复默认";
         Reset.Click += (_, _) => ShowDuration(paused ? initial : timer.Default);
         foreach (int preset in presets)
         {
@@ -116,9 +116,9 @@ internal sealed partial class TimeEditorWindow : Window
         Seconds = valid ? h * 3600 + m * 60 + s : 0;
         bool current = timer.Status == status && timer.Rest == rest;
         Save.IsEnabled = current && Seconds > 0;
-        Hint.Text = !current ? "计时已变化，请重新打开。" :
-            !valid ? "小时为 0–99，分和秒为 0–59。" :
-            Seconds == 0 ? "最短时长为 1 秒。" : "按 ↑ ↓ 微调，按 Tab 切换";
+        Hint.Text = !current ? "计时状态已改变，请重新打开时间设置。" :
+            !valid ? "小时范围为 0–99，分钟和秒为 0–59。" :
+            Seconds == 0 ? "最短时长为 1 秒。" : "用 ↑ ↓ 微调，按 Tab 切换";
         Hint.Foreground = Save.IsEnabled ? (Brush)FindResource("Muted") : Brushes.Firebrick;
         for (int i = 0; i < presets.Length; i++)
         {

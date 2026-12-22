@@ -32,17 +32,17 @@ public static class CardFile
 
     public static SharedCard Read(string path)
     {
-        if (!IsCardPath(path)) throw new InvalidDataException("请先把卡片保存为本机文件。");
+        if (!IsCardPath(path)) throw new InvalidDataException("请选择本机的 .notchmodule 文件。");
 
         path = Path.GetFullPath(path);
         if (OperatingSystem.IsWindows() && (path.AsSpan(2).Contains(':') ||
             new DriveInfo(Path.GetPathRoot(path)!).DriveType == DriveType.Network))
-            throw new InvalidDataException("请先把卡片保存到本机。");
+            throw new InvalidDataException("请先将卡片保存到本机。");
         var file = new FileInfo(path);
         for (FileSystemInfo? current = file; current != null;
              current = current is FileInfo f ? f.Directory : ((DirectoryInfo)current).Parent)
             if ((current.Attributes & FileAttributes.ReparsePoint) != 0)
-                throw new InvalidDataException("请选择卡片原文件。");
+                throw new InvalidDataException("请选择卡片原文件，避开快捷方式和链接。");
         if (file.Length > MaxBytes) throw new InvalidDataException("卡片大小上限为 16 KiB。");
         using var input = new FileStream(file.FullName, FileMode.Open, FileAccess.Read, FileShare.Read);
         var buffer = new byte[MaxBytes + 1];
@@ -70,7 +70,7 @@ public static class CardFile
             if (root.GetProperty("format").GetInt32() != 1) throw new InvalidDataException("请选择格式版本 1 的卡片。");
             var id = root.GetProperty("id").GetString()!;
             var version = root.GetProperty("version").GetInt64();
-            if (version < 1 || !ValidId(id)) throw new InvalidDataException("请检查模块标识和版本号。");
+            if (version < 1 || !ValidId(id)) throw new InvalidDataException("请检查卡片标识和版本号。");
             var items = root.GetProperty("items");
             if (items.GetArrayLength() is < 1 or > 6) throw new InvalidDataException("每张卡片可包含 1 至 6 行内容。");
             var rows = new List<CardItem>();
@@ -113,7 +113,7 @@ public static class CardFile
         string value = obj.GetProperty(key).GetString()!;
         if (string.IsNullOrWhiteSpace(value) || value != value.Trim() ||
             value.EnumerateRunes().Count() > length || !Plain(value))
-            throw new InvalidDataException("请检查标题和作者的长度、空格与隐藏字符。");
+            throw new InvalidDataException("请检查标题和署名的长度、首尾空格与隐藏字符。");
         return value;
     }
 

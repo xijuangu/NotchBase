@@ -14,7 +14,7 @@ public sealed class PluginFile
     public const string Platform = "windows-x64";
     public const int MaxBytes = 12 * 1024 * 1024;
     public const int MaxPayload = 8 * 1024 * 1024;
-    private const string Invalid = "请检查模块包的格式和内容。";
+    private const string Invalid = "无法读取模块包，请重新下载或联系作者。";
     private readonly byte[] snapshot;
     private readonly byte[] payload;
     public PluginIdentity Info { get; }
@@ -44,7 +44,7 @@ public sealed class PluginFile
             throw new InvalidDataException("请先把模块包保存到本机。");
         for (FileSystemInfo? item = file; item != null; item = item is FileInfo f ? f.Directory : ((DirectoryInfo)item).Parent)
             if ((item.Attributes & FileAttributes.ReparsePoint) != 0)
-                throw new InvalidDataException("请选择模块包原文件。");
+                throw new InvalidDataException("请选择模块包原文件，避开快捷方式和链接。");
         using var input = new FileStream(file.FullName, FileMode.Open, FileAccess.Read, FileShare.Read);
         if (input.Length is <= 0 or > MaxBytes) throw new InvalidDataException("模块包大小上限为 12 MiB。");
         var bytes = new byte[(int)input.Length];
@@ -59,7 +59,7 @@ public sealed class PluginFile
     private static PluginFile ParseOwned(byte[] bytes, string? expectedHash)
     {
         string hash = Digest(bytes);
-        if (expectedHash != null && hash != expectedHash) throw new InvalidDataException("模块包与安装时的副本不符，请重新导入。");
+        if (expectedHash != null && hash != expectedHash) throw new InvalidDataException("本机副本已变化，请重新导入可信的原文件。");
         try
         {
             using var doc = JsonDocument.Parse(bytes, new JsonDocumentOptions { MaxDepth = 2 });
@@ -69,7 +69,7 @@ public sealed class PluginFile
             string Field(string key) => root.GetProperty(key).GetString() ?? throw new InvalidDataException(Invalid);
             if (Field("platform") != Platform)
                 throw new InvalidDataException(Field("platform") == "macos-arm64"
-                    ? "这是 Mac 模块。请向作者获取 Windows x64 版。" : "请选择适用于 Windows x64 的模块包。");
+                    ? "此模块适用于 Mac。请向作者获取 Windows x64 版。" : "请选择适用于 Windows x64 的模块包。");
             var info = new PluginIdentity(Field("id"), Field("title"), Field("author"), Field("version"),
                 Field("summary"), Field("sha256"), hash);
             if (!Valid(info)) throw new InvalidDataException("请检查模块标识、版本、标题、署名和摘要。");
@@ -78,10 +78,10 @@ public sealed class PluginFile
                 throw new InvalidDataException("请选择包含一份 DLL 的模块包，DLL 最大为 8 MiB。");
             byte[] dll = Convert.FromBase64String(encoded);
             if (dll.Length > MaxPayload || info.Sha256 != Digest(dll) || Convert.ToBase64String(dll) != encoded)
-                throw new InvalidDataException("模块内容与校验值不一致，请重新获取文件。");
+                throw new InvalidDataException("模块内容校验失败。请重新下载完整文件。");
             var module = PluginMetadata.Read(dll);
             if (module.Id != info.Id || module.Title != info.Title)
-                throw new InvalidDataException("模块标识或标题与 DLL 中的声明不一致。");
+                throw new InvalidDataException("模块的名称或标识与程序中的声明不同，请联系作者。");
             return new(info, bytes, dll);
         }
         catch (Exception e) when (e is JsonException or InvalidOperationException or FormatException or ArgumentException)

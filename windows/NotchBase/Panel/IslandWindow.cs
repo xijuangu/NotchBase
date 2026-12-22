@@ -43,7 +43,7 @@ internal sealed partial class IslandWindow : Window, IDisposable
     private Preferences Options => host.Options;
     private Workspace Model => host.Workspace;
     private Countdown Clock => host.Timer;
-    private double CompactOpacity => Options.IslandOpacity / 100d;
+    private double CompactOpacity => !Options.Hover && Surface.IsMouseOver ? 1 : Options.IslandOpacity / 100d;
     public PanelSession Session { get; }
     public Border Surface { get; } = new()
     {
@@ -79,6 +79,8 @@ internal sealed partial class IslandWindow : Window, IDisposable
         Surface.Child = layer;
         Surface.PreviewMouseRightButtonUp += (_, e) => { e.Handled = true; host.OpenActions(); };
         Surface.PreviewMouseWheel += Wheel;
+        Surface.MouseEnter += (_, _) => UpdateCompactOpacity(animate: true);
+        Surface.MouseLeave += (_, _) => UpdateCompactOpacity(animate: true);
         handle = new WindowInteropHelper(this).EnsureHandle();
         Native.PrepareWindow(handle);
         source = HwndSource.FromHwnd(handle)!;
@@ -186,10 +188,16 @@ internal sealed partial class IslandWindow : Window, IDisposable
         Refresh();
     }
 
-    public void PreviewIslandOpacity()
+    public void PreviewIslandOpacity() => UpdateCompactOpacity(animate: false);
+
+    private void UpdateCompactOpacity(bool animate)
     {
-        if (!disposed && IsVisible && Options.Island && !Session.Expanded && closing == null)
-            Surface.Opacity = CompactOpacity;
+        if (disposed || !IsVisible || !Options.Island || Session.Expanded || closing != null) return;
+        var from = Surface.Opacity;
+        var target = CompactOpacity;
+        if ((double)Surface.GetAnimationBaseValue(OpacityProperty) == target && animate) return;
+        Surface.Opacity = target;
+        Surface.BeginAnimation(OpacityProperty, animate && Motion && from != target ? Ease(from, target, 120) : null);
     }
 
     public void HoldMenu(ContextMenu menu)
@@ -229,7 +237,7 @@ internal sealed partial class IslandWindow : Window, IDisposable
         if (held && moving) WaitOutside();
         var action = EdgePolicy.Decide(new(hot, held, moving, Native.OtherDown, Native.FullScreen(screen, handle),
             Options.Hover, hoverAt.HasValue && now - hoverAt >= Options.OpenDelay, waitForExit, IsMouseCaptureWithin));
-        if (action == EdgeAction.Open) Open(null);
+        if (action == EdgeAction.Open) Open(null, 0);
     }
 
     public void Feedback(string text)
@@ -392,7 +400,12 @@ internal sealed partial class IslandWindow : Window, IDisposable
             Fade(island, 1, 135, 145);
         }
         Fade(previous, 0, 110);
-        Fade(Surface, dock ? CompactOpacity : 0, 155, 125);
+        // During collapse the surface can still be as large as the previous page.
+        // Only a pointer inside the final compact shape should keep it opaque.
+        var cursor = Mouse.GetPosition(Surface);
+        bool overDock = island != null && !Options.Hover && cursor.Y >= 0 && cursor.Y < island.Height &&
+            Math.Abs(cursor.X - width / 2) < island.Width / 2;
+        Fade(Surface, !dock ? 0 : overDock ? 1 : Options.IslandOpacity / 100d, 155, 125);
 
         double endWidth = island?.Width ?? Math.Min(width, 140);
         double endHeight = island?.Height ?? 16;
@@ -471,7 +484,7 @@ internal sealed partial class IslandWindow : Window, IDisposable
             stack.Children.Add(card);
         }
         if (stack.Children.Count == 0)
-            stack.Children.Add(Empty("\uE710", "这一页还是空的", "从设置中移入模块", "选择模块", host.OpenSettings));
+            stack.Children.Add(Empty("\uE710", "本页还没有模块", "在设置中启用模块或将模块移到本页", "打开设置", host.OpenSettings));
         scroller = new ScrollViewer
         {
             Content = stack, MaxHeight = MaxHeightDip - 50, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
@@ -516,7 +529,7 @@ internal sealed partial class IslandWindow : Window, IDisposable
                 Refresh();
             }, Session.Pinned),
             Tool("\uE713", "设置", host.OpenSettings).Gap(5),
-            Tool("\uE70E", "收起", Collapse).Gap(5));
+            Tool("\uE70E", "收起面板", Collapse).Gap(5));
         buttons.HorizontalAlignment = HorizontalAlignment.Right;
         row.Children.Add(buttons);
         return row;

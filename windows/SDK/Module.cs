@@ -8,7 +8,7 @@ public sealed class NotchModuleAttribute(string id, string title) : Attribute
 {
     public string Id { get; } = id;
     public string Title { get; } = title;
-    public string Summary { get; set; } = "个人模块";
+    public string Summary { get; set; } = "原生模块";
     public string Icon { get; set; } = "\uE74C";
 }
 

@@ -111,7 +111,7 @@ internal sealed partial class ExtensionCatalog : IDisposable
         }
         return new TextBlock
         {
-            Text = SafeMode ? "安全模式已暂停此模块。" : "卡片暂时无法显示，请检查模块后重新启用。",
+            Text = SafeMode ? "安全模式下，此模块已暂停。" : "暂时无法显示此模块，请在设置中重新启用。",
             Foreground = Brushes.LightGray, TextWrapping = TextWrapping.Wrap
         };
     }
@@ -149,7 +149,7 @@ internal sealed partial class ExtensionCatalog : IDisposable
             }
             dialog.ShowDialog();
         }
-        catch (Exception) { notify($"「{entry.Title}」设置暂时无法打开。"); }
+        catch (Exception) { notify($"暂时无法打开「{entry.Title}」的设置，请重试。"); }
     }
 
     private void Stop(Entry entry)
@@ -165,7 +165,7 @@ internal sealed partial class ExtensionCatalog : IDisposable
         {
             entry.Type = null;
             try { entry.Loader.Unload(); }
-            catch (Exception) { notify($"「{entry.Title}」将在应用退出时释放。"); }
+            catch (Exception) { notify($"请退出 NotchBase 以完全停止「{entry.Title}」。"); }
             entry.Loader = null;
         }
     }

@@ -9,12 +9,31 @@ internal static class RecoveryChecks
         var sandbox = Directory.CreateTempSubdirectory("notchbase-recovery-");
         try
         {
+            IslandPreferences(sandbox.CreateSubdirectory("island").FullName, check);
             Migration(sandbox.CreateSubdirectory("upgrade").FullName, check, clock);
             Settings(sandbox.CreateSubdirectory("configuration").FullName, check, clock);
             StaleWriter(sandbox.CreateSubdirectory("writers").FullName, check);
             TemporaryCopies(sandbox.CreateSubdirectory("staging").FullName, check);
         }
         finally { sandbox.Delete(true); }
+    }
+
+    private static void IslandPreferences(string folder, Action<bool, string> check)
+    {
+        var store = new StateStore(folder);
+        var fresh = store.Load();
+        check(fresh is { Island: true, Hover: false, IslandOpacity: 70, CloseDelay: 250 }, "fresh compact preferences");
+        store.Save(fresh);
+        check(store.Load() is { Island: true, Hover: false, IslandOpacity: 70, CloseDelay: 250 }, "new defaults survive restart");
+
+        var path = Path.Combine(folder, "settings.json");
+        File.WriteAllText(path, """{"Schema":1,"Island":false,"Hover":false,"IslandOpacity":45,"CloseDelay":750}""");
+        check(store.Load() is { Island: false, Hover: false, IslandOpacity: 45, CloseDelay: 750 }, "existing tray-only profile");
+        File.WriteAllText(path, """{"Island":true,"Hover":true,"IslandOpacity":90,"CloseDelay":100}""");
+        check(store.Load() is { Island: true, Hover: true, IslandOpacity: 90, CloseDelay: 100 }, "existing hover profile");
+        File.WriteAllText(path, """{"Schema":1,"Pages":2}""");
+        check(store.Load() is { Island: false, Hover: true, IslandOpacity: 80, CloseDelay: 500 },
+            "older files keep the previous behavior for missing fields");
     }
 
     private static void Migration(string folder, Action<bool, string> check, SharedCard clock)

@@ -35,7 +35,7 @@ internal static class PluginChecks
                     pointer.Press(trust);
                     pointer.Release();
                     Require(!File.Exists(archive), "consent alone cannot install a plugin");
-                    Click(process, "信任并安装");
+                    Click(process, "安装并启用");
                     Require(SpinWait.SpinUntil(() => File.Exists(archive), 5000), "trusted native package installed");
                     Click(process, "查看模块");
                     Thread.Sleep(550);

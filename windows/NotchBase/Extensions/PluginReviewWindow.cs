@@ -12,10 +12,10 @@ internal static class ImportDestination
 {
     internal static FrameworkElement Picker(int pages, int currentPage, Action<int> choose)
     {
-        var picker = Choice("放到第几页", currentPage, Enumerable.Range(0, pages).Select(i => (i, $"第 {i + 1} 页")), choose, 112);
+        var picker = Choice("安装到", currentPage, Enumerable.Range(0, pages).Select(i => (i, $"第 {i + 1} 页")), choose, 112);
         AutomationProperties.SetAutomationId(picker, "ImportPage");
         picker.Margin = Gap;
-        var row = Inline(Label("放到"), picker);
+        var row = Inline(Label("安装到"), picker);
         row.Margin = new Thickness(0, 0, 0, 14);
         return row;
     }
@@ -32,13 +32,14 @@ internal sealed class PluginReviewWindow : Window
     {
         Page = Math.Clamp(currentPage, 0, pages - 1);
         bool update = review.PreviousVersion != null && !review.Installed;
+        bool repair = update && review.PreviousVersion == review.Version;
         string assembly = typeof(PluginReviewWindow).Assembly.GetName().Name!;
         Resources = new ResourceDictionary
         {
             Source = new Uri($"/{assembly};component/Settings/SettingsTheme.xaml", UriKind.Relative)
         };
         SetResourceReference(StyleProperty, "Surface");
-        Title = review.Installed ? "模块信息" : update ? "更新模块" : "导入模块";
+        Title = review.Installed ? "模块信息" : repair ? "重新安装模块" : update ? "更新模块" : "导入模块";
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         SizeToContent = SizeToContent.Height;
         Width = Math.Min(492, SystemParameters.WorkArea.Width - 24);
@@ -57,7 +58,7 @@ internal sealed class PluginReviewWindow : Window
         actions.HorizontalAlignment = HorizontalAlignment.Right;
         if (!review.Installed)
         {
-            var permission = Label("此模块与 NotchBase 拥有相同的系统权限，可访问本机文件和网络。", 13);
+            var permission = Label("原生模块会在 NotchBase 中运行，拥有与应用相同的权限，可访问文件和网络。署名由分享者填写，请核对来源。", 13);
             permission.Foreground = new SolidColorBrush(Color.FromRgb(110, 65, 10));
             footer.Children.Add(new Border
             {
@@ -71,7 +72,7 @@ internal sealed class PluginReviewWindow : Window
             AutomationProperties.SetAutomationId(trust, "TrustPlugin");
             AutomationProperties.SetName(trust, (string)trust.Content);
             footer.Children.Add(trust);
-            var confirm = ButtonFor(update ? "信任并更新" : "信任并安装",
+            var confirm = ButtonFor(repair ? "重新安装" : update ? "确认更新" : "安装并启用",
                 () => { if (Trusted) DialogResult = true; }, style: "Primary");
             AutomationProperties.SetAutomationId(confirm, "ConfirmPlugin");
             confirm.Margin = Gap;
@@ -100,7 +101,7 @@ internal sealed class PluginReviewWindow : Window
         string version = update && review.PreviousVersion != review.Version
             ? $"{review.PreviousVersion} → {review.Version}" : review.Version;
         string platform = review.Platform is "win-x64" or "windows-x64" ? "Windows x64" : review.Platform;
-        identity.Children.Add(Label($"{platform}  ·  {version}" + (review.Installed ? "  ·  已安装" : ""), 13, "Muted"));
+        identity.Children.Add(Label($"原生模块  ·  {platform}  ·  {version}" + (review.Installed ? "  ·  已安装" : ""), 13, "Muted"));
         heading.Children.Add(identity);
         body.Children.Add(heading);
 
@@ -111,20 +112,20 @@ internal sealed class PluginReviewWindow : Window
             summary.Margin = new Thickness(0, 0, 0, 8);
             body.Children.Add(summary);
         }
-        body.Children.Add(Group([Detail("作者（自填）", review.Author), Detail("来源文件", review.FileName)]));
+        body.Children.Add(Group([Detail("作者署名", review.Author), Detail("来源文件", review.FileName)]));
         if (review.PreviousVersion == null && !review.Installed && pages > 1)
             body.Children.Add(ImportDestination.Picker(pages, Page, page => Page = page));
         if (update)
         {
-            var note = Label("更新后保留所在页、排列顺序和启用状态。", 13, "Deep");
+            var note = Label(repair ? "将修复本机副本，保留所在页、顺序和启用状态。" : "更新后保留所在页、顺序和启用状态。", 13, "Deep");
             note.Margin = new Thickness(0, 0, 0, 12);
             body.Children.Add(note);
         }
         var hashes = new StackPanel { Margin = new Thickness(0, 10, 0, 0) };
         hashes.Children.Add(Detail("模块标识", review.Id));
-        hashes.Children.Add(Fingerprint("模块包 SHA-256", review.PackageHash, "PackageHash"));
-        hashes.Children.Add(Fingerprint("程序集 SHA-256", review.Sha256, "AssemblyHash"));
-        var details = new Expander { Header = "查看标识和校验值", Content = hashes, FontSize = 13 };
+        hashes.Children.Add(Fingerprint("文件 SHA-256", review.PackageHash, "PackageHash"));
+        hashes.Children.Add(Fingerprint("程序 SHA-256", review.Sha256, "AssemblyHash"));
+        var details = new Expander { Header = "来源与校验", Content = hashes, FontSize = 13 };
         AutomationProperties.SetAutomationId(details, "PluginHashes");
         body.Children.Add(details);
         layout.Children.Add(new ScrollViewer

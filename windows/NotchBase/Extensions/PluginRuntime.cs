@@ -65,7 +65,7 @@ internal sealed partial class ExtensionCatalog
         if (previous == null)
         {
             if (settings.Order.Any(m => m.Id == info.Id && !m.Imported) || workspace.Find(info.Id) != null)
-                throw new InvalidDataException("此标识已由其他模块使用，请联系作者。");
+                throw new InvalidDataException("已有模块使用此标识，请联系作者。");
             if (settings.Plugins.Count >= Workspace.MaxPlugins)
                 throw new InvalidDataException("最多安装 12 个原生模块，请先移除暂时不用的模块。");
         }
@@ -78,9 +78,9 @@ internal sealed partial class ExtensionCatalog
         else
         {
             if (info.Author.Normalize() != previous.Info.Author.Normalize())
-                throw new InvalidDataException("同一模块更新时需要保持作者署名。");
+                throw new InvalidDataException("此模块的署名与已安装的版本不同，请核对来源。");
             if (Version.Parse(info.Version) <= Version.Parse(previous.Info.Version))
-                throw new InvalidDataException("请选择版本更高的模块包。");
+                throw new InvalidDataException("已安装相同或更高版本的模块。请向作者获取更新的版本。");
         }
         var name = Path.GetFileName(path);
         return new(this, info, name, package, previous, installed);
@@ -94,7 +94,7 @@ internal sealed partial class ExtensionCatalog
         if (review.Owner != this || review.Installed || review.Snapshot is not { } package ||
             review.Previous != settings.Plugins.GetValueOrDefault(review.Id) ||
             review.Previous != entries.GetValueOrDefault(review.Id)?.Plugin)
-            throw new InvalidDataException("模块列表已更改，请重新预览。");
+            throw new InvalidDataException("模块列表已变化，请重新预览。");
         bool enabled = settings.Order.Find(m => m.Id == review.Id)?.Active ?? true;
         // Repairing the same disabled package renews trust without treating the
         // damaged copy as an earlier version.
@@ -118,7 +118,7 @@ internal sealed partial class ExtensionCatalog
     {
         RequireAvailable(workspace, allowRescue: enabled != true);
         if (!entries.TryGetValue(id, out var entry) || entry.Plugin is not { } receipt)
-            throw new InvalidDataException("模块列表已更改，请重新选择。");
+            throw new InvalidDataException("模块列表已变化，请重新选择。");
         if (enabled == true)
         {
             if (!entry.Active || entry.Instance == null) StartInstalled(workspace, receipt, enabling: true);
@@ -137,7 +137,7 @@ internal sealed partial class ExtensionCatalog
     private void RequireAvailable(Workspace workspace, bool allowRescue = false)
     {
         if (disposed || workspace.Settings != settings) throw new InvalidOperationException("请重新打开模块列表。");
-        if (SafeMode && !allowRescue) throw new InvalidOperationException("请退出安全模式后安装或启用模块。");
+        if (SafeMode && !allowRescue) throw new InvalidOperationException("安全模式下，原生模块已暂停。请正常启动 NotchBase 后再试。");
     }
 
     private static byte[] Purpose(string id) => Encoding.UTF8.GetBytes("NotchBase/Plugin/v1/" + id);
@@ -154,7 +154,7 @@ internal sealed partial class ExtensionCatalog
         }
         catch (Exception e) when (e is CryptographicException or FormatException)
         {
-            throw new InvalidDataException("请在当前 Windows 账户中重新导入并确认此模块。", e);
+            throw new InvalidDataException("请用当前 Windows 账户重新导入此模块，并确认来源。", e);
         }
         return Store.ReadPlugin(receipt.Info);
     }
@@ -189,7 +189,7 @@ internal sealed partial class ExtensionCatalog
         if (!cleaned) NotifyCleanup();
     }
 
-    private void NotifyCleanup() => notify("旧模块副本仍在使用，已取消它的运行授权。");
+    private void NotifyCleanup() => notify("已撤销旧版模块的授权。旧文件仍在使用，暂时无法清理。");
 
     private void Attach(Entry candidate)
     {

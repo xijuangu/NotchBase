@@ -51,7 +51,7 @@ internal static class PluginChecks
                 var page = Control<ComboBox>(window, "ImportPage")!;
                 Require(page.SelectedIndex == 0 && page.Items.Count == 2, "initial page picker");
                 page.SelectedIndex = 1;
-                Approve(window, "信任并安装");
+                Approve(window, "安装并启用");
             });
             Require(app.Workspace.Find(Counter) is { Active: true, Page: 1 } && app.HasCustomSettings(Counter),
                 "approved module starts on selected page");
@@ -69,7 +69,7 @@ internal static class PluginChecks
             {
                 Require(Control<ComboBox>(window, "ImportPage") == null, "updates keep placement");
                 Snapshot((FrameworkElement)window.Content, "plugin-update.png");
-                Approve(window, "信任并更新");
+                Approve(window, "确认更新");
             });
             Require(app.Workspace.Find(Counter) is { Active: false, Page: 1 } &&
                 app.Extensions.InstalledPlugin(Counter) is { Version: "1.1.0", FileName: "Counter-v2.notchplugin" } &&

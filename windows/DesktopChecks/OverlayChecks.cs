@@ -215,7 +215,7 @@ internal static class OverlayChecks
         Require(!panel.IsVisible && surface.Opacity == 0 && layer.Children.Count == 0 &&
                 !panel.SamplingActive, "disabling the island mid-close wins over the pending dock");
         options.ReduceMotion = true;
-        options.IslandOpacity = 80;
+        options.IslandOpacity = 70;
         Console.WriteLine("PASS animated close, interrupted dock, live compact opacity and reduced motion");
     }
 

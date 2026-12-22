@@ -35,7 +35,7 @@ internal sealed class App : Application
         {
             if (safe)
             {
-                MessageBox.Show("请先从系统托盘退出 NotchBase，再启动安全模式。", "NotchBase");
+                MessageBox.Show("请先右键点击任务栏通知区域的 NotchBase 图标，选择「退出 NotchBase」，再启用安全模式。", "NotchBase");
                 return 1;
             }
             if (startup || LaunchBroker.Forward(request)) return 0;

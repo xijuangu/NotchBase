@@ -94,8 +94,7 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
         if (welcome)
         {
             Save();
-            Panel.Open(0, 4800);
-            Notify("鼠标停在屏幕顶部中央，即可展开面板。");
+            Notify("点击屏幕顶部的灵动岛展开面板。右键点击灵动岛可打开快捷操作。");
         }
         if (!testing && disk.RecoveryNotices.Count > 0)
             Alert(string.Join("\n\n", disk.RecoveryNotices));
@@ -246,8 +245,9 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
             var warning = id switch
             {
                 Workspace.Timer when Timer.Busy => "本轮计时将结束。",
-                _ when IsPlugin(id) && enabled == null => "将移除已安装的副本和该模块的设置。原始模块包会保留。",
-                _ when Workspace.Cards.ContainsKey(id) && enabled == null => "已安装的副本将移除，原文件会保留。",
+                _ when IsPlugin(id) && enabled == null => "将删除已安装的模块和它的设置。原文件会保留，重新导入时需再次确认。",
+                _ when Workspace.Cards.ContainsKey(id) && enabled == null => "将删除已安装的卡片。原文件会保留，可随时重新导入。",
+                _ when enabled == null => "可从「已移除」重新添加，沿用原来的设置和页面。",
                 _ => ""
             };
             if ((enabled == null || warning.Length > 0) &&
@@ -331,7 +331,7 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
 
     public void Quit()
     {
-        if (testing || !CanExit() || !Save() && !Ask("设置还没保存，仍要退出吗？", "点「取消」返回应用，稍后可以重试。")) return;
+        if (testing || !CanExit() || !Save() && !Ask("设置尚未保存，仍要退出吗？", "退出会丢失未保存的更改。点击「取消」可返回重试。")) return;
         canClose = true;
         Dispose();
         Application.Current.Shutdown();

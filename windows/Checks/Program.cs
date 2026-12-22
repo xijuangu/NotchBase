@@ -40,8 +40,18 @@ Check(fromMac.Id == "org.example.card-1" && fromMac.Title == "我的卡片" && f
 var profile = new Workspace(new Preferences());
 Check(profile.OnPage(0).Select(m => m.Id).SequenceEqual([Workspace.Monitor, Workspace.Timer, Workspace.Links]),
     "one page with monitor, timer and shortcuts");
-Check(profile.Settings.Pages == 1 && profile.Modules.Count == 3 && Workspace.BuiltIns.Count == 3 && !profile.Settings.Island,
+Check(profile.Settings.Pages == 1 && profile.Modules.Count == 3 && Workspace.BuiltIns.Count == 3,
     "first launch");
+Check(profile.Settings is { Island: true, Hover: false, IslandOpacity: 70, CloseDelay: 250 },
+    "new users click a 70% island, with a 250 ms exit delay");
+var initialSession = new PanelSession(profile);
+initialSession.Open(null, 0, 0);
+Check(!initialSession.ShouldClose(false, false, 30) && !initialSession.ShouldClose(false, false, 279) &&
+    initialSession.ShouldClose(false, false, 280), "exit delay starts on leave");
+Check(!initialSession.ShouldClose(true, false, 290) && !initialSession.ShouldClose(false, false, 310),
+    "coming back resets the delay");
+Check(EdgePolicy.Decide(new(true, false, false, false, false, profile.Settings.Hover, true, false)) == EdgeAction.None,
+    "dwell does not open the default island");
 profile.Resize(2);
 profile.Assign(Workspace.Timer, 1);
 profile.Assign(Workspace.Links, 1);

@@ -180,7 +180,7 @@ internal sealed partial class IslandWindow
         }
         bool targeted = id != null && (Options.IslandModules.Length > 0 || id == Workspace.Timer);
         var button = Tap(content, targeted ? "查看" + info!.Title : "展开 NotchBase",
-            () => Open(targeted ? Model.Find(id!)?.Page : null), paired ? compactWidth / 2 : compactWidth,
+            () => Open(targeted ? Model.Find(id!)?.Page : null, 0), paired ? compactWidth / 2 : compactWidth,
             31, Brushes.Transparent);
         button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
         return button;

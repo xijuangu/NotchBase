@@ -82,7 +82,7 @@ internal sealed partial class IslandWindow
         var right = Inline();
         right.HorizontalAlignment = HorizontalAlignment.Right;
         if (ready && Clock.Seconds != Clock.Default || !running && !ready)
-            right.Children.Add(Tool("\uE72C", ready ? "恢复默认时长" : "重用本轮时长",
+            right.Children.Add(Tool("\uE72C", ready ? "恢复默认时长" : "恢复本轮时长",
                 () => Change(Clock.Reset), false, 23).Gap(0, 0, 4));
         var primary = finished ? Clock.Rest ? "专注" : "休息" : running ? "暂停" : ready ? "开始" : "继续";
         var go = Tap(Caption(primary, 12, running ? Soft : Accent, true), finished ? "开始" + primary : primary, () => Change(() =>
@@ -99,7 +99,7 @@ internal sealed partial class IslandWindow
         row.Children.Add(right);
         if (finished)
         {
-            var edit = Tap(Glyph("\uE70F", 12), "调整下一轮", () => Change(Clock.NextPhase), 22, 20, Brushes.Transparent);
+            var edit = Tap(Glyph("\uE70F", 12), "设置下一轮时长", () => Change(Clock.NextPhase), 22, 20, Brushes.Transparent);
             edit.HorizontalAlignment = HorizontalAlignment.Right;
             edit.VerticalAlignment = VerticalAlignment.Bottom;
             edit.Margin = new Thickness(0, 0, 15, -3);

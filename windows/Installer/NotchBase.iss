@@ -56,7 +56,7 @@ Root: HKCU; Subkey: "Software\Classes\Applications\NotchBase.exe\SupportedTypes"
 Root: HKCU; Subkey: "Software\Classes\Applications\NotchBase.exe\shell\open\command"; ValueType: string; ValueData: """{app}\NotchBase.exe"" ""%1"""
 Root: HKCU; Subkey: "Software\NotchBase"; Flags: uninsdeletekeyifempty
 Root: HKCU; Subkey: "Software\NotchBase\Capabilities"; ValueType: string; ValueName: "ApplicationName"; ValueData: "NotchBase"; Flags: uninsdeletekey
-Root: HKCU; Subkey: "Software\NotchBase\Capabilities"; ValueType: string; ValueName: "ApplicationDescription"; ValueData: "预览、导入和管理 NotchBase 模块与共享卡片"
+Root: HKCU; Subkey: "Software\NotchBase\Capabilities"; ValueType: string; ValueName: "ApplicationDescription"; ValueData: "预览、安装和管理共享卡片与原生模块"
 Root: HKCU; Subkey: "Software\NotchBase\Capabilities\FileAssociations"; ValueType: string; ValueName: ".notchmodule"; ValueData: "{#ProgId}"
 Root: HKCU; Subkey: "Software\NotchBase\Capabilities\FileAssociations"; ValueType: string; ValueName: ".notchplugin"; ValueData: "{#PluginId}"
 Root: HKCU; Subkey: "Software\RegisteredApplications"; ValueType: string; ValueName: "NotchBase"; ValueData: "Software\NotchBase\Capabilities"; Flags: uninsdeletevalue
@@ -69,8 +69,8 @@ SetupAppTitle=安装
 SetupWindowTitle=安装 %1
 UninstallAppTitle=卸载
 UninstallAppFullTitle=卸载 %1
-SetupAppRunningError=%1 正在运行。请保存正在编辑的内容，从托盘退出 %1 后点「确定」继续安装。
-UninstallAppRunningError=%1 正在运行。请保存正在编辑的内容，从托盘退出 %1 后点「确定」继续卸载。
+SetupAppRunningError=%1 正在运行。请保存更改，右键点击任务栏通知区域的 %1 图标并退出，再点击「确定」继续安装。
+UninstallAppRunningError=%1 正在运行。请保存更改，右键点击任务栏通知区域的 %1 图标并退出，再点击「确定」继续卸载。
 ExitSetupTitle=退出安装
 ExitSetupMessage=安装还未完成。现在退出吗？
 ButtonInstall=安装
@@ -82,7 +82,7 @@ ButtonFinish=完成
 ButtonNext=下一步
 ButtonBack=上一步
 WizardReady=安装 NotchBase
-ReadyLabel1=安装到当前 Windows 账户。升级会保留你的布局、模块设置和本机记录。
+ReadyLabel1=仅为当前 Windows 用户安装。升级会保留布局、模块设置和本机记录。
 ReadyLabel2a=点击「安装」继续。
 ReadyLabel2b=点击「安装」继续。
 ReadyMemoDir=安装位置
@@ -97,8 +97,8 @@ StatusCreateRegistryEntries=正在注册模块文件…
 StatusSavingUninstall=正在保存卸载信息…
 StatusRunProgram=正在完成安装…
 FinishedHeadingLabel=NotchBase 已安装
-FinishedLabel=将鼠标移到屏幕顶部中央，稍作停留即可展开面板。也可以从系统托盘打开设置。
-FinishedLabelNoIcons=将鼠标移到屏幕顶部中央，稍作停留即可展开面板。
+FinishedLabel=首次使用时，点击屏幕顶部的灵动岛展开面板。也可点击任务栏通知区域的 NotchBase 图标。
+FinishedLabelNoIcons=点击屏幕顶部的灵动岛或任务栏通知区域的 NotchBase 图标展开面板。
 ClickFinish=点击「完成」关闭安装窗口。
 ConfirmUninstall=确认卸载 %1 吗？
 UninstallStatusLabel=正在卸载 %1。
@@ -132,7 +132,7 @@ function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   Result := '';
   if CheckForMutexes('{#AppMutexName}') then
-    Result := '请先从系统托盘退出 NotchBase，再继续安装。';
+    Result := '请右键点击任务栏通知区域的 NotchBase 图标，选择「退出 NotchBase」后继续安装。';
 end;
 
 function OwnTransaction(Name, Base: String): Boolean;
@@ -311,7 +311,7 @@ begin
     Question := '同时清除本机设置和已安装的模块吗？';
     if FileExists(Folder + '\file-shelf.json') or FileExists(Folder + '\text-shelf.json') then
       Question := '同时清除本机设置、已安装的模块和旧版暂存记录吗？' + #13#10 + '原文件会保留。';
-    Purge := MsgBox(Question + #13#10 + '选择「否」可在重装后沿用设置。',
+    Purge := MsgBox(Question + #13#10 + '选择「否」可保留这些数据，供重装后使用。',
       mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES;
   end;
   if Purge then begin
