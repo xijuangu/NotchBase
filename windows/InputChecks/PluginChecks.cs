@@ -60,7 +60,7 @@ internal static class PluginChecks
         finally
         {
             pointer.Release();
-            File.Delete(archive);
+            if (File.Exists(archive)) File.Delete(archive);
             File.Delete(settings);
         }
 

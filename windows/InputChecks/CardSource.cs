@@ -15,6 +15,7 @@ internal sealed class CardSource : IDisposable
     private readonly DirectoryInfo folder = Directory.CreateTempSubdirectory("nb-import-");
     private readonly TaskCompletionSource<Form> ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource moving = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource pressed = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource<DragDropEffects> dropped = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly Thread ui;
     // A cold WinForms desktop can take longer than an actual drag. Only allow
@@ -60,6 +61,7 @@ internal sealed class CardSource : IDisposable
                 form.MouseDown += (_, _) =>
                 {
                     var file = new DataObject(DataFormats.FileDrop, new[] { path });
+                    pressed.TrySetResult();
                     dropped.TrySetResult(form.DoDragDrop(file, DragDropEffects.Copy));
                 };
                 Application.Run(form);
@@ -91,10 +93,22 @@ internal sealed class CardSource : IDisposable
 
     public void DropOnSettings(Pointer pointer, Point destination, nint panel = 0)
     {
+        // The host can still be activating its settings window after the second launch.
+        // Start a real drag only after the source has received the mouse press.
+        var form = Window;
+        var handle = (nint)form.Invoke(() =>
+        {
+            form.BringToFront();
+            form.Activate();
+            return form.Handle;
+        });
         var source = Position;
+        Require(SpinWait.SpinUntil(() => IslandChecks.WindowFromPoint(source) == handle, 2000),
+            "drag source can receive input");
         pointer.Press(source);
         try
         {
+            Require(pressed.Task.Wait(2000), "drag source received the press");
             if (panel != 0)
             {
                 pointer.Slide(source, pointer.Top);
