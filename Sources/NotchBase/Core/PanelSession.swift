@@ -28,6 +28,8 @@ final class PanelSession: ObservableObject {
     }
     @Published var isPreviewing = false
     var staysOpen: Bool { isPinned || isPreviewing }
+    /// 无刘海时复用同一个悬浮窗口，在紧凑提示和完整面板之间切换。
+    @Published var floatingCompact = false
     @Published var contentLimit: CGFloat = 340
     @Published var isExporting = false
     struct DropPrompt: Equatable {

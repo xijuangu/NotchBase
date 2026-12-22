@@ -36,23 +36,31 @@ struct NotchSettings: View {
                 Spacer(minLength: 8)
                 slot("右侧", selection: $settings.trailing)
             }
+            Divider()
+            PreferenceRow {
+                PreferenceToggle("始终显示紧凑提示", isOn: $settings.alwaysShowCompact)
+            }
         }
-
-        if settings.hoverMode == .peek {
-            Text("带刘海的屏幕会先显示紧凑提示，其他屏幕会直接展开面板。")
-                .font(.callout).foregroundStyle(.secondary)
-        }
+        Text("点击紧凑提示中的图标可直接查看对应模块。")
+            .font(.callout).foregroundStyle(.secondary)
 
         PreferenceGroup("鼠标行为") {
             PreferenceRow {
-                Text("鼠标移到屏幕顶部中央时")
-                Spacer()
-                Picker("鼠标移到屏幕顶部中央时", selection: $settings.hoverMode) {
-                    ForEach(HoverMode.allCases) { mode in Text(mode.title).tag(mode) }
+                if settings.alwaysShowCompact {
+                    PreferenceToggle("悬停时展开面板", isOn: Binding(
+                        get: { settings.hoverMode == .expand },
+                        set: { settings.hoverMode = $0 ? .expand : .peek }
+                    ))
+                } else {
+                    Text("鼠标移到屏幕顶部中央时")
+                    Spacer()
+                    Picker("鼠标移到屏幕顶部中央时", selection: $settings.hoverMode) {
+                        ForEach(HoverMode.allCases) { mode in Text(mode.title).tag(mode) }
+                    }
+                    .labelsHidden()
                 }
-                .labelsHidden()
             }
-            if settings.hoverMode != .off {
+            if settings.hoverMode == .expand || (!settings.alwaysShowCompact && settings.hoverMode == .peek) {
                 Divider()
                 PreferenceRow { delay("悬停延迟", selection: $settings.hoverDelay, values: AppSettings.hoverDelays) }
             }

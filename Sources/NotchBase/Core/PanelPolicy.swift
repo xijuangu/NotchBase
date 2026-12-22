@@ -35,11 +35,9 @@ struct DisplayCatalog {
 enum PanelMode: Equatable {
     case hidden, compact, expanded
 
-    /// 没有显示器时仍然允许清理旧窗口。悬浮面板不支持紧凑态。
+    /// 没有显示器时仍然允许清理旧窗口。
     func resolved(on geometry: ScreenGeometry?) -> PanelMode? {
-        if self == .hidden { return .hidden }
-        guard let geometry else { return nil }
-        return self == .compact && !geometry.hasNotch ? .expanded : self
+        self == .hidden || geometry != nil ? self : nil
     }
 
     /// 如果要换屏或重建，必须先收完旧窗。否则库会跳过相同形态的请求，继续使用旧屏。

@@ -19,6 +19,7 @@ enum NotchPanelFocus {
 
     static func configure(_ window: NSWindow) {
         window.level = IslandWindowLevel.panel
+        window.appearance = NSAppearance(named: .darkAqua)
         install()
     }
 

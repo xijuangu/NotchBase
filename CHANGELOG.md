@@ -2,6 +2,12 @@
 
 [首页](README.md) · [Mac 使用指南](docs/USAGE.md) · [Windows 使用指南](docs/WINDOWS.md) · [公开下载](https://github.com/xijuangu/NotchBase/releases) · [路线图](docs/ROADMAP.md)
 
+## [2.2.2](https://github.com/xijuangu/NotchBase/releases/tag/v2.2.2) · 2026-12-22
+
+- **从屏幕顶部直达模块。** 点击 Mac 的紧凑提示图标或 Windows 灵动岛里的模块摘要，面板会切到对应页，并把卡片滚到可见位置。你上次浏览的页码会保留。
+- **Mac 可常驻紧凑提示。** 在「设置 → 面板与交互」打开「始终显示紧凑提示」，收起面板后仍能看到两侧图标。也可以[自选左右两侧的模块](docs/USAGE.md#紧凑提示)。
+- **Mac 外接屏统一使用黑底。** 无刘海屏幕上的提示和面板浮在菜单栏下方，浅色桌面上也能看清标题与按钮。[多屏使用方法](docs/DISPLAYS.md)
+
 ## [2.2.1](https://github.com/xijuangu/NotchBase/releases/tag/v2.2.1) · 2026-12-22
 
 - **Windows 首次启动就能看到灵动岛。** 平时保持 70% 不透明度，悬停时完全不透明，点击展开。鼠标移出面板后，默认等待 0.25 秒开始收起。已有用户沿用原来的显示方式和延迟。[调整灵动岛](docs/WINDOWS.md#自定义常驻灵动岛)

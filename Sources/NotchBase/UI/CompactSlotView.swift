@@ -39,6 +39,7 @@ struct CompactSlotView: View {
     @ObservedObject var registry: ModuleRegistry
     @ObservedObject var settings: AppSettings
     let side: CompactSide
+    var onPress: ((CompactSide) -> Void)?
 
     var body: some View {
         let content = CompactContent.resolve(registry.enabledModules, settings: settings, side: side)
@@ -57,5 +58,11 @@ struct CompactSlotView: View {
         // 两侧始终等宽，避免库横向平移面板。
         .frame(width: 16, height: 16)
         .padding(side == .leading ? .trailing : .leading, 8)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(content.flatMap { slot in
+            registry.enabledModules.first { $0.id == slot.moduleID }.map { "查看" + $0.title }
+        } ?? "展开面板")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { onPress?(side) }
     }
 }

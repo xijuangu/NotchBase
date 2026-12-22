@@ -30,6 +30,11 @@ struct LayoutChecks {
         store.set(-1, forKey: "settings.hideDelay")
         let settings = AppSettings(defaults: store)
         precondition(settings.hoverDelay == 0 && settings.hideDelay == 500)
+        precondition(!settings.alwaysShowCompact)
+        settings.alwaysShowCompact = true
+        precondition(AppSettings(defaults: store).alwaysShowCompact)
+        settings.alwaysShowCompact = false
+        precondition(!AppSettings(defaults: store).alwaysShowCompact)
         settings.showStatusItem = false
         settings.hoverMode = .off
         precondition(settings.showStatusItem)

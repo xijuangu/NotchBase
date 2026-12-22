@@ -12,7 +12,7 @@
 
 **从 2.0.0 或 2.0.1 升级**　Windows 2.2.0 移除了文件中转和文字暂存。升级前，请先保存正在编辑的内容。若关闭了退出恢复，先将需要的文字和文件路径另存，再从托盘退出。已保存的[旧版记录可以从通用设置取回](#退出后保留什么)。原来的默认布局会合为一页，自定义分页和顺序继续保留。
 
-1. 从 [v2.2.1 发布页](https://github.com/xijuangu/NotchBase/releases/tag/v2.2.1) 下载 [Windows 11 x64 安装包](https://github.com/xijuangu/NotchBase/releases/download/v2.2.1/NotchBase-v2.2.1-Windows-x64-Setup.exe) 和 [SHA-256 校验文件](https://github.com/xijuangu/NotchBase/releases/download/v2.2.1/NotchBase-v2.2.1-Windows-x64-Setup.exe.sha256)。
+1. 从 [v2.2.2 发布页](https://github.com/xijuangu/NotchBase/releases/tag/v2.2.2) 下载 [Windows 11 x64 安装包](https://github.com/xijuangu/NotchBase/releases/download/v2.2.2/NotchBase-v2.2.2-Windows-x64-Setup.exe) 和 [SHA-256 校验文件](https://github.com/xijuangu/NotchBase/releases/download/v2.2.2/NotchBase-v2.2.2-Windows-x64-Setup.exe.sha256)。
 2. 核对下载内容后运行安装包。安装范围为当前账户，默认目录是 `%LOCALAPPDATA%\Programs\NotchBase`。安装包已包含运行所需的 .NET。
 3. 点「完成」打开 NotchBase，也可以从开始菜单搜索 **NotchBase**。想登录时自动打开，请在「设置 → 通用」打开「登录时启动」。
 
@@ -24,7 +24,7 @@
 让安装包和校验文件保持原名，放在同一个文件夹。在该目录打开 PowerShell，用 [Get-FileHash](https://learn.microsoft.com/zh-cn/powershell/module/microsoft.powershell.utility/get-filehash) 比较校验值。
 
 ```powershell
-$file = 'NotchBase-v2.2.1-Windows-x64-Setup.exe'
+$file = 'NotchBase-v2.2.2-Windows-x64-Setup.exe'
 $expected = ((Get-Content -LiteralPath "$file.sha256" -Raw) -split '\s+')[0]
 (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -eq $expected
 ```
@@ -43,11 +43,11 @@ $expected = ((Get-Content -LiteralPath "$file.sha256" -Raw) -split '\s+')[0]
 
 ## 自定义常驻灵动岛
 
-在「设置 → 面板与交互」开启「常驻灵动岛」后，用「显示的模块」选择内容。
+在「设置 → 面板与交互」开启「常驻灵动岛」后，用「显示的模块」选择内容。点击一项摘要，面板会自动翻到对应页，并滚到那张卡片。自动显示的 CPU 与内存、倒计时也可以直接点。
 
 - **自动**　平时显示 CPU 与内存。开始计时后，显示当前阶段和剩余时间。
 - **固定一项**　选一个已启用的模块，第二项保留「仅显示第一项」。例如，固定「专注计时」后，准备开始的时长也能一直看见。
-- **并排两项**　在第二个菜单选另一个模块。比如左侧显示 CPU 与内存，右侧显示倒计时。点击其中一项会打开它所在的页面。在左侧菜单选右侧正在显示的模块可以交换位置。选回「自动」即可恢复默认方式。
+- **并排两项**　在第二个菜单选另一个模块。比如左侧显示 CPU 与内存，右侧显示倒计时。在左侧菜单选右侧正在显示的模块可以交换位置。选回「自动」即可恢复默认方式。
 
 <p align="center">
   <img src="windows-compact-dual.png" width="208" alt="并排显示 CPU 与内存和专注倒计时">
@@ -55,7 +55,7 @@ $expected = ((Get-Content -LiteralPath "$file.sha256" -Raw) -split '\s+')[0]
   <img src="windows-compact-clock.png" width="208" alt="常用入口与共享卡片中的上海时间">
 </p>
 
-灵动岛显示共享卡片里的第一个时钟。文字卡片、链接卡片和原生模块显示名称。停用其中一项时，另一项单独显示。两项都不可用时显示 NotchBase，重新启用后恢复之前的选择。
+灵动岛显示共享卡片里的第一个时钟。文字卡片、链接卡片和原生模块显示名称。停用其中一项时，另一项单独显示。两项都不可用时显示 NotchBase，点击可按平常的方式打开面板。重新启用后恢复之前的选择。
 
 拖动「灵动岛不透明度」可实时预览，范围为 20% 到 100%，默认 70%。选择点击展开时，鼠标悬停在灵动岛上会让它完全不透明，移开后恢复设定值。展开后的面板始终完全不透明。
 

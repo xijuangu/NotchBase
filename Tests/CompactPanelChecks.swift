@@ -1,0 +1,173 @@
+import AppKit
+import SwiftUI
+
+/// 在每块真实屏幕上只操作测试进程自己的窗口。用色块确认定位后的卡片确实可见。
+@MainActor
+enum CompactPanelChecks {
+    private final class Pointer { var point = NSPoint.zero }
+
+    private final class Card: NotchModule {
+        let id: String
+        let title = "紧凑提示测试"
+        let icon = "square"
+        var visible = false
+
+        init(_ id: String) { self.id = id }
+        func makeExpandedView() -> AnyView {
+            if id == "spacer" { return AnyView(Color.gray.frame(height: 480)) }
+            return AnyView(Color(red: 1, green: 0, blue: 1).frame(height: 44))
+        }
+        func makeCompactLeadingView() -> AnyView? { id == "a" ? AnyView(Circle().fill(.red)) : nil }
+        func makeCompactTrailingView() -> AnyView? { id == "b" ? AnyView(Circle().fill(.green)) : nil }
+        func panelVisibilityDidChange(isVisible: Bool) { visible = isVisible }
+    }
+
+    static func run() async {
+        for screen in NSScreen.screens {
+            await exercise(screen)
+        }
+    }
+
+    private static func exercise(_ screen: NSScreen) async {
+        let suite = "dev.notchbase.compact-checks." + UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let settings = AppSettings(defaults: defaults)
+        settings.display = .followPointer
+        settings.hideDelay = 250
+        settings.alwaysShowCompact = true
+        let registry = ModuleRegistry(defaults: defaults)
+        let layout = PageLayout(defaults: defaults)
+        let a = Card("a"), spacer = Card("spacer"), b = Card("b")
+        for module in [a, spacer, b] { registry.register(module) }
+        layout.setPageCount(3)
+        layout.rememberPage = true
+        layout.setPageIndex(1, forModuleID: a.id)
+        layout.setPageIndex(2, forModuleID: spacer.id)
+        layout.setPageIndex(2, forModuleID: b.id)
+        let g = screen.screenGeometry
+        let pointer = Pointer()
+        let outside = NSPoint(x: screen.frame.minX + 10, y: screen.frame.midY)
+        pointer.point = outside
+        let controller = NotchCoordinator(settings: settings, registry: registry, pageLayout: layout,
+                                          pointerLocation: { pointer.point })
+        controller.start(monitorPointer: false)
+        defer { controller.stop() }
+        func move(_ point: NSPoint) {
+            pointer.point = point
+            controller.handlePointerMove(point)
+        }
+        func settle(_ mode: PanelMode) async {
+            for _ in 0..<60 {
+                if controller.mode == mode { break }
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+            precondition(controller.mode == mode, "面板应为 \(mode)，当前为 \(controller.mode)")
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        await settle(.compact)
+        guard let window = NSApp.windows.first(where: { $0.isVisible && $0.level == IslandWindowLevel.panel }),
+              window.screen == screen, let host = window.contentView else { fatalError("常驻提示显示器错误") }
+        let x = screen.frame.midX
+        let top = screen.frame.maxY - (g.hasNotch ? 0 : g.menubarHeight + 20)
+        let dx = (g.notchRect?.width ?? 0) / 2 + 16
+        func click(_ offset: CGFloat) {
+            let p = NSPoint(x: x + offset, y: g.notchRect?.midY ?? (top - 18))
+            move(p)
+            precondition(!window.ignoresMouseEvents && controller.mode == .compact)
+            let event = NSEvent.mouseEvent(with: .leftMouseDown, location: window.convertPoint(fromScreen: p),
+                                          modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+                                          context: nil, eventNumber: 1, clickCount: 1, pressure: 1)!
+            controller.handleLocalClick(event)
+        }
+        func snapshot() -> NSBitmapImageRep {
+            let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds)!
+            host.cacheDisplay(in: host.bounds, to: bitmap)
+            return bitmap
+        }
+        func black(_ bitmap: NSBitmapImageRep, belowTop: CGFloat) {
+            let y = Int((screen.frame.maxY - top + belowTop) * window.backingScaleFactor)
+            let pixel = bitmap.colorAt(x: bitmap.pixelsWide / 2 - 8, y: y)!.usingColorSpace(.sRGB)!
+            precondition(pixel.alphaComponent > 0.97 && max(pixel.redComponent, pixel.greenComponent, pixel.blueComponent) < 0.04,
+                         "面板应为不透明黑色，实际为 \(pixel)")
+        }
+
+        precondition(a.visible && b.visible && !spacer.visible && window.ignoresMouseEvents)
+        black(snapshot(), belowTop: 6)
+        click(dx)
+        await settle(.expanded)
+        precondition(layout.currentPage == 2 && !controller.session.staysOpen && !a.visible && b.visible)
+        let bitmap = snapshot()
+        black(bitmap, belowTop: (g.notchRect?.height ?? 0) + 8)
+        // 不同显示器下同一个洋红色的 sRGB 分量有差异。检查可见高度和通道差值。
+        let visibleRows = (0..<bitmap.pixelsHigh).filter { y in
+            guard let pixel = bitmap.colorAt(x: bitmap.pixelsWide / 2, y: y)?.usingColorSpace(.sRGB) else { return false }
+            return min(pixel.redComponent, pixel.blueComponent) - pixel.greenComponent > 0.4
+        }
+        precondition(CGFloat(visibleRows.count) / window.backingScaleFactor >= 40, "应能看到长页底部的目标卡片")
+        layout.turnPage(by: -1)
+        try? await Task.sleep(for: .milliseconds(80))
+        precondition(controller.session.revealRequest == nil, "手动翻页后应结束临时定位")
+        layout.setCurrentPage(0)
+        move(outside)
+        await settle(.compact)
+        precondition(controller.session.revealRequest == nil && !spacer.visible)
+        settings.trailing = a.id
+        settings.leading = b.id
+        click(dx)
+        await settle(.expanded)
+        precondition(layout.currentPage == 1 && controller.session.revealRequest?.moduleID == a.id)
+        controller.hide()
+        await settle(.compact)
+        click(-dx)
+        await settle(.expanded)
+        precondition(layout.currentPage == 2 && controller.session.revealRequest?.moduleID == b.id)
+        controller.hide()
+        await settle(.compact)
+        registry.setEnabled(false, for: b)
+        click(-dx)
+        await settle(.expanded)
+        precondition(layout.currentPage == 0 && controller.session.revealRequest == nil, "停用或默认提示应打开记住的页")
+        controller.hide()
+        await settle(.compact)
+        settings.alwaysShowCompact = false
+        await settle(.hidden)
+        precondition(!window.isVisible && !a.visible && !spacer.visible)
+        move(NSPoint(x: x, y: g.triggerRect.midY))
+        await settle(.compact)
+        move(outside)
+        await settle(.hidden)
+        // 切换常驻开关应立即生效。关闭悬停时可点击，启用悬停后也可主动收起。
+        settings.hoverMode = .off
+        settings.alwaysShowCompact = true
+        await settle(.compact)
+        let topCenter = NSPoint(x: x, y: g.triggerRect.midY)
+        move(topCenter)
+        settings.hoverMode = .expand
+        move(topCenter)
+        await settle(.expanded)
+        controller.hide()
+        await settle(.compact)
+        move(topCenter)
+        try? await Task.sleep(for: .milliseconds(500))
+        precondition(controller.mode == .compact, "手动收起后应等指针移开再展开")
+        move(outside)
+        settings.hoverMode = .peek
+        if let other = NSScreen.screens.first(where: { $0 != screen }) {
+            move(NSPoint(x: other.frame.midX, y: other.screenGeometry.triggerRect.midY))
+            func onScreen(_ display: NSScreen) -> Bool {
+                let windows = NSApp.windows.filter { $0.isVisible && $0.level == IslandWindowLevel.panel }
+                return windows.count == 1 && windows[0].screen == display
+            }
+            for _ in 0..<60 where !onScreen(other) { try? await Task.sleep(for: .milliseconds(50)) }
+            precondition(onScreen(other), "紧凑提示应跟随鼠标切换屏幕")
+            move(outside)
+            controller.togglePreview(page: 1)
+            await settle(.expanded)
+            precondition(onScreen(screen) && controller.session.isPreviewing, "从当前屏幕预览时应保留预览状态")
+            controller.togglePreview()
+            await settle(.compact)
+        }
+        print("紧凑提示检查通过 · \(g.hasNotch ? "刘海屏" : "无刘海屏")、黑底、常驻、自动与手动定位、滚动、停用回退与收起")
+    }
+}

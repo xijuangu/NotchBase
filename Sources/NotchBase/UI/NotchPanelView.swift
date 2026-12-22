@@ -4,6 +4,8 @@ struct NotchPanelView: View {
     @ObservedObject var registry: ModuleRegistry
     @ObservedObject var pageLayout: PageLayout
     @ObservedObject var session: PanelSession
+    let settings: AppSettings
+    let onCompactPress: (CompactSide) -> Void
     let onOpenSettings: () -> Void
     let onCollapse: () -> Void
     let onResize: () -> Void
@@ -16,6 +18,26 @@ struct NotchPanelView: View {
     }
 
     var body: some View {
+        VStack(spacing: 0) {
+            if session.floatingCompact {
+                HStack(spacing: 0) {
+                    CompactSlotView(registry: registry, settings: settings, side: .leading, onPress: onCompactPress)
+                    Color.white.opacity(0.22).frame(width: 1, height: 14)
+                    CompactSlotView(registry: registry, settings: settings, side: .trailing, onPress: onCompactPress)
+                }
+                .frame(height: 36 - ScreenGeometry.floatingInset * 2)
+            } else {
+                expanded
+            }
+        }
+        // 连同悬浮窗口内边距一起覆盖，圆角和外侧阴影仍由窗口库处理。
+        .background { Color.black.padding(-ScreenGeometry.floatingInset) }
+        .animation(motion.conversion, value: session.floatingCompact)
+        .environment(\.colorScheme, .dark)
+        .onGeometryChange(for: CGSize.self, of: \.size) { _ in onResize() }
+    }
+
+    private var expanded: some View {
         VStack(alignment: .leading, spacing: 10) {
             header
             ViewThatFits(in: .vertical) {
@@ -40,11 +62,9 @@ struct NotchPanelView: View {
         .frame(width: 380, alignment: .leading)
         .fixedSize(horizontal: false, vertical: true)
         .foregroundStyle(.white)
-        .environment(\.colorScheme, .dark)
         .environmentObject(session)
         .overlay { PanelFileDrop(session: session) }
         .contentShape(Rectangle())
-        .onGeometryChange(for: CGSize.self, of: \.size) { _ in onResize() }
     }
 
     private var header: some View {

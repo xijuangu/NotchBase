@@ -145,7 +145,7 @@ targets: [
 | `title`、`icon`、`summary` | 名称、SF Symbols 图标名和可选说明。 |
 | `isEnabledByDefault` | 默认 `true`。建议将需要额外授权或处理敏感内容的模块设为 `false`。已保存的选择优先。 |
 | `makeExpandedView()` | 返回卡片主体。宿主绘制标题、图标、背景和边距。 |
-| `makeCompactLeadingView()`、`makeCompactTrailingView()` | 默认 `nil`。设置预览和布局计算会多次请求视图，按现有数据渲染即可。 |
+| `makeCompactLeadingView()`、`makeCompactTrailingView()` | 默认 `nil`。宿主处理点按、翻页和滚动定位。设置预览和布局计算会多次请求视图，按现有数据渲染即可。 |
 | `activationDidChange(isActive:)` | 注册时收到初始状态，随后跟随开关。停用时释放资源。 |
 | `panelVisibilityDidChange(isVisible:)` | 卡片或紧凑提示可见时开始采样和订阅。两者都隐藏时暂停。 |
 

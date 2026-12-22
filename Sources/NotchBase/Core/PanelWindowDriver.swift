@@ -85,9 +85,13 @@ final class PanelWindowDriver {
                 }
                 discardIfHidden()
             } else if let screen {
+                let floating = screen.hardwareNotchRect == nil
+                let converting = floating && window != nil
                 willShow()
-                if mode == .expanded { await notch.expand(on: screen) }
+                // 库的 compact(on:) 会关闭悬浮窗口。无刘海时由内容视图切换两种尺寸。
+                if floating || mode == .expanded { await notch.expand(on: screen) }
                 else { await notch.compact(on: screen) }
+                if converting { try? await Task.sleep(for: .seconds(IslandMotion.current.conversionDuration)) }
             }
         }, settled: settled)
     }

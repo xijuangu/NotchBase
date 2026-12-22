@@ -50,7 +50,7 @@ internal static class PluginChecks
             Launch("--startup", process =>
             {
                 Require(SavedCount(settings) == "1", "counter value available before reopening");
-                Click(process, "展开 NotchBase");
+                Click(process, "查看CPU 与内存");
                 Thread.Sleep(450);
                 Click(process, "加一次");
                 Require(SpinWait.SpinUntil(() => SavedCount(settings) == "2", 5000), "plugin and data survive process restart");

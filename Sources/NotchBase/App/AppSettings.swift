@@ -51,6 +51,7 @@ final class AppSettings: ObservableObject {
         static let leading = "settings.leading"
         static let trailing = "settings.trailing"
         static let hoverMode = "settings.hoverMode"
+        static let alwaysShowCompact = "settings.alwaysShowCompact"
         static let showStatusItem = "settings.showStatusItem"
     }
 
@@ -67,6 +68,10 @@ final class AppSettings: ObservableObject {
     /// nil 表示按模块顺序自动选取，空串表示使用默认提示，其余值是模块 ID。
     @Published var leading: String? { didSet { defaults.set(leading, forKey: Key.leading) } }
     @Published var trailing: String? { didSet { defaults.set(trailing, forKey: Key.trailing) } }
+
+    @Published var alwaysShowCompact: Bool {
+        didSet { defaults.set(alwaysShowCompact, forKey: Key.alwaysShowCompact) }
+    }
 
     @Published var hoverMode: HoverMode {
         didSet {
@@ -91,6 +96,7 @@ final class AppSettings: ObservableObject {
         hoverDelay = Self.hoverDelays.contains(hover) ? hover : 0
         leading = defaults.string(forKey: Key.leading)
         trailing = defaults.string(forKey: Key.trailing)
+        alwaysShowCompact = defaults.bool(forKey: Key.alwaysShowCompact)
         self.hoverMode = defaults.string(forKey: Key.hoverMode).flatMap(HoverMode.init(rawValue:)) ?? .peek
         let requested = defaults.object(forKey: Key.showStatusItem) as? Bool ?? true
         self.showStatusItem = requested || (defaults.string(forKey: Key.hoverMode) == HoverMode.off.rawValue)

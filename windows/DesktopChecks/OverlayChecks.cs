@@ -81,11 +81,15 @@ internal static class OverlayChecks
             var button = FindButton(surface, name) ?? throw new InvalidOperationException(name);
             button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Pump();
-            Require(panel.Session.Expanded && panel.Session.Page == page && surface.Opacity == 1, name + " opens its assigned page");
+            Require(panel.Session.Expanded && panel.Session.Page == page && surface.Opacity == 1 &&
+                surface.Background is SolidColorBrush { Color: var color } && color == Colors.Black,
+                name + " opens its assigned page on an opaque black panel");
             panel.Collapse();
             Pump();
         }
 
+        Require(surface.Background is SolidColorBrush { Color: var fill } && fill == Colors.Black,
+            "compact background remains black regardless of the desktop theme");
         Pick(Workspace.Monitor);
         Require(panel.SamplingActive && !panel.ClockActive && surface.RenderSize == single,
             "fixed metrics resist automatic timer takeover");
@@ -113,6 +117,11 @@ internal static class OverlayChecks
         Pump();
         Require(FindButton(surface, "展开 NotchBase") != null && !panel.SamplingActive && !panel.ClockActive,
             "an unavailable fixed module uses the brand without background work");
+        var previous = (host.Options.RememberPage, host.Options.LastPage);
+        host.Options.RememberPage = true;
+        host.Options.LastPage = 1;
+        Visit("展开 NotchBase", 1);
+        (host.Options.RememberPage, host.Options.LastPage) = previous;
         host.Workspace.SetEnabled(Workspace.Links, true);
         panel.Refresh();
         Pump();

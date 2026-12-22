@@ -178,10 +178,11 @@ internal sealed partial class IslandWindow
             content.Children.Add(Line(Caption(info?.Title ?? "NotchBase", 12, Ink, true),
                 Glyph(info?.Icon ?? "\uE8A9", 13, Accent).Gap(0, 0, 6), count));
         }
-        bool targeted = id != null && (Options.IslandModules.Length > 0 || id == Workspace.Timer);
-        var button = Tap(content, targeted ? "查看" + info!.Title : "展开 NotchBase",
-            () => Open(targeted ? Model.Find(id!)?.Page : null, 0), paired ? compactWidth / 2 : compactWidth,
-            31, Brushes.Transparent);
+        var button = Tap(content, info == null ? "展开 NotchBase" : "查看" + info.Title, () =>
+        {
+            if (id != null && Model.Active(id)) Reveal(id, hold: 0);
+            else Open(null, 0);
+        }, paired ? compactWidth / 2 : compactWidth, 31, Brushes.Transparent);
         button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
         return button;
     }

@@ -103,8 +103,10 @@ main.swift → AppDelegate → AppEnvironment
 | 状态 | 进入 | 离开 |
 | --- | --- | --- |
 | `hidden` | 关闭完成后回收窗口，保留事件监听。 | 悬停、手动唤起、成功投放或模块请求展示。 |
-| `compact` | 带刘海的屏幕默认在两侧显示紧凑提示。 | 点按展开，或移开 250 ms 后收起。 |
-| `expanded` | 点按、直接悬停、菜单、预览或投放。无刘海时紧凑请求直接展开。 | 手动收起，或移开达到设定时长。固定、预览、菜单跟踪、拖放和临时展示期间暂停自动收起。 |
+| `compact` | 默认悬停显示，开启常驻后在启动和收起时显示。 | 点按展开。临时提示在指针移开 250 ms 后隐藏。 |
+| `expanded` | 点按、直接悬停、菜单、预览或投放。 | 手动收起，或移开达到设定时长。固定、预览、菜单跟踪、拖放和临时展示期间暂停自动收起。 |
+
+两种屏幕使用同一组紧凑槽位。点击时由 `CompactContent.resolve` 按当前选择和启用状态获取模块，`PageLayout.reveal` 切换页面，`PanelSession.revealRequest` 触发滚动。临时定位保留上次浏览页，手动翻页或收起面板时结束。无刘海时由 `NotchPanelView` 在同一悬浮窗口内切换紧凑提示和展开内容，黑色背景覆盖窗口库的内边距，透明阴影区域允许点击穿透。
 
 `desiredMode` 记录最新请求，`mode` 记录稳定状态。`PanelTransitionQueue` 串行执行窗口操作，新请求可跳过过期的展示。重开前等待已开始的关闭完成，换屏时先回收旧窗口。最后一个子菜单关闭后，协调器重新检查指针位置。
 
@@ -159,6 +161,7 @@ main.swift → AppDelegate → AppEnvironment
 | UserDefaults 键 | 存储规则 |
 | --- | --- |
 | `settings.display` | 缺失或无效时自动选屏，`pointer` 表示跟随鼠标，UUID 表示固定屏幕。临时断开保留选择。 |
+| `settings.alwaysShowCompact` | 默认关闭。开启后普通收起回到紧凑提示，休眠和退出时释放窗口。 |
 | `settings.hoverMode`、`settings.showStatusItem` | 默认显示紧凑提示和菜单栏图标。关闭悬停后保留菜单入口。 |
 | `settings.hoverDelay`、`settings.hideDelay` | 单位为毫秒，默认分别为 0 和 500。 |
 | `settings.leading`、`settings.trailing` | 缺失为自动，空串为默认提示，其他值为模块 ID。 |

@@ -229,7 +229,7 @@ public sealed partial class SettingsWindow : Window
         Identify(island, "Island");
         var position = new List<FrameworkElement>
         {
-            Pair(Caption("常驻灵动岛", "面板收起后，仍在屏幕顶部显示的模块摘要。"), island)
+            Pair(Caption("常驻灵动岛", "面板收起后，在屏幕顶部显示模块摘要。"), island)
         };
         if (Options.Island)
         {
@@ -245,7 +245,7 @@ public sealed partial class SettingsWindow : Window
         var controls = new List<FrameworkElement>
         {
             Pair(Caption("悬停展开", Options.Island && !Options.Hover
-                ? "点击灵动岛展开面板。悬停时灵动岛完全不透明。" : OpenHint), hover)
+                ? "点击摘要可查看对应模块。悬停时灵动岛完全不透明。" : OpenHint), hover)
         };
         if (Options.Hover)
             controls.Add(Delay("展开延迟", Options.OpenDelay, [0, 100, 180, 300, 500, 750, 1000], v => Options.OpenDelay = v));

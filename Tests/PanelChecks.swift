@@ -12,6 +12,8 @@ struct PanelChecks {
             do { try await PluginReviewChecks.run() }
             catch { print("模块预览失败 · \(error.localizedDescription)"); exit(1) }
             if CommandLine.arguments.contains("--plugin-review") { exit(0) }
+            await CompactPanelChecks.run()
+            if CommandLine.arguments.contains("--compact") { exit(0) }
             await exerciseResize()
             await PagedCardChecks.run()
             await exercisePanel()

@@ -46,16 +46,25 @@ struct ScreenGeometry: Equatable {
         return max(100, min(420, floor(screenFrame.height / 2 - reserved)))
     }
 
+    // DynamicNotchKit 悬浮样式的内容内边距和透明阴影留白。
+    static let floatingInset: CGFloat = 15
+    static let floatingMargin: CGFloat = 20
+
     func panelRect(fitting size: NSSize) -> NSRect? {
-        guard size.width > 0, size.height > 0 else { return nil }
+        let shadow = hasNotch ? 0 : Self.floatingMargin
+        let width = size.width - 2 * shadow, height = size.height - 2 * shadow
+        guard width > 0, height > 0 else { return nil }
         let margin: CGFloat = 6
-        return NSRect(x: screenFrame.midX - size.width / 2 - margin,
-                      y: screenFrame.maxY - panelTopInset - size.height - margin,
-                      width: size.width + margin * 2, height: size.height + margin).intersection(screenFrame)
+        let top = screenFrame.maxY - (hasNotch ? 0 : menubarHeight + shadow)
+        return NSRect(x: screenFrame.midX - width / 2 - margin, y: top - height - margin,
+                      width: width + margin * 2, height: height + margin).intersection(screenFrame)
     }
 
-    /// 面板顶部相对屏幕顶部的偏移：无刘海时库会把悬浮面板放在菜单栏下面。
-    var panelTopInset: CGFloat { hasNotch ? 0 : menubarHeight }
+    /// 在菜单栏和悬浮面板之间移动时保持展示，留白内的点击仍交给下面的窗口。
+    func inApproach(_ point: NSPoint, to panel: NSRect) -> Bool {
+        !hasNotch && point.y >= panel.maxY && point.y <= triggerRect.minY &&
+            abs(point.x - panel.midX) <= triggerRect.width / 2
+    }
 }
 
 extension NSScreen {

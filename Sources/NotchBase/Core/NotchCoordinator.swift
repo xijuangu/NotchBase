@@ -49,7 +49,6 @@ final class NotchCoordinator: ObservableObject {
     var isTrackingMenu: Bool { !trackingMenus.isEmpty }
     private var holdsPanel: Bool { isTrackingMenu || session.staysOpen || session.isExporting || fileDrop.isActive || revealTask != nil }
     private var revealTask: Task<Void, Never>?
-    private var revealedID: String?
     private var pageBeforePreview = 0
     private var swipeOrigin: NSPoint?
     private var hoverTask: Task<Void, Never>?
@@ -69,21 +68,24 @@ final class NotchCoordinator: ObservableObject {
         let settings = self.settings
         let session = self.session
         let pageLayout = self.pageLayout
+        let openSlot: (CompactSide) -> Void = { [weak self] in self?.openCompactSlot($0) }
         return PanelWindowDriver(DynamicNotch(hoverBehavior: [], style: .auto) {
             AnyView(
                 NotchPanelView(
                     registry: registry,
                     pageLayout: pageLayout,
                     session: session,
+                    settings: settings,
+                    onCompactPress: openSlot,
                     onOpenSettings: { [weak self] in self?.openSettingsHandler?() },
                     onCollapse: { [weak self] in self?.hide() },
                     onResize: { [weak self] in self?.contentDidResize() }
                 )
             )
         } compactLeading: {
-            AnyView(CompactSlotView(registry: registry, settings: settings, side: .leading))
+            AnyView(CompactSlotView(registry: registry, settings: settings, side: .leading, onPress: openSlot))
         } compactTrailing: {
-            AnyView(CompactSlotView(registry: registry, settings: settings, side: .trailing))
+            AnyView(CompactSlotView(registry: registry, settings: settings, side: .trailing, onPress: openSlot))
         })
     }()
 
@@ -149,10 +151,16 @@ final class NotchCoordinator: ObservableObject {
             .sink { [weak self] _ in Task { @MainActor in self?.handleScreenChange() } }
             .store(in: &subscriptions)
 
-        settings.$hoverMode
-            .dropFirst()
+        settings.$hoverMode.removeDuplicates().dropFirst()
             .sink { [weak self] _ in self?.handleHoverModeChange() }
             .store(in: &subscriptions)
+        settings.$alwaysShowCompact.removeDuplicates().dropFirst()
+            .sink { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    guard let self, self.desiredMode != .expanded else { return }
+                    self.show(self.restMode)
+                }
+            }.store(in: &subscriptions)
 
         session.$isExporting.dropFirst().sink { [weak self] exporting in
             guard let self else { return }
@@ -179,6 +187,7 @@ final class NotchCoordinator: ObservableObject {
             changes.sink { [weak self] _ in self?.scheduleModuleUpdate() }
                 .store(in: &subscriptions)
         }
+        if settings.alwaysShowCompact { show(.compact) }
     }
 
     func stop() {
@@ -220,12 +229,11 @@ final class NotchCoordinator: ObservableObject {
         pageLayout.reveal(moduleID)
         session.revealRequest = .init(moduleID: moduleID)
         pointerEnteredPanel = true
-        revealedID = moduleID
         revealTask = Task { [weak self] in
             try? await Task.sleep(for: duration)
             guard !Task.isCancelled, let self else { return }
             cancelReveal()
-            if !holdsPanel && !shouldStayOpen(at: pointerLocation()) { show(.hidden) }
+            if !holdsPanel && !shouldStayOpen(at: pointerLocation()) { show(restMode) }
         }
         return true
     }
@@ -233,13 +241,14 @@ final class NotchCoordinator: ObservableObject {
     private func cancelReveal() {
         revealTask?.cancel()
         revealTask = nil
-        revealedID = nil
     }
 
-    /// 收起面板。
+    /// 普通收起回到用户选择的状态。休眠、换屏或退出始终释放窗口。
+    private var restMode: Mode { settings.alwaysShowCompact ? .compact : .hidden }
+
     func hide() {
         session.isPinned = false
-        show(.hidden)
+        show(restMode)
     }
 
     /// 展开或收起（菜单栏用）。
@@ -283,7 +292,7 @@ final class NotchCoordinator: ObservableObject {
             self.updateScheduled = false
             guard self.isRunning else { return }
             self.fileDrop.refreshTargets()
-            if let id = self.revealedID, !self.registry.enabledIDs.contains(id)
+            if let id = self.session.revealRequest?.moduleID, !self.registry.enabledIDs.contains(id)
                 || self.pageLayout.currentPage != self.pageLayout.pageIndex(forModuleID: id) {
                 self.cancelReveal()
                 self.session.revealRequest = nil
@@ -312,15 +321,21 @@ final class NotchCoordinator: ObservableObject {
     private func show(_ target: Mode, anchored: Bool = false, retiring: Bool = false, preservePage: Bool = false) {
         guard isRunning else { return }
         // 菜单、设置预览等手动唤起也要取当时的鼠标位置。投放保留接收窗口所在屏。
-        if desiredMode == .hidden, target != .hidden, !anchored {
-            selectScreen(catalog.resolve(settings.display, at: pointerLocation()))
+        if desiredMode != .expanded, target != .hidden, !anchored {
+            let next = catalog.resolve(settings.display, at: pointerLocation())
+            if desiredMode == .compact, next != currentScreen {
+                let previewing = session.isPreviewing
+                show(.hidden, retiring: true)
+                session.isPreviewing = previewing
+            }
+            selectScreen(next)
         }
         guard let resolved = target.resolved(on: geometry), desiredMode != resolved else { return }
 
         cancelHover()
         pointerReturn.cancel()
-        if desiredMode == .hidden && resolved != .hidden && !preservePage { pageLayout.beginPresentation() }
-        if resolved == .hidden {
+        if resolved == .expanded && !preservePage { pageLayout.beginPresentation() }
+        if resolved != .expanded {
             session.isPreviewing = false
             trackingMenus.removeAll()
             cancelReveal()
@@ -332,12 +347,15 @@ final class NotchCoordinator: ObservableObject {
             panelRect = nil
         }
         pointerEnteredPanel = false
-        hoverSuppressed = resolved == .hidden && (geometry?.isTriggered(by: pointerLocation()) ?? false)
+        hoverSuppressed = resolved != .expanded && desiredMode == .expanded && isHoverTarget(pointerLocation())
         cancelScheduledHide()
         Log.debug("request \(resolved)")
 
         panel.submit(resolved, on: targetScreen, retiring: retiring, willShow: { [weak self] in
-            self?.syncInteractivityWhenWindowAppears()
+            guard let self else { return }
+            let compact = resolved == .compact && self.geometry?.hasNotch == false
+            if self.session.floatingCompact != compact { self.session.floatingCompact = compact }
+            self.syncInteractivityWhenWindowAppears()
         }, settled: { [weak self] in
             guard let self else { return }
             mode = resolved
@@ -360,10 +378,12 @@ final class NotchCoordinator: ObservableObject {
         guard !isTrackingMenu, !session.isExporting, !fileDrop.isActive else { return }
         if settings.display == .followPointer {
             let next = catalog.nextTarget(at: point, current: currentScreen, visible: desiredMode != .hidden,
-                                          pinned: holdsPanel || settings.hoverMode == .off, dragging: dragging)
+                                          pinned: holdsPanel || (settings.hoverMode == .off && desiredMode == .expanded),
+                                          dragging: dragging)
             if next != currentScreen {
                 if desiredMode != .hidden { show(.hidden, retiring: true) }
                 selectScreen(next)
+                if settings.alwaysShowCompact { show(.compact, anchored: true) }
             }
         }
         guard let geometry else { return }
@@ -378,29 +398,37 @@ final class NotchCoordinator: ObservableObject {
         // 关闭途中如果指针重新进入，也要记录下一次唤起，不要求再移动一次。
         switch desiredMode {
         case .hidden:
-            guard settings.hoverMode != .off else { return }
-            guard geometry.isTriggered(by: point) else {
-                cancelHover()
-                hoverSuppressed = false
-                return
-            }
-            guard !hoverSuppressed else { return }
-            guard hoverTask == nil else { return }
-            if settings.hoverDelay == 0 {
-                enterNotch()
-            } else {
-                hoverTask = Task { [weak self, delay = settings.hoverDelay] in
-                    try? await Task.sleep(for: .milliseconds(delay))
-                    guard !Task.isCancelled, let self else { return }
-                    self.hoverTask = nil
-                    guard self.geometry?.isTriggered(by: self.pointerLocation()) == true else { return }
-                    self.enterNotch()
-                }
-            }
-
+            if settings.hoverMode != .off { handleHover(at: point) }
         case .compact, .expanded:
             reconcilePointer(at: point)
             updateWindowInteractivity(pointer: point)
+            if desiredMode == .compact && settings.hoverMode == .expand && !dragging && !holdsPanel {
+                handleHover(at: point)
+            }
+        }
+    }
+
+    private func isHoverTarget(_ point: NSPoint) -> Bool {
+        geometry?.isTriggered(by: point) == true || (desiredMode == .compact && panelRect?.contains(point) == true)
+    }
+
+    private func handleHover(at point: NSPoint) {
+        guard isHoverTarget(point) else {
+            cancelHover()
+            hoverSuppressed = false
+            return
+        }
+        guard !hoverSuppressed, hoverTask == nil else { return }
+        if settings.hoverDelay == 0 {
+            enterNotch()
+        } else {
+            hoverTask = Task { [weak self, delay = settings.hoverDelay] in
+                try? await Task.sleep(for: .milliseconds(delay))
+                guard !Task.isCancelled, let self else { return }
+                self.hoverTask = nil
+                guard self.isHoverTarget(self.pointerLocation()) else { return }
+                self.enterNotch()
+            }
         }
     }
 
@@ -447,7 +475,7 @@ final class NotchCoordinator: ObservableObject {
     }
 
     private func enterNotch() {
-        guard desiredMode == .hidden, settings.hoverMode != .off else { return }
+        guard desiredMode != .expanded, settings.hoverMode != .off, !holdsPanel else { return }
         show(settings.hoverMode == .expand ? .expanded : .compact, anchored: true)
         pointerEnteredPanel = true
     }
@@ -457,7 +485,20 @@ final class NotchCoordinator: ObservableObject {
         hoverTask = nil
     }
 
-    private func handleLocalClick(_ event: NSEvent) {
+    /// 读取当前显示的模块。默认提示、停用项和中间的空白按普通展开处理。
+    private func openCompactSlot(_ side: CompactSide?) {
+        guard desiredMode == .compact else { return }
+        if let side, let slot = CompactContent.resolve(registry.enabledModules, settings: settings, side: side) {
+            pageLayout.reveal(slot.moduleID)
+            session.revealRequest = .init(moduleID: slot.moduleID)
+            show(.expanded, anchored: true, preservePage: true)
+        } else {
+            show(.expanded, anchored: true)
+        }
+        pointerEnteredPanel = true
+    }
+
+    func handleLocalClick(_ event: NSEvent) {
         if event.type != .leftMouseUp, event.window !== panel.window { outsideInteraction() }
         guard desiredMode != .hidden,
               let window = panel.window,
@@ -489,7 +530,10 @@ final class NotchCoordinator: ObservableObject {
 
         switch desiredMode {
         case .compact:
-            if panelRect?.contains(screenPoint) == true { expand() }
+            guard panelRect?.contains(screenPoint) == true else { return }
+            let offset = screenPoint.x - geometry.screenFrame.midX
+            let gap = (geometry.notchRect?.width ?? 4) / 2
+            openCompactSlot(abs(offset) <= gap ? nil : (offset < 0 ? .leading : .trailing))
         case .expanded:
             // 展开后点刘海本身等于收起。
             if geometry.notchRect?.contains(screenPoint) == true { hide() }
@@ -535,12 +579,12 @@ final class NotchCoordinator: ObservableObject {
     }
 
     private func scheduleHide(after delay: Duration) {
-        guard !holdsPanel, hideTask == nil else { return }
+        guard desiredMode != restMode, !holdsPanel, hideTask == nil else { return }
         hideTask = Task { @MainActor [weak self] in
             try? await Task.sleep(for: delay)
             guard !Task.isCancelled, let self else { return }
             self.hideTask = nil
-            if !self.holdsPanel, !self.shouldStayOpen(at: self.pointerLocation()) { self.show(.hidden) }
+            if !self.holdsPanel, !self.shouldStayOpen(at: self.pointerLocation()) { self.show(self.restMode) }
         }
     }
 
@@ -551,7 +595,8 @@ final class NotchCoordinator: ObservableObject {
 
     private func shouldStayOpen(at point: NSPoint) -> Bool {
         guard let panelRect else { return true }
-        if panelRect.contains(point) || geometry?.isTriggered(by: point) == true {
+        if panelRect.contains(point) || geometry?.isTriggered(by: point) == true ||
+            geometry?.inApproach(point, to: panelRect) == true {
             pointerReturn.cancel()
             return true
         }
@@ -592,7 +637,7 @@ final class NotchCoordinator: ObservableObject {
     /// 换页、开关模块或动态内容变高时，下一轮布局后同步点击范围。
     private func contentDidResize() {
         Task { @MainActor [weak self] in
-            guard let self, self.desiredMode == .expanded else { return }
+            guard let self, self.desiredMode != .hidden else { return }
             self.refreshPanelRect()
             let point = self.pointerLocation()
             self.updateWindowInteractivity(pointer: point)
@@ -622,7 +667,10 @@ final class NotchCoordinator: ObservableObject {
         if pinned || previewing, targetScreen != nil {
             session.isPreviewing = previewing
             show(.expanded, preservePage: true)
-        } else { session.isPinned = false }
+        } else {
+            session.isPinned = false
+            if settings.alwaysShowCompact { show(.compact, anchored: true) }
+        }
 
         // 屏幕变化通知是异步到达库的。合并连续通知，并处理晚到的空窗口。
         screenRefreshTask = Task { @MainActor [weak self] in
@@ -636,7 +684,7 @@ final class NotchCoordinator: ObservableObject {
         fileDrop.cancel()
         cancelHover()
         guard !session.staysOpen else { return }
-        show(.hidden)
+        show(restMode)
     }
 
     /// 根据窗口布局结果计算面板在屏幕上的矩形。两侧紧凑指示等宽，外框保持居中。

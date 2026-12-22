@@ -132,8 +132,11 @@ struct SettingsView: View {
     }
 
     private var openingHint: String {
-        switch settings.hoverMode {
-        case .peek: "鼠标移到屏幕顶部中央。若出现提示，点击展开。用「…」调整顺序或移除模块。"
+        if settings.alwaysShowCompact && settings.hoverMode != .expand {
+            return "点击屏幕顶部的紧凑提示可查看对应模块。用「…」调整顺序或移除模块。"
+        }
+        return switch settings.hoverMode {
+        case .peek: "鼠标移到屏幕顶部中央，点击紧凑提示展开面板。用「…」调整顺序或移除模块。"
         case .expand: "鼠标移到屏幕顶部中央即可展开面板。用「…」调整顺序或移除模块。"
         case .off: "可从菜单栏的 NotchBase 图标展开面板。用「…」调整顺序或移除模块。"
         }

@@ -156,13 +156,22 @@ internal sealed partial class IslandWindow : Window, IDisposable
         Refresh();
     }
 
-    public void Reveal(string id)
+    public void Reveal(string id, int hold = 3500)
     {
-        if (Model.Find(id) is not { Active: true } entry) return;
-        Open(entry.Page, 3500);
-        if (scroller?.Content is not StackPanel stack) return;
+        if (disposed || Model.Find(id) is not { Active: true } entry) return;
+        Open(entry.Page, hold);
+        var viewport = scroller;
+        if (viewport?.Content is not StackPanel stack) return;
         var card = stack.Children.OfType<FrameworkElement>().FirstOrDefault(view => Equals(view.Tag, id));
-        if (card != null) Dispatcher.InvokeAsync(() => card.BringIntoView(), DispatcherPriority.Loaded);
+        if (card == null) return;
+        Dispatcher.InvokeAsync(() =>
+        {
+            // Layout may have been replaced by a page turn or a collapse before this callback.
+            if (viewport != scroller || !Session.Expanded || viewport.ScrollableHeight <= 0) return;
+            double top = card.TranslatePoint(new Point(), stack).Y;
+            if (top < viewport.VerticalOffset || top + card.ActualHeight > viewport.VerticalOffset + viewport.ViewportHeight)
+                viewport.ScrollToVerticalOffset(top);
+        }, DispatcherPriority.Loaded);
     }
 
     public void Collapse()

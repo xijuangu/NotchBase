@@ -2,6 +2,8 @@ using System;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
+using System.Linq;
+using System.Text.Json;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -29,7 +31,7 @@ internal static class IslandChecks
             try
             {
                 Require(app.WaitForInputIdle(15000) && !app.HasExited, "fresh install opened normally");
-                var target = FindControl(app.Id, "展开 NotchBase");
+                var target = FindControl(app.Id, "查看CPU 与内存");
                 Thread.Sleep(600);
                 Require(Hit(target, app.Id) && !Hit(below, app.Id), "fresh install stays compact");
                 int idle = Green();
@@ -82,6 +84,42 @@ internal static class IslandChecks
         }
     }
 
+    // Start on a different page and place the CPU card below a full viewport.
+    public static void Navigate(Pointer pointer, string exe, string profile)
+    {
+        var settings = Path.Combine(profile, "settings.json");
+        var sample = File.ReadAllText(Path.Combine(Environment.GetEnvironmentVariable("GITHUB_WORKSPACE")!,
+            "Examples", "SharedCards", "WorldClock.notchmodule"));
+        var cards = Enumerable.Range(1, 8).ToDictionary(i => "shared.example.zone" + i,
+            i => sample.Replace("dev.notchbase.worldclock", "example.zone" + i, StringComparison.Ordinal));
+        var order = cards.Keys.Append("system-monitor").Select(id => new { Id = id, Page = 1 });
+        var options = new { Island = true, Hover = false, Pages = 2, RememberPage = true, LastPage = 0, Order = order, Cards = cards };
+        using (var file = new FileStream(settings, FileMode.CreateNew, FileAccess.Write))
+            JsonSerializer.Serialize(file, options);
+        try
+        {
+            pointer.Move(new Point(pointer.Top.X, pointer.Top.Y + 150));
+            using var app = Process.Start(new ProcessStartInfo(exe, "--startup") { UseShellExecute = false })!;
+            try
+            {
+                Require(app.WaitForInputIdle(15000) && !app.HasExited, "long page test host starts");
+                var cpu = FindControl(app.Id, "查看CPU 与内存");
+                pointer.Press(cpu);
+                pointer.Release();
+                Thread.Sleep(550);
+                var target = FindControl(app.Id, "CPU 与内存设置");
+                Require(target.Y > cpu.Y && Hit(target, app.Id),
+                    "automatic compact CPU click changes pages and scrolls to the visible CPU card");
+            }
+            finally
+            {
+                pointer.Release();
+                if (!app.HasExited) { app.Kill(); app.WaitForExit(5000); }
+            }
+        }
+        finally { File.Delete(settings); }
+    }
+
     public static void Run(Pointer pointer, string exe, string profile)
     {
         var settings = Path.Combine(profile, "settings.json");
@@ -99,7 +137,7 @@ internal static class IslandChecks
             started = host.Start();
             Require(started && host.WaitForInputIdle(15000) && !host.HasExited, "resident island started");
             Thread.Sleep(600);
-            var compact = FindControl(host.Id, "展开 NotchBase");
+            var compact = FindControl(host.Id, "查看CPU 与内存");
             Require(Hit(compact, host.Id), "compact island can receive input");
 
             CoverScreen(pointer, away, compact, host.Id);
