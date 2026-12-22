@@ -98,11 +98,7 @@ final class ModuleRuntime {
     }
 
     private func actions(of module: any NotchModule) -> [ModuleAction] {
-        guard let provider = module as? any ModuleActionProviding else { return [] }
-        var seen: Set<String> = []
-        return provider.moduleActions.filter {
-            !$0.id.isEmpty && !$0.title.isEmpty && seen.insert($0.id).inserted
-        }
+        (module as? any ModuleActionProviding)?.availableModuleActions ?? []
     }
 
     var groups: [Group] {

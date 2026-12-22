@@ -186,3 +186,18 @@ printf '\nunknown declaration\n' >> "$starter/Module.swift"
 reject check "$starter"
 grep -q 'Module.swift:[0-9]*:[0-9]*: error:' "$temp/rejected.log"
 echo "PASS custom identity, escaping and source diagnostics"
+
+# A trusted test only runs the actions explicitly requested by the author.
+entry="$temp/输入"
+tool init "$entry" --id org.example.interaction --title 临时输入 --author Example
+cp "$root/Tests/AuthorTools/ActionProbe.swift" "$entry/Module.swift"
+sed -i '' 's/"capabilities": \[\]/"capabilities": ["actions"]/' "$entry/module.json"
+tool test "$entry" --trust > "$temp/generic.log"
+if grep -q "editor requested" "$temp/generic.log"; then exit 1; fi
+reject test "$entry" --action edit
+reject pack "$entry" --action edit
+reject test "$entry" --trust --action typo
+grep -q 'typo.*edit' "$temp/rejected.log"
+tool test "$entry" --trust --action edit --action edit > "$temp/interactive.log"
+test "$(grep -c 'PASS editor requested by action' "$temp/interactive.log")" -eq 2
+echo "PASS opt-in interactive tests and editor boundaries"

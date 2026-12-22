@@ -140,7 +140,7 @@ def publish(folder, info, package):
     print(f"已打包 · {target} · Apple 芯片 · 本机临时签名\nSHA-256  {digest}")
 
 
-def preview(command, info, package):
+def preview(command, info, package, actions):
     temp = package.parent
     binary = temp / "module.dylib"
     binary.write_bytes(base64.b64decode(json.loads(package.read_bytes())["payload"], validate=True))
@@ -160,8 +160,8 @@ def preview(command, info, package):
     env = dict(os.environ, HOME=str(home), CFFIXED_USER_HOME=str(home), TMPDIR=str(temp))
     try:
         invocation = [host, command, binary, info["id"], info["title"]]
-        if "minimumHostVersion" in info:
-            invocation.append(",".join(info.get("capabilities", [])))
+        invocation.append(",".join(info.get("capabilities", [])) if "minimumHostVersion" in info else "-")
+        invocation.extend(actions)
         subprocess.run(invocation, cwd=home, env=env, check=True,
                        timeout=30 if command == "test" else None)
     finally:
@@ -186,7 +186,10 @@ pack   在项目目录生成 .notchplugin 和 .sha256""")
     parser.add_argument("--id", help="反向域名，例如 org.example.notes")
     parser.add_argument("--title", help="卡片标题")
     parser.add_argument("--author", help="作者署名")
+    parser.add_argument("--action", action="append", default=[], help="在受信任的 test 里执行指定操作，可按顺序重复")
     args = parser.parse_args()
+    if args.action and args.command != "test":
+        parser.error("--action 仅用于 test。")
     identity = (args.id, args.title, args.author)
     custom = any(value is not None for value in identity)
     if custom and (args.command != "init" or not all(identity)):
@@ -213,7 +216,7 @@ pack   在项目目录生成 .notchplugin 和 .sha256""")
         if args.command == "pack":
             publish(args.folder, info, package)
         elif args.trust:
-            preview(args.command, info, package)
+            preview(args.command, info, package, args.action)
         else:
             print(f"编译检查通过 · {info['title']} {info['version']} · 未运行模块")
 

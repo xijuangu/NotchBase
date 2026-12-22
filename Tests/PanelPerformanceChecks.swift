@@ -27,7 +27,7 @@ private final class LiveCard: ImportedModule, ObservableObject, Equatable {
     private struct Content: View {
         @ObservedObject var model: LiveCard
         @EnvironmentObject var session: PanelSession
-        @Environment(\.performModuleAction) var perform
+        @Environment(ModuleAction.perform) var perform
         var body: some View {
             let url = model.target.appending(path: session.isPinned ? "pinned" : "normal")
             FileDragHandle(urls: [url], onCompletion: { _, _ in _ = perform("test") }, onMissingFile: { _ in })

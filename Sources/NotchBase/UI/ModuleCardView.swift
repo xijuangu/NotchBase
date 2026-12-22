@@ -12,7 +12,7 @@ struct ModuleCardView: View {
                 .foregroundStyle(.white.opacity(0.72))
                 .accessibilityAddTraits(.isHeader)
             module.makeExpandedView()
-                .environment(\.performModuleAction, { [weak session, id = module.id] action in
+                .environment(ModuleAction.perform, { [weak session, id = module.id] action in
                     session?.performAction(id, action) ?? false
                 })
         }
