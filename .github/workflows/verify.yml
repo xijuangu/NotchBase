@@ -116,6 +116,12 @@ jobs:
           if ((Get-ChildItem -LiteralPath $output -Filter 'Counter-v*.notchplugin').Count -ne 2) { throw 'Missing standalone plugins' }
           ./windows/Test-Module.ps1 -Kit $sdk -Output $output
           $tool = Join-Path $sdk 'Module.ps1'
+          $starter = Join-Path $unpacked 'PS5 Starter'
+          powershell.exe -NoProfile -NonInteractive -File $tool doctor
+          if ($LASTEXITCODE) { throw 'Windows PowerShell toolchain check failed' }
+          powershell.exe -NoProfile -NonInteractive -File $tool init $starter -Id org.example.starter -Title Note -Author Example
+          if ($LASTEXITCODE) { throw 'Windows PowerShell project creation failed' }
+          & $tool check $starter
           $timer = Join-Path $sdk 'Examples/FocusLab'
           & $tool test $timer -Trust
           & $tool pack $timer

@@ -1,4 +1,4 @@
-# Exercise only the files in an extracted Module Kit, from an unrelated directory.
+﻿# Exercise only the files in an extracted Module Kit, from an unrelated directory.
 [CmdletBinding()]
 param([Parameter(Mandatory)] [string] $Kit, [string] $Output)
 Set-StrictMode -Version Latest
@@ -17,7 +17,9 @@ function Assert-Archive([string] $Version, [string] $Name) {
     $sum = (Get-FileHash -Algorithm SHA256 -LiteralPath $path).Hash.ToLowerInvariant()
     $record = [IO.File]::ReadAllText("$path.sha256").TrimEnd()
     $built = [IO.File]::ReadAllText($path) | ConvertFrom-Json
-    if ($record -cne "$sum  $leaf" -or $built.version -cne $Version -or $built.id -cne 'org.example.hydration') {
+    if ($record -cne "$sum  $leaf" -or $built.version -cne $Version -or $built.id -cne 'org.example.hydration' -or
+        $built.format -ne 1 -or $built.PSObject.Properties.Name -contains 'minimumHostVersion' -or
+        $built.PSObject.Properties.Name -contains 'capabilities') {
         throw "Archive mismatch for $Version"
     }
     if ($Output) {
@@ -26,14 +28,59 @@ function Assert-Archive([string] $Version, [string] $Name) {
     }
 }
 
-function Assert-Rejected([scriptblock] $Operation) {
+function Assert-Rejected([scriptblock] $Operation, [string] $Message) {
     try { & $Operation }
-    catch { return }
+    catch {
+        if ($Message -and $_.Exception.Message -notmatch $Message) { throw }
+        return
+    }
     throw 'Expected the author tool to reject this operation.'
 }
 
 Push-Location -LiteralPath $root
 try {
+    $report = & $cli doctor | Out-String
+    if ($report -notmatch '\.NET 10 SDK' -or $report -notmatch 'WPF' -or
+        ($report -match 'cross-compile') -eq ([Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT) -or
+        @(Get-ChildItem -LiteralPath $root -Force).Count) {
+        throw "Expected project-free toolchain and preview diagnostics. $report"
+    }
+    $originalPath = $env:PATH
+    try {
+        $env:PATH = $root
+        Assert-Rejected { & $cli doctor } 'Install .*\.NET 10 SDK.*PATH'
+    }
+    finally { $env:PATH = $originalPath }
+    Write-Host 'PASS doctor reports the SDK and platform-specific WPF support without a project'
+
+    $invalid = Join-Path $root 'Invalid'
+    Assert-Rejected { & $cli init $invalid -Title Note }
+    Assert-Rejected { & $cli doctor -Id dev.sample.card -Title Note -Author Example }
+    foreach ($badId in 'shared.note', 'NoDot', 'dev.xn--bad', 'dev.bad-', 'dev."bad', 'dev..card') {
+        Assert-Rejected { & $cli init $invalid -Id $badId -Title Note -Author Example }
+    }
+    Assert-Rejected { & $cli init $invalid -Id dev.sample.card -Title "a$([char]10)b" -Author Example }
+    Assert-Rejected { & $cli init $invalid -Id dev.sample.card -Title Note -Author ('x' * 61) }
+    if ([IO.Directory]::Exists($invalid)) { throw 'Invalid input created a project.' }
+    Write-Host 'PASS invalid or incomplete identity is rejected before writing'
+
+    $card = Join-Path $root '便签'
+    $title = '便签 "\$(1 + 1)" $&'
+    & $cli init $card -Id dev.sample.card -Title $title -Author '示例 "A"'
+    $custom = [IO.File]::ReadAllText((Join-Path $card 'module.json')) | ConvertFrom-Json
+    if ($custom.type -cne 'StarterModule' -or $custom.summary -cne '' -or $custom.version -cne '1.0.0' -or
+        $custom.minimumHostVersion -cne '2.5.0' -or $custom.capabilities.Count -ne 0) {
+        throw 'Expected an editable starter with no requested capabilities.'
+    }
+    Assert-Rejected { & $cli init $card -Id dev.other.card -Title Other -Author Example }
+    & $cli pack $card
+    $built = [IO.File]::ReadAllText((Join-Path $card 'dev.sample.card-1.0.0.notchplugin')) | ConvertFrom-Json
+    if ($built.id -cne 'dev.sample.card' -or $built.title -cne $title -or $built.author -cne '示例 "A"' -or
+        $built.format -ne 2 -or $built.minimumHostVersion -cne '2.5.0' -or $built.capabilities.Count -ne 0) {
+        throw 'Custom project identity changed between init and pack.'
+    }
+    Write-Host 'PASS custom project packs without manual edits, including literal quotes, Unicode and backslashes'
+
     & $cli init $folder
     $info = [IO.File]::ReadAllText($manifest) | ConvertFrom-Json
     if ($info.id -cne 'org.example.hydration' -or $info.version -cne '1.0.0' -or
@@ -48,8 +95,16 @@ try {
 
     $json = [IO.File]::ReadAllText($manifest)
     $original = [IO.File]::ReadAllText($source)
+    [IO.File]::WriteAllText($source, "// one`n// two`n#error edit this line`n")
+    Assert-Rejected { & $cli check $folder } ([regex]::Escape($source) + '\(3,\d+\).*CS1029')
+    [IO.File]::WriteAllText($source, $original)
+    Write-Host 'PASS compiler diagnostic points to the original author file and line'
+
+    [IO.File]::WriteAllText($manifest, "{`n`n    !`n}")
+    Assert-Rejected { & $cli check $folder } 'module\.json\(3,5\)'
     [IO.File]::WriteAllText($manifest, $json.Replace('HydrationModule', 'MismatchedType'))
-    Assert-Rejected { & $cli check $folder }
+    Assert-Rejected { & $cli check $folder } '(?=.*module\.json)(?=.*type)(?=.*Module\.cs)'
+    Write-Host 'PASS malformed JSON and mismatched type identify where to edit'
     [IO.File]::WriteAllText($manifest, $json)
     $marker = Join-Path $root 'loaded'
     $probe = @'
@@ -90,6 +145,21 @@ static class LoadProbe {
         throw 'Check executed module code or changed the project.'
     }
     Write-Host 'PASS author check validates metadata without loading the module'
+
+    $info | Add-Member -NotePropertyName minimumHostVersion -NotePropertyValue '2.5.0'
+    [IO.File]::WriteAllText($manifest, ($info | ConvertTo-Json))
+    & $cli pack $folder
+    $path = Join-Path $folder 'org.example.hydration-1.0.0.notchplugin'
+    $packed = [IO.File]::ReadAllText($path) | ConvertFrom-Json
+    if ($packed.format -ne 2 -or $packed.minimumHostVersion -cne '2.5.0' -or
+        $packed.capabilities.Count -ne 0) {
+        throw 'Pack lost the host version or capabilities.'
+    }
+    [IO.File]::Delete($path)
+    [IO.File]::Delete("$path.sha256")
+    [IO.File]::WriteAllText($manifest, $json)
+    if ([IO.File]::Exists($marker)) { throw 'Pack executed module code.' }
+    Write-Host 'PASS pack preserves the minimum host version without loading module code'
     if ([Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT) {
         & $cli test $folder -Trust
         $events = [IO.File]::ReadAllLines($marker)
