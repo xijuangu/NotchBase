@@ -1,0 +1,190 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Threading;
+using NotchBase.Core;
+using NotchBase.SDK;
+
+namespace NotchBase.Desktop;
+
+internal static class HostProbe
+{
+    private const string Counter = "org.example.counter";
+    private const string Timer = "org.example.focus-lab";
+    private const string CounterHash = "2d0d0ccc09b62b841c4c9b5e0262726b67f0e9d59ac20380250906f2d9a258fa";
+
+    [STAThread]
+    private static int Main(string[] args)
+    {
+        var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        try
+        {
+            bool baseline = args[0] == "baseline";
+            var assembly = typeof(DesktopHost).Assembly;
+            var version = assembly.GetName().Version!.ToString(3);
+            Require(version == args[1] && assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
+                .Any(a => a is { Key: "Distribution", Value: "Standard" }), "expected standard host");
+            foreach (var type in new[] { "IModulePresentation", "ModuleUI" })
+                Require((typeof(INotchModule).Assembly.GetType("NotchBase.SDK." + type) == null) == baseline,
+                    "each host uses its own SDK: " + type);
+            Console.WriteLine($"Testing {args[0]} NotchBase {version} with its own SDK");
+
+            var disk = new StateStore(args[2]);
+            using var host = new DesktopHost(disk, testing: true);
+            host.Start(false);
+            if (baseline) Prepare(host, disk, args[3], args[4]);
+            else VerifyUpgrade(host, disk);
+            Require(disk.RecoveryNotices.Count == 0, "both hosts read the profile without repairs");
+            return 0;
+        }
+        catch (Exception error)
+        {
+            Console.Error.WriteLine(error);
+            return 1;
+        }
+        finally { app.Shutdown(); }
+    }
+
+    private static void Prepare(DesktopHost host, StateStore disk, string counter, string timer)
+    {
+        var sample = PluginFile.Read(timer).Info;
+        Require(PluginFile.Read(counter).Info.PackageHash == CounterHash && sample.Id == Timer,
+            "frozen v2.2.2 Counter and separately built FocusLab");
+        host.Options.ReduceMotion = true;
+        host.Options.IslandOpacity = 60;
+        host.Panel.Session.Resize(3);
+        Require(host.Commit(), "custom layout");
+        Require(Import(host, counter) == null && host.HasCustomSettings(Counter), "v2.2.2 installed Counter");
+        SetGoal(host, 12);
+        Increment(host, 1);
+        var original = disk.Load().Plugins[Counter];
+
+        // C03. Exercise the published old host's own alert after explicit approval.
+        string? alert = Import(host, timer);
+        Console.WriteLine("C03  v2.2.2 after approving FocusLab  " + (alert ?? "no alert"));
+        var after = disk.Load();
+        Require(!string.IsNullOrWhiteSpace(alert) && !host.IsPlugin(Timer) && host.Workspace.Find(Timer) == null &&
+            !after.Plugins.ContainsKey(Timer) && !after.ExtensionData.ContainsKey(Timer) &&
+            !File.Exists(Path.Combine(disk.DirectoryPath, "Plugins", sample.PackageHash + ".notchplugin")) &&
+            after.Plugins[Counter] == original && after.ExtensionData[Counter]["count"] == "1" &&
+            after.ExtensionData[Counter]["goal"] == "12" && after.IslandOpacity == 60,
+            "C03 rejected the new API while keeping existing approval and settings");
+        Increment(host, 2);
+        Console.WriteLine("PASS C03  old host rejected the new module at startup and kept Counter usable");
+
+        host.Panel.Collapse();
+        Require(host.ChangeModule(Counter, false), "disable the old module");
+        CheckProfile(disk.Load(), enabled: false, count: "2");
+        Console.WriteLine("C01  saved v2.2.2 Counter disabled on page 3 with count 2 and goal 12");
+    }
+
+    private static void VerifyUpgrade(DesktopHost host, StateStore disk)
+    {
+        CheckProfile(host.Options, enabled: false, count: "2");
+        var original = host.Options.Plugins[Counter];
+        Require(!host.HasCustomSettings(Counter) && host.ChangeModule(Counter, true) && host.HasCustomSettings(Counter),
+            "C01 original switch and re-enable without reimport");
+        Increment(host, 3);
+        var after = disk.Load();
+        CheckProfile(after, enabled: true, count: "3");
+        Require(after.Plugins[Counter].Proof == original.Proof && disk.ReadPlugin(original.Info).Info == original.Info,
+            "C01 unchanged approval and package");
+        Console.WriteLine("PASS C01  candidate reused v2.2.2 approval, page, switch, preferences and live Counter");
+    }
+
+    private static void CheckProfile(Preferences settings, bool enabled, string count)
+    {
+        var item = settings.Order.Single(p => p.Id == Counter);
+        Require(settings.Pages == 3 && settings.IslandOpacity == 60 && settings.ReduceMotion &&
+            item.Page == 2 && !item.Removed && item.Enabled == enabled && item.Imported &&
+            settings.ExtensionData[Counter]["goal"] == "12" && settings.ExtensionData[Counter]["count"] == count &&
+            settings.Plugins[Counter].Info.PackageHash == CounterHash,
+            "C01 exact frozen Counter, placement, switch, data and app preferences");
+    }
+
+    private static string? Import(DesktopHost host, string path)
+    {
+        bool approved = false;
+        try
+        {
+            Dialog(() => host.ImportModule(path), window =>
+            {
+                T Control<T>(string id) where T : FrameworkElement =>
+                    Find<T>(window).Single(c => AutomationProperties.GetAutomationId(c) == id);
+                var trust = Control<CheckBox>("TrustPlugin");
+                var confirm = Control<Button>("ConfirmPlugin");
+                Require(trust.IsChecked == false && !confirm.IsEnabled, "untrusted by default");
+                Control<ComboBox>("ImportPage").SelectedIndex = 2;
+                trust.IsChecked = true;
+                Require(confirm.IsEnabled, "explicit approval");
+                confirm.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                approved = true;
+            });
+            return null;
+        }
+        catch (InvalidOperationException alert) when (approved)
+        {
+            // DesktopHost.Alert surfaces the original message as an exception in testing mode.
+            return alert.Message;
+        }
+    }
+
+    private static void SetGoal(DesktopHost host, int goal) => Dialog(() => host.Configure(Counter), window =>
+    {
+        var choice = Find<ComboBox>(window).Single(c => c.Name == "Goal");
+        Require(Equals(choice.SelectedItem, 8), "original default goal");
+        choice.SelectedItem = goal;
+    });
+
+    private static void Increment(DesktopHost host, int count)
+    {
+        host.RevealModule(Counter);
+        Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+        var panel = host.Panel.Surface;
+        Require(host.Panel.Session.Page == 2 && Find<TextBlock>(panel).Any(t => t.Text == $"{count - 1} / 12 次"),
+            "Counter renders its stored count and custom goal on the assigned page");
+        Find<Button>(panel).Single(b => b.Name == "Increment").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Require(host.Options.ExtensionData[Counter]["count"] == count.ToString(), "original DLL handles input");
+    }
+
+    private static void Dialog(Action show, Action<Window> interact)
+    {
+        var before = Application.Current.Windows.OfType<Window>().ToHashSet();
+        Exception? failure = null;
+        bool visited = false;
+        Dispatcher.CurrentDispatcher.InvokeAsync(() =>
+        {
+            var window = Application.Current.Windows.OfType<Window>().FirstOrDefault(w => w.IsVisible && !before.Contains(w));
+            if (window == null) return;
+            try
+            {
+                window.UpdateLayout();
+                interact(window);
+                visited = true;
+            }
+            catch (Exception error) { failure = error; }
+            finally { if (window.IsVisible) window.Close(); }
+        }, DispatcherPriority.Background);
+        show();
+        if (failure != null) throw new Exception("Could not exercise the desktop dialog", failure);
+        Require(visited, "expected desktop dialog");
+    }
+
+    private static IEnumerable<T> Find<T>(DependencyObject root) where T : FrameworkElement
+    {
+        if (root is T control) yield return control;
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+            foreach (var child in Find<T>(VisualTreeHelper.GetChild(root, i))) yield return child;
+    }
+
+    private static void Require(bool success, string check)
+    {
+        if (!success) throw new InvalidOperationException("Compatibility check failed: " + check);
+    }
+}

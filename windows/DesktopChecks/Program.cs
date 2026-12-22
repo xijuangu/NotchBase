@@ -21,6 +21,11 @@ internal static class Program
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         try
         {
+            if (Environment.GetEnvironmentVariable("NOTCHBASE_PERFORMANCE") == "1")
+            {
+                PerformanceChecks.Run(Path.Combine(folder, "performance"));
+                return 0;
+            }
             PersistenceChecks.Run(Path.Combine(folder, "persistence"));
             DropChecks.Run();
             PluginChecks.Run(Path.Combine(folder, "plugins"));

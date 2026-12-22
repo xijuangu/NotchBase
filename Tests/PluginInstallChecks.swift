@@ -31,7 +31,7 @@ enum PluginInstallChecks {
         let saved = root.appendingPathComponent("prefs.plist")
         let archive = root.appendingPathComponent("plugins")
         let defaults = IsolatedDefaults()
-        if phase != "first" && phase != "examples-first" {
+        if !["first", "examples-first", "baseline"].contains(phase) {
             let payload = try Data(contentsOf: saved)
             defaults.values = try PropertyListSerialization.propertyList(from: payload, format: nil) as! [String: Any]
         }
@@ -70,6 +70,41 @@ enum PluginInstallChecks {
         switch phase {
         case "examples-first", "examples-update", "examples-reopen":
             try await InstalledExampleChecks.run(phase: phase, registry: registry, layout: layout, install: install)
+        case "baseline":
+            // C01 starts here with the frozen SDK and host. Author settings use
+            // .standard in the unique host domain, independently of install receipts.
+            layout.setPageCount(3)
+            try await install("Counter", 2)
+            active(1)
+            ModuleSettingsStore(id, initial: 1, defaults: .standard).save(10)
+            precondition(UserDefaults.standard.synchronize())
+
+            // C03 exercises the old loader's actual failure, after consent.
+            let file = root.appendingPathComponent("FocusLab.notchplugin")
+            let timer = try PluginPackage.read(file)
+            let review = try library.plugins.inspect(timer, filename: file.lastPathComponent)
+            precondition(!review.trusted && !loaded(timer.info))
+            review.trusted = true
+            do {
+                try library.plugins.install(review)
+                fatalError("旧版宿主意外安装了依赖新版界面组件的示例")
+            } catch {
+                print("C03 · 2.2.2 · \(error.localizedDescription)")
+            }
+            precondition(library.plugins.installed(timer.info.id) == nil && registry.modules.count == 1)
+            precondition(registry.isEnabled(registry.modules[0]) && layout.pageIndex(forModuleID: id) == 2)
+            registry.setEnabled(false, for: registry.modules[0])
+        case "candidate":
+            let expected = try PluginPackage.read(root.appendingPathComponent("Counter.notchplugin"))
+            precondition(library.plugins.installed(id)?.fileHash == expected.fileHash)
+            precondition(registry.enabledModules.isEmpty && !loaded(expected.info))
+            precondition(layout.pageIndex(forModuleID: id) == 2 && registry.modules.count == 1)
+            library.enablePlugin(registry.modules[0])
+            precondition(loaded(expected.info))
+            active(10)
+            library.removePlugin(registry.modules[0], from: layout)
+            precondition(registry.modules.isEmpty)
+            print("PASS C01 · 2.2.2 receipt, page three, disabled state, module setting and action")
         case "first":
             precondition(registry.modules.isEmpty)
             try await install("Counter")

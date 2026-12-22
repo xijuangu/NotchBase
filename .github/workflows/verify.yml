@@ -37,6 +37,12 @@ jobs:
           NOTCHBASE_BUILD=swiftc ./scripts/build_app.sh
           ./scripts/package_release.sh
           python3 Tests/ReleaseChecks.py
+      - name: Check out the frozen v2.2.2 host for upgrade tests
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: d5c2cf1b025258c2e3978c44fd351029b45152b1
+          path: build/v222
+          persist-credentials: false
       - name: Build a module with the standalone SDK and test the installed copy
         run: |
           python3 scripts/package_module_kit.py
@@ -44,7 +50,7 @@ jobs:
           kit="NotchBase-v$(cat VERSION)-ModuleKit"
           (cd build/release && shasum -a 256 -c "$kit.zip.sha256")
           unzip -q "build/release/$kit.zip" -d "$RUNNER_TEMP/Author Kit"
-          ./scripts/test_plugin_install.sh "$RUNNER_TEMP/Author Kit/$kit/macOS"
+          ./scripts/test_plugin_install.sh "$RUNNER_TEMP/Author Kit/$kit/macOS" build/v222
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: NotchBase-ModuleKit
@@ -56,6 +62,12 @@ jobs:
         run: |
           ./scripts/test_file_drop.sh
           ./scripts/test_panel.sh
+      - name: Check visible module work, paging and panel lifecycles
+        timeout-minutes: 8
+        run: |
+          cycles=5
+          if [[ "$GITHUB_REF" == refs/tags/v* || "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then cycles=100; fi
+          ./scripts/test_panel_performance.sh "$cycles" 2
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: NotchBase-macOS
@@ -119,6 +131,15 @@ jobs:
           dotnet run --project windows/LocalStatusChecks -c Release
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           dotnet run --project windows/Checks -c Release
+      - name: Check out the frozen v2.2.2 host for upgrade tests
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: d5c2cf1b025258c2e3978c44fd351029b45152b1
+          path: build/v222
+          persist-credentials: false
+      - name: Verify settings across host upgrades and older SDK limits
+        timeout-minutes: 5
+        run: ./Tests/Compatibility/Windows/Run.ps1 -Baseline build/v222
       - name: Test extension lifecycle
         run: dotnet run --project windows/SdkChecks -c Release
       - name: Publish the self-contained standard build
@@ -165,6 +186,14 @@ jobs:
             exit 0
           }
           exit $LASTEXITCODE
+      - name: Sample native modules, paging and animation over 100 cycles
+        timeout-minutes: 6
+        env:
+          NOTCHBASE_PERFORMANCE: '1'
+        run: |
+          dotnet build windows/PerformanceFixtures -c Release -o build/windows/performance
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet run --project windows/DesktopChecks -c Release --no-build
       - name: Verify the example personal build separately
         if: ${{ !cancelled() }}
         timeout-minutes: 5
