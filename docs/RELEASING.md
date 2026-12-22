@@ -148,7 +148,7 @@ xcrun notarytool store-credentials NotchBase-notary
 
 ## 性能基线
 
-[2.3.0 验收记录](VALIDATION-2.3.md)区分完整标准应用、带采样模块的窗口和独立组件。比较时保留设备、版本、预热、采样时长及干扰因素。
+[2.5.0 验收记录](VALIDATION-2.5.md)对照[2.3.0](VALIDATION-2.3.md)，分别列出完整标准应用、外装模块及窗口反复开合的结果。比较时保留设备、版本、预热、采样时长及干扰因素。
 
 **Windows**　[标准应用采样](../windows/InputChecks/FullAppProbe.cs)在托管桌面上运行自包含标准版，查看日志中的 `PASS PERF` 行可核对六种配置。[外装模块测试](../windows/InputChecks/NativeWorkload.cs)通过同一个应用导入独立的示例包，核对授权、页面、可点击位置和每页的进度条数量，再按模块数分别记录紧凑和展开开销。五页场景先在末页按钮上连续观察两段，再移到卡片标题。检查窗口和定时器时，完成上文的编译后单独启动桌面测试进程。
 

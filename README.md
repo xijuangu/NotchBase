@@ -53,7 +53,7 @@ NotchBase 是一款面向 **macOS 和 Windows 的高性能、可自定义顶部�
   <img src="docs/windows-compact-clock.png" width="208" alt="常用入口与世界时钟并排显示">
 </p>
 
-**把性能用在看得见的地方。** 两端分别使用 SwiftUI 和 WPF。CPU 与内存模块在面板和紧凑区域都不可见时暂停采样。Mac 日历按月读取，同月切换日期直接复用结果。[查看双端实测结果和测量条件](docs/VALIDATION-2.3.md)
+**把性能用在看得见的地方。** 两端分别使用 SwiftUI 和 WPF。CPU 与内存模块在面板和紧凑区域都不可见时暂停采样。Mac 日历按月读取，同月切换日期直接复用结果。[查看双端实测结果和测量条件](docs/VALIDATION-2.5.md)
 
 <details>
 <summary>查看两端的「模块与页面」设置</summary>
@@ -90,7 +90,7 @@ NotchBase 是一款面向 **macOS 和 Windows 的高性能、可自定义顶部�
 
 </details>
 
-在 Windows 上，右键点击面板就能找到已启用模块提供的快捷操作。想把文件或选中文字交给某个模块，直接拖到展开面板中的目标卡片，看到高亮再松手。
+在 Windows 上，右键点击面板就能找到已启用模块提供的快捷操作。想把文件或选中的文字交给某个模块，直接拖到展开面板中的[目标卡片](docs/WINDOWS.md#使用模块的快捷操作和拖放)，看到高亮再松手。
 
 [安装、更新与移除](docs/INSTALL-MODULES.md) · [写一张跨平台卡片](docs/INSTALL-MODULES.md#自己写一张卡片) · [用 SDK 做一个计数器](docs/NATIVE-MODULES.md)
 
