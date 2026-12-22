@@ -12,6 +12,7 @@ public sealed class HydrationModule : IConfigurableModule, INotifyPropertyChange
     // 升级练习：改为 true，再将 module.json 中的版本改为 1.1.0。
     private static readonly bool SupportsUndo = false;
     private static readonly int[] Goals = [4, 8, 12];
+    private IModulePresentation? presentation;
     private int count;
     private int goal = 8;
     public bool CanUndo { get; private set; }
@@ -22,15 +23,18 @@ public sealed class HydrationModule : IConfigurableModule, INotifyPropertyChange
 
     public void Activate(IModuleContext context)
     {
+        presentation = context as IModulePresentation;
         count = int.TryParse(context.Read("count"), out var n) ? Math.Clamp(n, 0, 9999) : 0;
         goal = int.TryParse(context.Read("goal"), out var g) && Goals.Contains(g) ? g : 8;
         CanUndo = false;
-        Refresh(context);
+        Refresh();
     }
 
-    private void Refresh(IModuleContext context)
+    public void Deactivate() => presentation = null;
+
+    private void Refresh()
     {
-        (context as IModulePresentation)?.SetCompactText($"{count}/{goal}");
+        presentation?.SetCompactText($"{count}/{goal}");
         PropertyChanged?.Invoke(this, new(string.Empty));
     }
 
@@ -49,7 +53,7 @@ public sealed class HydrationModule : IConfigurableModule, INotifyPropertyChange
                 if (!context.Write("count", next.ToString(CultureInfo.InvariantCulture))) return;
                 count = next;
                 CanUndo = delta > 0;
-                Refresh(context);
+                Refresh();
             }, primary: delta > 0);
             button.Margin = new Thickness(6, 0, 0, 0);
             button.SetBinding(UIElement.IsEnabledProperty, new Binding(enabled) { Source = this });
@@ -79,7 +83,7 @@ public sealed class HydrationModule : IConfigurableModule, INotifyPropertyChange
             if (choice.SelectedItem is not int next || next == goal) return;
             if (!context.Write("goal", next.ToString(CultureInfo.InvariantCulture))) { choice.SelectedItem = goal; return; }
             goal = next;
-            Refresh(context);
+            Refresh();
         };
         DockPanel.SetDock(choice, Dock.Right);
         row.Children.Add(choice);

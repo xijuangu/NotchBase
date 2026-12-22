@@ -37,6 +37,7 @@ internal sealed partial class IslandWindow : Window, IDisposable
     private string? message;
     private ScrollViewer? scroller;
     private int lastPage = -1;
+    private const double HeaderHeight = 50;
     private double Wide => Math.Min(412, current.Width);
     private double MaxHeightDip => Math.Max(130, Math.Min(820, current.Height - 16));
     private bool Motion => !Options.ReduceMotion && (testing || SystemParameters.ClientAreaAnimation);
@@ -499,18 +500,30 @@ internal sealed partial class IslandWindow : Window, IDisposable
             stack.Children.Add(Empty("\uE710", "本页还没有模块", "在设置中启用模块或将模块移到本页", "打开设置", host.OpenSettings));
         scroller = new ScrollViewer
         {
-            Content = stack, MaxHeight = MaxHeightDip - 50, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            Content = stack, MaxHeight = MaxHeightDip - HeaderHeight, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, CanContentScroll = false, Focusable = false,
             PanningMode = PanningMode.VerticalOnly
         };
         scroller.Resources[typeof(ScrollBar)] = ScrollStyle;
-        if (host.Extensions.Descriptors.Count > 0)
-        {
-            scroller.Loaded += UpdateVisibleCards;
-            scroller.ScrollChanged += UpdateVisibleCards;
-        }
-        var panel = Stack(header, scroller);
-        return panel;
+        scroller.SizeChanged += FitExpandedContent;
+        scroller.Loaded += UpdateVisibleCards;
+        scroller.ScrollChanged += UpdateVisibleCards;
+        return Stack(header, scroller);
+    }
+
+    // A card can finish loading after the first measurement. Keep its controls
+    // and scroll position intact while the outside edge follows the viewport.
+    private void FitExpandedContent(object sender, SizeChangedEventArgs args)
+    {
+        if (disposed || host.Busy || !Session.Expanded || sender != scroller || !args.HeightChanged) return;
+        double height = Math.Min(MaxHeightDip, Math.Ceiling(HeaderHeight + args.NewSize.Height));
+        double target = (double)Surface.GetAnimationBaseValue(HeightProperty);
+        if (Math.Abs(height - target) <= 1) return;
+        if (height < target) Session.ProtectResize(Native.Now);
+        double from = Surface.ActualHeight;
+        Surface.Height = height;
+        Surface.BeginAnimation(HeightProperty, Motion && from > 0 ? Ease(from, height, 220) : null);
+        if (Session.PreviewPage != null) PositionPanel();
     }
 
     private FrameworkElement Header()
@@ -521,7 +534,7 @@ internal sealed partial class IslandWindow : Window, IDisposable
         mark.Width = 16; mark.Height = 5;
         var title = Inline(mark.Gap(0, 0, 6), brand);
         title.HorizontalAlignment = HorizontalAlignment.Left;
-        var row = new Grid { Height = 50, Margin = new Thickness(15, 0, 15, 0) };
+        var row = new Grid { Height = HeaderHeight, Margin = new Thickness(15, 0, 15, 0) };
         row.Children.Add(title);
         var dots = Inline();
         dots.HorizontalAlignment = HorizontalAlignment.Center;
