@@ -148,30 +148,56 @@ internal static class NativeWorkload
         var below = new Point(pointer.Top.X, pointer.Top.Y + 100);
         var compact = FindControl(app.Id, probes.Length == 0 ? "展开 NotchBase" : "查看" + probes[0].Title);
         FullAppProbe.Measure(app, name + " state=compact", () => Hit(compact, app.Id) && !Hit(below, app.Id));
+        var window = WindowFromPoint(compact);
+        bool OnPanel(Point point) => Hit(point, app.Id) && WindowFromPoint(point) == window;
         pointer.Press(compact);
         pointer.Release();
+        // The UI Automation tree can already expose the new cards while the layered
+        // window still hit-tests as a 31-DIP island. Wait for the actual surface.
+        Require(SpinWait.SpinUntil(() => OnPanel(below), 3000), $"published panel expanded for {name}");
+        var panel = AutomationElement.FromHandle(window);
         Point first = default;
         int size = probes.Length / pages;
         for (int page = 0; page < pages; page++)
         {
             if (page > 0)
             {
-                pointer.Press(FindControl(app.Id, $"第 {page + 1} 页"));
+                var dot = FindControl(app.Id, $"第 {page + 1} 页");
+                Require(OnPanel(dot), $"page {page + 1} control is on the published panel");
+                pointer.Press(dot);
                 pointer.Release();
             }
-            first = CheckPage(app.Id, probes[(page * size)..((page + 1) * size)]);
+            first = CheckPage(panel, OnPanel, probes[(page * size)..((page + 1) * size)]);
         }
         FullAppProbe.Measure(app, $"{name} state=expanded page={pages} cards={size}",
-            () => Hit(below, app.Id) && Hit(first, app.Id));
+            () => OnPanel(below) && OnPanel(first));
     }
 
-    // A placement or title alone is not proof of activation. Every SDK fixture renders
-    // exactly one progress bar. The regular WPF stack includes offscreen cards too.
-    private static Point CheckPage(int process, Probe[] page)
+    // Re-read the first control's bounds while WPF settles the ScrollViewer. Other
+    // cards may be partly or fully clipped, but the stack builds the entire page.
+    private static Point CheckPage(AutomationElement panel, Func<Point, bool> onPanel, Probe[] page)
     {
-        var first = FindControl(process, page.Length == 0 ? "打开设置" : page[0].Title);
-        Require(Hit(first, process), "expected page is visible in the published process");
-        var panel = AutomationElement.FromHandle(WindowFromPoint(first));
+        string title = page.Length == 0 ? "打开设置" : page[0].Title;
+        AutomationElement? Named(string name) => panel.FindFirst(TreeScope.Descendants,
+            new PropertyCondition(AutomationElement.NameProperty, name));
+        Point first = default;
+        bool Ready()
+        {
+            try
+            {
+                var item = Named(title);
+                if (item == null || item.Current.IsOffscreen) return false;
+                var bounds = item.Current.BoundingRectangle;
+                if (bounds.IsEmpty || bounds.Width <= 0 || bounds.Height <= 0) return false;
+                first = new Point((int)(bounds.Left + bounds.Width / 2), (int)(bounds.Top + bounds.Height / 2));
+                return onPanel(first);
+            }
+            catch (ElementNotAvailableException) { return false; }
+        }
+        Require(SpinWait.SpinUntil(Ready, 3000), $"expected page starting at {title} is visible on the published panel");
+        // A title alone is not proof of activation. Each SDK fixture also renders
+        // exactly one progress bar. Count offscreen controls as well as visible ones.
+        Require(page.All(p => Named(p.Title) != null), $"all {page.Length} expected card titles are on this page");
         var bars = panel.FindAll(TreeScope.Descendants,
             new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ProgressBar));
         Require(bars.Count == page.Length, $"expected {page.Length} native progress bars, found {bars.Count}");

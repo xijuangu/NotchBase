@@ -7,6 +7,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using NotchBase.Core;
 using NotchBase.SDK;
@@ -79,6 +80,7 @@ internal static class HostProbe
         Console.WriteLine("PASS C03  old host rejected the new module at startup and kept Counter usable");
 
         host.Panel.Collapse();
+        CaptureCounter(host, baseline: true);
         Require(host.ChangeModule(Counter, false), "disable the old module");
         CheckProfile(disk.Load(), enabled: false, count: "2");
         Console.WriteLine("C01  saved v2.2.2 Counter disabled on page 3 with count 2 and goal 12");
@@ -90,6 +92,7 @@ internal static class HostProbe
         var original = host.Options.Plugins[Counter];
         Require(!host.HasCustomSettings(Counter) && host.ChangeModule(Counter, true) && host.HasCustomSettings(Counter),
             "C01 original switch and re-enable without reimport");
+        CaptureCounter(host, baseline: false);
         Increment(host, 3);
         var after = disk.Load();
         CheckProfile(after, enabled: true, count: "3");
@@ -104,8 +107,48 @@ internal static class HostProbe
         Require(settings.Pages == 3 && settings.IslandOpacity == 60 && settings.ReduceMotion &&
             item.Page == 2 && !item.Removed && item.Enabled == enabled && item.Imported &&
             settings.ExtensionData[Counter]["goal"] == "12" && settings.ExtensionData[Counter]["count"] == count &&
-            settings.Plugins[Counter].Info.PackageHash == CounterHash,
+            settings.Plugins[Counter].Info is { PackageHash: CounterHash, Version: "1.0.0" },
             "C01 exact frozen Counter, placement, switch, data and app preferences");
+    }
+
+    private static void CaptureCounter(DesktopHost host, bool baseline)
+    {
+        // Compare the same active installation immediately before disable and after re-enable.
+        CheckProfile(host.Options, enabled: true, count: "2");
+        Dialog(() => host.InspectPlugin(Counter), window =>
+        {
+            Require(window is PluginReviewWindow { IsVisible: true, Trusted: false } &&
+                Find<TextBlock>(window).Any(t => t.IsVisible && t.Text == "随手计数") &&
+                Find<TextBlock>(window).Any(t => t.IsVisible && t.Text.Contains("1.0.0") && t.Text.Contains("已安装")),
+                "installed Counter 1.0.0 information is visible");
+            Require(!Find<CheckBox>(window).Any(c => AutomationProperties.GetAutomationId(c) == "TrustPlugin") &&
+                !Find<Button>(window).Any(b => AutomationProperties.GetAutomationId(b) == "ConfirmPlugin"),
+                "inspecting an installed module never requests consent");
+            bool diagnostics = Find<Button>(window).Any(b => b.IsVisible && AutomationProperties.GetAutomationId(b) == "CopyDiagnostic");
+            Require(diagnostics == !baseline, "only the candidate offers diagnostic copying");
+            Snapshot((FrameworkElement)window.Content, baseline ? "compat-baseline.png" : "compat-candidate.png");
+        });
+    }
+
+    private static void Snapshot(FrameworkElement view, string name)
+    {
+        // Match DesktopChecks at 2x, including the content's layout offset but no desktop pixels.
+        view.UpdateLayout();
+        int width = (int)Math.Ceiling(view.ActualWidth * 2);
+        int height = (int)Math.Ceiling(view.ActualHeight * 2);
+        Require(width is > 50 and <= 4200 && height is > 20 and <= 3600, $"{name} {width}x{height}");
+        var offset = VisualTreeHelper.GetOffset(view);
+        int x = Math.Max(0, (int)Math.Round(offset.X * 2));
+        int y = Math.Max(0, (int)Math.Round(offset.Y * 2));
+        var canvas = new RenderTargetBitmap(width + x, height + y, 192, 192, PixelFormats.Pbgra32);
+        canvas.Render(view);
+        var image = new CroppedBitmap(canvas, new Int32Rect(x, y, width, height));
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(image));
+        var output = Directory.CreateDirectory("build/windows/screens");
+        using var file = File.Create(Path.Combine(output.FullName, name));
+        encoder.Save(file);
+        Console.WriteLine($"Rendered {name}, {width}x{height}");
     }
 
     private static string? Import(DesktopHost host, string path)
