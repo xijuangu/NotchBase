@@ -32,7 +32,7 @@ SOURCES = {
         'Examples/FocusLab/Module.cs', 'Examples/FocusLab/module.json',
         'Examples/LocalStatus/Module.cs', 'Examples/LocalStatus/module.json',
         'SDK/Module.cs', 'SDK/NotchBase.SDK.csproj', 'SDK/Pack/Program.cs',
-        'Core/CardFile.cs', 'Core/LocalPaths.cs', 'Core/PluginFile.cs', 'Core/PluginMetadata.cs',
+        'Core/CardFile.cs', 'Core/DropText.cs', 'Core/LocalPaths.cs', 'Core/PluginFile.cs', 'Core/PluginMetadata.cs',
     )},
 }
 

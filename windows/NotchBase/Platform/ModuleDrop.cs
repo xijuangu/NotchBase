@@ -1,7 +1,6 @@
 using System;
 using System.IO;
 using System.Runtime.InteropServices;
-using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -15,8 +14,6 @@ namespace NotchBase.Desktop;
 // and activation that created it, including after a delayed data transfer.
 internal static class ModuleDrop
 {
-    private static readonly UTF8Encoding StrictUtf8 = new(false, true);
-
     internal static void Attach(Border card, Func<INotchModule?> current, Action<string> feedback)
     {
         var normal = card.Background;
@@ -59,12 +56,8 @@ internal static class ModuleDrop
                 var paths = LocalPaths.DroppedFiles(NativeDropFiles.Read(data, LocalPaths.MaxDropItems));
                 return ReferenceEquals(module, Target()) && ((IFileDropReceiver)module).ReceiveFiles(paths);
             }
-            const int maxBytes = 64 * 1024;
-            if (data.GetData(format, false) is not string text || text.Length > maxBytes ||
-                string.IsNullOrWhiteSpace(text) || StrictUtf8.GetByteCount(text) > maxBytes) return false;
-            foreach (char ch in text)
-                if (char.IsControl(ch) && ch is not ('\r' or '\n' or '\t')) return false;
-            return ReferenceEquals(module, Target()) && ((ITextDropReceiver)module).ReceiveText(text);
+            return data.GetData(format, false) is string text && DropText.IsAccepted(text) &&
+                   ReferenceEquals(module, Target()) && ((ITextDropReceiver)module).ReceiveText(text);
         }
     }
 

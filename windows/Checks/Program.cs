@@ -105,6 +105,11 @@ finally { Directory.Delete(sandbox, true); }
 RecoveryChecks.Run(Check, clock);
 SharedCardChecks.Run(Check);
 FileSelectionChecks.Run(Check);
+Check(DropText.IsAccepted("日程 🌟\r\n\t备注"), "drop text keeps Unicode and line breaks");
+Check(DropText.IsAccepted(new string('字', 21845) + "a"), "exactly 64 KiB in UTF-8");
+foreach (var text in new[] { null, "", "\r\t\n ", "a\0b", "x\u001by", "x\u0085y", "\ud800",
+                             new string('a', 65537), new string('字', 21846) })
+    Check(!DropText.IsAccepted(text), "invalid, blank or oversized drop text");
 PluginChecks.Run(Check);
 long now = 0;
 var focus = new Countdown(new Preferences(), () => now);
