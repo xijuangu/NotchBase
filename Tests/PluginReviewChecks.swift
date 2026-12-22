@@ -3,7 +3,8 @@ import SwiftUI
 /// 挂载真实设置工作表，直接改变该次预览绑定的选择。全程保留用户的窗口焦点。
 @MainActor
 enum PluginReviewChecks {
-    private final class Counter: NotchModule {
+    private final class Counter: ModuleActionProviding {
+        var moduleActions: [ModuleAction] { [.init(id: "add", title: "加一", icon: "plus") {}] }
         let id = "org.example.counter"
         let title = "随手计数"
         let icon = "plus.circle"
@@ -44,7 +45,8 @@ enum PluginReviewChecks {
         func preview(_ version: String) async throws -> NSWindow {
             let bytes = Data(version.utf8)
             let info: [String:Any] = [
-                "format": 1, "platform": "macos-arm64", "id": id, "title": "随手计数",
+                "format": 2, "minimumHostVersion": "2.5.0", "capabilities": ["actions"],
+                "platform": "macos-arm64", "id": id, "title": "随手计数",
                 "author": "NotchBase", "version": version, "summary": "点击计数，在模块设置里调整步长",
                 "payload": bytes.base64EncodedString(), "sha256": PluginPackage.digest(bytes)
             ]
@@ -71,6 +73,7 @@ enum PluginReviewChecks {
 
         let first = try await preview("1.0.0")
         precondition(creations == 0)
+        precondition(library.pluginReview?.receipt.info.featureNames == ["快捷操作"])
         try capture(first, name: "plugin-preview")
         try await accept()
         try await wait { window.attachedSheet == nil && registry.enabledIDs.contains(id) }

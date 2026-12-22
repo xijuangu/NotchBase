@@ -47,6 +47,22 @@ enum PluginChecks {
             ]
             return try JSONSerialization.data(withJSONObject: body.merging(fields) { _,new in new }, options: [.sortedKeys])
         }
+        let cases = try Data(contentsOf: URL(fileURLWithPath: "Tests/Contracts/plugin-requirements.json"))
+        for entry in try JSONSerialization.jsonObject(with: cases) as! [[String: Any]] {
+            let name = entry["name"] as! String
+            let fields = entry["fields"] as! [String: Any]
+            let expected = entry["result"] as! String
+            let bytes = try sample("1.0.0", fields)
+            do {
+                _ = try PluginPackage.parse(bytes)
+                precondition(expected == "accept", "应拒绝 \(name)")
+            } catch {
+                precondition(expected != "accept", "\(name) · \(error.localizedDescription)")
+                if expected == "upgrade" {
+                    precondition(error.localizedDescription.contains(fields["minimumHostVersion"] as! String), name)
+                }
+            }
+        }
         let original = try sample()
         func invalid(_ data: Data) {
             precondition((try? PluginPackage.parse(data)) == nil)
@@ -151,6 +167,18 @@ enum PluginChecks {
         expectReport(library, "1.0.0")
         precondition(library.pluginReview?.diagnosticText == library.plugins.details(id)?.diagnosticText)
         library.pluginReview = nil
+        // An incompatible update must not reach the module, even when replacing a trusted version.
+        try await inspect(library, sample("2.0.0", ["format": 2, "minimumHostVersion": "2.10.0", "capabilities": []]))
+        precondition(library.pluginReview == nil && library.error?.contains("2.10.0") == true)
+        precondition(requests == ["1.0.0"] && first.isEnabled(installed) && installed.visible)
+
+        // The module has no action provider. Even with consent it cannot replace the old instance.
+        try await inspect(library, sample("2.0.0", ["format": 2, "minimumHostVersion": "2.5.0", "capabilities": ["actions"]]))
+        let mismatch = library.pluginReview!
+        precondition(mismatch.receipt.info.capabilities == [.actions] && requests == ["1.0.0"])
+        mismatch.trusted = true
+        precondition(!library.confirm(mismatch) && first.isEnabled(installed) && installed.visible)
+        expectReport(library, "1.0.0", "校验模块", "已保留原版")
         for version in ["8.0.0", "9.0.0"] {
             try await inspect(library, try sample(version))
             library.pluginReview!.trusted = true
@@ -158,7 +186,7 @@ enum PluginChecks {
             precondition(first.isEnabled(installed) && installed.visible && library.error != nil)
             expectReport(library, "1.0.0", version == "8.0.0" ? "加载模块" : "校验模块", "已保留原版")
         }
-        try await inspect(library, try sample("1.1.0"))
+        try await inspect(library, sample("1.1.0", ["format": 2, "minimumHostVersion": "2.5.0", "capabilities": []]))
         library.pluginReview!.trusted = true
         precondition(library.confirm(library.pluginReview!))
         expectReport(library, "1.1.0")

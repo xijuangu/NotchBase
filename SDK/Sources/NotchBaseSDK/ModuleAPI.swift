@@ -91,3 +91,17 @@ public protocol ModuleHost: AnyObject {
 public protocol HostedModule: NotchModule {
     func connect(to host: any ModuleHost)
 }
+
+/// 模块通过可选协议接入的功能。打包时把对应名称写入 module.json 的 capabilities。
+public enum ModuleCapability: String, Codable, CaseIterable, Sendable {
+    case actions, fileDrop, textDrop
+
+    @MainActor
+    public static func provided(by module: any NotchModule) -> [Self] {
+        var result = [Self]()
+        if module is any ModuleActionProviding { result.append(.actions) }
+        if module is any FileDropReceiving { result.append(.fileDrop) }
+        if module is any TextDropReceiving { result.append(.textDrop) }
+        return result
+    }
+}

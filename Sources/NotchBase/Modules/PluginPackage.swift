@@ -1,5 +1,8 @@
 import CryptoKit
 import Foundation
+#if canImport(NotchBaseSDK)
+import NotchBaseSDK
+#endif
 
 struct PluginIssue: LocalizedError {
     let message: String
@@ -9,6 +12,8 @@ struct PluginIssue: LocalizedError {
 
 /// 一个安装文件只含一个平台的代码。预览与确认共享同一份只读快照。
 struct PluginPackage: Sendable {
+    static let currentHostVersion = "2.5.0"
+
     struct Info: Codable, Equatable, Sendable {
         let format: Int
         let platform: String
@@ -18,13 +23,52 @@ struct PluginPackage: Sendable {
         let version: String
         let summary: String
         let sha256: String
+        let minimumHostVersion: String?
+        let capabilities: [ModuleCapability]?
 
-        var parts: [UInt16] {
-            version.split(separator: ".", omittingEmptySubsequences: false).compactMap { UInt16($0) }
+        var featureNames: [String] {
+            ModuleCapability.allCases.filter { capabilities?.contains($0) == true }.map {
+                switch $0 {
+                case .actions: "快捷操作"
+                case .fileDrop: "接收文件"
+                case .textDrop: "接收文字"
+                }
+            }
         }
 
+        @MainActor
+        func verifyFeatures(of module: any NotchModule) throws {
+            if let capabilities, Set(capabilities) != Set(ModuleCapability.provided(by: module)) {
+                throw PluginIssue("模块提供的功能与安装预览不同，请向作者核实。")
+            }
+        }
+
+        private static func numbers(_ value: String) -> [UInt16]? {
+            guard (5...17).contains(value.utf8.count) else { return nil }
+            let parts = value.split(separator: ".", omittingEmptySubsequences: false).compactMap { UInt16($0) }
+            guard parts.count == 3, parts.map(String.init).joined(separator: ".") == value else { return nil }
+            return parts
+        }
+
+        var parts: [UInt16] { Self.numbers(version) ?? [] }
+
         func validate() throws {
-            guard format == 1 else { throw PluginIssue("请向作者获取兼容当前 NotchBase 版本的模块。") }
+            switch format {
+            case 1 where minimumHostVersion == nil && capabilities == nil: break
+            case 2:
+                guard let minimumHostVersion, let minimum = Self.numbers(minimumHostVersion),
+                      !minimum.lexicographicallyPrecedes([2, 5, 0]),
+                      let capabilities, capabilities.count <= ModuleCapability.allCases.count,
+                      Set(capabilities).count == capabilities.count else {
+                    throw PluginIssue("请向作者核对模块要求的应用版本和功能。")
+                }
+                let current = PluginPackage.currentHostVersion
+                guard let installed = Self.numbers(current), !installed.lexicographicallyPrecedes(minimum) else {
+                    throw PluginIssue("此模块需要 NotchBase \(minimumHostVersion) 或更高版本。当前为 \(current)，请先更新应用。")
+                }
+            default:
+                throw PluginIssue("请向作者获取兼容当前 NotchBase 版本的模块。")
+            }
             guard platform == "macos-arm64" else {
                 throw PluginIssue(platform == "windows-x64"
                     ? "此模块适用于 Windows。请向作者获取 Apple 芯片 Mac 版。"
@@ -33,7 +77,7 @@ struct PluginPackage: Sendable {
             guard SharedCard.validID(id), !id.hasPrefix("shared."),
                   SharedCard.displayText(title, limit: 40), SharedCard.displayText(author, limit: 60),
                   summary.isEmpty || SharedCard.displayText(summary, limit: 160),
-                  version.utf8.count <= 17, parts.count == 3, parts.map(String.init).joined(separator: ".") == version,
+                  Self.numbers(version) != nil,
                   PluginPackage.validDigest(sha256) else {
                 throw PluginIssue("模块信息不完整或格式有误，请向作者获取有效的安装文件。")
             }
@@ -75,7 +119,7 @@ struct PluginPackage: Sendable {
         let decoder = JSONDecoder()
         guard data.count <= maximumBytes, let source = String(data: data, encoding: .utf8),
               let contents = try? decoder.decode(Contents.self, from: data),
-              SharedCard.fieldCount(source) == 9 else {
+              SharedCard.fieldCount(source) == (contents.info.format == 2 ? 11 : 9) else {
             throw PluginIssue("无法读取模块包，请重新下载或联系作者。")
         }
         let info = contents.info

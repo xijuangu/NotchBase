@@ -30,10 +30,23 @@ def create(folder):
 
 def metadata(pairs):
     info = dict(pairs)
-    if len(info) != len(pairs) or info.keys() != TEMPLATE.keys():
-        raise ValueError("module.json 需要 id、title、summary、author、version、type 各一项。")
-    if not all(isinstance(value, str) and (value or key == "summary") for key, value in pairs):
-        raise ValueError("请用字符串填写模块信息，只有 summary 可以留空。")
+    if len(info) != len(pairs):
+        raise ValueError("module.json 含有重复字段，请为每个字段保留一个值。")
+    required = TEMPLATE.keys()
+    missing = required - info.keys()
+    extra = info.keys() - required - {"minimumHostVersion", "capabilities"}
+    if missing:
+        raise ValueError("module.json 缺少字段 " + "、".join(sorted(missing)))
+    if extra:
+        raise ValueError("module.json 有多余字段 " + "、".join(sorted(extra)))
+    for key, value in pairs:
+        if key == "capabilities":
+            if not isinstance(value, list) or not all(isinstance(name, str) and name for name in value):
+                raise ValueError("module.json 的 capabilities 应为字符串数组。")
+            if "minimumHostVersion" not in info:
+                raise ValueError("请同时填写 module.json 的 minimumHostVersion 和 capabilities。")
+        elif not isinstance(value, str) or (not value and key != "summary"):
+            raise ValueError(f"请在 module.json 的 {key} 填写字符串。")
     return info
 
 
@@ -49,7 +62,10 @@ def build(folder, temp):
         raise ValueError("请在 module.json 中填写一个模块对象。")
     # Reuse the distribution packer for metadata, type, link and signature checks.
     package = temp / "module.notchplugin"
-    flags = [f"--{key}={value}" for key, value in info.items()]
+    flags = [f"--{key}={info[key]}" for key in TEMPLATE]
+    if "minimumHostVersion" in info:
+        flags.append("--minimum-host-version=" + info["minimumHostVersion"])
+        flags.extend("--capability=" + value for value in info.get("capabilities", []))
     run = subprocess.run(["/bin/bash", KIT / "build_plugin.sh", *flags, "--output", package,
                           source.absolute()], cwd=KIT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     if run.returncode:
@@ -89,7 +105,10 @@ def preview(command, info, package):
     home.mkdir()
     env = dict(os.environ, HOME=str(home), CFFIXED_USER_HOME=str(home), TMPDIR=str(temp))
     try:
-        subprocess.run([host, command, binary, info["id"], info["title"]], cwd=home, env=env, check=True,
+        invocation = [host, command, binary, info["id"], info["title"]]
+        if "minimumHostVersion" in info:
+            invocation.append(",".join(info.get("capabilities", [])))
+        subprocess.run(invocation, cwd=home, env=env, check=True,
                        timeout=30 if command == "test" else None)
     finally:
         subprocess.run(["/usr/bin/defaults", "delete", host.name],

@@ -180,9 +180,17 @@ private struct PreviewWindow: View {
 private enum Preview {
     static func main() {
         let args = CommandLine.arguments
-        guard args.count == 5, ["dev", "test"].contains(args[1]) else { fail("请通过 module.py 启动预览。") }
+        guard (5...6).contains(args.count), ["dev", "test"].contains(args[1]) else { fail("请通过 module.py 启动预览。") }
         let app = NSApplication.shared
         let module = load(path: args[2], id: args[3], title: args[4])
+        if args.count == 6 {
+            let declared = Set(args[5].split(separator: ",").map(String.init))
+            let actual = ModuleCapability.provided(by: module).map(\.rawValue)
+            if declared != Set(actual) {
+                let list = actual.map { "\"\($0)\"" }.joined(separator: ", ")
+                fail("请把 module.json 中的 capabilities 改为 [\(list)]，与 Module.swift 的可选协议保持一致。")
+            }
+        }
         let host = PreviewHost(module: module)
         host.enable(true)
         if args[1] == "test" {

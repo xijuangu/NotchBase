@@ -115,3 +115,38 @@ if [[ -n "$out" ]]; then
     done
 fi
 echo "PASS independent hydration v1.0.0 and v1.1.0"
+
+# Upgraded projects carry the host requirement and only the features they implement.
+set_requirements() {
+    python3 - "$project/module.json" "$1" "$2" <<'PY'
+import json, pathlib, sys
+path = pathlib.Path(sys.argv[1])
+data = json.loads(path.read_text(encoding='utf-8'))
+data.update(minimumHostVersion=sys.argv[2], capabilities=json.loads(sys.argv[3]))
+path.write_text(json.dumps(data, ensure_ascii=False), encoding='utf-8')
+PY
+}
+set_requirements 2.5.0 '["actions"]'
+tool pack "$project"
+python3 - "$project/org.example.hydration-1.1.0.notchplugin" <<'PY'
+import json, pathlib, sys
+data = json.loads(pathlib.Path(sys.argv[1]).read_bytes())
+assert data['format'] == 2 and data['minimumHostVersion'] == '2.5.0' and data['capabilities'] == ['actions']
+PY
+set_requirements 2.10.0 '[]'
+reject check "$project"
+grep -q '2.10.0' "$temp/rejected.log"
+for value in '["unknown"]' '["actions","actions"]' '["Actions"]' '"textDrop"' 'null'; do
+    set_requirements 2.5.0 "$value"
+    reject pack "$project"
+    grep -q capabilities "$temp/rejected.log"
+done
+(cd "$project" && shasum -a 256 -c org.example.hydration-*.sha256)
+echo "PASS standalone host features and compatibility"
+
+set_requirements 2.5.0 '[]'
+reject test "$project" --trust
+grep -q 'module.json.*capabilities.*actions' "$temp/rejected.log"
+set_requirements 2.5.0 '["actions"]'
+tool test "$project" --trust
+echo "PASS declared and actual features agree"

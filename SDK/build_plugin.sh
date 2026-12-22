@@ -14,6 +14,7 @@ import sys
 import tempfile
 import unicodedata
 
+CURRENT_HOST_VERSION = "2.5.0"
 sdk = Path(sys.argv[1])
 p = argparse.ArgumentParser(prog="build_plugin.sh", description="将使用 NotchBase SDK 的 Swift 类打包成 macOS 原生模块。")
 p.add_argument("--example", action="store_true", help="打包 SDK 的随手计数示例")
@@ -23,6 +24,8 @@ p.add_argument("--title", help="模块名称，与模块 title 一致")
 p.add_argument("--author", help="作者署名")
 p.add_argument("--version", help="例如 1.0.0")
 p.add_argument("--summary", help="模块简介，与模块 summary 一致")
+p.add_argument("--minimum-host-version", help="模块要求的 NotchBase 最低版本，从 2.5.0 开始")
+p.add_argument("--capability", action="append", default=[], help="使用的功能，可分别传入 actions、fileDrop、textDrop")
 p.add_argument("--output", "-o", type=Path, help="生成的 .notchplugin 文件路径")
 p.add_argument("sources", nargs="*", type=Path, help="组成模块的一个或多个 Swift 源文件")
 args = p.parse_args(sys.argv[2:])
@@ -43,9 +46,23 @@ if (len(args.id) > 80 or len(labels) < 2 or labels[0] == "shared" or
         any(not re.fullmatch(r"[a-z][a-z0-9-]{0,62}", part) or part.endswith("-")
             or part.startswith("xn--") for part in labels)):
     p.error("请用小写反向域名作为标识，例如 org.example.counter。")
-if not re.fullmatch(r"(?:0|[1-9][0-9]{0,4})(?:\.(?:0|[1-9][0-9]{0,4})){2}", args.version) or any(
-        int(n) > 65535 for n in args.version.split(".")):
-    p.error("版本格式为 x.y.z，每段在 0 到 65535 之间。")
+def numbers(version, field):
+    if not re.fullmatch(r"(?:0|[1-9][0-9]{0,4})(?:\.(?:0|[1-9][0-9]{0,4})){2}", version) or any(
+            int(n) > 65535 for n in version.split(".")):
+        p.error(f"{field} 请用 x.y.z，每段在 0 到 65535 之间。")
+    return tuple(map(int, version.split(".")))
+
+numbers(args.version, "version")
+if args.minimum_host_version is not None:
+    minimum = numbers(args.minimum_host_version, "minimumHostVersion")
+    if minimum < (2, 5, 0):
+        p.error("minimumHostVersion 从 2.5.0 开始。兼容早期应用的模块可沿用原来的六个字段。")
+    if minimum > numbers(CURRENT_HOST_VERSION, "NotchBase"):
+        p.error(f"minimumHostVersion 为 {args.minimum_host_version}，请使用对应版本的开发包。")
+    if len(set(args.capability)) != len(args.capability) or not set(args.capability) <= {"actions", "fileDrop", "textDrop"}:
+        p.error("capabilities 支持 actions、fileDrop、textDrop，每项填写一次。")
+elif args.capability:
+    p.error("声明 capabilities 时请提供 --minimum-host-version。")
 for label, value, limit in [("名称", args.title, 40), ("作者", args.author, 60), ("简介", args.summary or "", 160)]:
     if len(value) > limit or value != value.strip() or any(
             unicodedata.category(c)[0] == "C" or unicodedata.category(c) in {"Zl", "Zp"} for c in value):
@@ -60,6 +77,8 @@ if any(not path.is_file() or path.suffix != ".swift" for path in sources):
 
 metadata = dict(format=1, platform="macos-arm64", id=args.id, title=args.title, author=args.author,
                 version=args.version, summary=args.summary or "")
+if args.minimum_host_version is not None:
+    metadata.update(format=2, minimumHostVersion=args.minimum_host_version, capabilities=args.capability)
 digest = hashlib.sha256(json.dumps(metadata, sort_keys=True).encode())
 digest.update(args.type.encode())
 for file in sources:
