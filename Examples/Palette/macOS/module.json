@@ -1,0 +1,10 @@
+{
+  "id": "studio.tide.palette",
+  "title": "取色板",
+  "summary": "拖入一张图片，提取五种主色，点击复制色值",
+  "author": "Tide Studio",
+  "version": "1.0.0",
+  "type": "PaletteModule",
+  "minimumHostVersion": "2.5.0",
+  "capabilities": ["fileDrop"]
+}
