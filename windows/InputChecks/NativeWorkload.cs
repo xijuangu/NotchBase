@@ -111,8 +111,7 @@ internal static class NativeWorkload
         {
             var point = FindControl(process, label, requireEnabled: true);
             Require(SpinWait.SpinUntil(() => Hit(point, process), 2000), $"host review can receive {label}");
-            pointer.Press(point);
-            pointer.Release();
+            pointer.Click(point);
         }
         Require(SpinWait.SpinUntil(() =>
         {

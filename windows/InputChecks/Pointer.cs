@@ -89,6 +89,13 @@ internal sealed class Pointer : IDisposable
         pressed = true;
     }
 
+    public void Click(Point point)
+    {
+        Press(point);
+        try { Thread.Sleep(35); }
+        finally { Release(); }
+    }
+
     public void WheelDown(Point point)
     {
         Move(point);

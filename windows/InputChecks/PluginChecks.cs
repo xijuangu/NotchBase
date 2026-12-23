@@ -36,8 +36,7 @@ internal static class PluginChecks
                     fixture.DropOn(pointer, destination);
                     var trust = FindControl(process, "我信任此模块的来源", requireEnabled: true);
                     Require(!File.Exists(archive), "a drop alone cannot install a plugin");
-                    pointer.Press(trust);
-                    pointer.Release();
+                    pointer.Click(trust);
                     Require(!File.Exists(archive), "consent alone cannot install a plugin");
                     Click(process, "安装并启用");
                     Require(SpinWait.SpinUntil(() => File.Exists(archive), 5000), "trusted native package installed");
@@ -108,8 +107,7 @@ internal static class PluginChecks
 
         void Click(int process, string name)
         {
-            pointer.Press(FindControl(process, name, requireEnabled: true));
-            pointer.Release();
+            pointer.Click(FindControl(process, name, requireEnabled: true));
         }
     }
 }
