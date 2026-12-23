@@ -74,7 +74,7 @@ if ($?) { .\build\windows\personal\NotchBase.exe }
 
 ## 生命周期与设置
 
-用户可以把已启用的原生模块放在[常驻灵动岛](WINDOWS.md#自定义常驻灵动岛)。收起时，宿主优先展示模块提交的紧凑状态。旧模块保留标题入口。点击入口会展开对应页面，宿主在显示卡片时调用 `CreateView`。
+用户可以把已启用的原生模块放在[常驻灵动岛](WINDOWS.md#自定义常驻灵动岛)。收起时，宿主优先展示模块提交的紧凑状态。旧模块保留标题入口。用户关闭鼠标穿透后可点击入口展开对应页面，宿主在显示卡片时调用 `CreateView`。
 
 [SDK 接口](../windows/SDK/Module.cs)由宿主在 UI 线程调用。构造函数仅初始化状态，后台任务从激活时开始。需要持续刷新的内容，在激活时订阅可见性，在停用时解除订阅。
 
@@ -98,7 +98,7 @@ if ($?) { .\build\windows\personal\NotchBase.exe }
 初次读取 `IsVisible`，后续监听 `VisibilityChanged`。展开卡片或紧凑指示可见时刷新，收起、切页或完全滚出视区时暂停界面任务。停用时解除事件并放开上下文。
 
 - `SetCompactText` 传入最多 24 个 UTF-16 代码单元的单行文本。传入 `null` 回到标题。内容改变时才提交。
-- `Resumed` 用于从系统睡眠返回后校准截止时刻。到点时更新卡片，再通过 `RequestReveal()` 请求短暂展示。返回 `false` 时等待下次手动打开。
+- `Resumed` 用于从系统睡眠返回后校准截止时刻。到点时更新卡片，再通过 `RequestReveal()` 请求短暂展示。开启常驻灵动岛的鼠标穿透、用户正在拖动或使用菜单、前台应用处于全屏等情况下，宿主会返回 `false`。请保留完成状态，用户可在紧凑区或下次手动打开时查看。
 - [ModuleUI](../windows/SDK/ModuleUI.cs) 提供数值、进度、状态和操作按钮。可参考[轻计时](../windows/Examples/FocusLab/Module.cs)与[本地状态](../windows/Examples/LocalStatus/Module.cs)。使用这些接口时请注明需要 NotchBase 2.3.0。
 
 ## 快捷操作和拖放

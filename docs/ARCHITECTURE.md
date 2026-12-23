@@ -29,8 +29,9 @@ App → LaunchBroker → DesktopHost
 
 - [App](../windows/NotchBase/App.cs) 用会话互斥锁维持单实例。第二次打开时，同账户的命名管道将设置请求或单个卡片路径交给原实例，导入仍需确认。
 - [DesktopHost](../windows/NotchBase/DesktopHost.cs) 负责托盘、菜单和独立编辑窗口。[IslandWindow](../windows/NotchBase/Panel/IslandWindow.cs) 不激活前台窗口，使用物理屏幕位置判断指针，按目标屏幕的缩放换算布局。缩短页面时立即调整可见高度，[PanelSession](../windows/Core/PanelSession.cs) 单独延后收起判断。
-- 收起前固定当前布局，以顶部中央为锚点裁剪面板。内容淡出后，面板完全隐藏或收回常驻岛。重新展开时从当前可见尺寸继续，结束回调只处理自己启动的过渡。首次启动默认常驻，点击展开，空闲不透明度为 70%。在点击模式下，WPF 的鼠标进入和离开事件只更新透明度，复用已有视图。鼠标移出面板后默认延迟 250 ms 开始收起。旧配置保留已保存的值，缺失字段按旧版规则补齐。
-- [常驻岛](../windows/NotchBase/Panel/LiveCards.cs) 按模块标识保留至多两项选择。空列表沿用自动模式。渲染前过滤停用项，按实际内容启动采样或时钟刷新。共享时钟沿用卡片时区，其他共享和个人模块通过元数据提供入口，点击后按当前页码展开。
+- [窗口交互策略](../windows/Core/PanelSession.cs)按屏幕工作区和 DPI 定位顶边。收起时复用每 85 ms 一次的指针采样，展开后每 40 ms 检查移出。拖动、菜单和手动收起会中断停留。全屏时隐藏紧凑区并暂停顶边唤醒。
+- [原生窗口](../windows/NotchBase/Platform/Desktop.cs)在开始收起时恢复穿透，展开前恢复交互。只有用户选择点击唤醒才会显示[顶边窗口](../windows/NotchBase/Panel/EdgeStrip.cs)。收起动效沿顶部中央裁剪当前画面，重开时从可见尺寸继续。托盘和[全局快捷键](../windows/NotchBase/Platform/PanelHotKey.cs)共用展开与收起入口。[交互和迁移决策](adr/0003-windows-edge-wake.md)说明旧配置如何沿用。
+- [常驻岛](../windows/NotchBase/Panel/LiveCards.cs) 按模块标识保留至多两项选择。空列表沿用自动模式。渲染前过滤停用项，按实际内容启动采样或时钟刷新。共享时钟沿用卡片时区，其他共享和个人模块通过元数据提供入口。关闭鼠标穿透后，点击摘要定位到当前页中的对应卡片。
 - [模块导入](../windows/NotchBase/Platform/DropFiles.cs) 位于设置里的模块列表。拖入时从原生 `CF_HDROP` 读取完整路径，再与文件选择器和启动参数共用文件校验。顶部面板在按住鼠标时让出系统贴靠操作。
 - [CPU 与内存](../windows/NotchBase/Platform/Sampling.cs) 只在可见时读取。收起后释放卡片视图，暂停相应的采样和绘制。[计时](../windows/Core/Countdown.cs) 使用单调时间的截止值，暂停保留毫秒，隐藏时仅安排完成提醒，系统唤醒后复查。
 - [StateStore](../windows/Core/StateStore.cs) 使用 `profile.lock` 串行提交设置，写入前核对加载时的文件摘要，通过同目录临时文件替换原记录。解析失败时保留 `settings.recovered.json`。[Workspace](../windows/Core/Workspace.cs) 迁移旧布局时只移除两项暂存模块标识，保留自定义分页。旧版列表与其临时文件留在原处。导入或删除失败时[恢复原卡片与顺序](../windows/Core/WorkspaceChanges.cs)。

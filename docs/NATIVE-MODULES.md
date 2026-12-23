@@ -2,7 +2,7 @@
 
 [首页](../README.md) · [只想安装别人发来的文件](INSTALL-MODULES.md) · [Swift SDK](MODULES.md) · [Windows SDK](WINDOWS-MODULES.md)
 
-**编译一次自己的模块，双击就能在标准版里试用。** 下载 [NotchBase 2.5.0 模块开发包](https://github.com/xijuangu/NotchBase/releases/download/v2.5.0/NotchBase-v2.5.0-ModuleKit.zip)（[SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.5.0/NotchBase-v2.5.0-ModuleKit.zip.sha256)），解压后选择 `macOS` 或 `Windows` 目录。内含项目模板、独立预览、SDK 源码和示例。使用者收到单个 `.notchplugin` 文件，就能直接导入已安装的 NotchBase。
+**编译一次自己的模块，双击就能在标准版里试用。** 下载 [NotchBase 2.5.1 模块开发包](https://github.com/xijuangu/NotchBase/releases/download/v2.5.1/NotchBase-v2.5.1-ModuleKit.zip)（[SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.5.1/NotchBase-v2.5.1-ModuleKit.zip.sha256)），解压后选择 `macOS` 或 `Windows` 目录。内含项目模板、独立预览、SDK 源码和示例。使用者收到单个 `.notchplugin` 文件，就能直接导入已安装的 NotchBase。
 
 如果想让两端直接打开同一份时钟、文字模板或网页列表，可以[用纯文本写一张共享卡片](INSTALL-MODULES.md#自己写一张卡片)。下面的示例适合需要交互、状态或独立设置的工具。
 
@@ -115,7 +115,7 @@ Get-FileHash .\Counter.notchplugin -Algorithm SHA256
 
 使用 2.5 的卡片操作入口或 Windows 拖放与快捷操作接口时，选择格式 2。两端的操作示例见 [Mac 编辑器](MODULES.md#接口和生命周期)与 [Windows 卡片投放](WINDOWS-MODULES.md#快捷操作和拖放)。
 
-2.5.0 可直接导入 2.2.2 开发包生成的计数器，已安装的旧包也可以沿用。使用 `ModuleUI` 或 `IModulePresentation` 的新模块请注明需要 2.3.0。2.2.2 可以读取格式 1 的清单，实际加载仍需要新版接口。升级前后测试见[兼容样本](../Tests/Compatibility/README.md)。
+2.5.1 可直接导入 2.2.2 开发包生成的计数器，已安装的旧包也可以沿用。使用 `ModuleUI` 或 `IModulePresentation` 的新模块请注明需要 2.3.0。2.2.2 可以读取格式 1 的清单，实际加载仍需要新版接口。升级前后测试见[兼容样本](../Tests/Compatibility/README.md)。
 
 两端共享安装交互、清单字段和版本规则。原生界面分别用 SwiftUI 或 WPF 实现，发布时分别生成 Mac 和 Windows 文件。用匹配目标应用的 SDK 构建，每次更换 SDK 或宿主版本都要检查加载和具体功能。[Swift 库演进说明](https://www.swift.org/blog/library-evolution/)介绍了二进制兼容性的条件。
 
