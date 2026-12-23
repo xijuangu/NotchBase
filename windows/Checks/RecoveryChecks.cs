@@ -40,6 +40,13 @@ internal static class RecoveryChecks
             store.Save(fresh);
             check(store.Load() is { PanelShortcut: null, ClickThrough: true }, "unusable combinations release only the hotkey");
         }
+        foreach (var broken in new[] { """ "PanelShortcut":{"Modifiers":6,"VirtualKey":"bad"} """,
+                     """ "EdgeWake":"typo" """, """ "ClickThrough":[] """, """ "PointerOpacity":{} """ })
+        {
+            File.WriteAllText(path, "{\"Pages\":4,\"Island\":true,\"Hover\":false,\"IslandModules\":[\"focus-timer\"]," + broken + "}");
+            check(store.Load() is { Pages: 4, IslandModules: [Workspace.Timer], PanelShortcut: null, EdgeWake: EdgeWake.Off },
+                "invalid interaction value stays local to that setting");
+        }
         foreach (var mode in Enum.GetValues<EdgeWake>())
         {
             var choice = store.Load();

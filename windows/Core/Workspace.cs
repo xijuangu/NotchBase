@@ -66,11 +66,15 @@ public sealed class Preferences : IJsonOnDeserializing
         set => field = value is null or [] ? [] : value.Where(IslandId).Distinct().Take(2).ToArray();
     } = [];
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonConverter(typeof(InteractionValue<PanelShortcut?>))]
     public PanelShortcut? PanelShortcut { get; set; }
+    [JsonConverter(typeof(InteractionValue<bool>))]
     public bool ClickThrough { get; set; } = true;
+    [JsonConverter(typeof(InteractionValue<int>))]
     public int PointerOpacity { get; set; } = 15;
     public bool Hover { get; set; }
     private EdgeWake? edgeWake = EdgeWake.Dwell;
+    [JsonConverter(typeof(InteractionValue<EdgeWake>))]
     public EdgeWake EdgeWake { get => edgeWake ?? EdgeWake.Off; set => edgeWake = value; }
     public int OpenDelay { get; set; } = 400;
     public int CloseDelay { get; set; } = 250;
@@ -96,6 +100,24 @@ public sealed class Preferences : IJsonOnDeserializing
     private const int MaxIslandId = 80 + 7; // Card identifier plus the "shared." prefix.
     private static bool IslandId(string? id) => id is Workspace.Monitor or Workspace.Timer or Workspace.Links ||
         id is { Length: <= MaxIslandId } && CardFile.ValidId(id.StartsWith("shared.", StringComparison.Ordinal) ? id[7..] : id);
+
+    // One damaged interaction setting should not reset layout or module data.
+    // This converter belongs to the property, so reading T uses its normal codec.
+    private sealed class InteractionValue<T> : JsonConverter<T>
+    {
+        public override T? Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options)
+        {
+            try { return JsonSerializer.Deserialize<T>(ref reader, options); }
+            catch (JsonException)
+            {
+                reader.Skip();
+                return default;
+            }
+        }
+
+        public override void Write(Utf8JsonWriter writer, T value, JsonSerializerOptions options) =>
+            JsonSerializer.Serialize(writer, value, options);
+    }
 
     // A malformed selection should not reset unrelated preferences.
     private sealed class IslandSelection : JsonConverter<string[]>
