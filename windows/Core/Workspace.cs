@@ -19,6 +19,9 @@ public sealed class Placement
     [JsonIgnore] public bool Active => Enabled && !Removed;
 }
 
+[Flags]
+public enum EdgeWake { Off = 0, Dwell = 1, Click = 2, Both = Dwell | Click }
+
 public sealed class Preferences : IJsonOnDeserializing
 {
     // Files written before these options were introduced inherited the hidden
@@ -26,8 +29,11 @@ public sealed class Preferences : IJsonOnDeserializing
     void IJsonOnDeserializing.OnDeserializing()
     {
         Island = false;
+        ClickThrough = false;
+        edgeWake = null;
         IslandOpacity = 80;
         Hover = true;
+        OpenDelay = 180;
         CloseDelay = 500;
     }
 
@@ -44,8 +50,12 @@ public sealed class Preferences : IJsonOnDeserializing
         get;
         set => field = value is null or [] ? [] : value.Where(IslandId).Distinct().Take(2).ToArray();
     } = [];
+    public bool ClickThrough { get; set; } = true;
+    public int PointerOpacity { get; set; } = 15;
     public bool Hover { get; set; }
-    public int OpenDelay { get; set; } = 180;
+    private EdgeWake? edgeWake = EdgeWake.Dwell;
+    public EdgeWake EdgeWake { get => edgeWake ?? EdgeWake.Off; set => edgeWake = value; }
+    public int OpenDelay { get; set; } = 400;
     public int CloseDelay { get; set; } = 250;
     public string Display { get; set; } = "pointer";
     public bool ReduceMotion { get; set; }
@@ -139,7 +149,11 @@ public sealed class Preferences : IJsonOnDeserializing
         ShortcutCount = Math.Clamp(ShortcutCount, 1, 10);
         FocusSeconds = Math.Clamp(FocusSeconds, 1, 359999);
         RestSeconds = Math.Clamp(RestSeconds, 1, 359999);
+        // In old profiles Hover meant either whole-island hover or a hidden top edge.
+        edgeWake ??= !Island && Hover ? EdgeWake.Dwell : EdgeWake.Off;
+        if (!Enum.IsDefined(EdgeWake)) EdgeWake = EdgeWake.Off;
         IslandOpacity = Math.Clamp(IslandOpacity, 20, 100);
+        PointerOpacity = Math.Clamp(PointerOpacity, 0, IslandOpacity);
         SampleSeconds = SampleSeconds is 1 or 2 or 5 or 10 ? SampleSeconds : 2;
         OpenDelay = Math.Clamp(OpenDelay, 0, 1500);
         CloseDelay = Math.Clamp(CloseDelay, 100, 3000);

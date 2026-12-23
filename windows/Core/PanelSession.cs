@@ -1,11 +1,61 @@
+using System.Drawing;
+
 namespace NotchBase.Core;
 
 public enum EdgeAction { None, Open }
 public readonly record struct EdgeInput(bool Hot, bool Holding, bool MovingWindow, bool OtherButton,
     bool FullScreen, bool Hover, bool Dwelled, bool Suppressed, bool Captured = false);
 
-public static class EdgePolicy
+public readonly record struct PointerSample(string Display, bool OnEdge, bool OnIsland,
+    bool Busy = false, bool Click = false, bool FullScreen = false);
+
+public sealed class EdgePolicy(Preferences settings)
 {
+    private long? entered;
+    private string? display;
+    private bool suppressed;
+    public bool PassThrough => settings.Island && settings.ClickThrough;
+    public bool ClickableEdge => (settings.EdgeWake & EdgeWake.Click) != 0;
+    public bool DwellAtEdge => (settings.EdgeWake & EdgeWake.Dwell) != 0;
+    public bool WholeIsland => settings.Island && !settings.ClickThrough && settings.Hover;
+    public int Opacity(bool over)
+    {
+        if (!over) return settings.IslandOpacity;
+        if (PassThrough) return Math.Min(settings.PointerOpacity, settings.IslandOpacity);
+        return WholeIsland ? settings.IslandOpacity : 100;
+    }
+
+    public static Rectangle TopEdge(Rectangle work, double scale)
+    {
+        int width = Math.Min(work.Width, (int)Math.Ceiling(120 * scale));
+        return new(work.Left + (work.Width - width) / 2, work.Top, width, (int)Math.Ceiling(3 * scale));
+    }
+
+    public bool CanReveal(bool busy, bool fullScreen) => !PassThrough && !busy && !fullScreen;
+
+    public void SuppressUntilExit()
+    {
+        suppressed = true;
+        entered = null;
+    }
+
+    public void Reset()
+    {
+        entered = null;
+        suppressed = false;
+    }
+
+    public bool Observe(PointerSample sample, long now)
+    {
+        if (display != null && sample.Display != display) Reset();
+        display = sample.Display;
+        bool hot = DwellAtEdge && sample.OnEdge || WholeIsland && sample.OnIsland;
+        if (!hot) Reset();
+        else if (sample.Busy || sample.Click || sample.FullScreen) SuppressUntilExit();
+        else if (!suppressed) entered ??= now;
+        return entered.HasValue && now - entered.Value >= settings.OpenDelay;
+    }
+
     public static EdgeAction Decide(EdgeInput state)
     {
         if (!state.Hot || !state.Hover || state.Holding || state.Captured || state.OtherButton || state.MovingWindow ||
