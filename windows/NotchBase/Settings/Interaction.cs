@@ -103,7 +103,7 @@ public sealed partial class SettingsWindow
             [100, 250, 500, 750, 1000, 1500, 2000], v => Options.CloseDelay = v);
         if (!showOpen) return close;
         var open = Delay("OpenDelay", "停留时间", Options.OpenDelay,
-            [200, 300, 400, 500, 750, 1000], v => Options.OpenDelay = v);
+            [0, 100, 180, 200, 300, 400, 500, 750, 1000], v => Options.OpenDelay = v);
         var row = new UniformGrid { Columns = 2 };
         open.Margin = new(0, 0, 12, 0);
         close.Margin = new(12, 0, 0, 0);

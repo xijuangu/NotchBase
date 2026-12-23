@@ -79,6 +79,8 @@ internal static class IslandChecks
                 Thread.Sleep(240);
                 var start = Stopwatch.StartNew();
                 pointer.Move(top);
+                Thread.Sleep(170);
+                Pointer.TapShift();
                 Require(SpinWait.SpinUntil(() => Hit(below, app.Id), 3000) && start.ElapsedMilliseconds >= 380,
                     $"new dwell expands after the delay ({start.ElapsedMilliseconds} ms)");
                 FindControl(app.Id, "开始");
@@ -130,7 +132,8 @@ internal static class IslandChecks
         {
             int clicks = 0;
             form.Invoke(() => form.MouseUp += (_, _) => Interlocked.Increment(ref clicks));
-            foreach (var (mode, island) in new[] { (2, true), (3, false), (0, true) })
+            const int off = 0, click = 2, both = 3;
+            foreach (var (mode, island) in new[] { (click, true), (both, false), (off, true) })
             {
                 pointer.Move(outside);
                 File.WriteAllText(settings, JsonSerializer.Serialize(new
@@ -149,11 +152,21 @@ internal static class IslandChecks
                     pointer.Release();
                     Require(SpinWait.SpinUntil(() => clicks == initial + 1, 2000), "island body stays transparent with edge click");
                     pointer.Move(top);
-                    if (mode != 3) Thread.Sleep(850);
+                    if (mode == both)
+                    {
+                        pointer.Press(top, 45);
+                        Thread.Sleep(1000);
+                        pointer.Release();
+                        Thread.Sleep(700);
+                        Require(!Hit(body, app.Id), "holding the top edge is neither a click nor a dwell");
+                        pointer.Move(outside);
+                        Thread.Sleep(220);
+                    }
+                    else Thread.Sleep(850);
                     Require(!Hit(body, app.Id), "click or disabled mode ignores a stationary pointer");
                     pointer.Press(top, 45);
                     pointer.Release();
-                    if (mode == 0)
+                    if (mode == off)
                     {
                         Thread.Sleep(650);
                         Require(clicks == initial + 2 && !Hit(body, app.Id), "edge off also leaves the top pixel to the tab");
@@ -162,7 +175,7 @@ internal static class IslandChecks
                     Require(SpinWait.SpinUntil(() => Hit(body, app.Id), 2200) && clicks == initial + 1,
                         $"edge click belongs only to NotchBase (mode {mode})");
                     Thread.Sleep(600);
-                    if (mode == 2)
+                    if (mode == click)
                     {
                         FindControl(app.Id, "CPU 与内存设置");
                         pointer.WheelDown(new Point(top.X, top.Y + 25));
@@ -177,7 +190,7 @@ internal static class IslandChecks
                     pointer.Release();
                     pointer.Move(outside);
                     Require(SpinWait.SpinUntil(() => !Hit(body, app.Id), 1500), "manual close releases the underlying window");
-                    if (mode == 3)
+                    if (mode == both)
                     {
                         Thread.Sleep(500);
                         pointer.Move(top);
@@ -246,6 +259,42 @@ internal static class IslandChecks
             File.Delete(settings);
         }
     }
+
+    public static void ShortcutConflict(Pointer pointer, string exe, string profile)
+    {
+        const int id = 106;
+        string settings = Path.Combine(profile, "settings.json");
+        Require(RegisterHotKey(0, id, 6, 'U'), "another application reserved the saved combination");
+        try
+        {
+            using (var stream = new FileStream(settings, FileMode.CreateNew, FileAccess.Write))
+                JsonSerializer.Serialize(stream, new { Island = false, EdgeWake = 0, PanelShortcut = new { Modifiers = 6, VirtualKey = (int)'U' } });
+            using var app = Process.Start(new ProcessStartInfo(exe, "--startup") { UseShellExecute = false })!;
+            try
+            {
+                Require(app.WaitForInputIdle(15000) && !app.HasExited, "shortcut conflict leaves the tray available");
+                using var second = Process.Start(new ProcessStartInfo(exe) { UseShellExecute = false })!;
+                Require(second.WaitForExit(15000) && second.ExitCode == 0, "settings can resolve a startup collision");
+                pointer.Press(FindControl(app.Id, "面板与交互"));
+                pointer.Release();
+                FindControl(app.Id, "这个快捷键已被占用，请换一个。");
+                pointer.Press(FindControl(app.Id, "清除面板快捷键"));
+                pointer.Release();
+                Thread.Sleep(450);
+                using var file = ReadSettings(settings);
+                Require(!file.RootElement.TryGetProperty("PanelShortcut", out _), "clear a conflicted shortcut without its owner exiting");
+            }
+            finally
+            {
+                pointer.Release();
+                if (!app.HasExited) { app.Kill(); app.WaitForExit(5000); }
+            }
+        }
+        finally { UnregisterHotKey(0, id); File.Delete(settings); }
+    }
+
+    [DllImport("user32.dll")] private static extern bool RegisterHotKey(nint hwnd, int id, int modifiers, int key);
+    [DllImport("user32.dll")] private static extern bool UnregisterHotKey(nint hwnd, int id);
 
     // Start on a different page and place the CPU card below a full viewport.
     public static void Navigate(Pointer pointer, string exe, string profile)

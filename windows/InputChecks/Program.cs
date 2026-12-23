@@ -52,6 +52,7 @@ internal static class Program
                 IslandChecks.FirstLaunch(pointer, exe, profile);
                 IslandChecks.ClickEdge(pointer, exe, profile);
                 IslandChecks.Shortcut(pointer, exe, profile);
+                IslandChecks.ShortcutConflict(pointer, exe, profile);
                 IslandChecks.Navigate(pointer, exe, profile);
                 IslandChecks.Run(pointer, exe, profile);
             }

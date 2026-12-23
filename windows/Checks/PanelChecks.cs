@@ -86,6 +86,11 @@ internal static class PanelChecks
         var right = top with { Display = "right" };
         check(!edge.Observe(top, 10000) && !edge.Observe(right, 10400) && edge.Observe(right, 10800),
             "a new display needs a new dwell");
+        edge.SuppressUntilExit();
+        check(!edge.Observe(top, 10900) && !edge.Observe(top, 12500),
+            "a shortcut collapse over another monitor still requires an exit");
+        check(!edge.Observe(tab, 13000) && !edge.Observe(top, 13001) && edge.Observe(top, 13401),
+            "leaving after a cross-display collapse starts a fresh dwell");
         check(!edge.CanReveal(false, false), "timers and module requests leave a passive island alone");
         options.ClickThrough = false;
         check(edge.CanReveal(false, false) && !edge.CanReveal(true, false) && !edge.CanReveal(false, true),

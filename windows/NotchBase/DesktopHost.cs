@@ -167,7 +167,7 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
 
     internal void TogglePanel()
     {
-        if (disposed || Busy || Panel.Interacting || settingsWindow?.RecordingShortcut == true) return;
+        if (disposed || Busy || settingsWindow?.RecordingShortcut == true) return;
         if (Panel.Session.Expanded) Panel.Collapse();
         else Panel.Open(null, 3000);
     }

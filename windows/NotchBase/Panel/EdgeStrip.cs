@@ -16,6 +16,7 @@ internal sealed class EdgeStrip : Window
     private readonly nint handle;
     private RectPx zone;
     private PointPx? pressed;
+    private int pressedAt;
 
     internal EdgeStrip(Action open)
     {
@@ -32,7 +33,11 @@ internal sealed class EdgeStrip : Window
         handle = new WindowInteropHelper(this).EnsureHandle();
         MouseLeftButtonDown += (_, e) =>
         {
-            if (Native.Cursor(out var point) && zone.Contains(point) && CaptureMouse()) pressed = point;
+            if (Native.Cursor(out var point) && zone.Contains(point) && CaptureMouse())
+            {
+                pressed = point;
+                pressedAt = e.Timestamp;
+            }
             e.Handled = true;
         };
         LostMouseCapture += (_, _) => pressed = null;
@@ -44,7 +49,9 @@ internal sealed class EdgeStrip : Window
         };
         MouseLeftButtonUp += (_, e) =>
         {
-            bool click = pressed != null && Native.Cursor(out var point) && zone.Contains(point);
+            bool click = pressed != null &&
+                unchecked((uint)(e.Timestamp - pressedAt)) <= System.Windows.Forms.SystemInformation.DoubleClickTime &&
+                Native.Cursor(out var point) && zone.Contains(point);
             ReleaseMouseCapture();
             e.Handled = true;
             if (click) open();

@@ -144,14 +144,21 @@ internal sealed class Pointer : IDisposable
         public Payload Event;
     }
 
+    private static void SendKey(ushort key, bool up = false)
+    {
+        var input = new Input { Type = 1, Event = new() { Key = new() { Key = key, Flags = up ? 2u : 0 } } };
+        if (SendInput(1, ref input, Marshal.SizeOf<Input>()) != 1)
+            throw new Win32Exception(Marshal.GetLastWin32Error());
+    }
+
+    public static void TapShift()
+    {
+        SendKey(0x10);
+        SendKey(0x10, true);
+    }
+
     public static void Shortcut(ushort key, bool repeat = false)
     {
-        static void SendKey(ushort key, bool up = false)
-        {
-            var input = new Input { Type = 1, Event = new() { Key = new() { Key = key, Flags = up ? 2u : 0 } } };
-            if (SendInput(1, ref input, Marshal.SizeOf<Input>()) != 1)
-                throw new Win32Exception(Marshal.GetLastWin32Error());
-        }
         try
         {
             SendKey(0x11); // Control

@@ -30,8 +30,6 @@ internal sealed partial class IslandWindow : Window, IDisposable
     private Display current;
     private readonly EdgePolicy edge;
     private EdgeStrip? strip;
-    private System.Drawing.Point lastPoint;
-    private uint? lastInput;
     private bool pointerOver, windowWarning;
     private long lastScroll, lastDisplayCheck;
     private bool disposed;
@@ -59,7 +57,7 @@ internal sealed partial class IslandWindow : Window, IDisposable
     public bool Interacting => menuCount > 0;
     public bool InFullScreen => Native.FullScreen(current, handle);
     internal bool CanRevealAutomatically => !disposed && !Interacting && !Session.Expanded && !Session.Pinned &&
-        edge.CanReveal(IsMouseCaptureWithin || Native.MouseButtons().Held || Native.IsMoving(), Native.FullScreen(SelectedDisplay(), handle));
+        edge.CanReveal(IsMouseCaptureWithin || Native.MouseButtons().Held || Native.ForegroundIsInteracting(), Native.FullScreen(SelectedDisplay(), handle));
 
     public IslandWindow(DesktopHost owner, bool testing)
     {
@@ -124,7 +122,7 @@ internal sealed partial class IslandWindow : Window, IDisposable
         if (messageId == PanelHotKey.Message && Shortcut.IsActive(w))
         {
             handled = true;
-            host.TogglePanel();
+            if (!Interacting) host.TogglePanel();
             return 0;
         }
         if (messageId == Native.WmMouseActivate) { handled = true; return 3; } // MA_NOACTIVATE
@@ -219,6 +217,7 @@ internal sealed partial class IslandWindow : Window, IDisposable
 
     public void HoldMenu(ContextMenu menu)
     {
+        edge.SuppressUntilExit();
         ++menuCount;
         menu.Closed += (_, _) => { menuCount = Math.Max(0, menuCount - 1); Session.ProtectResize(Native.Now); };
     }
@@ -233,7 +232,7 @@ internal sealed partial class IslandWindow : Window, IDisposable
         strip ??= new EdgeStrip(() =>
         {
             if (!disposed && !Session.Expanded && !host.Busy && !Interacting && edge.ClickableEdge &&
-                !InFullScreen && !Native.MouseButtons().Held && !Native.IsMoving()) Open(null, 0);
+                !InFullScreen && !Native.MouseButtons().Held && !Native.ForegroundIsInteracting()) Open(null, 0);
         });
         if (strip.Place(current)) return;
         strip.Hide();
@@ -256,7 +255,7 @@ internal sealed partial class IslandWindow : Window, IDisposable
         var screen = Display.Select(screens, Options.Display, point);
         bool onIsland = Options.Island && screen.Near(point, compactWidth, 31);
         bool atEdge = EdgePolicy.TopEdge(screen.Work, screen.Scale).Contains(point);
-        bool hot = edge.DwellAtEdge && atEdge || edge.WholeIsland && onIsland;
+        bool hot = edge.CanDwell(atEdge, onIsland);
         bool checkDisplay = (Options.Island || edge.ClickableEdge) &&
                             (screen != current || now - lastDisplayCheck >= 400);
         bool full = (hot || checkDisplay) && Native.FullScreen(screen, handle);
@@ -276,14 +275,10 @@ internal sealed partial class IslandWindow : Window, IDisposable
             UpdateCompactOpacity(animate: true);
         }
 
-        // A complete press and release can fit between two polls. A new input
-        // tick at the same point also cancels the dwell if another app read it first.
-        uint? input = hot ? Native.LastInput() : null;
-        bool clicked = buttons.Recent || input.HasValue && lastInput.HasValue && lastPoint == point && input != lastInput;
-        lastPoint = point;
-        lastInput = input;
-        bool busy = buttons.Held || IsMouseCaptureWithin || hot && Native.IsMoving();
-        if (edge.Observe(new(screen.Id, atEdge, onIsland, busy, clicked, full), now)) Open(null, 0);
+        // Recent is an extra hint for clicks which fit between two samples.
+        // Only mouse buttons should cancel a dwell, not unrelated keyboard input.
+        bool busy = buttons.Held || IsMouseCaptureWithin || hot && Native.ForegroundIsInteracting();
+        if (edge.Observe(new(screen.Id, atEdge, onIsland, busy, buttons.Recent, full), now)) Open(null, 0);
     }
 
     public void Feedback(string text)

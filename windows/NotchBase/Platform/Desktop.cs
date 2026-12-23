@@ -56,13 +56,7 @@ internal static class Native
         return ((buttons & 0x8000) != 0, (buttons & 1) != 0);
     }
 
-    internal static uint? LastInput()
-    {
-        var info = new InputTime { Size = (uint)Marshal.SizeOf<InputTime>() };
-        return GetLastInputInfo(ref info) ? info.Tick : null;
-    }
-
-    internal static bool IsMoving()
+    internal static bool ForegroundIsInteracting()
     {
         var info = new GuiInfo { Size = (uint)Marshal.SizeOf<GuiInfo>() };
         return GetGUIThreadInfo(0, ref info) && (info.Capture != 0 || (info.Flags & (2u | 4u | 8u | 16u)) != 0);
@@ -134,9 +128,6 @@ internal static class Native
     [DllImport("shcore.dll")] internal static extern int GetDpiForMonitor(nint monitor, int type, out uint x, out uint y);
     [DllImport("user32.dll")] private static extern bool GetCursorPos(out PointPx point);
     [DllImport("user32.dll")] private static extern ushort GetAsyncKeyState(int key);
-    [StructLayout(LayoutKind.Sequential)]
-    private struct InputTime { public uint Size, Tick; }
-    [DllImport("user32.dll")] private static extern bool GetLastInputInfo(ref InputTime info);
     [DllImport("user32.dll")] private static extern bool GetGUIThreadInfo(uint thread, ref GuiInfo info);
     [DllImport("user32.dll")] private static extern nint GetForegroundWindow();
     [DllImport("user32.dll")] private static extern nint GetShellWindow();

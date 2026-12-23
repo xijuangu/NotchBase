@@ -164,6 +164,9 @@ internal static class SettingsChecks
                 Control<ComboBox>(surface, "CloseDelay").SelectedItem is "0.25 秒" &&
                 Control<Slider>(surface, "PointerOpacity") is { Value: 15, Minimum: 0, Maximum: 70 },
                 "new users can see when pointer events pass through and how to open");
+            var times = Control<ComboBox>(surface, "OpenDelay");
+            Require(times.Items.Contains("立即") && times.Items.Contains("0.1 秒") && times.Items.Contains("0.18 秒"),
+                "users can reselect a legacy delay after trying a new one");
             var opacity = Control<Slider>(surface, "IslandOpacity");
             Require(opacity.Value == 70 && opacity.Minimum == 20 && opacity.Maximum == 100 &&
                 opacity.SmallChange == 5 && opacity.IsSnapToTickEnabled, "compact opacity range and default");

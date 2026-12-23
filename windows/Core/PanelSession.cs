@@ -14,6 +14,7 @@ public sealed class EdgePolicy(Preferences settings)
     public bool ClickableEdge => (settings.EdgeWake & EdgeWake.Click) != 0;
     public bool DwellAtEdge => (settings.EdgeWake & EdgeWake.Dwell) != 0;
     public bool WholeIsland => settings.Island && !settings.ClickThrough && settings.Hover;
+    public bool CanDwell(bool onEdge, bool onIsland) => DwellAtEdge && onEdge || WholeIsland && onIsland;
     public int Opacity(bool over)
     {
         if (!over) return settings.IslandOpacity;
@@ -43,10 +44,11 @@ public sealed class EdgePolicy(Preferences settings)
 
     public bool Observe(PointerSample sample, long now)
     {
-        if (display != null && sample.Display != display) Reset();
+        // Changing screens restarts the dwell, but closing over another
+        // screen's hot area must still require an explicit exit.
+        if (sample.Display != display) entered = null;
         display = sample.Display;
-        bool hot = DwellAtEdge && sample.OnEdge || WholeIsland && sample.OnIsland;
-        if (!hot) Reset();
+        if (!CanDwell(sample.OnEdge, sample.OnIsland)) Reset();
         else if (sample.Busy || sample.Click || sample.FullScreen) SuppressUntilExit();
         else if (!suppressed) entered ??= now;
         return entered.HasValue && now - entered.Value >= settings.OpenDelay;
