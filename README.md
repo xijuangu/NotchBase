@@ -10,21 +10,23 @@ https://github.com/user-attachments/assets/4c5cb768-31f2-4884-9eb7-26a3e8306104
 
 <p align="center">
   <strong>《潮汐》 · 58 秒</strong>　<a href="https://xijuangu.github.io/NotchBase/#film">按章节观看</a>　·　<a href="https://github.com/xijuangu/NotchBase/releases/tag/media-tide">15 秒短片、4K 原片与封面</a><br>
-  <sub>片中的取色板是用 NotchBase SDK 单独开发的 Mac 扩展。<a href="#让-ai-写一个模块">试着做一个自己的模块</a></sub>
+  <sub>片中的取色板是用 NotchBase SDK 单独开发的 Mac 扩展。<a href="https://xijuangu.github.io/NotchBase/#ai">查看取色板的 AI 开发提示词</a></sub>
 </p>
 
 ## 下载
 
 | 下载 2.5.0 标准版 | 适用设备 | 安装说明 |
 | --- | --- | --- |
-| [**macOS ZIP**](https://github.com/xijuangu/NotchBase/releases/download/v2.5.0/NotchBase-v2.5.0-macOS-arm64-adhoc.zip) · [SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.5.0/NotchBase-v2.5.0-macOS-arm64-adhoc.zip.sha256) | Apple Silicon，macOS 14 及以上 | [解压后拖入「应用程序」](docs/USAGE.md#安装与升级)。临时签名，未经 Apple 公证。 |
-| [**Windows 安装包**](https://github.com/xijuangu/NotchBase/releases/download/v2.5.0/NotchBase-v2.5.0-Windows-x64-Setup.exe) · [SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.5.0/NotchBase-v2.5.0-Windows-x64-Setup.exe.sha256) | Windows 11 x64 | [为当前用户安装](docs/WINDOWS.md#安装与升级)，已包含运行环境。安装包未签名。 |
+| [**macOS ZIP**](https://github.com/xijuangu/NotchBase/releases/download/v2.5.0/NotchBase-v2.5.0-macOS-arm64-adhoc.zip) · [SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.5.0/NotchBase-v2.5.0-macOS-arm64-adhoc.zip.sha256) | Apple Silicon，macOS 14 及以上 | [解压后将 NotchBase 拖入「应用程序」](docs/USAGE.md#安装与升级)。 |
+| [**Windows 安装包**](https://github.com/xijuangu/NotchBase/releases/download/v2.5.0/NotchBase-v2.5.0-Windows-x64-Setup.exe) · [SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.5.0/NotchBase-v2.5.0-Windows-x64-Setup.exe.sha256) | Windows 11 x64 | [运行安装包](docs/WINDOWS.md#安装与升级)，点「完成」打开 NotchBase。 |
 
 [**下载模块开发包**](https://github.com/xijuangu/NotchBase/releases/download/v2.5.0/NotchBase-v2.5.0-ModuleKit.zip) · [SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.5.0/NotchBase-v2.5.0-ModuleKit.zip.sha256)　日常使用和安装模块只需标准版。想自己做模块，开发包里有两端的 SDK、独立预览工具、喝水计数、轻计时、本地状态、投放计数等示例，以及给编程助手的指引。
 
 **升级会保留原有配置。** 从 Windows 2.0.x 升级时，请先保存手头的内容。新版 Windows 随附三个模块，[旧版暂存记录可在通用设置中取回](docs/WINDOWS.md#退出后保留什么)。
 
 ## 第一次打开
+
+[跟着实图设置面板](https://xijuangu.github.io/NotchBase/#start)，试着让倒计时在面板收起后继续显示。
 
 - **Mac**　将鼠标移到屏幕顶部中央，点击紧凑提示中的图标。提示会出现在刘海两侧，或浮在外接屏的菜单栏下方。[Mac 使用指南](docs/USAGE.md)
 - **Windows**　点击屏幕顶部的灵动岛。全新安装默认常驻，不透明度为 70%。鼠标悬停时变为完全不透明，点击才展开，移出面板 0.25 秒后开始收起。[Windows 使用指南](docs/WINDOWS.md)
@@ -75,7 +77,7 @@ https://github.com/user-attachments/assets/4c5cb768-31f2-4884-9eb7-26a3e8306104
 
 ## 安装别人分享的模块
 
-试试安装包附带的[世界时钟](docs/INSTALL-MODULES.md#先试一张世界时钟)。把 `SharedCards` 目录里的 `WorldClock.notchmodule` 拖进「设置 → 模块与页面」，核对城市，点击「安装并启用」。点「查看模块」就能看到三个城市的当地时间。
+[在官网选三个城市，下载世界时钟](https://xijuangu.github.io/NotchBase/#install)，也可以用安装包里[随附的示例](docs/INSTALL-MODULES.md#先试一张世界时钟)。把 `.notchmodule` 文件拖进「设置 → 模块与页面」，核对城市，点击「安装并启用」。点「查看模块」就能看到三个城市的当地时间。
 
 收到别人分享的文件，也可以双击预览，或在设置中点击「导入模块」。收到 ZIP 时先解压。新版原生模块会列出所需的 NotchBase 版本和提供的功能，例如快捷操作、接收文件或文字。
 
@@ -111,7 +113,7 @@ https://github.com/user-attachments/assets/4c5cb768-31f2-4884-9eb7-26a3e8306104
 
 ## 自己开发模块
 
-下载[模块开发包](https://github.com/xijuangu/NotchBase/releases/download/v2.5.0/NotchBase-v2.5.0-ModuleKit.zip)，从[喝水计数的升级练习](SDK/README.md#安装重启升级)开始。**只需编译自己的模块**，主程序沿用标准版。先在独立窗口试用，满意后把生成的 `.notchplugin` 和校验值发给同平台的朋友。
+下载[模块开发包](https://github.com/xijuangu/NotchBase/releases/download/v2.5.0/NotchBase-v2.5.0-ModuleKit.zip)，[跟着分步命令做一个喝水计数器](https://xijuangu.github.io/NotchBase/#example)，再试试[保留计数的升级练习](SDK/README.md#安装重启升级)。**只需编译自己的模块**，主程序沿用标准版。先在独立窗口试用，满意后把生成的 `.notchplugin` 和校验值发给同平台的朋友。
 
 想让模块处理拖入的文件或文字，可以从[投放计数](SDK/README.md#试用其他示例)开始。想做倒计时，可以参考[轻计时](docs/NATIVE-MODULES.md#按需求选示例)。想把构建进度、可用额度或服务状态放在顶部，可以先把你的工具输出成[一份本地 JSON](docs/NATIVE-MODULES.md#本地状态的数据约定)，在「本地状态」里选中它。这些示例放在开发包里，按需安装。
 
