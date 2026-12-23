@@ -136,7 +136,8 @@ internal static class IslandChecks
                 File.WriteAllText(settings, JsonSerializer.Serialize(new
                 {
                     Island = island, ClickThrough = true, EdgeWake = mode, OpenDelay = 500,
-                    PointerOpacity = 0, CloseDelay = 250, ReduceMotion = true
+                    PointerOpacity = 0, CloseDelay = 250, ReduceMotion = true,
+                    Pages = 2, Order = new[] { new { Id = "focus-timer", Page = 1 } }
                 }));
                 using var app = Process.Start(new ProcessStartInfo(exe, "--startup") { UseShellExecute = false })!;
                 try
@@ -161,6 +162,16 @@ internal static class IslandChecks
                     Require(SpinWait.SpinUntil(() => Hit(body, app.Id), 2200) && clicks == initial + 1,
                         $"edge click belongs only to NotchBase (mode {mode})");
                     Thread.Sleep(600);
+                    if (mode == 2)
+                    {
+                        FindControl(app.Id, "CPU 与内存设置");
+                        pointer.WheelDown(new Point(top.X, top.Y + 25));
+                        var go = FindControl(app.Id, "开始");
+                        pointer.Press(go);
+                        pointer.Release();
+                        FindControl(app.Id, "暂停");
+                        Console.WriteLine("PASS expanded panel accepts wheel navigation and a module click");
+                    }
                     var close = FindControl(app.Id, "收起面板");
                     pointer.Press(close);
                     pointer.Release();
@@ -202,6 +213,32 @@ internal static class IslandChecks
             Pointer.Shortcut('U');
             Require(SpinWait.SpinUntil(() => !Hit(point, app.Id), 1500), "pressing again closes the panel");
             Console.WriteLine("PASS global shortcut after startup, no repeat and second press");
+
+            using var second = Process.Start(new ProcessStartInfo(exe) { UseShellExecute = false })!;
+            Require(second.WaitForExit(15000) && second.ExitCode == 0, "open real settings to rebind");
+            void Click(string label)
+            {
+                pointer.Press(FindControl(app.Id, label));
+                pointer.Release();
+                Thread.Sleep(350);
+            }
+            Click("面板与交互");
+            Click("录制面板快捷键");
+            Pointer.Shortcut('I');
+            bool Persisted(int? code)
+            {
+                using var file = ReadSettings(settings);
+                return file.RootElement.TryGetProperty("PanelShortcut", out var key)
+                    ? key.GetProperty("VirtualKey").GetInt32() == code : code == null;
+            }
+            Require(SpinWait.SpinUntil(() => Persisted('I'), 2500), "settings recorder accepts a new combination");
+            pointer.Move(point);
+            Pointer.Shortcut('I');
+            FindControl(app.Id, "收起面板");
+            Pointer.Shortcut('I');
+            Thread.Sleep(500);
+            Click("清除面板快捷键");
+            Require(Persisted(null), "clear shortcut from the real settings window");
         }
         finally
         {

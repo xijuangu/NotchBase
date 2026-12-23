@@ -54,7 +54,9 @@ internal static class PluginChecks
             Launch("--startup", process =>
             {
                 Require(SavedCount(settings) == "1", "counter value available before reopening");
-                Click(process, "查看CPU 与内存");
+                pointer.Move(pointer.Top);
+                Require(SpinWait.SpinUntil(() => IslandChecks.Hit(new(pointer.Top.X, pointer.Top.Y + 95), process), 3500),
+                    "top edge reopens the installed module");
                 Thread.Sleep(450);
                 Click(process, "加一次");
                 Require(SpinWait.SpinUntil(() => SavedCount(settings) == "2", 5000), "plugin and data survive process restart");

@@ -89,6 +89,13 @@ internal sealed class Pointer : IDisposable
         pressed = true;
     }
 
+    public void WheelDown(Point point)
+    {
+        Move(point);
+        Thread.Sleep(150);
+        Send(0x800, data: unchecked((uint)-120));
+    }
+
     public void RightClick(Point point)
     {
         Move(point);
@@ -155,9 +162,9 @@ internal sealed class Pointer : IDisposable
         finally { SendKey(key, true); SendKey(0x10, true); SendKey(0x11, true); }
     }
 
-    private static void Send(uint flags, int x = 0, int y = 0)
+    private static void Send(uint flags, int x = 0, int y = 0, uint data = 0)
     {
-        var input = new Input { Event = new() { Mouse = new() { X = x, Y = y, Flags = flags } } };
+        var input = new Input { Event = new() { Mouse = new() { X = x, Y = y, Flags = flags, Data = data } } };
         if (SendInput(1, ref input, Marshal.SizeOf<Input>()) != 1)
             throw new Win32Exception(Marshal.GetLastWin32Error());
     }
