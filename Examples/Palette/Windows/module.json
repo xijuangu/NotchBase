@@ -1,0 +1,10 @@
+{
+  "id": "org.example.tidepalette",
+  "title": "我的取色板",
+  "summary": "从一张本机图片提取主色，点色块复制",
+  "author": "NotchBase",
+  "version": "1.0.0",
+  "type": "PaletteModule",
+  "minimumHostVersion": "2.5.0",
+  "capabilities": ["fileDrop"]
+}

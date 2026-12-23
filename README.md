@@ -2,16 +2,25 @@
 
 **你的屏幕顶部，由你定义。**
 
-NotchBase 是一款面向 **macOS 和 Windows 的高性能、可自定义顶部面板**。把常用工具排成几页，鼠标移开，面板就会收起。你可以只留一个倒计时，也可以安装别人分享的模块，或自己做一个。
+把常用工具放在屏幕顶部。安装别人分享的模块，或告诉 AI 你的想法，做一个只属于自己的工具。
+
+**macOS 与 Windows 原生支持 · 轻量常驻 · 免费开源**
 
 [官网](https://xijuangu.github.io/NotchBase/) · [下载](#下载) · [第一次打开](#第一次打开) · [安装模块](#安装别人分享的模块) · [让 AI 写一个模块](#让-ai-写一个模块) · [更新记录](CHANGELOG.md)
 
 https://github.com/user-attachments/assets/4c5cb768-31f2-4884-9eb7-26a3e8306104
 
 <p align="center">
-  <strong>《潮汐》 · 58 秒</strong>　<a href="https://xijuangu.github.io/NotchBase/#film">按章节观看</a>　·　<a href="https://github.com/xijuangu/NotchBase/releases/tag/media-tide">15 秒短片、4K 原片与封面</a><br>
-  <sub>片中的取色板是用 NotchBase SDK 单独开发的 Mac 扩展。<a href="https://xijuangu.github.io/NotchBase/#ai">查看取色板的 AI 开发提示词</a></sub>
+  <strong>《潮汐》 · 58 秒</strong>　<a href="https://xijuangu.github.io/NotchBase/#film">按章节观看</a>　·　<a href="https://github.com/xijuangu/NotchBase/releases/tag/media-tide">15 秒短片、4K 原片与封面</a>
 </p>
+
+### [亲手做出影片里的取色板](https://xijuangu.github.io/NotchBase/#palette)
+
+邀请函上的橙色来自《潮汐》的落日。把演示图放进取色板，点一下就能复制它。试着把五色改成三色，或把 HEX 换成 RGB、CSS 变量。
+
+[**下载完整示例源码**](https://github.com/xijuangu/NotchBase/releases/download/media-tide/NotchBase-Tide-Palette.zip) · [演示原图](https://github.com/xijuangu/NotchBase/releases/download/media-tide/Tide.png) · [浏览源码](Examples/Palette/) · [让 AI 从零开发](https://xijuangu.github.io/NotchBase/#ai) · [改两行，打包安装](https://xijuangu.github.io/NotchBase/#remix)
+
+源码包里有影片的 Mac 原版、macOS 和 Windows 练习版、插画与开发工具。取色板是独立模块，用标准版就能安装。
 
 ## 下载
 

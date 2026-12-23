@@ -15,8 +15,12 @@ downloads = {
     for platform in ('macOS-arm64-adhoc.zip', 'Windows-x64-Setup.exe', 'ModuleKit.zip')
     for checksum in ('', '.sha256')
 }
+palette = root / 'Examples/Palette/README.md'
+media = {prefix + 'media-tide/' + name for name in (
+    'NotchBase-Tide-Palette.zip', 'Tide.png', 'Palette-SHA256SUMS.txt',
+)}
 sources = sorted([*root.glob('*.md'), *(root / 'docs').rglob('*.md'), root / 'SDK/README.md',
-                  *(root / 'SDK/skills').rglob('SKILL.md'), root / 'Tests/Compatibility/README.md'])
+                  *(root / 'SDK/skills').rglob('SKILL.md'), root / 'Tests/Compatibility/README.md', palette])
 pages = {}
 anchors = {}
 errors = []
@@ -27,12 +31,17 @@ for path in sources:
     anchors[path] = {re.sub(r'[^\w\- ]', '', h.lower()).replace(' ', '-') for h in headings}
 
 found = set()
+examples = set()
 total = 0
 for path, body in pages.items():
     for link in re.findall(r'\]\(([^)\s]+)\)', body) + re.findall(r'<img\s+[^>]*src="([^"]+)"', body):
         total += 1
         if link.startswith(('https://', 'http://')):
             if link.startswith(prefix) and path.name != 'CHANGELOG.md':
+                if link in media:
+                    if path == palette:
+                        examples.add(link)
+                    continue
                 if link not in downloads:
                     errors.append(f'{path.name} 版本或包名与 VERSION 不匹配 {link}')
                 if path == root / 'README.md':
@@ -45,10 +54,12 @@ for path, body in pages.items():
         elif target in anchors and anchor and anchor not in anchors[target]:
             errors.append(f'{path.name} 标题不存在 {link}')
 
+for link in sorted(media - examples):
+    errors.append(f'取色板示例缺少下载 {link}')
 for link in sorted(downloads - found):
     errors.append(f'首页缺少下载 {link}')
 if f'## [{version}]' not in pages[root / 'CHANGELOG.md']:
     errors.append(f'请补充 {version} 更新记录')
 if errors:
     raise SystemExit('\n'.join(errors))
-print(f'文档检查通过 · {len(pages)} 份说明，{total} 个引用，{len(downloads)} 个 v{version} 下载入口')
+print(f'文档检查通过 · {len(pages)} 份说明，{total} 个引用，{len(downloads)} 个 v{version} 下载入口，{len(examples)} 个取色板附件')

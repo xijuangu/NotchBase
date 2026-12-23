@@ -4,12 +4,22 @@ import Darwin
 import ImageIO
 import UniformTypeIdentifiers
 
+// 试着替换这两行。色数用 5 或 3，复制格式用 .hex、.rgb 或 .css。
+private let colorCount = 5
+private let copyFormat: CopyFormat = .hex
+
+private enum CopyFormat: String {
+    case hex = "HEX"
+    case rgb = "RGB"
+    case css = "CSS"
+}
+
 @MainActor
 final class PaletteModule: FileDropReceiving, ObservableObject {
-    let id = "studio.tide.palette"
-    let title = "取色板"
+    let id = "org.example.tidepalette"
+    let title = "我的取色板"
     let icon = "eyedropper"
-    let summary = "拖入一张图片，提取五种主色，点击复制色值"
+    let summary = "从一张本机图片提取主色，点色块复制"
 
     enum State: Equatable {
         case empty
@@ -26,15 +36,16 @@ final class PaletteModule: FileDropReceiving, ObservableObject {
     @Published private(set) var state = State.empty
     @Published private(set) var feedback: Feedback?
     private var active = false
+    private var chooser: NSOpenPanel?
     private var worker: Task<Void, Never>?
     private var reset: Task<Void, Never>?
     private let write: @MainActor (String) -> Bool
 
     // Tests inject an in-memory sink. The real clipboard is touched only by a click.
-    init(write: @escaping @MainActor (String) -> Bool = { hex in
+    init(write: @escaping @MainActor (String) -> Bool = { value in
         let clipboard = NSPasteboard.general
         clipboard.clearContents()
-        return clipboard.setString(hex, forType: .string)
+        return clipboard.setString(value, forType: .string)
     }) {
         self.write = write
     }
@@ -51,6 +62,9 @@ final class PaletteModule: FileDropReceiving, ObservableObject {
     func activationDidChange(isActive: Bool) {
         active = isActive
         if !active {
+            let dialog = chooser
+            chooser = nil
+            dialog?.cancel(nil)
             worker?.cancel()
             worker = nil
             clearFeedback()
@@ -62,6 +76,26 @@ final class PaletteModule: FileDropReceiving, ObservableObject {
         if !isVisible { clearFeedback() }
     }
 
+    // 预览中也能选图。让对话框在面板收起后保持可用，取消时保留上一次的颜色。
+    func chooseImage() {
+        guard active else { return }
+        if let chooser { chooser.makeKeyAndOrderFront(nil); return }
+        let dialog = NSOpenPanel()
+        dialog.title = "选择图片"
+        dialog.allowedContentTypes = [.png, .jpeg, .heic, .heif]
+        dialog.canChooseDirectories = false
+        dialog.allowsMultipleSelection = false
+        dialog.resolvesAliases = false
+        chooser = dialog
+        NSApp.activate()
+        dialog.begin { [weak self, weak dialog] result in
+            guard let self, let dialog, chooser === dialog else { return }
+            chooser = nil
+            guard result == .OK, let url = dialog.url else { return }
+            _ = receiveFiles([url])
+        }
+    }
+
     func receiveFiles(_ urls: [URL]) -> Bool {
         guard active, urls.count == 1, let url = urls.first, Palette.accepts(url) else { return false }
         worker?.cancel()
@@ -70,7 +104,7 @@ final class PaletteModule: FileDropReceiving, ObservableObject {
         worker = Task.detached(priority: .userInitiated) { [weak self] in
             do {
                 try Task.checkCancellation()
-                let colors = try Palette.extract(from: url, count: 5)
+                let colors = try Palette.extract(from: url, count: colorCount)
                 await self?.finish(.ready(colors))
             } catch let issue as Palette.Issue {
                 await self?.finish(.failure(issue.rawValue))
@@ -90,7 +124,7 @@ final class PaletteModule: FileDropReceiving, ObservableObject {
     func copy(_ index: Int) {
         guard active, case .ready(let colors) = state, colors.indices.contains(index) else { return }
         reset?.cancel()
-        feedback = Feedback(index: index, copied: write(colors[index].hex))
+        feedback = Feedback(index: index, copied: write(colors[index].copyText(at: index)))
         reset = Task { [weak self] in
             do { try await Task.sleep(for: .milliseconds(1200)) } catch { return }
             self?.feedback = nil
@@ -113,8 +147,8 @@ private struct PaletteView: View {
             switch module.state {
             case .empty:
                 HStack(spacing: 8) {
-                    Image(systemName: "photo").font(.system(size: 16)).foregroundStyle(.mint)
-                    Text("拖入一张图片，提取五种主色").font(.system(size: 12, weight: .medium))
+                    ModuleUI.actionButton("选择图片", primary: true, action: module.chooseImage)
+                    Text("最多 \(colorCount) 色 · \(copyFormat.rawValue)").font(.system(size: 12, weight: .medium))
                 }
                 .frame(maxWidth: .infinity, minHeight: 80)
                 .background(.mint.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
@@ -124,13 +158,17 @@ private struct PaletteView: View {
             case .loading:
                 ModuleUI.status("正在取色…")
             case .failure(let message):
-                ModuleUI.status(message, warning: true)
+                HStack {
+                    ModuleUI.status(message, warning: true)
+                    ModuleUI.actionButton("重新选择", action: module.chooseImage)
+                }
             case .ready(let colors):
                 HStack(spacing: 6) {
                     ForEach(colors.indices, id: \.self) { index in
                         cell(colors[index], index: index)
                     }
                 }
+                .contextMenu { Button("选择其他图片", action: module.chooseImage) }
             }
         }
         .frame(maxWidth: .infinity, minHeight: 80)
@@ -138,6 +176,7 @@ private struct PaletteView: View {
 
     private func cell(_ swatch: Swatch, index: Int) -> some View {
         let feedback = module.feedback.flatMap { $0.index == index ? $0 : nil }
+        let value = swatch.copyText(at: index)
         let label = feedback.map { $0.copied ? "已复制" : "复制失败" } ?? swatch.hex
         let ink = feedback.map { $0.copied ? Color.mint : .orange } ?? .white.opacity(0.82)
         return Button { module.copy(index) } label: {
@@ -145,19 +184,22 @@ private struct PaletteView: View {
                 RoundedRectangle(cornerRadius: 9)
                     .fill(swatch.color)
                     .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(.white.opacity(0.12)))
-                    .frame(width: 66, height: 60)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 60)
                 Text(verbatim: label)
                     .font(.system(size: 10, weight: .medium, design: .monospaced))
                     .foregroundStyle(ink)
                     .lineLimit(1)
-                    .frame(width: 66, height: 13)
+                    .minimumScaleFactor(0.82)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 13)
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(ChipStyle(reduced: reduced))
-        .accessibilityLabel("复制色值 \(swatch.hex)")
+        .accessibilityLabel("复制 \(value)")
         .accessibilityValue(Text(verbatim: label))
-        .help("复制 \(swatch.hex)")
+        .help("复制 \(value)")
         .modifier(Entrance(index: index, reduced: reduced))
     }
 
@@ -191,6 +233,14 @@ struct Swatch: Sendable, Equatable {
     var hex: String { String(format: "#%02X%02X%02X", r, g, b) }
     var color: Color { Color(.sRGB, red: Double(r)/255, green: Double(g)/255, blue: Double(b)/255) }
 
+    func copyText(at index: Int) -> String {
+        switch copyFormat {
+        case .hex: return hex
+        case .rgb: return "rgb(\(r), \(g), \(b))"
+        case .css: return "--tide-\(index + 1): \(hex);"
+        }
+    }
+
     // Perceptual distance in OKLab. The final hex is always a sampled sRGB color.
     var lab: SIMD3<Double> {
         func linear(_ component: UInt8) -> Double {
@@ -209,7 +259,7 @@ struct Swatch: Sendable, Equatable {
 
 enum Palette {
     enum Issue: String, Error {
-        case file = "请拖入一张本机 PNG、JPEG 或 HEIC 图片"
+        case file = "请拖入一张本机 PNG、JPEG、HEIC 或 HEIF 图片"
         case large = "请选择 32 MiB、6400 万像素以内的图片"
         case decode = "无法读取图片，请换一张试试"
         case empty = "没有可提取的颜色"
@@ -242,8 +292,18 @@ enum Palette {
         return true
     }
 
-    private static func read(_ url: URL) throws -> Data {
-        guard accepts(url), local(url) else { throw Issue.file }
+    private static func read(_ input: URL) throws -> Data {
+        guard accepts(input) else { throw Issue.file }
+        // macOS shortens /private/tmp and /private/var in standardized file URLs.
+        // Expand only those two system aliases. Keep O_NOFOLLOW_ANY for the whole path.
+        var url = input
+        for root in ["/tmp", "/var"] where input.path.hasPrefix(root + "/") {
+            let dest = try? FileManager.default.destinationOfSymbolicLink(atPath: root)
+            if dest == "private" + root || dest == "/private" + root {
+                url = URL(fileURLWithPath: "/private" + input.path, isDirectory: false)
+            }
+        }
+        guard local(url) else { throw Issue.file }
         let fd = url.withUnsafeFileSystemRepresentation { path in
             path.map { Darwin.open($0, O_RDONLY | O_NOFOLLOW_ANY | O_NONBLOCK | O_NOCTTY | O_CLOEXEC) } ?? -1
         }
