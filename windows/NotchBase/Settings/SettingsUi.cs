@@ -98,7 +98,7 @@ internal static class SettingsUi
         return group;
     }
 
-    public static Border Group(IEnumerable<FrameworkElement> rows, double inset = 14)
+    public static Border Group(IEnumerable<FrameworkElement> rows, double inset = 14, double verticalPadding = 10)
     {
         var stack = new StackPanel();
         foreach (var row in rows)
@@ -109,7 +109,7 @@ internal static class SettingsUi
                 line.SetResourceReference(Border.BackgroundProperty, "Edge");
                 stack.Children.Add(line);
             }
-            row.Margin = new(13, 10, 12, 10);
+            row.Margin = new(13, verticalPadding, 12, verticalPadding);
             row.MinHeight = 32;
             stack.Children.Add(row);
         }

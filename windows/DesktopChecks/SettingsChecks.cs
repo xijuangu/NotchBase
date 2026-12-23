@@ -174,6 +174,8 @@ internal static class SettingsChecks
             Require(Control<ComboBox>(surface, "IslandModule1").SelectedItem is "自动" &&
                 !Find<ComboBox>(surface).Any(c => AutomationProperties.GetAutomationId(c) == "IslandModule2"),
                 "automatic mode needs one selector");
+            if (window.Scroller.ViewportHeight >= 572 && window.ActualWidth >= 840)
+                Require(window.Scroller.ScrollableHeight == 0, "all fresh interaction choices fit the default window");
             snapshot(surface, "settings-interaction.png");
             void KeyEvent(RoutedEvent type) => opacity.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice,
                 PresentationSource.FromVisual(opacity), Environment.TickCount, Key.Left) { RoutedEvent = type });
@@ -205,6 +207,10 @@ internal static class SettingsChecks
             Settle(window);
             Require(window.Scroller.ScrollableWidth == 0 && Find<ComboBox>(surface).All(c => c.ActualWidth >= 96),
                 "interaction choices fit a narrow settings window");
+            Rect InWindow(FrameworkElement child) => new(child.TranslatePoint(new Point(), window), child.RenderSize);
+            var monitor = InWindow(Control<ComboBox>(surface, "Display"));
+            Require(monitor.Width >= 135 && !monitor.IntersectsWith(InWindow(Control<CheckBox>(surface, "ReduceMotion"))),
+                "monitor menu and motion switch keep separate hit targets");
             snapshot(surface, "settings-interaction-narrow.png");
             window.Width = width;
             SelectEdge("关闭");

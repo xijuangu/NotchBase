@@ -26,6 +26,14 @@ public sealed partial class SettingsWindow
 
     private void Interaction()
     {
+        void Section(string title, IEnumerable<FrameworkElement> rows)
+        {
+            var group = Group(rows, verticalPadding: 7);
+            group.Margin = new(0, 6, 0, 10);
+            Body.Children.Add(Heading(title));
+            Body.Children.Add(group);
+        }
+
         var policy = new EdgePolicy(Options);
         var wake = Choice("顶边唤醒", Options.EdgeWake, new[]
         {
@@ -33,13 +41,13 @@ public sealed partial class SettingsWindow
             (EdgeWake.Both, "停留或点击展开"), (EdgeWake.Off, "关闭")
         }, v => Change(Options.EdgeWake, v, x => Options.EdgeWake = x), 164);
         Identify(wake, "EdgeWake");
-        string hint = policy.ClickableEdge ? "屏幕顶边中央的一小段区域接收点击。" : OpenHint;
-        Body.Children.Add(Heading("展开与收起"));
-        Body.Children.Add(Group([
+        string hint = policy.ClickableEdge ? "点击顶边中央即可展开。" :
+            policy.DwellAtEdge ? "在屏幕顶边中央稍作停留。" : OpenHint;
+        Section("展开与收起", [
             Pair(Caption("顶边唤醒", hint), wake),
             Delays(policy.DwellAtEdge || policy.WholeIsland),
             ShortcutRow()
-        ]));
+        ]);
 
         var island = new List<FrameworkElement>
         {
@@ -58,8 +66,12 @@ public sealed partial class SettingsWindow
                     Options.Hover, v => Options.Hover = v));
             island.Add(OpacityControls(policy.PassThrough));
         }
-        Body.Children.Add(Heading("收起时的显示"));
-        Body.Children.Add(Group(island));
+        Section("收起时的显示", island);
+        Section("位置与动画", [DisplayOptions()]);
+    }
+
+    private FrameworkElement DisplayOptions()
+    {
 
         var screens = new List<(string Key, string Text)> { ("pointer", "跟随鼠标"), ("primary", "主显示器") };
         screens.AddRange(host.Displays.Select(display => (display.Key, display.Value)));
@@ -67,11 +79,23 @@ public sealed partial class SettingsWindow
         var display = Choice("显示器", Options.Display, screens,
             v => Change(Options.Display, v, x => Options.Display = x), 220);
         Identify(display, "Display");
-        Body.Children.Add(Heading("位置与动画"));
-        Body.Children.Add(Group([
-            Pair(Label("显示器"), display),
-            Toggle("ReduceMotion", "减少动态效果", null, Options.ReduceMotion, v => Options.ReduceMotion = v)
-        ]));
+        display.Width = double.NaN;
+        display.MaxWidth = 220;
+        display.ToolTip = display.SelectedItem;
+        var motion = Switch("减少动态效果", Options.ReduceMotion,
+            v => Change(Options.ReduceMotion, v, x => Options.ReduceMotion = x));
+        Identify(motion, "ReduceMotion");
+        motion.Margin = Gap;
+        var right = Inline(Label("减少动态效果"), motion);
+        right.Margin = new(24, 0, 0, 0);
+        var row = new DockPanel();
+        var title = Label("显示器");
+        title.Margin = new(0, 0, 10, 0);
+        row.Children.Add(title);
+        DockPanel.SetDock(right, Dock.Right);
+        row.Children.Add(right);
+        row.Children.Add(display);
+        return row;
     }
 
     private void Change<T>(T old, T value, Action<T> assign)
@@ -205,7 +229,7 @@ public sealed partial class SettingsWindow
         recorder = (Button)focusTargets["RecordShortcut"];
         recorder.Focus();
         recorder.Content = "按下组合键…";
-        ShortcutMessage("从 Ctrl、Alt、Shift 中选两个，再按字母、数字或空格。按 Esc 取消。");
+        ShortcutMessage("按住 Ctrl、Alt、Shift 中的两到三个键，再按字母、数字或空格。按 Esc 取消。");
         shortcutHint?.BringIntoView();
     }
 
