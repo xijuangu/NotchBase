@@ -89,6 +89,15 @@ internal sealed class Pointer : IDisposable
         pressed = true;
     }
 
+    public void RightClick(Point point)
+    {
+        Move(point);
+        Thread.Sleep(50);
+        Send(0x0008);
+        try { Thread.Sleep(35); }
+        finally { Send(0x0010); }
+    }
+
     public void Release()
     {
         if (pressed) Send(0x0004);

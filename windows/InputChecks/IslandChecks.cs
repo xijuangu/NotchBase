@@ -25,28 +25,62 @@ internal static class IslandChecks
         pointer.Move(away);
         // A solid green strip under the black surface makes alpha observable
         // without depending on the runner wallpaper or the button's grey wash.
-        WithWindow(new Rectangle(top.X - 140, top.Y, 280, 60), Color.Lime, (_, _) =>
+        WithWindow(new Rectangle(top.X - 140, top.Y, 280, 60), Color.Lime, (form, _) =>
         {
+            int left = 0, right = 0, dragged = 0;
+            form.Invoke(() =>
+            {
+                form.MouseUp += (_, e) =>
+                {
+                    if (e.Button == MouseButtons.Left) Interlocked.Increment(ref left);
+                    if (e.Button == MouseButtons.Right) Interlocked.Increment(ref right);
+                };
+                form.MouseMove += (_, e) =>
+                {
+                    if (e.Button == MouseButtons.Left) Interlocked.Increment(ref dragged);
+                };
+            });
             using var app = Process.Start(new ProcessStartInfo(exe) { UseShellExecute = false })!;
             try
             {
                 Require(app.WaitForInputIdle(15000) && !app.HasExited, "fresh install opened normally");
-                var target = FindControl(app.Id, "查看CPU 与内存");
-                Thread.Sleep(600);
-                Require(Hit(target, app.Id) && !Hit(below, app.Id), "fresh install stays compact");
+                var target = new Point(top.X, top.Y + 15);
+                Require(SpinWait.SpinUntil(() => Green() is >= 64 and <= 90, 5000), "fresh 70% island over green");
+                Thread.Sleep(500);
                 int idle = Green();
                 Require(idle is >= 64 and <= 90, $"70% island over green ({idle})");
                 pointer.Move(target);
-                Thread.Sleep(650);
+                Thread.Sleep(750);
                 int hovered = Green();
-                Require(hovered <= 5 && !Hit(below, app.Id) && Hit(target, app.Id),
-                    $"hover is opaque without opening ({hovered})");
-                pointer.Move(away);
-                Thread.Sleep(400);
-                Require(Math.Abs(Green() - idle) <= 5, "leaving restores configured opacity");
                 pointer.Press(target, 35);
                 pointer.Release();
-                Require(SpinWait.SpinUntil(() => Hit(below, app.Id), 3000), "click opens the panel");
+                Require(SpinWait.SpinUntil(() => left == 1, 1500), "left click reaches the other process under the island");
+                Require(hovered is >= 196 and <= 232 && !Hit(below, app.Id), $"passive 15% hover ({hovered})");
+                pointer.RightClick(target);
+                Require(SpinWait.SpinUntil(() => right == 1, 1500), "right click belongs to the tab underneath");
+                pointer.Press(target);
+                try
+                {
+                    pointer.Slide(target, top);
+                    Thread.Sleep(600);
+                    Require(dragged > 0 && !Hit(below, app.Id), "the other process keeps the drag at the top");
+                }
+                finally { pointer.Release(); }
+                Thread.Sleep(650);
+                Require(left == 2 && !Hit(below, app.Id), "release at the edge leaves the panel closed");
+                pointer.Move(away);
+                Thread.Sleep(450);
+                Require(Math.Abs(Green() - idle) <= 5, "leaving restores configured opacity");
+                pointer.Press(top, 35);
+                pointer.Release();
+                Thread.Sleep(800);
+                Require(left == 3 && !Hit(below, app.Id), "quick click on the top pixel cancels this dwell");
+                pointer.Move(target);
+                Thread.Sleep(240);
+                var start = Stopwatch.StartNew();
+                pointer.Move(top);
+                Require(SpinWait.SpinUntil(() => Hit(below, app.Id), 3000) && start.ElapsedMilliseconds >= 380,
+                    $"new dwell expands after the delay ({start.ElapsedMilliseconds} ms)");
                 FindControl(app.Id, "开始");
                 Thread.Sleep(450);
                 var watch = Stopwatch.StartNew();
@@ -54,7 +88,8 @@ internal static class IslandChecks
                 Require(SpinWait.SpinUntil(() => !Hit(below, app.Id), 3000) && watch.ElapsedMilliseconds >= 220,
                     $"panel respects exit delay before shrinking ({watch.ElapsedMilliseconds} ms including animation)");
                 Thread.Sleep(450);
-                Require(Hit(target, app.Id) && Math.Abs(Green() - idle) <= 5, "docked panel returns to idle opacity");
+                Require(!Hit(target, app.Id) && Math.Abs(Green() - idle) <= 5, "docked panel returns to passive opacity");
+                Console.WriteLine($"PASS cross-process island clicks, right click, drag, dwell, exit and alpha ({idle}, {hovered})");
             }
             finally
             {
