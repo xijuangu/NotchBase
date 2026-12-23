@@ -200,7 +200,7 @@ internal static class Program
         return JsonDocument.Parse(file);
     }
 
-    internal static Point FindControl(int process, string name) => Task.Run(() =>
+    internal static Point FindControl(int process, string name, bool requireEnabled = false) => Task.Run(() =>
     {
         // UI Automation runs on a worker so neither WPF message loop is blocked.
         var root = new PropertyCondition(AutomationElement.ProcessIdProperty, process);
@@ -215,14 +215,19 @@ internal static class Program
                     if (item == null) continue;
                     var bounds = item.Current.BoundingRectangle;
                     if (bounds.IsEmpty || item.Current.IsOffscreen) continue;
-                    Require(item.Current.Name == name, $"found visible host control {name}");
+                    // The review dialog shows the install button before WPF processes the trust click.
+                    if (requireEnabled && !item.Current.IsEnabled) continue;
+                    Require(item.Current.Name == name, requireEnabled
+                        ? $"found enabled host control {name}" : $"found visible host control {name}");
                     return new Point((int)(bounds.Left + bounds.Width / 2), (int)(bounds.Top + bounds.Height / 2));
                 }
                 catch (ElementNotAvailableException) { /* The panel is switching views. */ }
             }
             Thread.Sleep(100);
         }
-        throw new InvalidOperationException($"Visible {name} not found in the host panel.");
+        throw new InvalidOperationException(requireEnabled
+            ? $"Host control {name} did not become visible and enabled."
+            : $"Visible {name} not found in the host panel.");
     }).WaitAsync(TimeSpan.FromSeconds(10)).GetAwaiter().GetResult();
 
     internal static void Require(bool valid, string message)

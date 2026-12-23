@@ -109,7 +109,7 @@ internal static class NativeWorkload
         finally { if (!open.HasExited) { open.Kill(); open.WaitForExit(5000); } }
         foreach (var label in new[] { "我信任此模块的来源", "安装并启用" })
         {
-            var point = FindControl(process, label);
+            var point = FindControl(process, label, requireEnabled: true);
             Require(SpinWait.SpinUntil(() => Hit(point, process), 2000), $"host review can receive {label}");
             pointer.Press(point);
             pointer.Release();

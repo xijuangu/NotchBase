@@ -34,7 +34,7 @@ internal static class PluginChecks
                     var destination = FindControl(process, "导入模块");
                     Thread.Sleep(250);
                     fixture.DropOn(pointer, destination);
-                    var trust = FindControl(process, "我信任此模块的来源");
+                    var trust = FindControl(process, "我信任此模块的来源", requireEnabled: true);
                     Require(!File.Exists(archive), "a drop alone cannot install a plugin");
                     pointer.Press(trust);
                     pointer.Release();
@@ -108,7 +108,7 @@ internal static class PluginChecks
 
         void Click(int process, string name)
         {
-            pointer.Press(FindControl(process, name));
+            pointer.Press(FindControl(process, name, requireEnabled: true));
             pointer.Release();
         }
     }
