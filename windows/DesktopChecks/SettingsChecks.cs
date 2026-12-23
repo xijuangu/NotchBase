@@ -268,7 +268,7 @@ internal static class SettingsChecks
             Click((Button)window.Navigation.Children[0]);
             window.UpdateLayout();
             Require(Find<TextBlock>(surface).Any(item => item.Text.StartsWith("可点击任务栏通知区域的 NotchBase 图标展开面板。", StringComparison.Ordinal)),
-                "module list shows the tray hint when hover is off");
+                "module list shows the tray hint when edge and island are off");
             Preview();
             Require(user.PreviewPage == 0, "return to module page");
         }

@@ -42,8 +42,8 @@ Check(profile.OnPage(0).Select(m => m.Id).SequenceEqual([Workspace.Monitor, Work
     "one page with monitor, timer and shortcuts");
 Check(profile.Settings.Pages == 1 && profile.Modules.Count == 3 && Workspace.BuiltIns.Count == 3,
     "first launch");
-Check(profile.Settings is { Island: true, Hover: false, IslandOpacity: 70, CloseDelay: 250 },
-    "new users click a 70% island, with a 250 ms exit delay");
+Check(profile.Settings is { Island: true, ClickThrough: true, EdgeWake: EdgeWake.Dwell, IslandOpacity: 70, CloseDelay: 250 },
+    "new users can click through a 70% island, with a 250 ms exit delay");
 var initialSession = new PanelSession(profile);
 initialSession.Open(null, 0, 0);
 Check(!initialSession.ShouldClose(false, false, 30) && !initialSession.ShouldClose(false, false, 279) &&
