@@ -50,6 +50,9 @@ internal static class Program
             if (args[0] == "--island")
             {
                 IslandChecks.FirstLaunch(pointer, exe, profile);
+                IslandChecks.ClickEdge(pointer, exe, profile);
+                IslandChecks.Shortcut(pointer, exe, profile);
+                IslandChecks.ShortcutConflict(pointer, exe, profile);
                 IslandChecks.Navigate(pointer, exe, profile);
                 IslandChecks.Run(pointer, exe, profile);
             }
@@ -104,11 +107,16 @@ internal static class Program
             var destination = FindControl(host.Id, "预览面板");
             Thread.Sleep(500);
             fixture.DropOn(pointer, destination, panel);
-            var install = FindControl(host.Id, "安装并启用");
+            var install = FindControl(host.Id, "安装并启用", requireEnabled: true);
+            var title = FindControl(host.Id, "世界时钟");
+            var dialog = IslandChecks.WindowFromPoint(install);
+            Require(IslandChecks.WindowFromPoint(title) == dialog, "review identifies the selected long-path card");
             Require(!Installed(), "card import waits for confirmation");
-            pointer.Press(install);
-            pointer.Release();
-            Require(SpinWait.SpinUntil(Installed, 5000), "installed the selected long-path card, not its 260-character prefix");
+            pointer.Click(install);
+            var installed = SpinWait.SpinUntil(Installed, 5000);
+            if (!installed && IslandChecks.IsWindowVisible(dialog))
+                throw new InvalidOperationException("FAIL shared card confirmation dialog remained open.");
+            Require(installed, "installed the selected long-path card with its original contents");
             Require(!File.Exists(Path.Combine(profile, "file-shelf.json")) &&
                     !File.Exists(Path.Combine(profile, "text-shelf.json")), "no legacy lists created");
         }
@@ -124,8 +132,15 @@ internal static class Program
             try
             {
                 using var doc = ReadSettings(settings);
-                return doc.RootElement.TryGetProperty("Cards", out var cards) &&
-                       cards.TryGetProperty("shared.dev.notchbase.worldclock", out _);
+                if (!doc.RootElement.TryGetProperty("Cards", out var cards)) return false;
+                if (cards.TryGetProperty("shared.dev.notchbase.markdown", out _))
+                    throw new InvalidOperationException("FAIL installed the 260-character prefix card.");
+                if (!cards.TryGetProperty("shared.dev.notchbase.worldclock", out var json)) return false;
+                using var installed = JsonDocument.Parse(json.GetString()!);
+                var sample = Path.Combine(Env("GITHUB_WORKSPACE")!, "Examples", "SharedCards", "WorldClock.notchmodule");
+                using var expected = JsonDocument.Parse(File.ReadAllBytes(sample));
+                Require(JsonElement.DeepEquals(installed.RootElement, expected.RootElement), "saved all shared card fields");
+                return true;
             }
             catch (IOException) { return false; }
         }
@@ -197,11 +212,12 @@ internal static class Program
         return JsonDocument.Parse(file);
     }
 
-    internal static Point FindControl(int process, string name) => Task.Run(() =>
+    internal static Point FindControl(int process, string name, bool requireEnabled = false) => Task.Run(() =>
     {
         // UI Automation runs on a worker so neither WPF message loop is blocked.
         var root = new PropertyCondition(AutomationElement.ProcessIdProperty, process);
         var row = new PropertyCondition(AutomationElement.NameProperty, name);
+        Point? previous = null;
         for (int i = 0; i < 20; i++)
         {
             foreach (AutomationElement window in AutomationElement.RootElement.FindAll(TreeScope.Children, root))
@@ -212,14 +228,28 @@ internal static class Program
                     if (item == null) continue;
                     var bounds = item.Current.BoundingRectangle;
                     if (bounds.IsEmpty || item.Current.IsOffscreen) continue;
-                    Require(item.Current.Name == name, $"found visible host control {name}");
-                    return new Point((int)(bounds.Left + bounds.Width / 2), (int)(bounds.Top + bounds.Height / 2));
+                    var point = new Point((int)(bounds.Left + bounds.Width / 2), (int)(bounds.Top + bounds.Height / 2));
+                    // WPF can expose the dialog before it finishes centering and enabling its buttons.
+                    if (requireEnabled)
+                    {
+                        if (!item.Current.IsEnabled || IslandChecks.WindowFromPoint(point) != window.Current.NativeWindowHandle)
+                        {
+                            previous = null;
+                            continue;
+                        }
+                        if (previous != point) { previous = point; continue; }
+                    }
+                    Require(item.Current.Name == name, requireEnabled
+                        ? $"found enabled host control {name}" : $"found visible host control {name}");
+                    return point;
                 }
                 catch (ElementNotAvailableException) { /* The panel is switching views. */ }
             }
             Thread.Sleep(100);
         }
-        throw new InvalidOperationException($"Visible {name} not found in the host panel.");
+        throw new InvalidOperationException(requireEnabled
+            ? $"Host control {name} did not become enabled and stable under the pointer."
+            : $"Visible {name} not found in the host panel.");
     }).WaitAsync(TimeSpan.FromSeconds(10)).GetAwaiter().GetResult();
 
     internal static void Require(bool valid, string message)

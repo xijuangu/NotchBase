@@ -34,10 +34,9 @@ internal static class PluginChecks
                     var destination = FindControl(process, "导入模块");
                     Thread.Sleep(250);
                     fixture.DropOn(pointer, destination);
-                    var trust = FindControl(process, "我信任此模块的来源");
+                    var trust = FindControl(process, "我信任此模块的来源", requireEnabled: true);
                     Require(!File.Exists(archive), "a drop alone cannot install a plugin");
-                    pointer.Press(trust);
-                    pointer.Release();
+                    pointer.Click(trust);
                     Require(!File.Exists(archive), "consent alone cannot install a plugin");
                     Click(process, "安装并启用");
                     Require(SpinWait.SpinUntil(() => File.Exists(archive), 5000), "trusted native package installed");
@@ -54,7 +53,9 @@ internal static class PluginChecks
             Launch("--startup", process =>
             {
                 Require(SavedCount(settings) == "1", "counter value available before reopening");
-                Click(process, "查看CPU 与内存");
+                pointer.Move(pointer.Top);
+                Require(SpinWait.SpinUntil(() => IslandChecks.Hit(new(pointer.Top.X, pointer.Top.Y + 95), process), 3500),
+                    "top edge reopens the installed module");
                 Thread.Sleep(450);
                 Click(process, "加一次");
                 Require(SpinWait.SpinUntil(() => SavedCount(settings) == "2", 5000), "plugin and data survive process restart");
@@ -106,8 +107,7 @@ internal static class PluginChecks
 
         void Click(int process, string name)
         {
-            pointer.Press(FindControl(process, name));
-            pointer.Release();
+            pointer.Click(FindControl(process, name, requireEnabled: true));
         }
     }
 }

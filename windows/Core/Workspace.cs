@@ -19,6 +19,24 @@ public sealed class Placement
     [JsonIgnore] public bool Active => Enabled && !Removed;
 }
 
+[Flags]
+public enum EdgeWake { Off = 0, Dwell = 1, Click = 2, Both = Dwell | Click }
+
+// Modifier bits and virtual keys have the same values in WPF and RegisterHotKey.
+public readonly record struct PanelShortcut(int Modifiers, int VirtualKey)
+{
+    private const int Alt = 1, Ctrl = 2, Shift = 4;
+
+    [JsonIgnore]
+    public bool Valid => Modifiers is (Ctrl | Alt) or (Shift | Alt) or (Ctrl | Shift) or (Ctrl | Alt | Shift)
+        && VirtualKey is >= 'A' and <= 'Z' or >= '0' and <= '9' or ' ';
+
+    [JsonIgnore]
+    public string Label => ((Modifiers & Ctrl) != 0 ? "Ctrl + " : "") +
+        ((Modifiers & Alt) != 0 ? "Alt + " : "") + ((Modifiers & Shift) != 0 ? "Shift + " : "") +
+        (VirtualKey == ' ' ? "Space" : ((char)VirtualKey).ToString());
+}
+
 public sealed class Preferences : IJsonOnDeserializing
 {
     // Files written before these options were introduced inherited the hidden
@@ -26,8 +44,11 @@ public sealed class Preferences : IJsonOnDeserializing
     void IJsonOnDeserializing.OnDeserializing()
     {
         Island = false;
+        ClickThrough = false;
+        edgeWake = null;
         IslandOpacity = 80;
         Hover = true;
+        OpenDelay = 180;
         CloseDelay = 500;
     }
 
@@ -44,8 +65,18 @@ public sealed class Preferences : IJsonOnDeserializing
         get;
         set => field = value is null or [] ? [] : value.Where(IslandId).Distinct().Take(2).ToArray();
     } = [];
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonConverter(typeof(InteractionValue<PanelShortcut?>))]
+    public PanelShortcut? PanelShortcut { get; set; }
+    [JsonConverter(typeof(InteractionValue<bool>))]
+    public bool ClickThrough { get; set; } = true;
+    [JsonConverter(typeof(InteractionValue<int>))]
+    public int PointerOpacity { get; set; } = 15;
     public bool Hover { get; set; }
-    public int OpenDelay { get; set; } = 180;
+    private EdgeWake? edgeWake = EdgeWake.Dwell;
+    [JsonConverter(typeof(InteractionValue<EdgeWake>))]
+    public EdgeWake EdgeWake { get => edgeWake ?? EdgeWake.Off; set => edgeWake = value; }
+    public int OpenDelay { get; set; } = 400;
     public int CloseDelay { get; set; } = 250;
     public string Display { get; set; } = "pointer";
     public bool ReduceMotion { get; set; }
@@ -69,6 +100,24 @@ public sealed class Preferences : IJsonOnDeserializing
     private const int MaxIslandId = 80 + 7; // Card identifier plus the "shared." prefix.
     private static bool IslandId(string? id) => id is Workspace.Monitor or Workspace.Timer or Workspace.Links ||
         id is { Length: <= MaxIslandId } && CardFile.ValidId(id.StartsWith("shared.", StringComparison.Ordinal) ? id[7..] : id);
+
+    // One damaged interaction setting should not reset layout or module data.
+    // This converter belongs to the property, so reading T uses its normal codec.
+    private sealed class InteractionValue<T> : JsonConverter<T>
+    {
+        public override T? Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options)
+        {
+            try { return JsonSerializer.Deserialize<T>(ref reader, options); }
+            catch (JsonException)
+            {
+                reader.Skip();
+                return default;
+            }
+        }
+
+        public override void Write(Utf8JsonWriter writer, T value, JsonSerializerOptions options) =>
+            JsonSerializer.Serialize(writer, value, options);
+    }
 
     // A malformed selection should not reset unrelated preferences.
     private sealed class IslandSelection : JsonConverter<string[]>
@@ -139,7 +188,12 @@ public sealed class Preferences : IJsonOnDeserializing
         ShortcutCount = Math.Clamp(ShortcutCount, 1, 10);
         FocusSeconds = Math.Clamp(FocusSeconds, 1, 359999);
         RestSeconds = Math.Clamp(RestSeconds, 1, 359999);
+        // In old profiles Hover meant either whole-island hover or a hidden top edge.
+        edgeWake ??= !Island && Hover ? EdgeWake.Dwell : EdgeWake.Off;
+        if (PanelShortcut is { Valid: false }) PanelShortcut = null;
+        if (!Enum.IsDefined(EdgeWake)) EdgeWake = EdgeWake.Off;
         IslandOpacity = Math.Clamp(IslandOpacity, 20, 100);
+        PointerOpacity = Math.Clamp(PointerOpacity, 0, IslandOpacity);
         SampleSeconds = SampleSeconds is 1 or 2 or 5 or 10 ? SampleSeconds : 2;
         OpenDelay = Math.Clamp(OpenDelay, 0, 1500);
         CloseDelay = Math.Clamp(CloseDelay, 100, 3000);

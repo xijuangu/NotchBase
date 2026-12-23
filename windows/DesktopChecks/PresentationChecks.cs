@@ -68,6 +68,10 @@ internal static class PresentationChecks
         app.Extensions.Resume();
         Require(State("allowed") == "no" && panel.Session.Page == 0, "a pinned page rejects automatic reveals");
         panel.Collapse();
+        app.Extensions.Resume();
+        Pump();
+        Require(State("allowed") == "no" && !panel.Session.Expanded && State("visible") == "yes",
+            "a passive island shows module updates without accepting an automatic reveal");
         app.Options.Island = false;
         Require(app.Commit(), "disable the island");
         Pump();

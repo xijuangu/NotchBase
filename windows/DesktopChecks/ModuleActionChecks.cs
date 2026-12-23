@@ -42,7 +42,14 @@ internal static class ModuleActionChecks
             var initial = OpenMenu(app);
             Require(Group(initial) == null, "no module actions before trust");
             Snapshot(initial, "module-actions-before.png");
+            Click((MenuItem)initial.Items[0]);
+            Require(app.Panel.Session.Expanded, "the tray's own open command works while its menu is tracking");
             initial.IsOpen = false;
+            Pump();
+            var hide = OpenMenu(app);
+            Click((MenuItem)hide.Items[0]);
+            Require(!app.Panel.Session.Expanded, "the tray can collapse a passive panel opened manually");
+            hide.IsOpen = false;
             Pump();
 
             var legacy = Prepare("1.0.0");

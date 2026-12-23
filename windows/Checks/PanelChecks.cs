@@ -6,13 +6,7 @@ internal static class PanelChecks
     public static void Run(Action<bool, string> check)
     {
         IslandSelection(check);
-        var hold = new EdgeInput(true, true, false, false, false, true, false, false);
-        check(EdgePolicy.Decide(hold with { Captured = true }) == EdgeAction.None, "compact press keeps its capture");
-        check(EdgePolicy.Decide(hold with { Captured = true, Holding = false, Dwelled = true }) == EdgeAction.None,
-            "pending mouse-up cannot trigger a hover instead of the button");
-        check(EdgePolicy.Decide(hold with { Dwelled = true }) == EdgeAction.None, "drag over compact island stays native after dwell");
-        check(EdgePolicy.Decide(hold with { MovingWindow = true }) == EdgeAction.None, "window drag remains native");
-
+        PointerWake(check);
         var screen = new Rectangle(2560, 0, 1920, 1040);
         var settings = new Rectangle(2869, 3, 868, 684);
         var button = new Rectangle(3640, 177, 68, 32);
@@ -40,6 +34,67 @@ internal static class PanelChecks
                     $"preview leaves trigger and upper-right commands reachable at {width} DIP and {scale:P0}");
             }
         }
+    }
+
+    private static void PointerWake(Action<bool, string> check)
+    {
+        var options = new Preferences();
+        var edge = new EdgePolicy(options);
+        var strip = EdgePolicy.TopEdge(new Rectangle(-1920, -600, 1920, 1080), 1.5);
+        check(strip == new Rectangle(-1050, -600, 180, 5), "120 × 3 DIP top edge on a scaled monitor above the desktop");
+        var top = new PointerSample("left", OnEdge: true, OnIsland: true);
+        var tab = top with { OnEdge = false };
+        check(edge.PassThrough && !edge.ClickableEdge && edge.Opacity(false) == 70 && edge.Opacity(true) == 15,
+            "the whole default island including the hot strip is passive and dims on crossing");
+        check(!edge.Observe(tab, 0) && !edge.Observe(tab, 5000), "a tab underneath the island never starts the edge timer");
+        check(!edge.Observe(top, 5001) && !edge.Observe(top, 5400) && edge.Observe(top, 5401),
+            "opening needs 400 consecutive milliseconds at the very top");
+
+        foreach (var (choice, click, dwell) in new[]
+                 { (EdgeWake.Off, false, false), (EdgeWake.Dwell, false, true), (EdgeWake.Click, true, false), (EdgeWake.Both, true, true) })
+        foreach (bool resident in new[] { false, true })
+        {
+            options.EdgeWake = choice;
+            options.Island = resident;
+            var policy = new EdgePolicy(options);
+            check(policy.ClickableEdge == click && !policy.Observe(top, 0) && policy.Observe(top, 400) == dwell,
+                $"{choice} works independently of visibility ({resident})");
+        }
+        options.Island = true;
+        options.EdgeWake = EdgeWake.Off;
+        options.ClickThrough = false;
+        check(!edge.PassThrough && edge.Opacity(true) == 100 && !edge.Observe(tab, 6000),
+            "click navigation keeps opaque hover without opening");
+        options.Hover = true;
+        check(!edge.Observe(tab, 7000) && edge.Observe(tab, 7400) && edge.Opacity(true) == 70,
+            "the old whole-island hover remains available");
+        options.ClickThrough = true;
+        check(!edge.Observe(tab, 8000) && !edge.Observe(top, 9000),
+            "a remembered hover switch cannot make a display-only island interactive");
+
+        options.EdgeWake = EdgeWake.Both;
+        foreach (var interrupted in new[] { top with { Click = true }, top with { Busy = true }, top with { FullScreen = true } })
+        {
+            var policy = new EdgePolicy(options);
+            policy.Observe(top, 0);
+            check(!policy.Observe(interrupted, 400) && !policy.Observe(top, 2000), "finish the underlying gesture first");
+            check(!policy.Observe(tab, 2010) && !policy.Observe(top, 2050) && policy.Observe(top, 2450),
+                "leaving the edge re-arms the island after a click, drag or fullscreen");
+            policy.SuppressUntilExit();
+            check(!policy.Observe(top, 5000), "manual collapse cannot bounce open");
+        }
+        var right = top with { Display = "right" };
+        check(!edge.Observe(top, 10000) && !edge.Observe(right, 10400) && edge.Observe(right, 10800),
+            "a new display needs a new dwell");
+        edge.SuppressUntilExit();
+        check(!edge.Observe(top, 10900) && !edge.Observe(top, 12500),
+            "a shortcut collapse over another monitor still requires an exit");
+        check(!edge.Observe(tab, 13000) && !edge.Observe(top, 13001) && edge.Observe(top, 13401),
+            "leaving after a cross-display collapse starts a fresh dwell");
+        check(!edge.CanReveal(false, false), "timers and module requests leave a passive island alone");
+        options.ClickThrough = false;
+        check(edge.CanReveal(false, false) && !edge.CanReveal(true, false) && !edge.CanReveal(false, true),
+            "automatic reveals respect active gestures and fullscreen in interactive mode");
     }
 
     private static void IslandSelection(Action<bool, string> check)

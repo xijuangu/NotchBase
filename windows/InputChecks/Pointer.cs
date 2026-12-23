@@ -89,6 +89,29 @@ internal sealed class Pointer : IDisposable
         pressed = true;
     }
 
+    public void Click(Point point)
+    {
+        Press(point);
+        try { Thread.Sleep(35); }
+        finally { Release(); }
+    }
+
+    public void WheelDown(Point point)
+    {
+        Move(point);
+        Thread.Sleep(150);
+        Send(0x800, data: unchecked((uint)-120));
+    }
+
+    public void RightClick(Point point)
+    {
+        Move(point);
+        Thread.Sleep(50);
+        Send(0x0008);
+        try { Thread.Sleep(35); }
+        finally { Send(0x0010); }
+    }
+
     public void Release()
     {
         if (pressed) Send(0x0004);
@@ -109,14 +132,53 @@ internal sealed class Pointer : IDisposable
         public nuint ExtraInfo;
     }
     [StructLayout(LayoutKind.Sequential)]
+    private struct KeyboardInput
+    {
+        public ushort Key, Scan;
+        public uint Flags, Time;
+        public nuint Extra;
+    }
+    [StructLayout(LayoutKind.Explicit)]
+    private struct Payload
+    {
+        [FieldOffset(0)] public MouseInput Mouse;
+        [FieldOffset(0)] public KeyboardInput Key;
+    }
+    [StructLayout(LayoutKind.Sequential)]
     private struct Input
     {
         public uint Type;
-        public MouseInput Mouse;
+        public Payload Event;
     }
-    private static void Send(uint flags, int x = 0, int y = 0)
+
+    private static void SendKey(ushort key, bool up = false)
     {
-        var input = new Input { Mouse = new MouseInput { X = x, Y = y, Flags = flags } };
+        var input = new Input { Type = 1, Event = new() { Key = new() { Key = key, Flags = up ? 2u : 0 } } };
+        if (SendInput(1, ref input, Marshal.SizeOf<Input>()) != 1)
+            throw new Win32Exception(Marshal.GetLastWin32Error());
+    }
+
+    public static void TapShift()
+    {
+        SendKey(0x10);
+        SendKey(0x10, true);
+    }
+
+    public static void Shortcut(ushort key, bool repeat = false)
+    {
+        try
+        {
+            SendKey(0x11); // Control
+            SendKey(0x10); // Shift
+            SendKey(key);
+            if (repeat) { Thread.Sleep(300); SendKey(key); }
+        }
+        finally { SendKey(key, true); SendKey(0x10, true); SendKey(0x11, true); }
+    }
+
+    private static void Send(uint flags, int x = 0, int y = 0, uint data = 0)
+    {
+        var input = new Input { Event = new() { Mouse = new() { X = x, Y = y, Flags = flags, Data = data } } };
         if (SendInput(1, ref input, Marshal.SizeOf<Input>()) != 1)
             throw new Win32Exception(Marshal.GetLastWin32Error());
     }

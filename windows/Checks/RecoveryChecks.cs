@@ -22,17 +22,57 @@ internal static class RecoveryChecks
     {
         var store = new StateStore(folder);
         var fresh = store.Load();
-        check(fresh is { Island: true, Hover: false, IslandOpacity: 70, CloseDelay: 250 }, "fresh compact preferences");
+        check(fresh is { Island: true, Hover: false, IslandOpacity: 70, OpenDelay: 400, CloseDelay: 250 }, "fresh compact preferences");
+        check(fresh is { ClickThrough: true, PointerOpacity: 15, EdgeWake: EdgeWake.Dwell },
+            "a new island passes the pointer through and waits at the edge");
         store.Save(fresh);
-        check(store.Load() is { Island: true, Hover: false, IslandOpacity: 70, CloseDelay: 250 }, "new defaults survive restart");
+        check(store.Load() is { Island: true, Hover: false, IslandOpacity: 70, CloseDelay: 250, ClickThrough: true, EdgeWake: EdgeWake.Dwell }, "new defaults survive restart");
 
         var path = Path.Combine(folder, "settings.json");
+        check(fresh.PanelShortcut == null, "new users keep every system shortcut");
+        fresh.PanelShortcut = new PanelShortcut(3, 32);
+        store.Save(fresh);
+        check(store.Load().PanelShortcut?.Label == "Ctrl + Alt + Space", "a custom panel toggle survives restart");
+        foreach (var invalid in new[] { new PanelShortcut(0, 'A'), new PanelShortcut(4, 'B'),
+                    new PanelShortcut(8, 'L'), new PanelShortcut(3, 0x7b), new PanelShortcut(-1, 0) })
+        {
+            fresh.PanelShortcut = invalid;
+            store.Save(fresh);
+            check(store.Load() is { PanelShortcut: null, ClickThrough: true }, "unusable combinations release only the hotkey");
+        }
+        foreach (var broken in new[] { """ "PanelShortcut":{"Modifiers":6,"VirtualKey":"bad"} """,
+                     """ "EdgeWake":"typo" """, """ "ClickThrough":[] """, """ "PointerOpacity":{} """ })
+        {
+            File.WriteAllText(path, "{\"Pages\":4,\"Island\":true,\"Hover\":false,\"IslandModules\":[\"focus-timer\"]," + broken + "}");
+            check(store.Load() is { Pages: 4, IslandModules: [Workspace.Timer], PanelShortcut: null, EdgeWake: EdgeWake.Off },
+                "invalid interaction value stays local to that setting");
+        }
+        foreach (var mode in Enum.GetValues<EdgeWake>())
+        {
+            var choice = store.Load();
+            choice.EdgeWake = mode;
+            choice.ClickThrough = false;
+            choice.Island = false;
+            choice.PointerOpacity = 0;
+            store.Save(choice);
+            var restored = store.Load();
+            check(restored.EdgeWake == mode && !restored.Island && !restored.ClickThrough && restored.PointerOpacity == 0,
+                $"hidden island keeps independent {mode} and pointer preferences");
+        }
+        File.WriteAllText(path, """{"Island":true,"IslandOpacity":30,"PointerOpacity":95,"EdgeWake":9,"Pages":4}""");
+        check(store.Load() is { PointerOpacity: 30, EdgeWake: EdgeWake.Off, Pages: 4 }, "limit pointer opacity and reject unknown modes locally");
+        File.WriteAllText(path, """{"Island":true,"Hover":false,"OpenDelay":180,"IslandModules":["focus-timer"],"Pages":3}""");
+        var click = store.Load();
+        check(click is { Island: true, ClickThrough: false, Hover: false, EdgeWake: EdgeWake.Off, OpenDelay: 180, Pages: 3,
+            IslandModules: [Workspace.Timer] }, "upgrading the 2.5.0 default preserves click navigation, layout and delay");
+        store.Save(click);
+        check(store.Load() is { ClickThrough: false, EdgeWake: EdgeWake.Off }, "click navigation survives a second launch");
         File.WriteAllText(path, """{"Schema":1,"Island":false,"Hover":false,"IslandOpacity":45,"CloseDelay":750}""");
-        check(store.Load() is { Island: false, Hover: false, IslandOpacity: 45, CloseDelay: 750 }, "existing tray-only profile");
+        check(store.Load() is { Island: false, Hover: false, EdgeWake: EdgeWake.Off, IslandOpacity: 45, CloseDelay: 750 }, "existing tray-only profile");
         File.WriteAllText(path, """{"Island":true,"Hover":true,"IslandOpacity":90,"CloseDelay":100}""");
-        check(store.Load() is { Island: true, Hover: true, IslandOpacity: 90, CloseDelay: 100 }, "existing hover profile");
+        check(store.Load() is { Island: true, Hover: true, ClickThrough: false, EdgeWake: EdgeWake.Off, IslandOpacity: 90, CloseDelay: 100 }, "existing hover profile");
         File.WriteAllText(path, """{"Schema":1,"Pages":2}""");
-        check(store.Load() is { Island: false, Hover: true, IslandOpacity: 80, CloseDelay: 500 },
+        check(store.Load() is { Island: false, Hover: true, EdgeWake: EdgeWake.Dwell, OpenDelay: 180, IslandOpacity: 80, CloseDelay: 500 },
             "older files keep the previous behavior for missing fields");
     }
 

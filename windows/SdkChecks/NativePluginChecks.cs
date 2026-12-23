@@ -96,7 +96,7 @@ internal static class NativePluginChecks
                 string? upgradeMessage = null;
                 try { host.Preview(model, future); }
                 catch (InvalidDataException error) { upgradeMessage = error.Message; }
-                check(upgradeMessage != null && upgradeMessage.Contains("2.10.0") && upgradeMessage.Contains("2.5.0") &&
+                check(upgradeMessage != null && upgradeMessage.Contains("2.10.0") && upgradeMessage.Contains(PluginFile.CurrentHostVersion) &&
                     loads == 1 && host.HasSettings(Id) && disk.Load().Plugins[Id].Info == firstInfo &&
                     disk.Load().ExtensionData[Id]["count"] == "1",
                     "a future host requirement leaves the active version and its data untouched without loading any code");

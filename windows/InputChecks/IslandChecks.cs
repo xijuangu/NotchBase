@@ -25,28 +25,64 @@ internal static class IslandChecks
         pointer.Move(away);
         // A solid green strip under the black surface makes alpha observable
         // without depending on the runner wallpaper or the button's grey wash.
-        WithWindow(new Rectangle(top.X - 140, top.Y, 280, 60), Color.Lime, (_, _) =>
+        WithWindow(new Rectangle(top.X - 140, top.Y, 280, 60), Color.Lime, (form, _) =>
         {
+            int left = 0, right = 0, dragged = 0;
+            form.Invoke(() =>
+            {
+                form.MouseUp += (_, e) =>
+                {
+                    if (e.Button == MouseButtons.Left) Interlocked.Increment(ref left);
+                    if (e.Button == MouseButtons.Right) Interlocked.Increment(ref right);
+                };
+                form.MouseMove += (_, e) =>
+                {
+                    if (e.Button == MouseButtons.Left) Interlocked.Increment(ref dragged);
+                };
+            });
             using var app = Process.Start(new ProcessStartInfo(exe) { UseShellExecute = false })!;
             try
             {
                 Require(app.WaitForInputIdle(15000) && !app.HasExited, "fresh install opened normally");
-                var target = FindControl(app.Id, "查看CPU 与内存");
-                Thread.Sleep(600);
-                Require(Hit(target, app.Id) && !Hit(below, app.Id), "fresh install stays compact");
+                var target = new Point(top.X, top.Y + 15);
+                Require(SpinWait.SpinUntil(() => Green() is >= 64 and <= 90, 5000), "fresh 70% island over green");
+                Thread.Sleep(500);
                 int idle = Green();
                 Require(idle is >= 64 and <= 90, $"70% island over green ({idle})");
                 pointer.Move(target);
-                Thread.Sleep(650);
+                Thread.Sleep(750);
                 int hovered = Green();
-                Require(hovered <= 5 && !Hit(below, app.Id) && Hit(target, app.Id),
-                    $"hover is opaque without opening ({hovered})");
-                pointer.Move(away);
-                Thread.Sleep(400);
-                Require(Math.Abs(Green() - idle) <= 5, "leaving restores configured opacity");
                 pointer.Press(target, 35);
                 pointer.Release();
-                Require(SpinWait.SpinUntil(() => Hit(below, app.Id), 3000), "click opens the panel");
+                Require(SpinWait.SpinUntil(() => left == 1, 1500), "left click reaches the other process under the island");
+                Require(hovered is >= 196 and <= 232 && !Hit(below, app.Id), $"passive 15% hover ({hovered})");
+                pointer.RightClick(target);
+                Require(SpinWait.SpinUntil(() => right == 1, 1500), "right click belongs to the tab underneath");
+                pointer.Press(target);
+                try
+                {
+                    pointer.Slide(target, top);
+                    Thread.Sleep(600);
+                    Require(dragged > 0 && !Hit(below, app.Id), "the other process keeps the drag at the top");
+                }
+                finally { pointer.Release(); }
+                Thread.Sleep(650);
+                Require(left == 2 && !Hit(below, app.Id), "release at the edge leaves the panel closed");
+                pointer.Move(away);
+                Thread.Sleep(450);
+                Require(Math.Abs(Green() - idle) <= 5, "leaving restores configured opacity");
+                pointer.Press(top, 35);
+                pointer.Release();
+                Thread.Sleep(800);
+                Require(left == 3 && !Hit(below, app.Id), "quick click on the top pixel cancels this dwell");
+                pointer.Move(target);
+                Thread.Sleep(240);
+                var start = Stopwatch.StartNew();
+                pointer.Move(top);
+                Thread.Sleep(170);
+                Pointer.TapShift();
+                Require(SpinWait.SpinUntil(() => Hit(below, app.Id), 3000) && start.ElapsedMilliseconds >= 380,
+                    $"new dwell expands after the delay ({start.ElapsedMilliseconds} ms)");
                 FindControl(app.Id, "开始");
                 Thread.Sleep(450);
                 var watch = Stopwatch.StartNew();
@@ -54,7 +90,8 @@ internal static class IslandChecks
                 Require(SpinWait.SpinUntil(() => !Hit(below, app.Id), 3000) && watch.ElapsedMilliseconds >= 220,
                     $"panel respects exit delay before shrinking ({watch.ElapsedMilliseconds} ms including animation)");
                 Thread.Sleep(450);
-                Require(Hit(target, app.Id) && Math.Abs(Green() - idle) <= 5, "docked panel returns to idle opacity");
+                Require(!Hit(target, app.Id) && Math.Abs(Green() - idle) <= 5, "docked panel returns to passive opacity");
+                Console.WriteLine($"PASS cross-process island clicks, right click, drag, dwell, exit and alpha ({idle}, {hovered})");
             }
             finally
             {
@@ -83,6 +120,181 @@ internal static class IslandChecks
             return color.G - color.R;
         }
     }
+
+    public static void ClickEdge(Pointer pointer, string exe, string profile)
+    {
+        var top = pointer.Top;
+        var tab = new Point(top.X, top.Y + 12);
+        var body = new Point(top.X, top.Y + 120);
+        var outside = new Point(top.X - 240, top.Y + 80);
+        var settings = Path.Combine(profile, "settings.json");
+        WithWindow(new Rectangle(top.X - 210, top.Y, 420, 60), Color.Lime, (form, _) =>
+        {
+            int clicks = 0;
+            form.Invoke(() => form.MouseUp += (_, _) => Interlocked.Increment(ref clicks));
+            const int off = 0, click = 2, both = 3;
+            foreach (var (mode, island) in new[] { (click, true), (both, false), (off, true) })
+            {
+                pointer.Move(outside);
+                File.WriteAllText(settings, JsonSerializer.Serialize(new
+                {
+                    Island = island, ClickThrough = true, EdgeWake = mode, OpenDelay = 500,
+                    PointerOpacity = 0, CloseDelay = 250, ReduceMotion = true,
+                    Pages = 2, Order = new[] { new { Id = "focus-timer", Page = 1 } }
+                }));
+                using var app = Process.Start(new ProcessStartInfo(exe, "--startup") { UseShellExecute = false })!;
+                try
+                {
+                    Require(app.WaitForInputIdle(15000) && !app.HasExited, "started edge modes host");
+                    Thread.Sleep(600);
+                    int initial = clicks;
+                    pointer.Press(tab);
+                    pointer.Release();
+                    Require(SpinWait.SpinUntil(() => clicks == initial + 1, 2000), "island body stays transparent with edge click");
+                    pointer.Move(top);
+                    if (mode == both)
+                    {
+                        pointer.Press(top, 45);
+                        Thread.Sleep(1000);
+                        pointer.Release();
+                        Thread.Sleep(700);
+                        Require(!Hit(body, app.Id), "holding the top edge is neither a click nor a dwell");
+                        pointer.Move(outside);
+                        Thread.Sleep(220);
+                    }
+                    else Thread.Sleep(850);
+                    Require(!Hit(body, app.Id), "click or disabled mode ignores a stationary pointer");
+                    pointer.Press(top, 45);
+                    pointer.Release();
+                    if (mode == off)
+                    {
+                        Thread.Sleep(650);
+                        Require(clicks == initial + 2 && !Hit(body, app.Id), "edge off also leaves the top pixel to the tab");
+                        continue;
+                    }
+                    Require(SpinWait.SpinUntil(() => Hit(body, app.Id), 2200) && clicks == initial + 1,
+                        $"edge click belongs only to NotchBase (mode {mode})");
+                    Thread.Sleep(600);
+                    if (mode == click)
+                    {
+                        FindControl(app.Id, "CPU 与内存设置");
+                        pointer.WheelDown(new Point(top.X, top.Y + 25));
+                        var go = FindControl(app.Id, "开始");
+                        pointer.Press(go);
+                        pointer.Release();
+                        FindControl(app.Id, "暂停");
+                        Console.WriteLine("PASS expanded panel accepts wheel navigation and a module click");
+                    }
+                    var close = FindControl(app.Id, "收起面板");
+                    pointer.Press(close);
+                    pointer.Release();
+                    pointer.Move(outside);
+                    Require(SpinWait.SpinUntil(() => !Hit(body, app.Id), 1500), "manual close releases the underlying window");
+                    if (mode == both)
+                    {
+                        Thread.Sleep(500);
+                        pointer.Move(top);
+                        Require(SpinWait.SpinUntil(() => Hit(body, app.Id), 2200), "combined mode also accepts a dwell");
+                    }
+                }
+                finally
+                {
+                    pointer.Release();
+                    if (!app.HasExited) { app.Kill(); app.WaitForExit(5000); }
+                    File.Delete(settings);
+                }
+            }
+        });
+        Console.WriteLine("PASS opt-in edge click, hidden combined wake and display-only island");
+    }
+
+    public static void Shortcut(Pointer pointer, string exe, string profile)
+    {
+        string settings = Path.Combine(profile, "settings.json");
+        using (var stream = new FileStream(settings, FileMode.CreateNew, FileAccess.Write))
+            JsonSerializer.Serialize(stream, new { Island = false, EdgeWake = 0, PanelShortcut = new { Modifiers = 6, VirtualKey = (int)'U' } });
+        var point = new Point(pointer.Top.X, pointer.Top.Y + 90);
+        pointer.Move(point);
+        using var app = Process.Start(new ProcessStartInfo(exe, "--startup") { UseShellExecute = false })!;
+        try
+        {
+            Require(app.WaitForInputIdle(15000) && !app.HasExited, "shortcut-only host running");
+            Thread.Sleep(500);
+            Pointer.Shortcut('U', repeat: true);
+            Thread.Sleep(700);
+            Require(Hit(point, app.Id), "saved shortcut opens the hidden panel once even with key repeat");
+            Pointer.Shortcut('U');
+            Require(SpinWait.SpinUntil(() => !Hit(point, app.Id), 1500), "pressing again closes the panel");
+            Console.WriteLine("PASS global shortcut after startup, no repeat and second press");
+
+            using var second = Process.Start(new ProcessStartInfo(exe) { UseShellExecute = false })!;
+            Require(second.WaitForExit(15000) && second.ExitCode == 0, "open real settings to rebind");
+            void Click(string label)
+            {
+                pointer.Press(FindControl(app.Id, label));
+                pointer.Release();
+                Thread.Sleep(350);
+            }
+            Click("面板与交互");
+            Click("录制面板快捷键");
+            Pointer.Shortcut('I');
+            bool Persisted(int? code)
+            {
+                using var file = ReadSettings(settings);
+                return file.RootElement.TryGetProperty("PanelShortcut", out var key)
+                    ? key.GetProperty("VirtualKey").GetInt32() == code : code == null;
+            }
+            Require(SpinWait.SpinUntil(() => Persisted('I'), 2500), "settings recorder accepts a new combination");
+            pointer.Move(point);
+            Pointer.Shortcut('I');
+            FindControl(app.Id, "收起面板");
+            Pointer.Shortcut('I');
+            Thread.Sleep(500);
+            Click("清除面板快捷键");
+            Require(Persisted(null), "clear shortcut from the real settings window");
+        }
+        finally
+        {
+            if (!app.HasExited) { app.Kill(); app.WaitForExit(5000); }
+            File.Delete(settings);
+        }
+    }
+
+    public static void ShortcutConflict(Pointer pointer, string exe, string profile)
+    {
+        const int id = 106;
+        string settings = Path.Combine(profile, "settings.json");
+        Require(RegisterHotKey(0, id, 6, 'U'), "another application reserved the saved combination");
+        try
+        {
+            using (var stream = new FileStream(settings, FileMode.CreateNew, FileAccess.Write))
+                JsonSerializer.Serialize(stream, new { Island = false, EdgeWake = 0, PanelShortcut = new { Modifiers = 6, VirtualKey = (int)'U' } });
+            using var app = Process.Start(new ProcessStartInfo(exe, "--startup") { UseShellExecute = false })!;
+            try
+            {
+                Require(app.WaitForInputIdle(15000) && !app.HasExited, "shortcut conflict leaves the tray available");
+                using var second = Process.Start(new ProcessStartInfo(exe) { UseShellExecute = false })!;
+                Require(second.WaitForExit(15000) && second.ExitCode == 0, "settings can resolve a startup collision");
+                pointer.Press(FindControl(app.Id, "面板与交互"));
+                pointer.Release();
+                FindControl(app.Id, "这个快捷键已被占用，请换一个。");
+                pointer.Press(FindControl(app.Id, "清除面板快捷键"));
+                pointer.Release();
+                Thread.Sleep(450);
+                using var file = ReadSettings(settings);
+                Require(!file.RootElement.TryGetProperty("PanelShortcut", out _), "clear a conflicted shortcut without its owner exiting");
+            }
+            finally
+            {
+                pointer.Release();
+                if (!app.HasExited) { app.Kill(); app.WaitForExit(5000); }
+            }
+        }
+        finally { UnregisterHotKey(0, id); File.Delete(settings); }
+    }
+
+    [DllImport("user32.dll")] private static extern bool RegisterHotKey(nint hwnd, int id, int modifiers, int key);
+    [DllImport("user32.dll")] private static extern bool UnregisterHotKey(nint hwnd, int id);
 
     // Start on a different page and place the CPU card below a full viewport.
     public static void Navigate(Pointer pointer, string exe, string profile)

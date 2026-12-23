@@ -70,8 +70,8 @@ internal static class SettingsChecks
             Require(!Find<Button>(surface).Any(b => AutomationProperties.GetAutomationId(b) == "RestoreModules"),
                 "no retired modules in restore menu");
             Require(window.BrandIcon.Source != null, "application icon");
-            Require(Find<TextBlock>(surface).Any(t => t.Text.StartsWith("点击屏幕顶部的灵动岛展开面板。", StringComparison.Ordinal)),
-                "default opening hint describes a click");
+            Require(Find<TextBlock>(surface).Any(t => t.Text.StartsWith("鼠标移到屏幕顶边中央，稍作停留即可展开面板。", StringComparison.Ordinal)),
+                "default opening hint describes the top edge dwell");
             snapshot(surface, "settings.png");
             var import = Control<Button>(surface, "ImportModule");
             Require(AutomationProperties.GetName(import) == "导入模块" &&
@@ -147,9 +147,26 @@ internal static class SettingsChecks
             Click((Button)window.Navigation.Children[1]);
             Settle(window);
             Require(!window.AllowDrop && window.SectionTitle.Text == "面板与交互", "interaction page");
-            Require(Control<CheckBox>(surface, "Island").IsChecked == true && Control<CheckBox>(surface, "Hover").IsChecked == false &&
-                Find<TextBlock>(surface).Any(t => t.Text.Contains("悬停时灵动岛完全不透明", StringComparison.Ordinal)) &&
-                Find<ComboBox>(surface).Any(c => c.SelectedItem is "0.25 秒"), "click-only defaults and explanation");
+            bool Present(string id) => Find<Control>(surface).Any(c => AutomationProperties.GetAutomationId(c) == id);
+            void SelectEdge(string label)
+            {
+                var choice = Control<ComboBox>(surface, "EdgeWake");
+                FocusManager.SetFocusedElement(window, choice);
+                choice.SelectedItem = label;
+                Settle(window);
+                Require(Control<ComboBox>(surface, "EdgeWake").SelectedItem as string == label &&
+                    FocusManager.GetFocusedElement(window) == Control<ComboBox>(surface, "EdgeWake"), "edge choice retains focus");
+            }
+            Require(Control<CheckBox>(surface, "Island").IsChecked == true &&
+                Control<CheckBox>(surface, "ClickThrough").IsChecked == true && !Present("Hover") &&
+                Control<ComboBox>(surface, "EdgeWake").SelectedItem is "停留展开" &&
+                Control<ComboBox>(surface, "OpenDelay").SelectedItem is "0.4 秒" &&
+                Control<ComboBox>(surface, "CloseDelay").SelectedItem is "0.25 秒" &&
+                Control<Slider>(surface, "PointerOpacity") is { Value: 15, Minimum: 0, Maximum: 70 },
+                "new users can see when pointer events pass through and how to open");
+            var times = Control<ComboBox>(surface, "OpenDelay");
+            Require(times.Items.Contains("立即") && times.Items.Contains("0.1 秒") && times.Items.Contains("0.18 秒"),
+                "users can reselect a legacy delay after trying a new one");
             var opacity = Control<Slider>(surface, "IslandOpacity");
             Require(opacity.Value == 70 && opacity.Minimum == 20 && opacity.Maximum == 100 &&
                 opacity.SmallChange == 5 && opacity.IsSnapToTickEnabled, "compact opacity range and default");
@@ -157,6 +174,8 @@ internal static class SettingsChecks
             Require(Control<ComboBox>(surface, "IslandModule1").SelectedItem is "自动" &&
                 !Find<ComboBox>(surface).Any(c => AutomationProperties.GetAutomationId(c) == "IslandModule2"),
                 "automatic mode needs one selector");
+            if (window.Scroller.ViewportHeight >= 572 && window.ActualWidth >= 840)
+                Require(window.Scroller.ScrollableHeight == 0, "all fresh interaction choices fit the default window");
             snapshot(surface, "settings-interaction.png");
             void KeyEvent(RoutedEvent type) => opacity.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice,
                 PresentationSource.FromVisual(opacity), Environment.TickCount, Key.Left) { RoutedEvent = type });
@@ -173,20 +192,73 @@ internal static class SettingsChecks
             Require(user.Saves == 2 && settings.IslandOpacity == 60 && opacity.Value == 60,
                 "failed opacity write rolls back the preview");
             user.SaveAllowed = true;
-            Control<CheckBox>(surface, "Island").IsChecked = false;
+            var dim = Control<Slider>(surface, "PointerOpacity");
+            dim.Value = 55;
+            opacity.Value = 30;
+            Require(dim.Maximum == 30 && dim.Value == 30 && settings.PointerOpacity == 30 && user.Saves == 4,
+                "dimming stays within the base opacity and commits once");
+            dim.Value = 0;
+            Require(settings.PointerOpacity == 0, "the compact overlay can fade out completely");
+            SelectEdge("点击展开");
+            Require(settings.EdgeWake == EdgeWake.Click && !Present("OpenDelay"), "edge click needs no delay");
+            SelectEdge("停留或点击展开");
+            Require(settings.EdgeWake == EdgeWake.Both && Present("OpenDelay"), "combination enables both triggers");
+            window.Width = window.MinWidth;
             Settle(window);
-            Require(settings.IslandOpacity == 60 && !Find<Slider>(surface).Any() && !Find<ComboBox>(surface).Any(c =>
-                AutomationProperties.GetAutomationId(c) == "IslandModule1"), "hiding keeps opacity and hides compact controls");
+            Require(window.Scroller.ScrollableWidth == 0 && Find<ComboBox>(surface).All(c => c.ActualWidth >= 96),
+                "interaction choices fit a narrow settings window");
+            Rect InWindow(FrameworkElement child) => new(child.TranslatePoint(new Point(), window), child.RenderSize);
+            var monitor = InWindow(Control<ComboBox>(surface, "Display"));
+            Require(monitor.Width >= 135 && !monitor.IntersectsWith(InWindow(Control<CheckBox>(surface, "ReduceMotion"))),
+                "monitor menu and motion switch keep separate hit targets");
+            snapshot(surface, "settings-interaction-narrow.png");
+            window.Width = width;
+            SelectEdge("关闭");
+            Control<CheckBox>(surface, "ClickThrough").IsChecked = false;
+            Settle(window);
+            Require(!Present("PointerOpacity") && !Present("OpenDelay") && Control<CheckBox>(surface, "Hover").IsChecked == false,
+                "direct clicks are independent from edge wake and whole-island hover");
             Control<CheckBox>(surface, "Hover").IsChecked = true;
             Settle(window);
-            Require(Find<TextBlock>(surface).Any(item => item.Text == "展开延迟") &&
-                Find<TextBlock>(surface).Any(item => item.Text.StartsWith("鼠标移到屏幕顶部中央", StringComparison.Ordinal)),
-                "hover reveals only its own delay and hint");
-            Control<CheckBox>(surface, "Hover").IsChecked = false;
+            Require(Present("OpenDelay") && settings.EdgeWake == EdgeWake.Off, "whole-island hover still has a delay");
+            snapshot(surface, "settings-whole-island.png");
+            Control<CheckBox>(surface, "Island").IsChecked = false;
             Settle(window);
+            Require(settings.IslandOpacity == 30 && settings.Hover && !Find<Slider>(surface).Any() &&
+                !Present("IslandModule1") && !Present("Hover") && !Present("ClickThrough") && !Present("OpenDelay"),
+                "hidden island remembers appearance and hides unrelated controls");
+            SelectEdge("停留展开");
+            Require(Present("OpenDelay"), "top edge works without an island");
+            SelectEdge("关闭");
             Require(Find<TextBlock>(surface).Any(item => item.Text == "可点击任务栏通知区域的 NotchBase 图标展开面板。"),
-                "tray hint when hover is off");
+                "tray hint when edge and island are off");
             snapshot(surface, "settings-tray.png");
+            var record = Control<Button>(surface, "RecordShortcut");
+            Require(!Present("ClearShortcut") && AutomationProperties.GetName(record) == "录制面板快捷键",
+                "shortcut is optional");
+            Click(record);
+            Settle(window);
+            snapshot(surface, "settings-recording.png");
+            void Press(Key key) => window.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice,
+                PresentationSource.FromVisual(window), Environment.TickCount, key) { RoutedEvent = Keyboard.PreviewKeyDownEvent });
+            Press(Key.U);
+            Require(window.RecordingShortcut && !settings.PanelShortcut.HasValue, "a plain key keeps recording");
+            Press(Key.Escape);
+            Require(window.IsVisible && !window.RecordingShortcut, "Escape cancels recording before closing settings");
+            settings.PanelShortcut = new PanelShortcut(7, 'K');
+            user.ShortcutError = "这个快捷键已被占用，请换一个。";
+            window.Refresh();
+            Settle(window);
+            Require(Find<TextBlock>(surface).Any(item => item.Text == user.ShortcutError),
+                "show a conflict found on startup");
+            user.SaveAllowed = false;
+            Click(Control<Button>(surface, "ClearShortcut"));
+            Require(settings.PanelShortcut.HasValue, "failed write preserves the shortcut");
+            user.SaveAllowed = true;
+            Click(Control<Button>(surface, "ClearShortcut"));
+            Settle(window);
+            Require(!Present("ClearShortcut") && !settings.PanelShortcut.HasValue && user.ShortcutError == null,
+                "key can be cleared even if unavailable");
             Click((Button)window.Navigation.Children[2]);
             Settle(window);
             Button? LegacyButton() => Find<Button>(surface)
@@ -202,7 +274,7 @@ internal static class SettingsChecks
             Click((Button)window.Navigation.Children[0]);
             window.UpdateLayout();
             Require(Find<TextBlock>(surface).Any(item => item.Text.StartsWith("可点击任务栏通知区域的 NotchBase 图标展开面板。", StringComparison.Ordinal)),
-                "module list shows the tray hint when hover is off");
+                "module list shows the tray hint when edge and island are off");
             Preview();
             Require(user.PreviewPage == 0, "return to module page");
         }
@@ -361,6 +433,14 @@ internal static class SettingsChecks
         public void EndPreview() => PreviewPage = null;
         public bool SaveAllowed { get; set; } = true;
         public bool Commit() => SaveAllowed;
+        public string? ShortcutError { get; set; }
+        public string? ChangeShortcut(PanelShortcut? shortcut)
+        {
+            if (!SaveAllowed) return "快捷键未保存。";
+            Workspace.Settings.PanelShortcut = shortcut;
+            ShortcutError = null;
+            return null;
+        }
         public int Previews { get; private set; }
         public int Saves { get; private set; }
         public void PreviewIslandOpacity() => Previews++;

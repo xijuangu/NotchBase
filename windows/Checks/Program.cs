@@ -42,16 +42,17 @@ Check(profile.OnPage(0).Select(m => m.Id).SequenceEqual([Workspace.Monitor, Work
     "one page with monitor, timer and shortcuts");
 Check(profile.Settings.Pages == 1 && profile.Modules.Count == 3 && Workspace.BuiltIns.Count == 3,
     "first launch");
-Check(profile.Settings is { Island: true, Hover: false, IslandOpacity: 70, CloseDelay: 250 },
-    "new users click a 70% island, with a 250 ms exit delay");
+Check(profile.Settings is { Island: true, ClickThrough: true, EdgeWake: EdgeWake.Dwell, IslandOpacity: 70, CloseDelay: 250 },
+    "new users can click through a 70% island, with a 250 ms exit delay");
 var initialSession = new PanelSession(profile);
 initialSession.Open(null, 0, 0);
 Check(!initialSession.ShouldClose(false, false, 30) && !initialSession.ShouldClose(false, false, 279) &&
     initialSession.ShouldClose(false, false, 280), "exit delay starts on leave");
 Check(!initialSession.ShouldClose(true, false, 290) && !initialSession.ShouldClose(false, false, 310),
     "coming back resets the delay");
-Check(EdgePolicy.Decide(new(true, false, false, false, false, profile.Settings.Hover, true, false)) == EdgeAction.None,
-    "dwell does not open the default island");
+var initialEdge = new EdgePolicy(profile.Settings);
+Check(!initialEdge.Observe(new("main", false, true), 0) && !initialEdge.Observe(new("main", false, true), 3000),
+    "hovering below the top edge leaves the default island passive");
 profile.Resize(2);
 profile.Assign(Workspace.Timer, 1);
 profile.Assign(Workspace.Links, 1);
@@ -168,10 +169,6 @@ Check(session.Page == 1, "wrap backwards");
 session.Resize(1);
 Check(session.Page == 0, "clamp shown page");
 PanelChecks.Run(Check);
-Check(EdgePolicy.Decide(new(true, true, true, false, false, true, false, false)) == EdgeAction.None, "window snap passes through");
-Check(EdgePolicy.Decide(new(true, true, false, false, false, true, false, false)) == EdgeAction.None, "held at top leaves drag to other apps");
-Check(EdgePolicy.Decide(new(true, false, false, false, true, true, false, false)) == EdgeAction.None, "fullscreen stays untouched");
-Check(EdgePolicy.Decide(new(true, false, false, false, false, true, true, false)) == EdgeAction.Open, "hover opens after dwell");
 foreach (string zone in new[] { "asia/shanghai", "ASIA/SHANGHAI", "Asia//Shanghai", "Asia/Shanghai/" })
     Check(CardFile.Zone(zone) == null, "reject noncanonical zone " + zone);
 var midnight = new DateTimeOffset(2026, 12, 31, 23, 7, 0, TimeSpan.Zero);

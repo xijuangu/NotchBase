@@ -170,7 +170,7 @@ internal static class PluginChecks
                 result = error.Message.Contains("更新 NotchBase") ? "upgrade" : "reject";
                 if (result == "upgrade")
                     check(error.Message.Contains((string)package["minimumHostVersion"]!) &&
-                        error.Message.Contains("2.5.0"), "upgrade identifies both required and installed host versions");
+                        error.Message.Contains(PluginFile.CurrentHostVersion), "upgrade identifies both required and installed host versions");
                 if ((string?)item["errorField"] is { } field)
                     check(error.Message.Contains(field), $"{item["name"]} should name {field}: {error.Message}");
             }

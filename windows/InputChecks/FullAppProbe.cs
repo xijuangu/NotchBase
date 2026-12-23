@@ -26,8 +26,8 @@ internal static class FullAppProbe
 
         void Probe(string name, string[]? selection, string first, string? second = null)
         {
-            // Deserializing a partial legacy profile changes the island defaults.
-            // Omit the settings file for "default" and specify those defaults for the others.
+            // Omit the settings file for a true first launch. Keep the other scenes
+            // on the legacy click behavior so earlier measurements remain comparable.
             pointer.Move(below);
             Require(!File.Exists(settings), $"clean profile for {name}");
             if (selection != null)
@@ -46,12 +46,11 @@ internal static class FullAppProbe
                 {
                     var left = FindControl(app.Id, first);
                     var right = second == null ? left : FindControl(app.Id, second);
-                    Measure(app, name, () => Hit(left, app.Id) && Hit(right, app.Id) &&
+                    Measure(app, name, () => Hit(left, app.Id) == (selection != null) && Hit(right, app.Id) == (selection != null) &&
                         (second == null || left.X < right.X) && !Hit(below, app.Id));
                     if (selection != null) return;
-                    pointer.Press(left);
-                    pointer.Release();
-                    Require(SpinWait.SpinUntil(() => Hit(below, app.Id), 3000), "default island opens the panel");
+                    pointer.Move(pointer.Top);
+                    Require(SpinWait.SpinUntil(() => Hit(below, app.Id), 3000), "default top edge opens the panel");
                     var timer = FindControl(app.Id, "开始");
                     bool Expanded() => Hit(below, app.Id) && Hit(timer, app.Id);
                     Measure(app, "expanded", Expanded);

@@ -21,10 +21,6 @@ public sealed partial class SettingsWindow : Window
     private Workspace Model => host.Workspace;
     private Preferences Options => Model.Settings;
     private int section;
-    private string OpenHint => Options.Hover
-        ? "鼠标移到屏幕顶部中央即可展开面板。"
-        : Options.Island ? "点击屏幕顶部的灵动岛展开面板。"
-                         : "可点击任务栏通知区域的 NotchBase 图标展开面板。";
     private readonly string[] titles = ["模块与页面", "面板与交互", "通用"];
     private const string Repository = "https://github.com/xijuangu/NotchBase";
     private string previewTrigger = "PreviewPanel";
@@ -67,6 +63,7 @@ public sealed partial class SettingsWindow : Window
         }
         ExitButton.Click += (_, _) => host.Quit();
         PreviewKeyDown += KeyPressed;
+        Deactivated += (_, _) => StopRecording();
         IsVisibleChanged += (_, _) =>
         {
             if (IsVisible && Body.Children.Count == 0) Refresh();
@@ -83,6 +80,7 @@ public sealed partial class SettingsWindow : Window
 
     private void KeyPressed(object sender, KeyEventArgs e)
     {
+        if (RecordingShortcut) { RecordKey(e); return; }
         if (Keyboard.Modifiers == ModifierKeys.Control)
         {
             switch (e.Key)
@@ -122,6 +120,7 @@ public sealed partial class SettingsWindow : Window
 
     public void Refresh()
     {
+        StopRecording();
         // The page buttons and switches are rebuilt after a change. Keep Tab and Space on the same control.
         string? focus = FocusManager.GetFocusedElement(this) is FrameworkElement current
             ? AutomationProperties.GetAutomationId(current) : null;
@@ -211,148 +210,6 @@ public sealed partial class SettingsWindow : Window
             Dispatcher.InvokeAsync(() =>
                 host.Alert(ModuleFiles.Help));
         }
-    }
-
-    private void Interaction()
-    {
-        var screens = new List<(string Key, string Text)> { ("pointer", "跟随鼠标"), ("primary", "主显示器") };
-        screens.AddRange(host.Displays.Select(display => (display.Key, display.Value)));
-        if (!screens.Any(s => s.Key == Options.Display)) screens.Add((Options.Display, "已断开的显示器"));
-
-        Body.Children.Add(Heading("面板位置"));
-        var island = Switch("常驻灵动岛", Options.Island, value =>
-        {
-            Options.Island = value;
-            if (!host.Commit()) Options.Island = !value;
-            Refresh();
-        });
-        Identify(island, "Island");
-        var position = new List<FrameworkElement>
-        {
-            Pair(Caption("常驻灵动岛", "面板收起后，在屏幕顶部显示模块摘要。"), island)
-        };
-        if (Options.Island)
-        {
-            position.Add(IslandModules());
-            position.Add(IslandOpacity());
-        }
-        position.Add(Pair(Label("显示器"), Choice("显示器", Options.Display, screens,
-            v => { Options.Display = v; host.Commit(); }, 220)));
-        Body.Children.Add(Group(position));
-
-        var hover = Switch("悬停展开", Options.Hover, v => { Options.Hover = v; Commit(); });
-        Identify(hover, "Hover");
-        var controls = new List<FrameworkElement>
-        {
-            Pair(Caption("悬停展开", Options.Island && !Options.Hover
-                ? "点击摘要可查看对应模块。悬停时灵动岛完全不透明。" : OpenHint), hover)
-        };
-        if (Options.Hover)
-            controls.Add(Delay("展开延迟", Options.OpenDelay, [0, 100, 180, 300, 500, 750, 1000], v => Options.OpenDelay = v));
-        controls.Add(Delay("收起延迟", Options.CloseDelay, [100, 250, 500, 750, 1000, 1500, 2000], v => Options.CloseDelay = v));
-        controls.Add(Pair(Label("减少动态效果"), Switch("减少动态效果", Options.ReduceMotion, v =>
-        {
-            Options.ReduceMotion = v;
-            host.Commit();
-        })));
-        Body.Children.Add(Heading("鼠标与动画"));
-        Body.Children.Add(Group(controls));
-        Body.Children.Add(Label("点击图钉可固定面板。再次点击图钉或收起面板即可取消固定。", 13, "Muted"));
-    }
-
-    private FrameworkElement IslandModules()
-    {
-        var saved = Options.IslandModules;
-        string first = saved.ElementAtOrDefault(0) ?? "";
-        string second = saved.ElementAtOrDefault(1) ?? "";
-        var active = Model.Modules.Where(module => module.Active).OrderBy(module => module.Page)
-            .Select(module => (module.Id, Model.Info(module.Id).Title)).ToList();
-
-        void Apply(string left, string right)
-        {
-            Options.IslandModules = left == "" ? [] : right == "" ? [left] : [left, right];
-            if (!host.Commit()) Options.IslandModules = saved;
-            Refresh();
-        }
-
-        ComboBox Picker(string selected, bool primary)
-        {
-            var choices = new List<(string Id, string Title)> { ("", primary ? "自动" : "仅显示第一项") };
-            choices.AddRange(active.Where(item => primary || item.Id != first));
-            if (selected != "" && !Model.Active(selected))
-            {
-                var state = Model.Find(selected) is { } module
-                    ? (module.Removed ? "已移除" : "已停用") + " · " + Model.Info(selected).Title
-                    : "暂不可用";
-                choices.Add((selected, state));
-            }
-
-            var picker = Choice(primary ? "常驻灵动岛第一个模块" : "常驻灵动岛第二个模块", selected, choices, id =>
-            {
-                // Picking the right module on the left swaps their order.
-                if (primary) Apply(id, id == second ? first : second);
-                else Apply(first, id);
-            }, first == "" ? 220 : 134);
-            Identify(picker, primary ? "IslandModule1" : "IslandModule2");
-            picker.ToolTip = first == "" ? "计时期间显示倒计时，空闲时显示 CPU 与内存" : picker.SelectedItem;
-            return picker;
-        }
-
-        var row = Inline(Picker(first, true));
-        if (first != "")
-        {
-            var next = Picker(second, false);
-            next.Margin = Gap;
-            row.Children.Add(next);
-        }
-        return Pair(Label("显示的模块"), row);
-    }
-
-    private FrameworkElement IslandOpacity()
-    {
-        int saved = Options.IslandOpacity;
-        var value = Label($"{saved}%", 13, "Deep", strong: true);
-        value.Width = 50;
-        value.TextAlignment = TextAlignment.Right;
-        var slider = new Slider
-        {
-            Minimum = 20, Maximum = 100, Value = saved, Width = 170,
-            SmallChange = 5, LargeChange = 10, TickFrequency = 5,
-            IsSnapToTickEnabled = true, IsMoveToPointEnabled = true
-        };
-        Identify(slider, "IslandOpacity");
-        slider.SetResourceReference(StyleProperty, "OpacitySlider");
-        AutomationProperties.SetName(slider, "常驻灵动岛不透明度");
-
-        // Pointer capture and key repeat can produce many changes per gesture.
-        // Update the compact surface in place and save once at the end.
-        bool keyHeld = false;
-        void SaveValue()
-        {
-            if (Options.IslandOpacity == saved) return;
-            int previous = saved;
-            saved = Options.IslandOpacity;
-            if (!host.Save()) slider.Value = saved = previous;
-        }
-        slider.ValueChanged += (_, _) =>
-        {
-            Options.IslandOpacity = (int)Math.Round(slider.Value);
-            value.Text = $"{Options.IslandOpacity}%";
-            host.PreviewIslandOpacity();
-            if (!slider.IsMouseCaptureWithin && !keyHeld) SaveValue();
-        };
-        slider.IsMouseCaptureWithinChanged += (_, _) => { if (!slider.IsMouseCaptureWithin) SaveValue(); };
-        slider.PreviewKeyDown += (_, _) => keyHeld = true;
-        slider.PreviewKeyUp += (_, _) => { keyHeld = false; SaveValue(); };
-        slider.LostKeyboardFocus += (_, _) => { keyHeld = false; SaveValue(); };
-        slider.Unloaded += (_, _) => SaveValue();
-        return Pair(Label("灵动岛不透明度"), Inline(slider, value));
-    }
-
-    private FrameworkElement Delay(string title, int current, int[] values, Action<int> save)
-    {
-        var options = values.Append(current).Distinct().Order().Select(n => (n, n == 0 ? "立即" : $"{n / 1000d:0.###} 秒"));
-        return Pair(Label(title), Choice(title, current, options, n => { save(n); host.Commit(); }));
     }
 
     private void General()

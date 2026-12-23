@@ -15,6 +15,8 @@ public interface ISettingsHost
     void EndPreview();
     bool Commit();
     bool Save();
+    string? ShortcutError { get; }
+    string? ChangeShortcut(PanelShortcut? shortcut);
     void PreviewIslandOpacity();
     bool ChangeModule(string id, bool? enabled);
     void ImportModule(string? path);
