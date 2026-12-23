@@ -7,13 +7,6 @@ internal static class PanelChecks
     {
         IslandSelection(check);
         PointerWake(check);
-        var hold = new EdgeInput(true, true, false, false, false, true, false, false);
-        check(EdgePolicy.Decide(hold with { Captured = true }) == EdgeAction.None, "compact press keeps its capture");
-        check(EdgePolicy.Decide(hold with { Captured = true, Holding = false, Dwelled = true }) == EdgeAction.None,
-            "pending mouse-up cannot trigger a hover instead of the button");
-        check(EdgePolicy.Decide(hold with { Dwelled = true }) == EdgeAction.None, "drag over compact island stays native after dwell");
-        check(EdgePolicy.Decide(hold with { MovingWindow = true }) == EdgeAction.None, "window drag remains native");
-
         var screen = new Rectangle(2560, 0, 1920, 1040);
         var settings = new Rectangle(2869, 3, 868, 684);
         var button = new Rectangle(3640, 177, 68, 32);

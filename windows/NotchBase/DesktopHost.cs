@@ -129,10 +129,7 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
         {
             if (!Workspace.Active(Workspace.Timer) || announced) return;
             announced = true;
-            var page = Workspace.Find(Workspace.Timer)!.Page;
-            if (!Busy && !Panel.Interacting && !Panel.Session.Pinned && !Panel.InFullScreen)
-                Panel.Open(page, 3800);
-            else Panel.Refresh();
+            if (!RevealIfIdle(Workspace.Timer)) Panel.Refresh();
             Notify($"{Timer.Phase}完成  ·  {Countdown.Format(Timer.Total)}");
         }
         else

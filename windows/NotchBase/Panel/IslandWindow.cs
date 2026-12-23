@@ -27,9 +27,13 @@ internal sealed partial class IslandWindow : Window, IDisposable
     private readonly Grid layer = new() { VerticalAlignment = VerticalAlignment.Top, ClipToBounds = true };
     private Display[] screens = Display.All();
     private Display current;
-    private long? hoverAt;
+    private readonly EdgePolicy edge;
+    private EdgeStrip? strip;
+    private System.Drawing.Point lastPoint;
+    private uint? lastInput;
+    private bool pointerOver, windowWarning;
     private long lastScroll, lastDisplayCheck;
-    private bool waitForExit, disposed;
+    private bool disposed;
     private object? closing;
     private int menuCount;
     private bool wasExpanded;
@@ -44,7 +48,7 @@ internal sealed partial class IslandWindow : Window, IDisposable
     private Preferences Options => host.Options;
     private Workspace Model => host.Workspace;
     private Countdown Clock => host.Timer;
-    private double CompactOpacity => !Options.Hover && Surface.IsMouseOver ? 1 : Options.IslandOpacity / 100d;
+    private double CompactOpacity => edge.Opacity(pointerOver) / 100d;
     public PanelSession Session { get; }
     public Border Surface { get; } = new()
     {
@@ -54,13 +58,14 @@ internal sealed partial class IslandWindow : Window, IDisposable
     public bool Interacting => menuCount > 0;
     public bool InFullScreen => Native.FullScreen(current, handle);
     internal bool CanRevealAutomatically => !disposed && !Interacting && !Session.Expanded && !Session.Pinned &&
-        !Native.FullScreen(SelectedDisplay(), handle);
+        edge.CanReveal(IsMouseCaptureWithin || Native.MouseButtons().Held || Native.IsMoving(), Native.FullScreen(SelectedDisplay(), handle));
 
     public IslandWindow(DesktopHost owner, bool testing)
     {
         this.testing = testing;
         host = owner;
         Session = new PanelSession(Model);
+        edge = new EdgePolicy(Options);
         current = SelectedDisplay();
         Title = "NotchBase";
         WindowStyle = WindowStyle.None;
@@ -82,10 +87,7 @@ internal sealed partial class IslandWindow : Window, IDisposable
         Surface.Child = layer;
         Surface.PreviewMouseRightButtonUp += (_, e) => { e.Handled = true; host.OpenActions(); };
         Surface.PreviewMouseWheel += Wheel;
-        Surface.MouseEnter += (_, _) => UpdateCompactOpacity(animate: true);
-        Surface.MouseLeave += (_, _) => UpdateCompactOpacity(animate: true);
         handle = new WindowInteropHelper(this).EnsureHandle();
-        Native.PrepareWindow(handle);
         source = HwndSource.FromHwnd(handle)!;
         source.AddHook(Messages);
         pointer.Tick += (_, _) => Observe();
@@ -103,6 +105,7 @@ internal sealed partial class IslandWindow : Window, IDisposable
     public void DisplaysChanged()
     {
         if (disposed) return;
+        edge.Reset();
         screens = Display.All();
         current = SelectedDisplay();
         Refresh();
@@ -153,8 +156,7 @@ internal sealed partial class IslandWindow : Window, IDisposable
     {
         if (disposed) return;
         if (!Session.Expanded) current = SelectedDisplay();
-        waitForExit = false;
-        hoverAt = null;
+        edge.Reset();
         Session.Open(page, Native.Now, hold);
         Refresh();
     }
@@ -182,19 +184,14 @@ internal sealed partial class IslandWindow : Window, IDisposable
         if (disposed) return;
         bool preview = Session.PreviewPage != null;
         Session.Collapse();
-        WaitOutside();
+        edge.SuppressUntilExit();
         Refresh();
         if (preview) host.PreviewChanged();
     }
 
-    private void WaitOutside()
-    {
-        waitForExit = true;
-        hoverAt = null;
-    }
-
     public void PreferencesChanged()
     {
+        edge.Reset();
         current = SelectedDisplay();
         Session.ProtectResize(Native.Now);
         Refresh();
@@ -218,38 +215,67 @@ internal sealed partial class IslandWindow : Window, IDisposable
         menu.Closed += (_, _) => { menuCount = Math.Max(0, menuCount - 1); Session.ProtectResize(Native.Now); };
     }
 
+    private void UpdateEdgeStrip(bool show)
+    {
+        if (!show)
+        {
+            if (strip?.IsVisible == true) strip.Hide();
+            return;
+        }
+        strip ??= new EdgeStrip(() =>
+        {
+            if (!disposed && !Session.Expanded && !host.Busy && !Interacting && edge.ClickableEdge &&
+                !InFullScreen && !Native.MouseButtons().Held && !Native.IsMoving()) Open(null, 0);
+        });
+        if (strip.Place(current)) return;
+        strip.Hide();
+        if (!windowWarning) host.Notify("顶边点击暂不可用，可从任务栏打开面板。");
+        windowWarning = true;
+    }
+
     private void Observe()
     {
         if (disposed || host.Busy || Interacting || !Native.Cursor(out var point)) return;
         long now = Native.Now;
-        bool held = Native.LeftDown;
-        var screen = Session.Expanded ? current : Display.Select(screens, Options.Display, point);
+        var buttons = Native.MouseButtons();
         if (Session.Expanded)
         {
-            bool inside = screen.Near(point, Surface.ActualWidth + 5, Surface.ActualHeight + 3);
-            if (Session.ShouldClose(inside, held || Native.OtherDown, now)) Collapse();
+            bool inside = current.Near(point, Surface.ActualWidth + 5, Surface.ActualHeight + 3);
+            if (Session.ShouldClose(inside, buttons.Held || IsMouseCaptureWithin, now)) Collapse();
             return;
         }
-        bool hot = screen.Near(point, Options.Island ? compactWidth + 2 : 168, Options.Island ? 34 : 5);
-        if (!hot) { hoverAt = null; waitForExit = false; }
-        if (hot && !held && !waitForExit) hoverAt ??= now;
-        if (held) hoverAt = null;
-        if (Options.Island && now - lastDisplayCheck >= 400)
+
+        var screen = Display.Select(screens, Options.Display, point);
+        bool onIsland = Options.Island && screen.Near(point, compactWidth, 31);
+        bool atEdge = EdgePolicy.TopEdge(screen.Work, screen.Scale).Contains(point);
+        bool hot = edge.DwellAtEdge && atEdge || edge.WholeIsland && onIsland;
+        bool checkDisplay = (Options.Island || edge.ClickableEdge) &&
+                            (screen != current || now - lastDisplayCheck >= 400);
+        bool full = (hot || checkDisplay) && Native.FullScreen(screen, handle);
+        if (checkDisplay)
         {
             lastDisplayCheck = now;
-            bool full = Native.FullScreen(screen, handle);
-            if (current != screen || IsVisible == full && closing == null)
+            if (current != screen || Options.Island && IsVisible == full && closing == null ||
+                edge.ClickableEdge && (strip?.IsVisible == true) == full)
             {
                 current = screen;
                 Refresh();
             }
         }
-        if (!Options.Hover || !hot) return;
-        bool moving = Native.IsMoving();
-        if (held && moving) WaitOutside();
-        var action = EdgePolicy.Decide(new(hot, held, moving, Native.OtherDown, Native.FullScreen(screen, handle),
-            Options.Hover, hoverAt.HasValue && now - hoverAt >= Options.OpenDelay, waitForExit, IsMouseCaptureWithin));
-        if (action == EdgeAction.Open) Open(null, 0);
+        if (onIsland != pointerOver)
+        {
+            pointerOver = onIsland;
+            UpdateCompactOpacity(animate: true);
+        }
+
+        // A complete press and release can fit between two polls. A new input
+        // tick at the same point also cancels the dwell if another app read it first.
+        uint? input = hot ? Native.LastInput() : null;
+        bool clicked = buttons.Recent || input.HasValue && lastInput.HasValue && lastPoint == point && input != lastInput;
+        lastPoint = point;
+        lastInput = input;
+        bool busy = buttons.Held || IsMouseCaptureWithin || hot && Native.IsMoving();
+        if (edge.Observe(new(screen.Id, atEdge, onIsland, busy, clicked, full), now)) Open(null, 0);
     }
 
     public void Feedback(string text)
@@ -270,7 +296,7 @@ internal sealed partial class IslandWindow : Window, IDisposable
     private void IdleRate()
     {
         pointer.Interval = TimeSpan.FromMilliseconds(Session.Expanded ? 40 : 85);
-        bool hidden = !Options.Island && !Options.Hover && !Session.Expanded;
+        bool hidden = !Options.Island && Options.EdgeWake == EdgeWake.Off && !Session.Expanded;
         if (!testing && (hidden || Session.Pinned))
             pointer.Stop();
         else if (!testing && !pointer.IsEnabled) pointer.Start();
@@ -282,6 +308,8 @@ internal sealed partial class IslandWindow : Window, IDisposable
         if (host.Busy)
         {
             pointer.Stop();
+            edge.Reset();
+            UpdateEdgeStrip(false);
             BeginRender();
             closing = null;
             ClearView();
@@ -290,6 +318,12 @@ internal sealed partial class IslandWindow : Window, IDisposable
             return;
         }
         IdleRate();
+        bool passive = !Session.Expanded && (!Options.Island || edge.PassThrough);
+        if (!Native.PrepareWindow(handle, passive) || IsVisible && !Native.WindowReady(handle, passive))
+        {
+            WindowUnavailable();
+            return;
+        }
         var clip = (Surface.Clip as RectangleGeometry)?.Rect;
         double oldHeight = clip?.Bottom ?? Surface.ActualHeight;
         double oldWidth = clip?.Width ?? Surface.ActualWidth;
@@ -297,10 +331,12 @@ internal sealed partial class IslandWindow : Window, IDisposable
         double scroll = Session.Page == lastPage && wasExpanded ? scroller?.VerticalOffset ?? 0 : 0;
         bool visible = IsVisible && (closing == null || clip != null && oldOpacity > 0);
         bool expanded = Session.Expanded;
+        bool full = !expanded && InFullScreen;
+        UpdateEdgeStrip(!expanded && edge.ClickableEdge && !full);
         BeginRender();
         if (!expanded)
         {
-            bool dock = Options.Island && !InFullScreen;
+            bool dock = Options.Island && !full;
             if (visible && wasExpanded && Motion && layer.Children.Count == 1 && oldHeight > 31)
             {
                 CollapseView(dock);
@@ -321,7 +357,6 @@ internal sealed partial class IslandWindow : Window, IDisposable
         Surface.Clip = null;
         Surface.IsHitTestVisible = true;
         Surface.BeginAnimation(OpacityProperty, null);
-        Surface.Opacity = expanded ? 1 : CompactOpacity;
         Surface.BeginAnimation(HeightProperty, null);
         Surface.BeginAnimation(WidthProperty, null);
         Surface.CornerRadius = new CornerRadius(0, 0, expanded ? 21 : 15, expanded ? 21 : 15);
@@ -329,6 +364,8 @@ internal sealed partial class IslandWindow : Window, IDisposable
         scroller = null;
         brand = null;
         FrameworkElement view = expanded ? ExpandedView() : Compact();
+        pointerOver = !expanded && PointerOnIsland();
+        Surface.Opacity = expanded ? 1 : CompactOpacity;
         double width = expanded ? Wide : compactWidth;
         Surface.Width = width;
         view.Width = width;
@@ -358,12 +395,34 @@ internal sealed partial class IslandWindow : Window, IDisposable
         {
             PositionPanel();
             Show();
+            if (!Native.WindowReady(handle, passive))
+            {
+                WindowUnavailable();
+                return;
+            }
         }
         PositionPanel();
         if (scroll > 0) scroller?.ScrollToVerticalOffset(scroll);
         wasExpanded = expanded;
         lastPage = Session.Page;
         EndRender();
+    }
+
+    private bool PointerOnIsland() => Native.Cursor(out var point) && current.Near(point, compactWidth, 31);
+
+    private void WindowUnavailable()
+    {
+        // Never leave a broken passive overlay blocking the foreground application.
+        closing = null;
+        UpdateEdgeStrip(false);
+        if (Session.Expanded) Session.Collapse();
+        BeginRender();
+        ClearView();
+        EndRender();
+        if (IsVisible) Hide();
+        if (!windowWarning) host.Notify("面板暂时隐藏，请从任务栏的 NotchBase 图标重新打开。");
+        windowWarning = true;
+        IdleRate();
     }
 
     internal void PositionPanel()
@@ -385,6 +444,7 @@ internal sealed partial class IslandWindow : Window, IDisposable
         }
         Surface.RenderTransform = scale < 1 ? new ScaleTransform(scale, scale) : Transform.Identity;
         Native.Position(handle, current, Wide, MaxHeightDip, center);
+        if (strip?.IsVisible == true && !edge.PassThrough) UpdateEdgeStrip(true);
     }
 
     private void CollapseView(bool dock)
@@ -415,10 +475,8 @@ internal sealed partial class IslandWindow : Window, IDisposable
         Fade(previous, 0, 110);
         // During collapse the surface can still be as large as the previous page.
         // Only a pointer inside the final compact shape should keep it opaque.
-        var cursor = Mouse.GetPosition(Surface);
-        bool overDock = island != null && !Options.Hover && cursor.Y >= 0 && cursor.Y < island.Height &&
-            Math.Abs(cursor.X - width / 2) < island.Width / 2;
-        Fade(Surface, !dock ? 0 : overDock ? 1 : Options.IslandOpacity / 100d, 155, 125);
+        pointerOver = dock && PointerOnIsland();
+        Fade(Surface, dock ? CompactOpacity : 0, 155, 125);
 
         double endWidth = island?.Width ?? Math.Min(width, 140);
         double endHeight = island?.Height ?? 16;
@@ -439,6 +497,7 @@ internal sealed partial class IslandWindow : Window, IDisposable
             Surface.Height = endHeight;
             Surface.CornerRadius = new CornerRadius(0, 0, 15, 15);
             Surface.Clip = null;
+            pointerOver = PointerOnIsland();
             Surface.Opacity = CompactOpacity;
             Surface.BeginAnimation(OpacityProperty, null);
             island.Opacity = 1;
@@ -574,6 +633,7 @@ internal sealed partial class IslandWindow : Window, IDisposable
         disposed = true;
         if (!testing) SystemEvents.DisplaySettingsChanged -= ScreenChange;
         pointer.Stop(); feedback.Stop(); StopUpdates();
+        strip?.Close();
         source.RemoveHook(Messages);
         Close();
     }

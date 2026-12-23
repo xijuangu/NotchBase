@@ -54,8 +54,18 @@ internal static class Program
             host.Start(true);
             Pump();
             Require(host.Panel.IsVisible && !host.Panel.Session.Expanded && host.Options.Island &&
-                !host.Options.Hover && host.Options.IslandOpacity == 70 && host.Options.CloseDelay == 250,
-                "first launch stays compact until clicked");
+                host.Options.ClickThrough && host.Options.EdgeWake == EdgeWake.Dwell && host.Options.IslandOpacity == 70 && host.Options.CloseDelay == 250,
+                "first launch stays compact waiting for intentional input");
+            host.Timer.SetSeconds(1);
+            host.Timer.Start();
+            host.RefreshTimer();
+            PumpFor(1300);
+            Require(host.Timer.Status == TimerStatus.Finished && !host.Panel.Session.Expanded &&
+                SettingsChecks.Find<TextBlock>(host.Panel.Surface).Any(t => t.Text == "完成"),
+                "timer completion updates the passive indicator without taking the user's pointer");
+            host.Timer.Cancel();
+            host.RefreshTimer();
+            Pump();
             OverlayChecks.DisplayCoordinates();
             host.Panel.Open(0, 5000);
             Pump();

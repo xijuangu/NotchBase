@@ -119,6 +119,71 @@ internal static class IslandChecks
         }
     }
 
+    public static void ClickEdge(Pointer pointer, string exe, string profile)
+    {
+        var top = pointer.Top;
+        var tab = new Point(top.X, top.Y + 12);
+        var body = new Point(top.X, top.Y + 120);
+        var outside = new Point(top.X - 240, top.Y + 80);
+        var settings = Path.Combine(profile, "settings.json");
+        WithWindow(new Rectangle(top.X - 210, top.Y, 420, 60), Color.Lime, (form, _) =>
+        {
+            int clicks = 0;
+            form.Invoke(() => form.MouseUp += (_, _) => Interlocked.Increment(ref clicks));
+            foreach (var (mode, island) in new[] { (2, true), (3, false), (0, true) })
+            {
+                pointer.Move(outside);
+                File.WriteAllText(settings, JsonSerializer.Serialize(new
+                {
+                    Island = island, ClickThrough = true, EdgeWake = mode, OpenDelay = 500,
+                    PointerOpacity = 0, CloseDelay = 250, ReduceMotion = true
+                }));
+                using var app = Process.Start(new ProcessStartInfo(exe, "--startup") { UseShellExecute = false })!;
+                try
+                {
+                    Require(app.WaitForInputIdle(15000) && !app.HasExited, "started edge modes host");
+                    Thread.Sleep(600);
+                    int initial = clicks;
+                    pointer.Press(tab);
+                    pointer.Release();
+                    Require(SpinWait.SpinUntil(() => clicks == initial + 1, 2000), "island body stays transparent with edge click");
+                    pointer.Move(top);
+                    if (mode != 3) Thread.Sleep(850);
+                    Require(!Hit(body, app.Id), "click or disabled mode ignores a stationary pointer");
+                    pointer.Press(top, 45);
+                    pointer.Release();
+                    if (mode == 0)
+                    {
+                        Thread.Sleep(650);
+                        Require(clicks == initial + 2 && !Hit(body, app.Id), "edge off also leaves the top pixel to the tab");
+                        continue;
+                    }
+                    Require(SpinWait.SpinUntil(() => Hit(body, app.Id), 2200) && clicks == initial + 1,
+                        $"edge click belongs only to NotchBase (mode {mode})");
+                    Thread.Sleep(600);
+                    var close = FindControl(app.Id, "收起面板");
+                    pointer.Press(close);
+                    pointer.Release();
+                    pointer.Move(outside);
+                    Require(SpinWait.SpinUntil(() => !Hit(body, app.Id), 1500), "manual close releases the underlying window");
+                    if (mode == 3)
+                    {
+                        Thread.Sleep(500);
+                        pointer.Move(top);
+                        Require(SpinWait.SpinUntil(() => Hit(body, app.Id), 2200), "combined mode also accepts a dwell");
+                    }
+                }
+                finally
+                {
+                    pointer.Release();
+                    if (!app.HasExited) { app.Kill(); app.WaitForExit(5000); }
+                    File.Delete(settings);
+                }
+            }
+        });
+        Console.WriteLine("PASS opt-in edge click, hidden combined wake and display-only island");
+    }
+
     // Start on a different page and place the CPU card below a full viewport.
     public static void Navigate(Pointer pointer, string exe, string profile)
     {

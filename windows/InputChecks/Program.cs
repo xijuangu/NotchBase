@@ -50,6 +50,7 @@ internal static class Program
             if (args[0] == "--island")
             {
                 IslandChecks.FirstLaunch(pointer, exe, profile);
+                IslandChecks.ClickEdge(pointer, exe, profile);
                 IslandChecks.Navigate(pointer, exe, profile);
                 IslandChecks.Run(pointer, exe, profile);
             }

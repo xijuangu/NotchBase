@@ -226,6 +226,8 @@ internal static class OverlayChecks
         options.ReduceMotion = false;
         panel.Collapse();
         Require(surface.Clip is RectangleGeometry { HasAnimatedProperties: true }, "return to island uses the same curve");
+        var hwnd = new System.Windows.Interop.WindowInteropHelper(panel).Handle;
+        Require(Native.WindowReady(hwnd, passThrough: true), "docking releases the pointer before the animation ends");
         options.IslandOpacity = 25;
         panel.PreviewIslandOpacity();
         CheckClosingFrames(surface, "dock");
@@ -239,6 +241,7 @@ internal static class OverlayChecks
         PumpFor(450);
         Require(panel.Session.Expanded && surface.Opacity == 1 && surface.Clip == null &&
                 panel.SamplingActive && layer.Children.Count == 1, "interrupting a dock keeps the new page");
+        Require(Native.WindowReady(hwnd, passThrough: false), "reopening restores interaction immediately");
         options.ReduceMotion = true;
         panel.Collapse();
         Pump();

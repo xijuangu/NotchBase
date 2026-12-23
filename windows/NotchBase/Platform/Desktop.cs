@@ -43,15 +43,29 @@ internal static class Native
 {
     internal const int WmMouseActivate = 0x21, WmMouseHWheel = 0x20e;
     private const int ExStyle = -20, ToolWindow = 0x80, NoActivate = 0x08000000;
+    private const int Transparent = 0x20, Layered = 0x80000;
+    private const int FrameChanged = 0x20, NoMove = 2, NoSize = 1, NoZOrder = 4, KeepFocus = 0x10;
     internal static long Now => Environment.TickCount64;
     internal static bool Cursor(out PointPx point) => GetCursorPos(out point);
-    internal static bool LeftDown => (GetAsyncKeyState(GetSystemMetrics(23) != 0 ? 2 : 1) & 0x8000) != 0;
-    internal static bool OtherDown => (GetAsyncKeyState(GetSystemMetrics(23) != 0 ? 1 : 2) & 0x8000) != 0 ||
-                                     (GetAsyncKeyState(4) & 0x8000) != 0;
+    // The high bit is authoritative. The low bit is only an extra hint for
+    // short clicks between observations. No assumption about swapped buttons.
+    internal static (bool Held, bool Recent) MouseButtons()
+    {
+        int buttons = GetAsyncKeyState(1) | GetAsyncKeyState(2) | GetAsyncKeyState(4) |
+                      GetAsyncKeyState(5) | GetAsyncKeyState(6);
+        return ((buttons & 0x8000) != 0, (buttons & 1) != 0);
+    }
+
+    internal static uint? LastInput()
+    {
+        var info = new InputTime { Size = (uint)Marshal.SizeOf<InputTime>() };
+        return GetLastInputInfo(ref info) ? info.Tick : null;
+    }
+
     internal static bool IsMoving()
     {
         var info = new GuiInfo { Size = (uint)Marshal.SizeOf<GuiInfo>() };
-        return GetGUIThreadInfo(0, ref info) && (info.Flags & (2u | 4u | 8u | 16u)) != 0;
+        return GetGUIThreadInfo(0, ref info) && (info.Capture != 0 || (info.Flags & (2u | 4u | 8u | 16u)) != 0);
     }
 
     internal static bool FullScreen(Display screen, nint ownHandle)
@@ -66,15 +80,33 @@ internal static class Native
         return name.ToString() is not ("Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd");
     }
 
-    internal static void PrepareWindow(nint handle)
+    // A WPF per-pixel window needs WS_EX_TRANSPARENT for cross-process
+    // hit testing. Preserve WPF's flags, including WS_EX_LAYERED.
+    internal static bool PrepareWindow(nint handle, bool passThrough)
     {
         nint style = GetWindowLongPtr(handle, ExStyle);
-        SetWindowLongPtr(handle, ExStyle, style | ToolWindow | NoActivate);
+        if (style == 0 && Marshal.GetLastPInvokeError() != 0) return false;
+        nint next = style | ToolWindow | NoActivate;
+        next = passThrough ? next | Transparent : next & ~(nint)Transparent;
+        if (style == next) return true;
+        // SetLastError=true clears last error before the P/Invoke on .NET 10.
+        if (SetWindowLongPtr(handle, ExStyle, next) == 0 && Marshal.GetLastPInvokeError() != 0) return false;
+        return SetWindowPos(handle, 0, 0, 0, 0, 0, FrameChanged | NoMove | NoSize | NoZOrder | KeepFocus);
+    }
+
+    internal static bool WindowReady(nint handle, bool passThrough)
+    {
+        const int mask = Layered | Transparent | ToolWindow | NoActivate;
+        nint expected = Layered | ToolWindow | NoActivate | (passThrough ? Transparent : 0);
+        return (GetWindowLongPtr(handle, ExStyle) & mask) == expected;
     }
 
     internal static RectPx? Bounds(Window window) =>
         GetWindowRect(new WindowInteropHelper(window).Handle, out var rect)
             ? RectPx.FromLTRB(rect.Left, rect.Top, rect.Right, rect.Bottom) : null;
+
+    internal static bool PositionEdge(nint handle, RectPx zone) =>
+        SetWindowPos(handle, -1, zone.X, zone.Y, zone.Width, zone.Height, KeepFocus | 0x0200);
 
     internal static void Position(nint handle, Display display, double width, double height, int center)
     {
@@ -101,8 +133,10 @@ internal static class Native
     [DllImport("user32.dll")] internal static extern nint MonitorFromPoint(PointPx p, uint flags);
     [DllImport("shcore.dll")] internal static extern int GetDpiForMonitor(nint monitor, int type, out uint x, out uint y);
     [DllImport("user32.dll")] private static extern bool GetCursorPos(out PointPx point);
-    [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int key);
-    [DllImport("user32.dll")] private static extern int GetSystemMetrics(int index);
+    [DllImport("user32.dll")] private static extern ushort GetAsyncKeyState(int key);
+    [StructLayout(LayoutKind.Sequential)]
+    private struct InputTime { public uint Size, Tick; }
+    [DllImport("user32.dll")] private static extern bool GetLastInputInfo(ref InputTime info);
     [DllImport("user32.dll")] private static extern bool GetGUIThreadInfo(uint thread, ref GuiInfo info);
     [DllImport("user32.dll")] private static extern nint GetForegroundWindow();
     [DllImport("user32.dll")] private static extern nint GetShellWindow();
@@ -110,8 +144,8 @@ internal static class Native
     [DllImport("user32.dll")] private static extern bool GetWindowRect(nint handle, out WindowRect rect);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern int GetClassName(nint handle, System.Text.StringBuilder text, int max);
-    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] private static extern nint GetWindowLongPtr(nint h, int i);
-    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")] private static extern nint SetWindowLongPtr(nint h, int i, nint value);
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW", SetLastError = true)] private static extern nint GetWindowLongPtr(nint h, int i);
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW", SetLastError = true)] private static extern nint SetWindowLongPtr(nint h, int i, nint value);
     [DllImport("user32.dll")]
     private static extern bool SetWindowPos(nint h, nint after, int x, int y, int w, int height, int flags);
 }

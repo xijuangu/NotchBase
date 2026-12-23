@@ -2,10 +2,6 @@ using System.Drawing;
 
 namespace NotchBase.Core;
 
-public enum EdgeAction { None, Open }
-public readonly record struct EdgeInput(bool Hot, bool Holding, bool MovingWindow, bool OtherButton,
-    bool FullScreen, bool Hover, bool Dwelled, bool Suppressed, bool Captured = false);
-
 public readonly record struct PointerSample(string Display, bool OnEdge, bool OnIsland,
     bool Busy = false, bool Click = false, bool FullScreen = false);
 
@@ -54,13 +50,6 @@ public sealed class EdgePolicy(Preferences settings)
         else if (sample.Busy || sample.Click || sample.FullScreen) SuppressUntilExit();
         else if (!suppressed) entered ??= now;
         return entered.HasValue && now - entered.Value >= settings.OpenDelay;
-    }
-
-    public static EdgeAction Decide(EdgeInput state)
-    {
-        if (!state.Hot || !state.Hover || state.Holding || state.Captured || state.OtherButton || state.MovingWindow ||
-            state.FullScreen || state.Suppressed) return EdgeAction.None;
-        return state.Dwelled ? EdgeAction.Open : EdgeAction.None;
     }
 }
 
