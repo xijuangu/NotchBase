@@ -5,12 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#faf9f5">
   <title>NotchBase · 你的屏幕顶部，由你定义</title>
-  <meta name="description" content="NotchBase 是 Mac 和 Windows 上的免费开源顶部面板。跟着实图整理常用工具，选好城市下载世界时钟，或用模块开发包做一个自己的工具。">
+  <meta name="description" content="把常用工具放在屏幕顶部。安装别人分享的模块，或告诉 AI 你的想法，做一个只属于自己的工具。NotchBase 原生支持 macOS 与 Windows，轻量常驻，免费开源。">
   <link rel="canonical" href="https://xijuangu.github.io/NotchBase/">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="zh_CN">
   <meta property="og:title" content="NotchBase · 你的屏幕顶部，由你定义">
-  <meta property="og:description" content="看 58 秒演示，试用跨平台世界时钟，学会安排面板、导入共享卡片和开发自己的模块。">
+  <meta property="og:description" content="用 58 秒了解 NotchBase。下载《潮汐》的画作和源码，或告诉 AI 你的想法，亲手做出影片里的取色板。">
   <meta property="og:url" content="https://xijuangu.github.io/NotchBase/">
   <meta property="og:image" content="https://xijuangu.github.io/NotchBase/assets/cover.jpg">
   <meta property="og:image:width" content="1920">
@@ -21,10 +21,10 @@
   <link rel="apple-touch-icon" href="assets/mark.png">
   <link rel="preload" href="assets/manrope.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/han.woff2?v=guide" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="site.css?v=guide">
-  <link rel="stylesheet" href="guide.css">
-  <script src="site.js?v=guide" defer></script>
-  <script src="guide.js" defer></script>
+  <link rel="stylesheet" href="site.css?v=palette">
+  <link rel="stylesheet" href="guide.css?v=palette">
+  <script src="site.js?v=palette" defer></script>
+  <script src="guide.js?v=palette" defer></script>
 </head>
 <body id="top">
 <a class="skip" href="#main">跳到主要内容</a>
@@ -59,14 +59,17 @@
     <div class="stage">
       <div class="cover wrap">
         <div class="title-block">
-          <p class="eyebrow"><span class="dash"></span>macOS <span class="slash">/</span> Windows</p>
+          <p class="eyebrow benefits"><span class="dash"></span><span>macOS 与 Windows 原生支持</span><span aria-hidden="true">·</span><span>轻量常驻</span><span aria-hidden="true">·</span><span>免费开源</span></p>
           <h1>你的屏幕顶部，<br><em>由你定义。</em></h1>
-          <p class="intro">在屏幕顶部看负载、计时、打开项目。<br>自由分页，安装或开发自己的模块。</p>
+          <p class="intro">把常用工具放在屏幕顶部。<br>安装别人分享的模块，<span>或告诉 AI 你的想法，</span><span>做一个只属于自己的工具。</span></p>
           <div class="actions">
-            <button class="pill play" type="button" data-start="0" aria-controls="movie" aria-label="播放宣传片《潮汐》，58 秒">
+            <div class="cuts" role="group" aria-label="选择影片长度">
+              <button class="pill play" type="button" data-start="0" aria-controls="movie" aria-label="播放宣传片《潮汐》，58 秒">
               <svg class="icon" aria-hidden="true"><use href="#icon-play"></use></svg>播放影片<span class="runtime">00:58</span>
             </button>
-            <button class="short text-link" type="button" data-short aria-controls="movie">看 15 秒短片</button>
+              <button class="short" type="button" data-short aria-controls="movie" aria-label="看 15 秒短片">15 秒版</button>
+            </div>
+            <a class="text-link make-it" href="#palette">亲手做取色板 <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 4v16m-7-7 7 7 7-7"/></svg></a>
           </div>
         </div>
         <button class="display" type="button" data-start="0" aria-controls="movie" aria-label="从头播放 58 秒宣传片">
@@ -86,7 +89,7 @@
       </div>
     </div>
     <noscript>
-      <style>.display {pointer-events:none} .cover .actions, .chapters, .copy-prompt, [data-copy], .notice, .tour-arrow { display:none!important }</style>
+      <style>.display {pointer-events:none} .cover .cuts, .chapters, .copy-prompt, [data-copy], .notice, .tour-arrow { display:none!important }</style>
       <video controls preload="none" poster="assets/cover.jpg" playsinline width="1920" height="1080" aria-label="NotchBase 宣传片《潮汐》" src="assets/tide.mp4">
         <track kind="captions" src="assets/tide.vtt" srclang="zh" label="中文画面说明">
       </video>
@@ -327,55 +330,148 @@
 
   <section class="workshop" id="modules" aria-labelledby="module-heading">
     <div class="wrap">
-      <div class="workshop-inner">
+      <div class="workshop-inner" id="palette">
         <div class="module-copy">
-          <p class="eyebrow"><span class="dash"></span>开发模块 · NotchBase SDK</p>
-          <h2 id="module-heading">开发原生模块，<br>从一个动作开始。</h2>
-          <p>试着做一个影片里的取色板。把图片拖进卡片，提取五种主色，点一下色块就能复制色值。</p>
-          <p class="languages">Mac 用 Swift 和 SwiftUI，Windows 用 C# 和 WPF。用开发包单独编译你的模块，生成 <code>.notchplugin</code>，直接装进标准版。</p>
+          <p class="eyebrow"><span class="dash"></span>开发模块 · 影片《潮汐》</p>
+          <h2 id="module-heading">亲手做出<br>影片里的取色板。</h2>
+          <p>把《潮汐》拖进取色板，点一下就能复制落日的橙色。把五色改成三色，这幅画会留下哪些颜色？</p>
+          <p class="languages">源码包里有影片中的 Mac 原版、Mac 和 Windows 练习版、原图和开发工具。做好自己的取色板，直接装进标准版。</p>
           <div class="actions">
-            <a class="pill kit-button" href="https://github.com/xijuangu/NotchBase/releases/download/v2.5.0/NotchBase-v2.5.0-ModuleKit.zip"><svg class="icon" aria-hidden="true"><use href="#icon-down"></use></svg>下载模块开发包</a>
-            <a class="text-link" href="https://github.com/xijuangu/NotchBase/blob/main/SDK/README.md">开发指南 <svg class="icon" aria-hidden="true"><use href="#icon-out"></use></svg></a>
+            <a class="pill kit-button" href="https://github.com/xijuangu/NotchBase/releases/download/media-tide/NotchBase-Tide-Palette.zip"><svg class="icon" aria-hidden="true"><use href="#icon-down"></use></svg>下载完整示例源码</a>
+            <a class="text-link" href="https://github.com/xijuangu/NotchBase/releases/download/media-tide/Tide.png">下载演示图片 <svg class="icon" aria-hidden="true"><use href="#icon-down"></use></svg></a>
+          </div>
+          <div class="palette-links">
+            <a class="text-link" href="#ai">用 AI 从零开发 <svg class="icon" aria-hidden="true"><use href="#icon-chevron"></use></svg></a>
+            <a class="text-link" href="#remix">改两行，打包安装 <svg class="icon" aria-hidden="true"><use href="#icon-chevron"></use></svg></a>
           </div>
         </div>
-      <div class="palette">
-        <div class="swatch-image"><img src="assets/tide.jpg" srcset="assets/tide-small.jpg 1080w, assets/tide.jpg 2048w" sizes="(max-width: 720px) 90vw, 45vw" alt="纸雕风格的青绿海浪和橙色落日" width="2048" height="1536" loading="lazy"></div>
-        <div class="palette-label"><strong>取色板</strong><span>影片中的 Mac 独立扩展</span></div>
-        <div class="colors" role="group" aria-label="潮汐插画的五种主色，点击复制色值">
-          <button type="button" style="--paint:#08384A" data-value="#08384A" aria-label="复制色值 #08384A"><span class="paint"><svg class="icon" aria-hidden="true"><use href="#icon-copy"></use></svg></span>#08384A</button>
-          <button type="button" style="--paint:#107279" data-value="#107279" aria-label="复制色值 #107279"><span class="paint"><svg class="icon" aria-hidden="true"><use href="#icon-copy"></use></svg></span>#107279</button>
-          <button type="button" style="--paint:#57B2A7" data-value="#57B2A7" aria-label="复制色值 #57B2A7"><span class="paint"><svg class="icon" aria-hidden="true"><use href="#icon-copy"></use></svg></span>#57B2A7</button>
-          <button type="button" style="--paint:#F38050" data-value="#F38050" aria-label="复制色值 #F38050"><span class="paint"><svg class="icon" aria-hidden="true"><use href="#icon-copy"></use></svg></span>#F38050</button>
-          <button type="button" style="--paint:#EAE4D0" data-value="#EAE4D0" aria-label="复制色值 #EAE4D0"><span class="paint"><svg class="icon" aria-hidden="true"><use href="#icon-copy"></use></svg></span>#EAE4D0</button>
+        <div class="palette" aria-label="预览《潮汐》取色结果" role="group">
+          <div class="swatch-image"><img src="assets/tide.jpg" srcset="assets/tide-small.jpg 1080w, assets/tide.jpg 2048w" sizes="(max-width: 720px) 90vw, 45vw" alt="纸雕风格的青绿海浪和橙色落日" width="2048" height="1536" loading="lazy"></div>
+          <div class="palette-controls" hidden>
+            <div class="switch" role="group" aria-label="提取的颜色数量">
+              <button type="button" data-count="5" aria-pressed="true">五色</button>
+              <button type="button" data-count="3" aria-pressed="false">三色</button>
+            </div>
+            <div class="switch" role="group" aria-label="复制格式">
+              <button type="button" data-format="hex" aria-pressed="true">HEX</button>
+              <button type="button" data-format="rgb" aria-pressed="false">RGB</button>
+              <button type="button" data-format="css" aria-label="CSS 变量" aria-pressed="false">CSS</button>
+            </div>
+          </div>
+          <div class="colors" role="group" aria-label="《潮汐》的主色，点一下复制">
+            <button type="button" style="--paint:#08384A" data-value="#08384A" aria-label="复制 #08384A"><span class="paint"><svg class="icon" aria-hidden="true"><use href="#icon-copy"></use></svg></span><span translate="no">#08384A</span></button>
+            <button type="button" style="--paint:#107279" data-value="#107279" aria-label="复制 #107279"><span class="paint"><svg class="icon" aria-hidden="true"><use href="#icon-copy"></use></svg></span><span translate="no">#107279</span></button>
+            <button type="button" style="--paint:#57B2A7" data-value="#57B2A7" aria-label="复制 #57B2A7"><span class="paint"><svg class="icon" aria-hidden="true"><use href="#icon-copy"></use></svg></span><span translate="no">#57B2A7</span></button>
+            <button type="button" style="--paint:#F38050" data-value="#F38050" aria-label="复制 #F38050"><span class="paint"><svg class="icon" aria-hidden="true"><use href="#icon-copy"></use></svg></span><span translate="no">#F38050</span></button>
+            <button type="button" style="--paint:#EAE4D0" data-value="#EAE4D0" aria-label="复制 #EAE4D0"><span class="paint"><svg class="icon" aria-hidden="true"><use href="#icon-copy"></use></svg></span><span translate="no">#EAE4D0</span></button>
+          </div>
+          <div class="palette-result" hidden>
+            <span>点色块复制</span>
+            <output translate="no" id="palette-value">#F38050</output>
+          </div>
+          <noscript><p>图中展示影片原版的五个色值。下载源码包，打开 README.md 查看改色和安装步骤。</p></noscript>
         </div>
-        <span class="hint">点一下色块，复制这幅画里的颜色</span>
-      </div>
       </div>
       <div class="build-it" id="build">
         <div class="section-head">
-          <h3>从想法到安装包</h3>
+          <h3>从取色板到你的工具</h3>
           <div class="switch platforms-choice" role="group" aria-label="选择开发平台" hidden>
         <button type="button" data-platform="mac" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#icon-mac"></use></svg>macOS</button>
         <button type="button" data-platform="windows" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#icon-win"></use></svg>Windows</button>
       </div>
         </div>
         <details class="fold prompt" id="ai">
-          <summary>让 AI 编程助手做取色板<span class="fold-meta">复制提示词</span><svg class="icon" aria-hidden="true"><use href="#icon-chevron"></use></svg></summary>
+          <summary>让 AI 从零做一块取色板<span class="fold-meta">复制提示词</span><svg class="icon" aria-hidden="true"><use href="#icon-chevron"></use></svg></summary>
           <div class="prompt-inner">
             <div>
-              <p>解压开发包，让编程助手打开这个文件夹。选择你的平台，把这段需求发给它，或换成你自己的想法。</p>
-              <p>先看生成的代码。确认后，在独立预览里拖入一张图，试试复制色值，再让助手交付安装文件。</p>
+              <p><a href="https://github.com/xijuangu/NotchBase/releases/download/v2.5.0/NotchBase-v2.5.0-ModuleKit.zip">下载模块开发包</a>，解压后用你常用的 AI 编程助手打开。另存一份<a href="https://github.com/xijuangu/NotchBase/releases/download/media-tide/Tide.png">演示图片</a>到这个目录。</p>
+              <p>选好平台，复制提示词。它会跟随上方的色数和格式变化。也可以把取色换成你想做的事。</p>
             </div>
             <div class="prompt-sample">
               <div data-os="mac">
-                <p translate="no" id="prompt-mac">请先读解压目录中的 README.md、VERSION 和 skills/notchbase-module-dev/SKILL.md。请基于 NotchBase 模块开发包，用 Swift 和 SwiftUI 为 Apple 芯片 Mac 开发独立的「取色板」原生模块。参照 Examples/DropCount，在清单中声明 fileDrop。用户拖入一张图片时，在本机提取五种主色。点色块复制十六进制色值并给出反馈。请先展示源码和数据用途，确认后再运行预览和测试。验证拖入、格式错误和复制，交付源码、可导入的 .notchplugin 文件与 SHA-256，并列出验证结果。</p>
+                <p translate="no" id="prompt-mac">请先读 README.md、VERSION 和 skills/notchbase-module-dev/SKILL.md。只用当前开发包，用 Swift 和 SwiftUI 为 Apple 芯片 Mac 从零开发独立的「取色板」原生模块。参考 macOS/Examples/DropCount 声明 fileDrop。请加一个「选择图片」按钮，方便在独立预览中试用。拖入一张 PNG 或 JPEG，在本机提取<span data-prompt-count>最多五种主色</span>，从暗到亮排列。点色块复制<span data-prompt-format> HEX 色值，例如 #F38050</span>，并显示反馈。请保留色数和格式两个可编辑选项。先给我看源码和数据用途，确认后再运行。用 Tide.png 验证取色、复制、异常图片和停用，交付源码、安装步骤、.notchplugin 和 SHA-256。</p>
                 <button type="button" class="pill copy-prompt" data-copy="prompt-mac" data-label="取色板提示词"><svg class="icon" aria-hidden="true"><use href="#icon-copy"></use></svg>复制 Mac 提示词</button>
               </div>
               <div data-os="windows">
-                <p translate="no" id="prompt-windows">请先读解压目录中的 README.md、VERSION 和 skills/notchbase-module-dev/SKILL.md。请基于 NotchBase 模块开发包，用 C# 和 WPF 为 Windows 11 x64 开发独立的「取色板」原生模块。参照 Examples/DropCount，在清单中声明 fileDrop。用户拖入一张图片时，在本机提取五种主色。点色块复制十六进制色值并给出反馈。请先展示源码和数据用途，确认后再运行预览和测试。验证拖入、格式错误和复制，交付源码、可导入的 .notchplugin 文件与 SHA-256，并列出验证结果。</p>
+                <p translate="no" id="prompt-windows">请先读 README.md、VERSION 和 skills/notchbase-module-dev/SKILL.md。只用当前开发包，用 C# 和 WPF 为 Windows 11 x64 从零开发独立的「取色板」原生模块。参考 Windows/Examples/DropCount 声明 fileDrop。拖入一张 PNG 或 JPEG，在本机提取<span data-prompt-count>最多五种主色</span>，从暗到亮排列。点色块复制<span data-prompt-format> HEX 色值，例如 #F38050</span>，并显示反馈。请保留色数和格式两个可编辑选项。先给我看源码和数据用途，确认后再运行。用 Tide.png 验证取色、复制、异常图片和停用，交付源码、安装步骤、.notchplugin 和 SHA-256。</p>
                 <button type="button" class="pill copy-prompt" data-copy="prompt-windows" data-label="取色板提示词"><svg class="icon" aria-hidden="true"><use href="#icon-copy"></use></svg>复制 Windows 提示词</button>
               </div>
             </div>
+          </div>
+        </details>
+        <details class="fold kit-guide" id="remix">
+          <summary>改两行代码，打包并安装<span class="fold-meta">跟着源码做</span><svg class="icon" aria-hidden="true"><use href="#icon-chevron"></use></svg></summary>
+          <div class="kit-inner">
+            <div data-os="mac" class="recipe">
+              <h4>Mac · 终端</h4>
+              <p>Apple 芯片 Mac，准备 Python 3 和带 Swift 6 的 Xcode 或命令行工具。解压<a href="https://github.com/xijuangu/NotchBase/releases/download/media-tide/NotchBase-Tide-Palette.zip">完整示例</a>，在能看到 <code>Kit</code> 和 <code>Tide.png</code> 的目录打开终端。</p>
+              <div class="recipe-grid">
+                <div>
+                  <h5>01　先试一次</h5>
+                  <p>读过并信任源码后，运行下面的命令。点「选择图片」，打开 <code>Tide.png</code>，再点橙色色块。</p>
+                  <div class="code-sample">
+                    <div class="code-top"><span>检查与预览</span><button type="button" aria-label="复制 Mac 先试一次命令" data-copy="palette-mac-0" data-label="先试一次命令"><svg class="icon" aria-hidden="true"><use href="#icon-copy"></use></svg>复制命令</button></div>
+                    <pre tabindex="0" aria-label="检查与预览"><code translate="no" id="palette-mac-0">python3 Kit/macOS/module.py doctor
+python3 Kit/macOS/module.py check macOS
+python3 Kit/macOS/module.py dev macOS --trust</code></pre>
+                  </div>
+                </div>
+                <div>
+                  <h5>02　改成自己的版本</h5>
+                  <p>在<a href="#palette">上方取色板</a>选好色数和格式，替换文件开头对应的两行。关掉预览，重新运行第一步。</p>
+                  <div class="code-sample">
+                    <div class="code-top"><span>macOS/Module.swift</span><button type="button" aria-label="复制 Mac 改成自己的版本设置" data-copy="palette-mac-1" data-label="取色设置"><svg class="icon" aria-hidden="true"><use href="#icon-copy"></use></svg>复制设置</button></div>
+                    <pre tabindex="0" aria-label="macOS/Module.swift"><code translate="no" id="palette-mac-1">private let colorCount = 5
+private let copyFormat: CopyFormat = .hex</code></pre>
+                  </div>
+                </div>
+                <div>
+                  <h5>03　打包安装</h5>
+                  <p>满意后关掉预览，回到同一窗口打包。从 <code>macOS</code> 目录把 <code>.notchplugin</code> 拖进「模块与页面」。</p>
+                  <div class="code-sample">
+                    <div class="code-top"><span>测试与打包</span><button type="button" aria-label="复制 Mac 打包安装命令" data-copy="palette-mac-2" data-label="打包安装命令"><svg class="icon" aria-hidden="true"><use href="#icon-copy"></use></svg>复制命令</button></div>
+                    <pre tabindex="0" aria-label="测试与打包"><code translate="no" id="palette-mac-2">python3 Kit/macOS/module.py test macOS --trust
+python3 Kit/macOS/module.py pack macOS</code></pre>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div data-os="windows" class="recipe">
+              <h4>Windows · PowerShell</h4>
+              <p>Windows 11 x64，准备 .NET 10 SDK 和 PowerShell。解压<a href="https://github.com/xijuangu/NotchBase/releases/download/media-tide/NotchBase-Tide-Palette.zip">完整示例</a>，在能看到 <code>Kit</code> 和 <code>Tide.png</code> 的目录打开 PowerShell。</p>
+              <div class="recipe-grid">
+                <div>
+                  <h5>01　先试一次</h5>
+                  <p>读过并信任源码后，运行下面的命令。把 <code>Tide.png</code> 拖入预览，试着复制橙色。</p>
+                  <div class="code-sample">
+                    <div class="code-top"><span>检查与预览</span><button type="button" aria-label="复制 Windows 先试一次命令" data-copy="palette-windows-0" data-label="先试一次命令"><svg class="icon" aria-hidden="true"><use href="#icon-copy"></use></svg>复制命令</button></div>
+                    <pre tabindex="0" aria-label="检查与预览"><code translate="no" id="palette-windows-0">.\Kit\Windows\Module.ps1 doctor
+.\Kit\Windows\Module.ps1 check .\Windows
+.\Kit\Windows\Module.ps1 dev .\Windows -Trust</code></pre>
+                  </div>
+                </div>
+                <div>
+                  <h5>02　改成自己的版本</h5>
+                  <p>在<a href="#palette">上方取色板</a>选好色数和格式，替换文件开头对应的两行。关掉预览，重新运行第一步。</p>
+                  <div class="code-sample">
+                    <div class="code-top"><span>Windows/Module.cs</span><button type="button" aria-label="复制 Windows 改成自己的版本设置" data-copy="palette-windows-1" data-label="取色设置"><svg class="icon" aria-hidden="true"><use href="#icon-copy"></use></svg>复制设置</button></div>
+                    <pre tabindex="0" aria-label="Windows/Module.cs"><code translate="no" id="palette-windows-1">private const int ColorCount = 5;
+private const CopyFormat Format = CopyFormat.Hex;</code></pre>
+                  </div>
+                </div>
+                <div>
+                  <h5>03　打包安装</h5>
+                  <p>满意后关掉预览，回到同一窗口打包。从 <code>Windows</code> 目录把 <code>.notchplugin</code> 拖进「模块与页面」。</p>
+                  <div class="code-sample">
+                    <div class="code-top"><span>测试与打包</span><button type="button" aria-label="复制 Windows 打包安装命令" data-copy="palette-windows-2" data-label="打包安装命令"><svg class="icon" aria-hidden="true"><use href="#icon-copy"></use></svg>复制命令</button></div>
+                    <pre tabindex="0" aria-label="测试与打包"><code translate="no" id="palette-windows-2">.\Kit\Windows\Module.ps1 test .\Windows -Trust
+.\Kit\Windows\Module.ps1 pack .\Windows</code></pre>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <p class="finish-recipe">核对来源和功能，点「安装并启用」，再点「查看模块」。<span data-mac-extra>在 Mac 上，给取色板单独放一页，拖图时确认顶部提示指向「我的取色板」。</span><span data-os="windows">在 Windows 上，把图片拖到「我的取色板」卡片上。</span>修改后再次安装，记得把 <code>module.json</code> 中的版本号调高。</p>
+            <a class="text-link" href="https://github.com/xijuangu/NotchBase/tree/main/Examples/Palette">查看源码与完整步骤 <svg class="icon" aria-hidden="true"><use href="#icon-out"></use></svg></a>
           </div>
         </details>
         <details class="fold kit-guide" id="example">
@@ -453,6 +549,10 @@ python3 module.py pack ../Water</code></pre>
             <a class="text-link" href="https://github.com/xijuangu/NotchBase/blob/main/SDK/README.md#从自己的卡片开始">从空白卡片创建项目 <svg class="icon" aria-hidden="true"><use href="#icon-out"></use></svg></a>
           </div>
         </details>
+        <div class="sdk-links">
+          <a class="text-link" href="https://github.com/xijuangu/NotchBase/releases/download/v2.5.0/NotchBase-v2.5.0-ModuleKit.zip">下载模块开发包 <svg class="icon" aria-hidden="true"><use href="#icon-down"></use></svg></a>
+          <a class="text-link" href="https://github.com/xijuangu/NotchBase/blob/main/SDK/README.md">开发指南 <svg class="icon" aria-hidden="true"><use href="#icon-out"></use></svg></a>
+        </div>
       </div>
     </div>
   </section>

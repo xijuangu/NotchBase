@@ -423,3 +423,96 @@
   .switch button { padding-inline: 14px; }
   .tour-step strong { font-size: 17px; }
 }
+
+/* The two cuts of the film share a control next to the hands-on example. */
+.benefits { font-size: clamp(12px, 1vw, 16px); gap: .5em; white-space: nowrap; }
+.benefits .dash { width: 1.3em; height: .34em; }
+.title-block .intro { max-width: min(22.5em, calc(var(--page) * .435)); }
+.title-block .intro span { display: inline-block; }
+.title-block .actions { max-width: calc(var(--page) * .445); column-gap: clamp(16px,1.7vw,26px); row-gap: 6px; }
+.cuts { display: inline-flex; align-items: stretch; background: var(--ink); border-radius: 32px; color: white; }
+.cuts .play { padding-inline: 22px 16px; border-radius: 32px 0 0 32px; }
+.cuts .short { position: relative; padding-inline: 16px 21px; font-weight: 600; font-size: 14px; border-radius: 0 32px 32px 0; }
+.cuts .short::before { content:""; position: absolute; inset: 30% auto 30% 0; width: 1px; background: #fff4; }
+.cuts button:hover { background: #005e58; text-decoration: none; transform: none; }
+.cuts button:focus-visible { outline-offset: 3px; }
+.make-it { color: var(--accent); }
+.make-it .icon { width: 1.1em; height: 1.1em; }
+@media (min-width: 721px) and (max-width: 1060px), (max-width: 460px) {
+  .title-block .actions { column-gap: 14px; }
+  .title-block .actions .play { padding-inline: 17px 12px; gap: 6px; }
+  .cuts .runtime { display: none; }
+  .cuts .short { padding-inline: 12px 16px; }
+  .benefits { gap: .35em; }
+}
+@media (max-width: 720px) {
+  .title-block .intro, .title-block .actions { max-width: 100%; }
+  .benefits { font-size: clamp(11px,3.15vw,14px); }
+  .title-block .actions { margin-top: 22px; }
+}
+@media (max-width: 380px) {
+  .benefits .dash { display: none; }
+  .benefits { gap: .2em; }
+  .title-block .actions { column-gap: 10px; }
+  .title-block .actions .play { padding-inline: 13px 8px; }
+  .title-block .actions .play, .make-it, .cuts .short { font-size: 13px; }
+  .cuts .short { padding-inline: 8px 12px; }
+}
+
+/* The same choices drive the sample, both code snippets and the AI brief. */
+#palette { scroll-margin-top: clamp(32px, 6vw, 80px); }
+.palette-links, .sdk-links, .palette-controls, .palette-result {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.palette-links, .sdk-links { justify-content: flex-start; column-gap: 24px; flex-wrap: wrap; }
+.palette-links { margin-top: 12px; }
+.palette-links .text-link { font-size: 15px; color: var(--aqua); }
+.workshop .text-link { flex: none; }
+.palette-links .text-link .icon { transform: none; }
+.palette-links .icon { width: .98em; height: .98em; }
+.sdk-links { margin-top: 18px; }
+#build p a { color: var(--aqua); text-decoration: underline; text-underline-offset: .25em; }
+.palette-controls { margin-block: 20px 16px; flex-wrap: wrap; }
+.palette .switch { padding: 3px; }
+.palette .switch button { padding-inline: clamp(16px,1.2vw,24px); font-size: 14px; min-height: 40px; }
+.palette .colors button { min-width: 0; flex: 1; }
+.palette .paint { height: clamp(57px, 6.6vw, 98px); aspect-ratio: auto; transition: background-color .28s, transform .2s var(--ease); }
+.palette .current .paint { outline: 2px solid #fff; outline-offset: 3px; }
+.palette-result { margin-top: 15px; min-height: 30px; color: #c2d7d8; font-size: 14px; }
+.palette-result output { color: var(--aqua); font: 14px ui-monospace, 'SFMono-Regular', Consolas, monospace; user-select: all; }
+.workshop .languages { margin-block: 14px 0; font-size: 16px; }
+#remix { scroll-margin-top: 182px; }
+#example { scroll-margin-top: 262px; }
+#remix .recipe-grid { margin: 30px 0; grid-template-columns: minmax(0,1fr); gap: 22px; }
+#remix .code-sample pre { min-height: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; }
+@media (min-width: 851px) {
+  #remix .recipe-grid > div { display: grid; grid-template-columns: minmax(0,.9fr) minmax(420px,1fr); column-gap: 6%; }
+  #remix .recipe-grid h5 { align-self: end; }
+  #remix .recipe-grid p { margin: 0; max-width: 30em; }
+  #remix .code-sample { grid-column: 2; grid-row: 1 / 3; margin: 0; }
+}
+#remix .code-top { padding-inline: 13px; font-size: 12px; }
+@media (max-width: 940px) {
+  .palette .switch button { font-size: 13px; padding-inline: 13px; }
+  .palette .current .paint { outline-offset: 2px; }
+}
+@media (max-width: 720px) {
+  .palette-links, .sdk-links { column-gap: 16px; }
+  .palette .paint { height: clamp(56px,15vw,85px); }
+  .palette .switch button { min-height: 42px; }
+  #remix { scroll-margin-top: 212px; }
+  #example { scroll-margin-top: 272px; }
+}
+@media (max-width: 380px) {
+  .benefits { font-size: 11.5px; }
+  .module-copy .actions .kit-button { padding-inline: 12px; gap: 6px; font-size: 13px; }
+  .module-copy .actions { column-gap: 10px; }
+  .module-copy .text-link, .palette-result, .palette-result output { font-size: 13px; }
+  .palette .switch button { padding-inline: 10px; }
+  .palette .colors { gap: 7px; }
+  .palette .colors button { font-size: 10px; }
+  .palette-links { gap: 0 12px; }
+}

@@ -113,12 +113,13 @@ function announce(message) {
 
 async function copyText(button) {
   const color = button.dataset.value;
-  const source = color ? button : document.getElementById(button.dataset.copy);
+  const source = color ? document.querySelector('#palette-value') : document.getElementById(button.dataset.copy);
   const value = color || source.textContent.trim();
   try {
     await navigator.clipboard.writeText(value);
     announce('已复制' + (color ? ' ' + color : button.dataset.label));
   } catch {
+    if (color) source.textContent = color;
     const range = document.createRange();
     range.selectNodeContents(source);
     const selection = window.getSelection();

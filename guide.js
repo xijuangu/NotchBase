@@ -57,12 +57,18 @@ function setupGuide() {
   }
 
   // Fragment links also work for the folded examples.
-  function openExample() {
-    const target = document.getElementById(location.hash.slice(1));
+  function openExample(hash) {
+    const target = document.getElementById(hash.slice(1));
     if (target?.tagName === 'DETAILS') target.open = true;
   }
-  window.addEventListener('hashchange', openExample);
-  openExample();
+  // A second click on the current fragment won't fire hashchange.
+  for (const link of document.querySelectorAll('a[href^="#"]')) {
+    link.addEventListener('click', event => {
+      if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) openExample(link.hash);
+    });
+  }
+  window.addEventListener('hashchange', () => openExample(location.hash));
+  openExample(location.hash);
 }
 
 function setupClock() {
@@ -154,5 +160,90 @@ function setupClock() {
   document.querySelector('#card-format').hidden = false;
 }
 
+// Both rows come from running the film module on the original Tide.png.
+// The compressed illustration above the swatches is for display only.
+function setupPalette() {
+  const panel = document.querySelector('.palette');
+  const controls = panel.querySelector('.palette-controls');
+  const swatches = [...panel.querySelectorAll('.colors button')];
+  const output = panel.querySelector('output');
+  const results = {
+    5: swatches.map(button => button.dataset.value),
+    3: ['#0B4A58', '#869391', '#E6DDC8']
+  };
+  let count = 5;
+  let format = 'hex';
+  let selected = 3;
+
+  function value(hex, index) {
+    if (format === 'rgb') {
+      const channels = hex.match(/[a-f0-9]{2}/gi).map(pair => parseInt(pair, 16));
+      return 'rgb(' + channels.join(', ') + ')';
+    }
+    if (format === 'css') return '--tide-' + (index + 1) + ': ' + hex + ';';
+    return hex;
+  }
+
+  function preview(index) {
+    selected = index;
+    const text = swatches[index].dataset.value;
+    // Preserve the selection if the browser just offered manual copy.
+    if (output.textContent !== text) output.textContent = text;
+    swatches.forEach((button, i) => button.classList.toggle('current', i === index));
+  }
+
+  function render() {
+    const row = results[count];
+    for (const pick of controls.querySelectorAll('button')) {
+      const on = pick.dataset.count === String(count) || pick.dataset.format === format;
+      pick.setAttribute('aria-pressed', String(on));
+    }
+    swatches.forEach((button, i) => {
+      const hex = row[i];
+      button.hidden = !hex;
+      if (!hex) return;
+      button.style.setProperty('--paint', hex);
+      button.lastElementChild.textContent = hex;
+      button.dataset.value = value(hex, i);
+      button.setAttribute('aria-label', '复制 ' + button.dataset.value);
+    });
+    preview(selected);
+
+    const example = count === 5 ? 3 : 1;
+    const label = { hex: 'HEX 色值', rgb: 'RGB 色值', css: 'CSS 变量声明' }[format];
+    for (const item of document.querySelectorAll('[data-prompt-count]')) {
+      item.textContent = '最多 ' + count + ' 种主色';
+    }
+    for (const item of document.querySelectorAll('[data-prompt-format]')) {
+      item.textContent = ' ' + label + '，例如 ' + value(row[example], example);
+    }
+    document.querySelector('#palette-mac-1').textContent =
+      'private let colorCount = ' + count + '\nprivate let copyFormat: CopyFormat = .' + format;
+    document.querySelector('#palette-windows-1').textContent =
+      'private const int ColorCount = ' + count + ';\nprivate const CopyFormat Format = CopyFormat.' +
+      format[0].toUpperCase() + format.slice(1) + ';';
+  }
+
+  for (const pick of controls.querySelectorAll('button')) {
+    pick.addEventListener('click', () => {
+      if (pick.dataset.count && count !== Number(pick.dataset.count)) {
+        count = Number(pick.dataset.count);
+        selected = count === 5 ? 3 : 1;
+      }
+      if (pick.dataset.format) format = pick.dataset.format;
+      render();
+    });
+  }
+  swatches.forEach((button, i) => {
+    for (const event of ['pointerenter', 'focus', 'click']) {
+      button.addEventListener(event, () => preview(i));
+    }
+  });
+  render();
+  controls.hidden = false;
+  panel.querySelector('.palette-result').hidden = false;
+}
+
 setupGuide();
 setupClock();
+setupPalette();
