@@ -104,7 +104,6 @@ if ('IntersectionObserver' in window) {
 }
 
 const notice = document.querySelector('.notice');
-const promptText = document.querySelector('#prompt-text');
 let toastTimer;
 function announce(message) {
   window.clearTimeout(toastTimer);
@@ -112,14 +111,14 @@ function announce(message) {
   toastTimer = window.setTimeout(() => { notice.textContent = ''; }, 2500);
 }
 
-async function copyText(el, color) {
-  const value = color || promptText.textContent.trim();
+async function copyText(button) {
+  const color = button.dataset.value;
+  const source = color ? button : document.getElementById(button.dataset.copy);
+  const value = color || source.textContent.trim();
   try {
     await navigator.clipboard.writeText(value);
-    announce(color ? '已复制 ' + color : '已复制取色板提示词');
+    announce('已复制' + (color ? ' ' + color : button.dataset.label));
   } catch {
-    if (!color) document.querySelector('.prompt').open = true;
-    const source = color ? el : promptText;
     const range = document.createRange();
     range.selectNodeContents(source);
     const selection = window.getSelection();
@@ -130,6 +129,6 @@ async function copyText(el, color) {
   }
 }
 
-for (const button of document.querySelectorAll('.copy-prompt, [data-value]')) {
-  button.addEventListener('click', () => copyText(button, button.dataset.value));
+for (const button of document.querySelectorAll('[data-copy], [data-value]')) {
+  button.addEventListener('click', () => copyText(button));
 }

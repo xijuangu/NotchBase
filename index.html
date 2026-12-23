@@ -5,12 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#faf9f5">
   <title>NotchBase · 你的屏幕顶部，由你定义</title>
-  <meta name="description" content="NotchBase 是 macOS 和 Windows 上的免费开源顶部面板。在 58 秒演示里看看如何安排常用工具、安装共享卡片，或用独立开发包制作自己的模块。">
+  <meta name="description" content="NotchBase 是 Mac 和 Windows 上的免费开源顶部面板。跟着实图整理常用工具，选好城市下载世界时钟，或用模块开发包做一个自己的工具。">
   <link rel="canonical" href="https://xijuangu.github.io/NotchBase/">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="zh_CN">
   <meta property="og:title" content="NotchBase · 你的屏幕顶部，由你定义">
-  <meta property="og:description" content="58 秒，看一张插画如何穿过屏幕顶部，变成海报里的颜色。">
+  <meta property="og:description" content="看 58 秒演示，试用跨平台世界时钟，学会安排面板、导入共享卡片和开发自己的模块。">
   <meta property="og:url" content="https://xijuangu.github.io/NotchBase/">
   <meta property="og:image" content="https://xijuangu.github.io/NotchBase/assets/cover.jpg">
   <meta property="og:image:width" content="1920">
@@ -20,14 +20,19 @@
   <link rel="icon" href="assets/mark.png" type="image/png">
   <link rel="apple-touch-icon" href="assets/mark.png">
   <link rel="preload" href="assets/manrope.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="preload" href="assets/han.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="site.css">
-  <script src="site.js" defer></script>
+  <link rel="preload" href="assets/han.woff2?v=guide" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="site.css?v=guide">
+  <link rel="stylesheet" href="guide.css">
+  <script src="site.js?v=guide" defer></script>
+  <script src="guide.js" defer></script>
 </head>
 <body id="top">
-<a class="skip" href="#film">跳到影片</a>
+<a class="skip" href="#main">跳到主要内容</a>
 
 <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="icon-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="icon-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M2.5 12h19M12 2.5c5.5 4.5 5.5 14.5 0 19-5.5-4.5-5.5-14.5 0-19Z"/></symbol>
+  <symbol id="icon-expand" viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5"/></symbol>
   <symbol id="icon-play" viewBox="0 0 24 24"><path stroke="none" fill="currentColor" d="M5 4.75c0-1.62 1.75-2.58 3.12-1.78l12.23 7.25c1.34.8 1.34 2.76 0 3.56L8.12 21.03C6.75 21.83 5 20.87 5 19.25z"/></symbol>
   <symbol id="icon-out" viewBox="0 0 24 24"><path d="M6 18 18 6M6 6h12v12"/></symbol>
   <symbol id="icon-down" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></symbol>
@@ -39,22 +44,24 @@
   <symbol id="icon-win" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M2 2h9v9H2zm11 0h9v9h-9zM2 13h9v9H2zm11 0h9v9h-9z"/></symbol>
 </svg>
 <header class="bar wrap">
-  <a class="brand" href="#top" aria-label="NotchBase 首页"><img src="assets/mark.png" width="43" height="43" alt="">NotchBase</a>
+  <a class="brand" translate="no" href="#top" aria-label="NotchBase 首页"><img src="assets/mark.png" width="43" height="43" alt="">NotchBase</a>
   <nav aria-label="页面导航">
-    <a href="#modules" class="nav-text nav-modules">做个模块</a>
+    <a href="#start" class="nav-text guide-link">快速上手</a>
+    <a href="#install" class="nav-text guide-link">安装模块</a>
+    <a href="#modules" class="nav-text guide-link">开发模块</a>
     <a href="https://github.com/xijuangu/NotchBase#readme" class="nav-text">GitHub <svg class="icon" aria-hidden="true"><use href="#icon-out"></use></svg></a>
     <a class="pill small" href="#download"><svg class="icon" aria-hidden="true"><use href="#icon-down"></use></svg>免费下载</a>
   </nav>
 </header>
 
-<main>
+<main id="main">
   <section class="cinema" id="film" aria-label="NotchBase 影片《潮汐》">
     <div class="stage">
       <div class="cover wrap">
         <div class="title-block">
           <p class="eyebrow"><span class="dash"></span>macOS <span class="slash">/</span> Windows</p>
           <h1>你的屏幕顶部，<br><em>由你定义。</em></h1>
-          <p class="intro">把常用工具放在轻巧的顶部面板里。<br>自由增减模块，按你的习惯分页。</p>
+          <p class="intro">在屏幕顶部看负载、计时、打开项目。<br>自由分页，安装或开发自己的模块。</p>
           <div class="actions">
             <button class="pill play" type="button" data-start="0" aria-controls="movie" aria-label="播放宣传片《潮汐》，58 秒">
               <svg class="icon" aria-hidden="true"><use href="#icon-play"></use></svg>播放影片<span class="runtime">00:58</span>
@@ -79,7 +86,7 @@
       </div>
     </div>
     <noscript>
-      <style>.display {pointer-events:none} .actions, .chapters, .copy-prompt, .notice { display:none!important }</style>
+      <style>.display {pointer-events:none} .cover .actions, .chapters, .copy-prompt, [data-copy], .notice, .tour-arrow { display:none!important }</style>
       <video controls preload="none" poster="assets/cover.jpg" playsinline width="1920" height="1080" aria-label="NotchBase 宣传片《潮汐》" src="assets/tide.mp4">
         <track kind="captions" src="assets/tide.vtt" srclang="zh" label="中文画面说明">
       </video>
@@ -106,21 +113,231 @@
     <p class="visually-hidden" id="synopsis">影片《潮汐》配有音乐和操作音效。把海景插画拖到屏幕顶部，切换窗口后放进邀请函。把专注计时移到第一页。用外部 AI 编程助手和开发包制作并安装取色板，从插画中提取五种颜色，将橙色用于邀请函。最后，在 Mac 和 Windows 上打开同一张世界时钟卡片。</p>
   </section>
 
-  <section class="workshop" id="modules" aria-labelledby="module-heading">
-    <div class="wrap workshop-inner">
-      <div class="module-copy">
-        <p class="eyebrow"><span class="dash"></span>NotchBase SDK</p>
-        <h2 id="module-heading">还缺一个工具？<br>自己做一个。</h2>
-        <p>把想法告诉 AI 编程助手，让它用<a href="https://github.com/xijuangu/NotchBase/releases/download/v2.5.0/NotchBase-v2.5.0-ModuleKit.zip">模块开发包</a>生成安装文件。把文件拖进「模块与页面」，选好页码就能用。</p>
-        <div class="actions">
-          <button type="button" class="pill copy-prompt"><svg class="icon" aria-hidden="true"><use href="#icon-copy"></use></svg>复制取色板提示词</button>
-          <a class="text-link" href="https://github.com/xijuangu/NotchBase/blob/main/SDK/README.md">开发指南 <svg class="icon" aria-hidden="true"><use href="#icon-out"></use></svg></a>
-        </div>
-        <details class="prompt">
-          <summary>查看提示词</summary>
-          <p id="prompt-text">先阅读 NotchBase SDK 指南（https://github.com/xijuangu/NotchBase/blob/main/SDK/README.md），再用与我安装的 NotchBase 版本匹配的 Mac 开发包，做一个独立的「取色板」模块。把一张本地图片拖进卡片后，提取五种主色。点击色块复制十六进制色值，在卡片里提示复制结果。只处理用户这次拖入的图片，所有计算在本机完成。请用开发包检查和预览，验证拖入、异常文件与复制流程，交付源码、可导入的 .notchplugin 和校验值。</p>
-        </details>
+  <section class="guide wrap" id="start" aria-labelledby="start-title">
+    <div class="section-head">
+      <div>
+        <p class="eyebrow"><span class="dash"></span>快速上手</p>
+        <h2 id="start-title">从屏幕顶部开始。</h2>
       </div>
+      <div class="switch platforms-choice" role="group" aria-label="选择上手指南的平台" hidden>
+        <button type="button" data-platform="mac" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#icon-mac"></use></svg>macOS</button>
+        <button type="button" data-platform="windows" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#icon-win"></use></svg>Windows</button>
+      </div>
+    </div>
+    <div class="tour-container">
+      <div class="tour" data-os="mac">
+        <div class="tour-steps">
+          <p class="os-label">macOS · 默认 3 页，6 个模块</p>
+          <div class="tour-stop">
+            <button type="button" aria-controls="screen-mac-0" aria-expanded="true" class="tour-step">
+              <span class="step-number" aria-hidden="true">01</span>
+              <span><strong>打开面板，开始一次专注</strong><span>把鼠标移到屏幕顶部中央，点紧凑提示里的图标展开。点第二个圆点或左右轻扫，找到「专注计时」，调好时长后点「开始」。</span></span>
+              <span class="tour-arrow" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="#icon-chevron"></use></svg></span>
+            </button>
+            <a href="assets/notchbase-default.png" class="tour-screen panel-view" id="screen-mac-0" target="_blank" rel="noopener" aria-label="放大查看 Mac 第一页，显示 CPU 与内存、文件中转和文字暂存">
+              <img src="assets/notchbase-default.png" width="820" height="844" alt="Mac 第一页，显示 CPU 与内存、文件中转和文字暂存" loading="lazy">
+              <span class="enlarge"><svg class="icon" aria-hidden="true"><use href="#icon-expand"></use></svg></span>
+            </a>
+          </div>
+          <div class="tour-stop">
+            <button type="button" aria-controls="screen-mac-1" aria-expanded="false" class="tour-step">
+              <span class="step-number" aria-hidden="true">02</span>
+              <span><strong>把常用工具放在一起</strong><span>点齿轮进入「模块与页面」，把「专注计时」移到第 1 页，用「…」调整顺序。点「预览」看效果，再点一次结束预览。</span></span>
+              <span class="tour-arrow" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="#icon-chevron"></use></svg></span>
+            </button>
+            <a href="assets/notchbase-settings.png" class="tour-screen" id="screen-mac-1" target="_blank" rel="noopener" aria-label="放大查看 Mac 按页面分组的模块列表，右侧可以调整页码、顺序和开关" hidden>
+              <img src="assets/notchbase-settings.png" width="1520" height="1220" alt="Mac 按页面分组的模块列表，右侧可以调整页码、顺序和开关" loading="lazy">
+              <span class="enlarge"><svg class="icon" aria-hidden="true"><use href="#icon-expand"></use></svg></span>
+            </a>
+          </div>
+          <div class="tour-stop">
+            <button type="button" aria-controls="screen-mac-2" aria-expanded="false" class="tour-step">
+              <span class="step-number" aria-hidden="true">03</span>
+              <span><strong>收起后也能看倒计时</strong><span>在「面板与交互」里选好紧凑提示左右两侧的模块，打开「始终显示紧凑提示」。点倒计时就能回到计时卡片。</span></span>
+              <span class="tour-arrow" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="#icon-chevron"></use></svg></span>
+            </button>
+            <a href="assets/macos-compact-settings.png" class="tour-screen" id="screen-mac-2" target="_blank" rel="noopener" aria-label="放大查看 Mac 面板与交互设置里的紧凑提示和左右两侧的模块选择" hidden>
+              <img src="assets/macos-compact-settings.png" width="1520" height="1440" alt="Mac 面板与交互设置里的紧凑提示和左右两侧的模块选择" loading="lazy">
+              <span class="enlarge"><svg class="icon" aria-hidden="true"><use href="#icon-expand"></use></svg></span>
+            </a>
+          </div>
+          <a class="text-link manual" href="https://github.com/xijuangu/NotchBase/blob/main/docs/USAGE.md">Mac 使用指南 <svg class="icon" aria-hidden="true"><use href="#icon-out"></use></svg></a>
+        </div>
+      </div>
+      <div class="tour" data-os="windows">
+        <div class="tour-steps">
+          <p class="os-label">Windows · 默认 1 页，3 个模块</p>
+          <div class="tour-stop">
+            <button type="button" aria-controls="screen-windows-0" aria-expanded="true" class="tour-step">
+              <span class="step-number" aria-hidden="true">01</span>
+              <span><strong>点击屏幕顶部的灵动岛</strong><span>鼠标移上去，灵动岛就会变得清晰。点一下展开面板，在「专注计时」调整时、分、秒，再点「开始」。</span></span>
+              <span class="tour-arrow" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="#icon-chevron"></use></svg></span>
+            </button>
+            <a href="assets/windows-modules.png" class="tour-screen panel-view" id="screen-windows-0" target="_blank" rel="noopener" aria-label="放大查看 Windows 默认面板，显示 CPU 与内存、专注计时和常用入口">
+              <img src="assets/windows-modules.png" width="824" height="874" alt="Windows 默认面板，显示 CPU 与内存、专注计时和常用入口" loading="lazy">
+              <span class="enlarge"><svg class="icon" aria-hidden="true"><use href="#icon-expand"></use></svg></span>
+            </a>
+          </div>
+          <div class="tour-stop">
+            <button type="button" aria-controls="screen-windows-1" aria-expanded="false" class="tour-step">
+              <span class="step-number" aria-hidden="true">02</span>
+              <span><strong>把常用工具放在一起</strong><span>点齿轮进入「模块与页面」，右上角选 2 页。点「常用入口」旁的页码把它移到第 2 页。点顶部圆点或按住 Shift 滚动翻页。</span></span>
+              <span class="tour-arrow" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="#icon-chevron"></use></svg></span>
+            </button>
+            <a href="assets/windows-settings.png" class="tour-screen" id="screen-windows-1" target="_blank" rel="noopener" aria-label="放大查看 Windows 模块与页面设置，右上角的页数和下方的模块开关" hidden>
+              <img src="assets/windows-settings.png" width="1704" height="1290" alt="Windows 模块与页面设置，右上角的页数和下方的模块开关" loading="lazy">
+              <span class="enlarge"><svg class="icon" aria-hidden="true"><use href="#icon-expand"></use></svg></span>
+            </a>
+          </div>
+          <div class="tour-stop">
+            <button type="button" aria-controls="screen-windows-2" aria-expanded="false" class="tour-step">
+              <span class="step-number" aria-hidden="true">03</span>
+              <span><strong>收起后也能看倒计时</strong><span>在「面板与交互」的「显示的模块」里并排放上 CPU 与内存、专注计时。拖动滑块调节不透明度，点倒计时直达卡片。</span></span>
+              <span class="tour-arrow" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="#icon-chevron"></use></svg></span>
+            </button>
+            <a href="assets/windows-interaction.png" class="tour-screen" id="screen-windows-2" target="_blank" rel="noopener" aria-label="放大查看 Windows 的常驻灵动岛设置和不透明度滑块" hidden>
+              <img src="assets/windows-interaction.png" width="1704" height="1290" alt="Windows 的常驻灵动岛设置和不透明度滑块" loading="lazy">
+              <span class="enlarge"><svg class="icon" aria-hidden="true"><use href="#icon-expand"></use></svg></span>
+            </a>
+          </div>
+          <a class="text-link manual" href="https://github.com/xijuangu/NotchBase/blob/main/docs/WINDOWS.md">Windows 使用指南 <svg class="icon" aria-hidden="true"><use href="#icon-out"></use></svg></a>
+        </div>
+      </div>
+    </div>
+    <details class="fold everyday">
+      <summary>每个随附模块怎么用？<span class="fold-meta">查看操作与快捷方式</span><svg class="icon" aria-hidden="true"><use href="#icon-chevron"></use></svg></summary>
+      <div class="everyday-body">
+        <p>移开鼠标，面板会自动收起。点图钉保持展开，再点一次解除固定。右键点面板可打开「快捷操作」。</p>
+        <dl>
+          <div><dt>CPU 与内存</dt><dd>点负载图标查看占用，在模块设置里调整刷新间隔。面板与顶部都看不到负载时，采样会暂停。</dd></div>
+          <div><dt>专注计时</dt><dd>选专注或休息，点数字调整时长。暂停或结束后，点圆圈箭头就能按本轮时长再来一次。</dd></div>
+          <div><dt>常用入口</dt><dd>添加一个项目文件夹。点名称打开目录，点旁边的「…」用首选终端进入项目。</dd></div>
+          <div data-mac-extra><dt>文件中转 <span>Mac</span></dt><dd>从访达拖文件到屏幕顶部，切到目标应用后再拖出文件名。列表保存原件的路径。</dd></div>
+          <div data-mac-extra><dt>文字暂存 <span>Mac</span></dt><dd>把选中的文字拖到顶部，点一行复制原文。文字默认保存在本机，重启后可继续使用。</dd></div>
+          <div data-mac-extra><dt>日历日程 <span>Mac</span></dt><dd>翻到第 3 页，连接系统日历。选中日期点「新建」，或点已有日程修改时间。</dd></div>
+        </dl>
+        <p>在「模块与页面」右上角可以选 1 到 6 页。点模块旁的设置按钮单独调整，用开关启停，点「…」移除。随附模块可从「已移除」找回。</p>
+      </div>
+    </details>
+  </section>
+
+  <section class="install" id="install" aria-labelledby="install-heading">
+    <div class="wrap">
+      <div class="install-inner">
+        <div class="install-copy">
+          <p class="eyebrow"><span class="dash"></span>安装模块</p>
+          <h2 id="install-heading">装一张世界时钟。</h2>
+          <p class="lead">共享卡片可以显示时钟、复制文字或打开网页。Mac 和 Windows 都能导入同一个 <code translate="no">.notchmodule</code> 文件。</p>
+          <ol class="install-steps">
+            <li><strong>选好城市，下载卡片。</strong>拿到朋友分享的 ZIP 时，先解压。</li>
+            <li><strong>点齿轮进入「模块与页面」。</strong>将文件拖进设置里的模块列表，或点「导入模块」。</li>
+            <li><strong>核对预览，点「安装并启用」。</strong>点「查看模块」，就能看到三个城市的当地时间。</li>
+          </ol>
+          <a class="text-link manual" href="https://github.com/xijuangu/NotchBase/blob/main/docs/INSTALL-MODULES.md">安装、更新与分享 <svg class="icon" aria-hidden="true"><use href="#icon-out"></use></svg></a>
+        </div>
+        <div class="clock-workbench">
+          <div class="clock" hidden>
+            <div class="clock-bar"><svg class="icon" aria-hidden="true"><use href="#icon-globe"></use></svg><strong id="clock-title">世界时钟</strong><button type="button" id="reset-cities" disabled>恢复默认</button></div>
+          <div class="clock-row">
+            <div class="clock-place">
+              <label class="city-pick"><span class="visually-hidden">时钟 1 的城市</span>
+                <select name="city-1" aria-label="时钟 1 的城市" autocomplete="off" data-initial="shanghai">
+              <option value="shanghai" data-zone="Asia/Shanghai">上海</option>
+              <option value="london" data-zone="Europe/London">伦敦</option>
+              <option value="new-york" data-zone="America/New_York">纽约</option>
+              <option value="beijing" data-zone="Asia/Shanghai">北京</option>
+              <option value="hong-kong" data-zone="Asia/Hong_Kong">香港</option>
+              <option value="tokyo" data-zone="Asia/Tokyo">东京</option>
+              <option value="singapore" data-zone="Asia/Singapore">新加坡</option>
+              <option value="bangkok" data-zone="Asia/Bangkok">曼谷</option>
+              <option value="delhi" data-zone="Asia/Kolkata">新德里</option>
+              <option value="dubai" data-zone="Asia/Dubai">迪拜</option>
+              <option value="paris" data-zone="Europe/Paris">巴黎</option>
+              <option value="berlin" data-zone="Europe/Berlin">柏林</option>
+              <option value="sydney" data-zone="Australia/Sydney">悉尼</option>
+              <option value="auckland" data-zone="Pacific/Auckland">奥克兰</option>
+              <option value="san-francisco" data-zone="America/Los_Angeles">旧金山</option>
+              <option value="vancouver" data-zone="America/Vancouver">温哥华</option>
+              <option value="toronto" data-zone="America/Toronto">多伦多</option>
+              <option value="chicago" data-zone="America/Chicago">芝加哥</option>
+                </select>
+                <svg class="icon" aria-hidden="true"><use href="#icon-chevron"></use></svg>
+              </label>
+              <span class="zone" translate="no">Asia/Shanghai</span>
+            </div>
+            <span class="clock-day"></span><time>--:--</time>
+          </div>
+          <div class="clock-row">
+            <div class="clock-place">
+              <label class="city-pick"><span class="visually-hidden">时钟 2 的城市</span>
+                <select name="city-2" aria-label="时钟 2 的城市" autocomplete="off" data-initial="london">
+                  <option value="london" data-zone="Europe/London">伦敦</option>
+                </select>
+                <svg class="icon" aria-hidden="true"><use href="#icon-chevron"></use></svg>
+              </label>
+              <span class="zone" translate="no">Europe/London</span>
+            </div>
+            <span class="clock-day"></span><time>--:--</time>
+          </div>
+          <div class="clock-row">
+            <div class="clock-place">
+              <label class="city-pick"><span class="visually-hidden">时钟 3 的城市</span>
+                <select name="city-3" aria-label="时钟 3 的城市" autocomplete="off" data-initial="new-york">
+                  <option value="new-york" data-zone="America/New_York">纽约</option>
+                </select>
+                <svg class="icon" aria-hidden="true"><use href="#icon-chevron"></use></svg>
+              </label>
+              <span class="zone" translate="no">America/New_York</span>
+            </div>
+            <span class="clock-day"></span><time>--:--</time>
+          </div>
+          </div>
+          <div class="clock-bottom">
+            <span class="clock-hint" hidden>点城市名切换时区</span>
+            <noscript><p>上海、伦敦、纽约</p></noscript>
+            <a id="get-card" class="pill" href="examples/WorldClock.notchmodule" download="WorldClock.notchmodule"><svg class="icon" aria-hidden="true"><use href="#icon-down"></use></svg>下载这张卡片</a>
+          </div>
+        </div>
+      </div>
+      <details class="fold card-source" id="card-format" hidden>
+        <summary>自己写一张共享卡片<span class="fold-meta" translate="no">.notchmodule</span><svg class="icon" aria-hidden="true"><use href="#icon-chevron"></use></svg></summary>
+        <div class="sample-grid">
+          <div class="sample-notes">
+            <h3>从刚才选的城市开始。</h3>
+            <p>复制这份 JSON，改好 <code>title</code> 和 <code>author</code>，给 <code>id</code> 起一个独有的名字，例如 <code>org.example.teamtime</code>。</p>
+            <p>在 <code>items</code> 里放 1 到 6 行。时钟用 <code>clock</code> 和时区，复制文字用 <code>copy</code> 和原文，网页用 <code>link</code> 和完整的 HTTPS 网址。</p>
+            <p>用纯文本编辑器以 UTF-8 保存为 <code>Team.notchmodule</code>，拖进「模块与页面」预览。更新时沿用标识和署名，把 <code>version</code> 加一。</p>
+            <a class="text-link manual" href="https://github.com/xijuangu/NotchBase/blob/main/docs/INSTALL-MODULES.md#自己写一张卡片">查看完整格式 <svg class="icon" aria-hidden="true"><use href="#icon-out"></use></svg></a>
+          </div>
+          <div class="code-sample">
+            <div class="code-top"><span id="card-filename" translate="no">WorldClock.notchmodule</span><button type="button" data-copy="card-code" data-label="卡片 JSON"><svg class="icon" aria-hidden="true"><use href="#icon-copy"></use></svg>复制 JSON</button></div>
+            <pre tabindex="0" aria-label="世界时钟 JSON"><code id="card-code" translate="no"></code></pre>
+          </div>
+        </div>
+      </details>
+      <details class="fold" id="import-plugin">
+        <summary>收到原生模块，怎么安装？<span class="fold-meta" translate="no">.notchplugin</span><svg class="icon" aria-hidden="true"><use href="#icon-chevron"></use></svg></summary>
+        <div class="native-import">
+          <p>选与电脑匹配的文件，Mac 选 Apple 芯片版，Windows 选 x64 版。双击 <code>.notchplugin</code>，或在「模块与页面」点「导入模块」。</p>
+          <p>原生模块会使用应用已有的权限。请确认来源可信，查看所需版本和功能，在「来源与校验」核对作者提供的文件 SHA-256。选好页码，勾选「我信任此模块的来源」，再点「安装并启用」。</p>
+        </div>
+      </details>
+    </div>
+  </section>
+
+  <section class="workshop" id="modules" aria-labelledby="module-heading">
+    <div class="wrap">
+      <div class="workshop-inner">
+        <div class="module-copy">
+          <p class="eyebrow"><span class="dash"></span>开发模块 · NotchBase SDK</p>
+          <h2 id="module-heading">开发原生模块，<br>从一个动作开始。</h2>
+          <p>试着做一个影片里的取色板。把图片拖进卡片，提取五种主色，点一下色块就能复制色值。</p>
+          <p class="languages">Mac 用 Swift 和 SwiftUI，Windows 用 C# 和 WPF。用开发包单独编译你的模块，生成 <code>.notchplugin</code>，直接装进标准版。</p>
+          <div class="actions">
+            <a class="pill kit-button" href="https://github.com/xijuangu/NotchBase/releases/download/v2.5.0/NotchBase-v2.5.0-ModuleKit.zip"><svg class="icon" aria-hidden="true"><use href="#icon-down"></use></svg>下载模块开发包</a>
+            <a class="text-link" href="https://github.com/xijuangu/NotchBase/blob/main/SDK/README.md">开发指南 <svg class="icon" aria-hidden="true"><use href="#icon-out"></use></svg></a>
+          </div>
+        </div>
       <div class="palette">
         <div class="swatch-image"><img src="assets/tide.jpg" srcset="assets/tide-small.jpg 1080w, assets/tide.jpg 2048w" sizes="(max-width: 720px) 90vw, 45vw" alt="纸雕风格的青绿海浪和橙色落日" width="2048" height="1536" loading="lazy"></div>
         <div class="palette-label"><strong>取色板</strong><span>影片中的 Mac 独立扩展</span></div>
@@ -133,6 +350,110 @@
         </div>
         <span class="hint">点一下色块，复制这幅画里的颜色</span>
       </div>
+      </div>
+      <div class="build-it" id="build">
+        <div class="section-head">
+          <h3>从想法到安装包</h3>
+          <div class="switch platforms-choice" role="group" aria-label="选择开发平台" hidden>
+        <button type="button" data-platform="mac" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#icon-mac"></use></svg>macOS</button>
+        <button type="button" data-platform="windows" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#icon-win"></use></svg>Windows</button>
+      </div>
+        </div>
+        <details class="fold prompt" id="ai">
+          <summary>让 AI 编程助手做取色板<span class="fold-meta">复制提示词</span><svg class="icon" aria-hidden="true"><use href="#icon-chevron"></use></svg></summary>
+          <div class="prompt-inner">
+            <div>
+              <p>解压开发包，让编程助手打开这个文件夹。选择你的平台，把这段需求发给它，或换成你自己的想法。</p>
+              <p>先看生成的代码。确认后，在独立预览里拖入一张图，试试复制色值，再让助手交付安装文件。</p>
+            </div>
+            <div class="prompt-sample">
+              <div data-os="mac">
+                <p translate="no" id="prompt-mac">请先读解压目录中的 README.md、VERSION 和 skills/notchbase-module-dev/SKILL.md。请基于 NotchBase 模块开发包，用 Swift 和 SwiftUI 为 Apple 芯片 Mac 开发独立的「取色板」原生模块。参照 Examples/DropCount，在清单中声明 fileDrop。用户拖入一张图片时，在本机提取五种主色。点色块复制十六进制色值并给出反馈。请先展示源码和数据用途，确认后再运行预览和测试。验证拖入、格式错误和复制，交付源码、可导入的 .notchplugin 文件与 SHA-256，并列出验证结果。</p>
+                <button type="button" class="pill copy-prompt" data-copy="prompt-mac" data-label="取色板提示词"><svg class="icon" aria-hidden="true"><use href="#icon-copy"></use></svg>复制 Mac 提示词</button>
+              </div>
+              <div data-os="windows">
+                <p translate="no" id="prompt-windows">请先读解压目录中的 README.md、VERSION 和 skills/notchbase-module-dev/SKILL.md。请基于 NotchBase 模块开发包，用 C# 和 WPF 为 Windows 11 x64 开发独立的「取色板」原生模块。参照 Examples/DropCount，在清单中声明 fileDrop。用户拖入一张图片时，在本机提取五种主色。点色块复制十六进制色值并给出反馈。请先展示源码和数据用途，确认后再运行预览和测试。验证拖入、格式错误和复制，交付源码、可导入的 .notchplugin 文件与 SHA-256，并列出验证结果。</p>
+                <button type="button" class="pill copy-prompt" data-copy="prompt-windows" data-label="取色板提示词"><svg class="icon" aria-hidden="true"><use href="#icon-copy"></use></svg>复制 Windows 提示词</button>
+              </div>
+            </div>
+          </div>
+        </details>
+        <details class="fold kit-guide" id="example">
+          <summary>动手写一个喝水计数器<span class="fold-meta">分步命令</span><svg class="icon" aria-hidden="true"><use href="#icon-chevron"></use></svg></summary>
+          <div class="kit-inner">
+          <div data-os="mac" class="recipe">
+            <h4>Mac · 终端</h4>
+            <p>Apple 芯片 Mac，准备 Python 3 和带 Swift 6 的 Xcode 或命令行工具。解压开发包，在能看到 <code>README.md</code> 的根目录打开终端。</p>
+            <div class="recipe-grid">
+              <div>
+                <h5>01　创建项目</h5>
+                <p>检查环境，在新目录 <code>Water</code> 中生成喝水计数示例。已有同名项目时请先换个目录。</p>
+            <div class="code-sample">
+              <div class="code-top"><span>创建项目</span><button type="button" aria-label="复制Mac创建项目命令" data-copy="commands-mac-0" data-label="创建项目命令"><svg class="icon" aria-hidden="true"><use href="#icon-copy"></use></svg>复制命令</button></div>
+              <pre tabindex="0" aria-label="Mac创建项目"><code id="commands-mac-0" translate="no">cd macOS
+python3 module.py doctor
+python3 module.py init ../Water</code></pre>
+            </div>
+              </div>
+              <div>
+                <h5>02　修改和预览</h5>
+                <p>打开根目录里的 <code>Water/Module.swift</code>，把 <code>supportsUndo</code> 改成 <code>true</code>。读过源码并信任后，再运行预览。</p>
+            <div class="code-sample">
+              <div class="code-top"><span>检查和预览</span><button type="button" aria-label="复制Mac检查和预览命令" data-copy="commands-mac-3" data-label="检查和预览命令"><svg class="icon" aria-hidden="true"><use href="#icon-copy"></use></svg>复制命令</button></div>
+              <pre tabindex="0" aria-label="Mac检查和预览"><code id="commands-mac-3" translate="no">python3 module.py check ../Water
+python3 module.py dev ../Water --trust</code></pre>
+            </div>
+              </div>
+              <div>
+                <h5>03　测试和打包</h5>
+                <p>点「+1 杯」再撤销，检查杯数是否恢复。关闭预览，在同一个终端窗口继续。</p>
+            <div class="code-sample">
+              <div class="code-top"><span>测试和打包</span><button type="button" aria-label="复制Mac测试和打包命令" data-copy="commands-mac-5" data-label="测试和打包命令"><svg class="icon" aria-hidden="true"><use href="#icon-copy"></use></svg>复制命令</button></div>
+              <pre tabindex="0" aria-label="Mac测试和打包"><code id="commands-mac-5" translate="no">python3 module.py test ../Water --trust
+python3 module.py pack ../Water</code></pre>
+            </div>
+              </div>
+            </div>
+          </div>
+          <div data-os="windows" class="recipe">
+            <h4>Windows · PowerShell</h4>
+            <p>Windows 11 x64，准备 .NET 10 SDK 和 PowerShell。解压开发包，在能看到 <code>README.md</code> 的根目录打开 PowerShell。</p>
+            <div class="recipe-grid">
+              <div>
+                <h5>01　创建项目</h5>
+                <p>检查环境，在新目录 <code>Water</code> 中生成喝水计数示例。已有同名项目时请先换个目录。</p>
+            <div class="code-sample">
+              <div class="code-top"><span>创建项目</span><button type="button" aria-label="复制Windows创建项目命令" data-copy="commands-windows-0" data-label="创建项目命令"><svg class="icon" aria-hidden="true"><use href="#icon-copy"></use></svg>复制命令</button></div>
+              <pre tabindex="0" aria-label="Windows创建项目"><code id="commands-windows-0" translate="no">Set-Location Windows
+.\Module.ps1 doctor
+.\Module.ps1 init ..\Water</code></pre>
+            </div>
+              </div>
+              <div>
+                <h5>02　修改和预览</h5>
+                <p>打开根目录里的 <code>Water/Module.cs</code>，把 <code>SupportsUndo</code> 改成 <code>true</code>。读过源码并信任后，再运行预览。</p>
+            <div class="code-sample">
+              <div class="code-top"><span>检查和预览</span><button type="button" aria-label="复制Windows检查和预览命令" data-copy="commands-windows-3" data-label="检查和预览命令"><svg class="icon" aria-hidden="true"><use href="#icon-copy"></use></svg>复制命令</button></div>
+              <pre tabindex="0" aria-label="Windows检查和预览"><code id="commands-windows-3" translate="no">.\Module.ps1 check ..\Water
+.\Module.ps1 dev ..\Water -Trust</code></pre>
+            </div>
+              </div>
+              <div>
+                <h5>03　测试和打包</h5>
+                <p>点「+1 杯」再撤销，检查杯数是否恢复。关闭预览，在同一个 PowerShell 窗口继续。</p>
+            <div class="code-sample">
+              <div class="code-top"><span>测试和打包</span><button type="button" aria-label="复制Windows测试和打包命令" data-copy="commands-windows-5" data-label="测试和打包命令"><svg class="icon" aria-hidden="true"><use href="#icon-copy"></use></svg>复制命令</button></div>
+              <pre tabindex="0" aria-label="Windows测试和打包"><code id="commands-windows-5" translate="no">.\Module.ps1 test ..\Water -Trust
+.\Module.ps1 pack ..\Water</code></pre>
+            </div>
+              </div>
+            </div>
+          </div>
+            <p class="finish-recipe">在 <code>Water</code> 里找到 <code>.notchplugin</code>，拖进「模块与页面」安装。要分享给同平台的朋友，附上同名的 <code>.sha256</code> 文件。要改成自己的模块，记得在 <code>module.json</code> 和源码中设置自己的标识、标题与署名。</p>
+            <a class="text-link" href="https://github.com/xijuangu/NotchBase/blob/main/SDK/README.md#从自己的卡片开始">从空白卡片创建项目 <svg class="icon" aria-hidden="true"><use href="#icon-out"></use></svg></a>
+          </div>
+        </details>
+      </div>
     </div>
   </section>
 
@@ -140,7 +461,7 @@
     <div class="download-intro">
       <p class="eyebrow"><span class="dash"></span>免费开源 · v2.5.0</p>
       <h2 id="downloads-heading">下载 NotchBase</h2>
-      <p>两端都能查看系统负载、开始专注计时和打开常用项目。Mac 版还提供日历日程、文件中转和文字暂存。</p>
+      <p>安装标准版就能使用随附模块，也能导入别人分享的卡片和原生模块。</p>
       <a class="text-link" href="https://github.com/xijuangu/NotchBase/releases/latest">最新版本与校验值 <svg class="icon" aria-hidden="true"><use href="#icon-out"></use></svg></a>
     </div>
     <div class="platforms">
@@ -148,7 +469,7 @@
         <div class="platform-info">
           <h3><svg class="icon" aria-hidden="true"><use href="#icon-mac"></use></svg>macOS</h3>
           <p>Apple 芯片 · macOS 14 或以上</p>
-          <p>临时签名，未经 Apple 公证。<a href="https://github.com/xijuangu/NotchBase/blob/main/docs/USAGE.md#安装与升级" aria-label="Mac 安装指南">安装指南</a></p>
+          <p>解压后拖入「应用程序」。<a href="https://github.com/xijuangu/NotchBase/blob/main/docs/USAGE.md#安装与升级" aria-label="Mac 安装指南">安装指南</a></p>
         </div>
         <a class="pill download" href="https://github.com/xijuangu/NotchBase/releases/download/v2.5.0/NotchBase-v2.5.0-macOS-arm64-adhoc.zip" aria-label="下载 Mac 版"><svg class="icon" aria-hidden="true"><use href="#icon-down"></use></svg>下载 ZIP</a>
       </div>
@@ -156,7 +477,7 @@
         <div class="platform-info">
           <h3><svg class="icon" aria-hidden="true"><use href="#icon-win"></use></svg>Windows</h3>
           <p>Windows 11 · x64</p>
-          <p>当前用户安装包，未签名。<a href="https://github.com/xijuangu/NotchBase/blob/main/docs/WINDOWS.md#安装与升级" aria-label="Windows 安装指南">安装指南</a></p>
+          <p>运行安装包，为当前用户安装。<a href="https://github.com/xijuangu/NotchBase/blob/main/docs/WINDOWS.md#安装与升级" aria-label="Windows 安装指南">安装指南</a></p>
         </div>
         <a class="pill download" href="https://github.com/xijuangu/NotchBase/releases/download/v2.5.0/NotchBase-v2.5.0-Windows-x64-Setup.exe" aria-label="下载 Windows 版"><svg class="icon" aria-hidden="true"><use href="#icon-down"></use></svg>下载 EXE</a>
       </div>
@@ -168,7 +489,7 @@
   <span>NotchBase © 2026 xijuangu</span>
   <nav aria-label="项目资料">
     <a href="https://github.com/xijuangu/NotchBase#readme">GitHub</a>
-    <a href="https://github.com/xijuangu/NotchBase/blob/main/docs/INSTALL-MODULES.md">安装模块</a>
+    <a href="https://github.com/xijuangu/NotchBase/blob/main/docs/INSTALL-MODULES.md">模块指南</a>
     <a href="https://github.com/xijuangu/NotchBase/releases/tag/media-tide">4K 原片</a>
     <a href="credits/index.html">许可与署名</a>
   </nav>

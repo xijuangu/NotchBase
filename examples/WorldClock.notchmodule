@@ -1,0 +1,24 @@
+{
+  "format": 1,
+  "id": "dev.notchbase.worldclock",
+  "title": "世界时钟",
+  "author": "NotchBase",
+  "version": 1,
+  "items": [
+    {
+      "kind": "clock",
+      "title": "上海",
+      "value": "Asia/Shanghai"
+    },
+    {
+      "kind": "clock",
+      "title": "伦敦",
+      "value": "Europe/London"
+    },
+    {
+      "kind": "clock",
+      "title": "纽约",
+      "value": "America/New_York"
+    }
+  ]
+}
