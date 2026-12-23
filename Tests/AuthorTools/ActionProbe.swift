@@ -44,7 +44,9 @@ final class StarterModule: ModuleActionProviding, HostedModule {
                 guard let editor = NSApp.windows.first(where: { $0.isVisible && $0.title == title + " · 输入" }),
                       let preview = NSApp.windows.first(where: { $0.isVisible && $0.title.contains("模块预览") })
                 else { exit(4) }
-                func front() -> NSWindow? { NSApp.orderedWindows.first { $0 === editor || $0 === preview } }
+                @MainActor func front() -> NSWindow? {
+                    NSApp.orderedWindows.first { $0 === editor || $0 === preview }
+                }
                 preview.makeKeyAndOrderFront(nil)
                 guard front() === preview else { exit(5) }
                 guard !host.presentEditor(title: "重复", content: AnyView(Text("重复"))),
