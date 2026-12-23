@@ -92,10 +92,15 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
             SystemEvents.PowerModeChanged += OnPower;
         }
         Panel.Start();
+        if (!testing && Options.PanelShortcut is { } saved)
+        {
+            ShortcutError = Panel.Shortcut.Change(saved, () => true);
+            if (ShortcutError != null) Notify($"{saved.Label} 暂不可用。可在「面板与交互」中重新设置。");
+        }
         if (welcome)
         {
             Save();
-            Notify("点击屏幕顶部的灵动岛展开面板。右键点击灵动岛可打开快捷操作。");
+            Notify("鼠标移到屏幕顶边中央，稍作停留即可展开。右键点击任务栏的 NotchBase 图标可打开快捷操作。");
         }
         if (!testing && disk.RecoveryNotices.Count > 0)
             Alert(string.Join("\n\n", disk.RecoveryNotices));
@@ -144,8 +149,25 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
         }
     }
 
-    private void TogglePanel()
+    public string? ShortcutError { get; private set; }
+
+    public string? ChangeShortcut(PanelShortcut? next)
     {
+        var saved = Options.PanelShortcut;
+        var error = Panel.Shortcut.Change(next, () =>
+        {
+            Options.PanelShortcut = next;
+            if (Save()) return true;
+            Options.PanelShortcut = saved;
+            return false;
+        });
+        if (error == null) ShortcutError = null;
+        return error;
+    }
+
+    internal void TogglePanel()
+    {
+        if (disposed || Busy || Panel.Interacting || settingsWindow?.RecordingShortcut == true) return;
         if (Panel.Session.Expanded) Panel.Collapse();
         else Panel.Open(null, 3000);
     }

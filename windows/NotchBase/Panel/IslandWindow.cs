@@ -21,6 +21,7 @@ internal sealed partial class IslandWindow : Window, IDisposable
     private readonly bool testing;
     private readonly nint handle;
     private readonly HwndSource source;
+    internal PanelHotKey Shortcut { get; }
     private readonly DispatcherTimer pointer = new(DispatcherPriority.Background);
     private readonly DispatcherTimer feedback = new(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(1.5) };
     private readonly Grid root = new();
@@ -89,6 +90,7 @@ internal sealed partial class IslandWindow : Window, IDisposable
         Surface.PreviewMouseWheel += Wheel;
         handle = new WindowInteropHelper(this).EnsureHandle();
         source = HwndSource.FromHwnd(handle)!;
+        Shortcut = new PanelHotKey(handle);
         source.AddHook(Messages);
         pointer.Tick += (_, _) => Observe();
         feedback.Tick += (_, _) => { feedback.Stop(); message = null; UpdateBrand(); };
@@ -119,6 +121,12 @@ internal sealed partial class IslandWindow : Window, IDisposable
 
     private nint Messages(nint window, int messageId, nint w, nint l, ref bool handled)
     {
+        if (messageId == PanelHotKey.Message && Shortcut.IsActive(w))
+        {
+            handled = true;
+            host.TogglePanel();
+            return 0;
+        }
         if (messageId == Native.WmMouseActivate) { handled = true; return 3; } // MA_NOACTIVATE
         if (messageId == Native.WmMouseHWheel && Session.Expanded && !Interacting)
         {
@@ -633,6 +641,7 @@ internal sealed partial class IslandWindow : Window, IDisposable
         disposed = true;
         if (!testing) SystemEvents.DisplaySettingsChanged -= ScreenChange;
         pointer.Stop(); feedback.Stop(); StopUpdates();
+        Shortcut.Dispose();
         strip?.Close();
         source.RemoveHook(Messages);
         Close();

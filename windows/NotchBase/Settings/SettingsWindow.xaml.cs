@@ -21,6 +21,7 @@ public sealed partial class SettingsWindow : Window
     private Workspace Model => host.Workspace;
     private Preferences Options => Model.Settings;
     private int section;
+    internal bool RecordingShortcut { get; private set; }
     private string OpenHint => Options.Hover
         ? "鼠标移到屏幕顶部中央即可展开面板。"
         : Options.Island ? "点击屏幕顶部的灵动岛展开面板。"

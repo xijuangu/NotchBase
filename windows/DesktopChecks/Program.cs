@@ -67,6 +67,7 @@ internal static class Program
             host.RefreshTimer();
             Pump();
             OverlayChecks.DisplayCoordinates();
+            OverlayChecks.Shortcuts(host, disk);
             host.Panel.Open(0, 5000);
             Pump();
             Require(host.Panel.IsVisible && host.Panel.Session.Page == 0, "first page");

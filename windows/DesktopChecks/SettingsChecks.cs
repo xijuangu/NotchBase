@@ -361,6 +361,14 @@ internal static class SettingsChecks
         public void EndPreview() => PreviewPage = null;
         public bool SaveAllowed { get; set; } = true;
         public bool Commit() => SaveAllowed;
+        public string? ShortcutError { get; set; }
+        public string? ChangeShortcut(PanelShortcut? shortcut)
+        {
+            if (!SaveAllowed) return "快捷键未保存。";
+            Workspace.Settings.PanelShortcut = shortcut;
+            ShortcutError = null;
+            return null;
+        }
         public int Previews { get; private set; }
         public int Saves { get; private set; }
         public void PreviewIslandOpacity() => Previews++;

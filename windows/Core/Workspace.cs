@@ -22,6 +22,21 @@ public sealed class Placement
 [Flags]
 public enum EdgeWake { Off = 0, Dwell = 1, Click = 2, Both = Dwell | Click }
 
+// Modifier bits and virtual keys have the same values in WPF and RegisterHotKey.
+public readonly record struct PanelShortcut(int Modifiers, int VirtualKey)
+{
+    private const int Alt = 1, Ctrl = 2, Shift = 4;
+
+    [JsonIgnore]
+    public bool Valid => Modifiers is (Ctrl | Alt) or (Shift | Alt) or (Ctrl | Shift) or (Ctrl | Alt | Shift)
+        && VirtualKey is >= 'A' and <= 'Z' or >= '0' and <= '9' or ' ';
+
+    [JsonIgnore]
+    public string Label => ((Modifiers & Ctrl) != 0 ? "Ctrl + " : "") +
+        ((Modifiers & Alt) != 0 ? "Alt + " : "") + ((Modifiers & Shift) != 0 ? "Shift + " : "") +
+        (VirtualKey == ' ' ? "Space" : ((char)VirtualKey).ToString());
+}
+
 public sealed class Preferences : IJsonOnDeserializing
 {
     // Files written before these options were introduced inherited the hidden
@@ -50,6 +65,8 @@ public sealed class Preferences : IJsonOnDeserializing
         get;
         set => field = value is null or [] ? [] : value.Where(IslandId).Distinct().Take(2).ToArray();
     } = [];
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public PanelShortcut? PanelShortcut { get; set; }
     public bool ClickThrough { get; set; } = true;
     public int PointerOpacity { get; set; } = 15;
     public bool Hover { get; set; }
@@ -151,6 +168,7 @@ public sealed class Preferences : IJsonOnDeserializing
         RestSeconds = Math.Clamp(RestSeconds, 1, 359999);
         // In old profiles Hover meant either whole-island hover or a hidden top edge.
         edgeWake ??= !Island && Hover ? EdgeWake.Dwell : EdgeWake.Off;
+        if (PanelShortcut is { Valid: false }) PanelShortcut = null;
         if (!Enum.IsDefined(EdgeWake)) EdgeWake = EdgeWake.Off;
         IslandOpacity = Math.Clamp(IslandOpacity, 20, 100);
         PointerOpacity = Math.Clamp(PointerOpacity, 0, IslandOpacity);

@@ -28,6 +28,35 @@ internal static class OverlayChecks
             "scaled hover edge");
     }
 
+    public static void Shortcuts(DesktopHost host, StateStore disk)
+    {
+        Require(!host.Options.PanelShortcut.HasValue && host.ChangeShortcut(new PanelShortcut(0, 'U')) != null,
+            "a bare key cannot become a global shortcut");
+        if (Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT") != "github-hosted") return;
+        var first = new PanelShortcut(7, 'U');
+        var next = new PanelShortcut(7, 'I');
+        Require(host.ChangeShortcut(first) == null && disk.Load().PanelShortcut == first,
+            "the chosen global shortcut survives restart");
+        Require(RegisterHotKey(0, 99, next.Modifiers, next.VirtualKey), "second application occupies another key");
+        try
+        {
+            Require(host.ChangeShortcut(next) != null && disk.Load().PanelShortcut == first &&
+                !RegisterHotKey(0, 100, first.Modifiers, first.VirtualKey), "collision keeps the original binding active");
+        }
+        finally { UnregisterHotKey(0, 99); }
+        Require(host.ChangeShortcut(next) == null && host.ChangeShortcut(null) == null && disk.Load().PanelShortcut == null,
+            "rebind and clear persist");
+        Require(RegisterHotKey(0, 100, first.Modifiers, first.VirtualKey) &&
+            RegisterHotKey(0, 101, next.Modifiers, next.VirtualKey), "both keys are available to other apps");
+        UnregisterHotKey(0, 100);
+        UnregisterHotKey(0, 101);
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool RegisterHotKey(nint hwnd, int id, int modifiers, int key);
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool UnregisterHotKey(nint hwnd, int id);
+
     public static void EditorOverPreview(DesktopHost host)
     {
         host.TogglePreview(0);

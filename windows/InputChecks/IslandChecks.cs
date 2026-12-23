@@ -184,6 +184,32 @@ internal static class IslandChecks
         Console.WriteLine("PASS opt-in edge click, hidden combined wake and display-only island");
     }
 
+    public static void Shortcut(Pointer pointer, string exe, string profile)
+    {
+        string settings = Path.Combine(profile, "settings.json");
+        using (var stream = new FileStream(settings, FileMode.CreateNew, FileAccess.Write))
+            JsonSerializer.Serialize(stream, new { Island = false, EdgeWake = 0, PanelShortcut = new { Modifiers = 6, VirtualKey = (int)'U' } });
+        var point = new Point(pointer.Top.X, pointer.Top.Y + 90);
+        pointer.Move(point);
+        using var app = Process.Start(new ProcessStartInfo(exe, "--startup") { UseShellExecute = false })!;
+        try
+        {
+            Require(app.WaitForInputIdle(15000) && !app.HasExited, "shortcut-only host running");
+            Thread.Sleep(500);
+            Pointer.Shortcut('U', repeat: true);
+            Thread.Sleep(700);
+            Require(Hit(point, app.Id), "saved shortcut opens the hidden panel once even with key repeat");
+            Pointer.Shortcut('U');
+            Require(SpinWait.SpinUntil(() => !Hit(point, app.Id), 1500), "pressing again closes the panel");
+            Console.WriteLine("PASS global shortcut after startup, no repeat and second press");
+        }
+        finally
+        {
+            if (!app.HasExited) { app.Kill(); app.WaitForExit(5000); }
+            File.Delete(settings);
+        }
+    }
+
     // Start on a different page and place the CPU card below a full viewport.
     public static void Navigate(Pointer pointer, string exe, string profile)
     {

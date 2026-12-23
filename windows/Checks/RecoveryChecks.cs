@@ -29,6 +29,17 @@ internal static class RecoveryChecks
         check(store.Load() is { Island: true, Hover: false, IslandOpacity: 70, CloseDelay: 250, ClickThrough: true, EdgeWake: EdgeWake.Dwell }, "new defaults survive restart");
 
         var path = Path.Combine(folder, "settings.json");
+        check(fresh.PanelShortcut == null, "new users keep every system shortcut");
+        fresh.PanelShortcut = new PanelShortcut(3, 32);
+        store.Save(fresh);
+        check(store.Load().PanelShortcut?.Label == "Ctrl + Alt + Space", "a custom panel toggle survives restart");
+        foreach (var invalid in new[] { new PanelShortcut(0, 'A'), new PanelShortcut(4, 'B'),
+                    new PanelShortcut(8, 'L'), new PanelShortcut(3, 0x7b), new PanelShortcut(-1, 0) })
+        {
+            fresh.PanelShortcut = invalid;
+            store.Save(fresh);
+            check(store.Load() is { PanelShortcut: null, ClickThrough: true }, "unusable combinations release only the hotkey");
+        }
         foreach (var mode in Enum.GetValues<EdgeWake>())
         {
             var choice = store.Load();
