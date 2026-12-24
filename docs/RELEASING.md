@@ -167,6 +167,8 @@ try { dotnet run --project windows/DesktopChecks -c Release }
 finally { Remove-Item Env:NOTCHBASE_PERFORMANCE }
 ```
 
+在 `kind` 为 `notices` 的两行中对照 `startup` 和 `warm`。前者在新进程中测量，后者在模块开合测试结束后用新的临时配置重测。两轮各播放 250 条提醒，原位更新 5,000 次。分别检查暂停、播放和清空后的 CPU 时间与内存，结合同进程的隐藏样本判断启动开销。用 `NOTCHBASE_PERFORMANCE_IDLE_SECONDS` 调整空闲采样秒数。
+
 **Mac 标准应用**　使用签名有效的标准版目录，光标远离屏幕顶部。下例按顺序测试六种设置，每种预热两秒，记录三段五秒样本。第三个参数后可再指定 `empty`、`default`、`hidden`、`compact-1`、`compact-2`、`expanded` 中的一项。
 
 ```sh
