@@ -135,19 +135,36 @@ internal static class CompactNoticeChecks
         Pump();
         var actionView = Control<Button>(surface, "CompactNotice")!;
         var number = SettingsChecks.Find<TextBlock>(surface).Single(t => t.Text == "68%");
-        var bounds = (number.TranslatePoint(new Point(), surface), number.RenderSize, surface.RenderSize);
         Snapshot(surface, "notice-progress.png");
+        var bounds = (number.TranslatePoint(new Point(), surface), number.RenderSize, surface.RenderSize);
         now += 1200;
         for (int i = 69; i <= 100; i++)
             Require(transfer.Update(NoticeSide.Right, $"{i}%", i / 100d), "update a running transfer");
         Pump();
-        Require(Control<Button>(surface, "CompactNotice") == actionView && number.Text == "100%" &&
-            bounds == (number.TranslatePoint(new Point(), surface), number.RenderSize, surface.RenderSize) &&
-            app.Notices.Remaining == 1800, "digit carry leaves value position, island width and deadline unchanged");
+        Snapshot(surface, "notice-complete.png");
+        var after = (number.TranslatePoint(new Point(), surface), number.RenderSize, surface.RenderSize);
+        Require(Control<Button>(surface, "CompactNotice") == actionView && number.Text == "100%",
+            $"live updates must retain the original line, final value {number.Text}");
+        Require(bounds == after, $"digit carry keeps geometry {bounds}, saw {after}");
+        Require(app.Notices.Remaining == 1800, $"progress keeps the deadline, saw {app.Notices.Remaining} ms");
         now += 1800;
         app.Notices.Tick();
         Pump();
         Require(!panel.IsVisible && !transfer.Update(NoticeSide.Right, "100%", 1), "late progress cannot reopen a finished event");
+
+        app.Notices.SetPaused(true, "fullscreen");
+        Click(enabled);
+        var deferred = enabled.Tag as ICompactNoticeTicket ?? throw new InvalidOperationException("Missing deferred notice");
+        app.TogglePanel();
+        Pump();
+        Require(panel.Session.Expanded && app.Notices.Current?.Id == deferred.Id && !app.Notices.Remaining.HasValue,
+            "ordinary wake leaves an unseen notification queued");
+        app.Notices.SetPaused(false, "fullscreen");
+        Pump();
+        Require(Control<Button>(surface, "CompactNotice") != null && app.Notices.Remaining == 3000 &&
+            deferred.Cancel(), "the deferred notice starts in the panel title");
+        panel.Collapse();
+        Pump();
 
         var message = string.Concat(Enumerable.Repeat("安装包 NotchBase 已就绪 👩🏽‍💻 A\u0301。", 10));
         var longItem = app.PostNotice(Source, new(Right: new(Text: message)))!;

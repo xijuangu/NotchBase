@@ -217,6 +217,7 @@ internal sealed partial class IslandWindow : Window, IDisposable
         if ((double)Surface.GetAnimationBaseValue(OpacityProperty) == target && animate) return;
         Surface.Opacity = target;
         Surface.BeginAnimation(OpacityProperty, animate && Motion && from != target ? Ease(from, target, 120) : null);
+        NoticeOpacityChanged();
     }
 
     public void HoldMenu(ContextMenu menu)
@@ -535,6 +536,7 @@ internal sealed partial class IslandWindow : Window, IDisposable
             Surface.BeginAnimation(OpacityProperty, null);
             island.Opacity = 1;
             island.BeginAnimation(OpacityProperty, null);
+            NoticeOpacityChanged();
             PositionPanel();
         };
         mask.BeginAnimation(RectangleGeometry.RectProperty, shrink);

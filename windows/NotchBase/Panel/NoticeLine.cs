@@ -131,10 +131,15 @@ internal sealed class NoticeLine
             }
             if (content.Value is { } number)
             {
-                value = Caption(number, font, Accent, true);
-                value.TextAlignment = TextAlignment.Right;
-                Typography.SetNumeralAlignment(value, FontNumeralAlignment.Tabular);
-                double reserve = Math.Max(Measure(Caption("100%", font, Accent, true)), Measure(value));
+                TextBlock Digits(string label)
+                {
+                    var block = Caption(label, font, Accent, true);
+                    block.TextAlignment = TextAlignment.Right;
+                    Typography.SetNumeralAlignment(block, FontNumeralAlignment.Tabular);
+                    return block;
+                }
+                value = Digits(number);
+                double reserve = Math.Max(Measure(Digits("100%")), Measure(value));
                 value.MinWidth = reserve;
                 width += reserve;
                 count++;

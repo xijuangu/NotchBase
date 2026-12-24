@@ -16,6 +16,7 @@ internal sealed partial class IslandWindow
     internal bool NoticeActive => noticeAlarm.IsEnabled;
     private NoticeQueue Notices => host.Notices;
     private NoticeQueue.Item? VisibleNotice => Notices.IsPaused ? null : Notices.Current;
+    private bool CanReadNotice => Session.Expanded || CompactOpacity > 0;
     private bool ShowCompact => Options.Island || VisibleNotice != null;
     private bool noticeQueued;
     private NoticeLine? noticeLine;
@@ -69,11 +70,30 @@ internal sealed partial class IslandWindow
     private void ScheduleNotice()
     {
         noticeAlarm.Stop();
-        if (VisibleNotice == null || VisibleNotice.Id != noticeLine?.Id || noticeButton is not { IsLoaded: true }) return;
+        if (!CanReadNotice || VisibleNotice == null || VisibleNotice.Id != noticeLine?.Id ||
+            noticeButton is not { IsLoaded: true }) return;
         long time = Notices.Remaining ?? readyAt - Native.Now;
         if (nextPageAt.HasValue) time = Math.Min(time, nextPageAt.Value - Notices.Elapsed);
         noticeAlarm.Interval = TimeSpan.FromMilliseconds(Math.Max(1, time));
         noticeAlarm.Start();
+    }
+
+    // Keep the same pointer target at 0% opacity. Removing the line here would
+    // change its hit area and make a stationary pointer toggle it repeatedly.
+    private void NoticeOpacityChanged()
+    {
+        if (VisibleNotice is not { } item || noticeLine?.Id != item.Id || noticeButton is not { IsLoaded: true }) return;
+        if (!CanReadNotice)
+        {
+            noticeAlarm.Stop();
+            noticeLine.Stop();
+            Notices.AwaitReadability();
+        }
+        else if (Notices.Remaining == null)
+        {
+            if (Native.Now >= readyAt) BeginReading(item);
+            ScheduleNotice();
+        }
     }
 
     private void NoticeChanged()
@@ -112,13 +132,14 @@ internal sealed partial class IslandWindow
 
     public void Wake(int hold)
     {
-        if (Notices.Current is { } current) OpenNotice(current.Id, hold);
+        if (VisibleNotice is { } current && current.Id == noticeLine?.Id && noticeButton is { IsVisible: true })
+            OpenNotice(current.Id, hold);
         else Open(null, hold);
     }
 
     private void OpenNotice(Guid id, int hold)
     {
-        if (Notices.Current is not { } current || current.Id != id ||
+        if (VisibleNotice is not { } current || current.Id != id ||
             !Model.Active(current.Source) || !Notices.Consume(id)) return;
         Reveal(current.Source, hold);
     }
@@ -209,7 +230,7 @@ internal sealed partial class IslandWindow
 
     private void BeginReading(NoticeQueue.Item item)
     {
-        if (noticeLine?.Id != item.Id) return;
+        if (!CanReadNotice || noticeLine?.Id != item.Id) return;
         Notices.Readable(item.Id, noticeLine.Duration);
         nextPageAt = noticeLine.Show(Notices.Elapsed);
         if (announcedNotice == item.Id || noticeButton == null) return;

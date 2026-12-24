@@ -140,7 +140,7 @@ internal static class IslandChecks
                 pointer.Move(outside);
                 File.WriteAllText(settings, JsonSerializer.Serialize(new
                 {
-                    Island = island, ClickThrough = true, EdgeWake = mode, OpenDelay = 500,
+                    Island = island, IslandOpacity = 70, ClickThrough = true, EdgeWake = mode, OpenDelay = 500,
                     PointerOpacity = 0, CloseDelay = 250, ReduceMotion = true,
                     Pages = 2, Order = new[] { new { Id = "focus-timer", Page = 1 } }
                 }));
@@ -259,7 +259,7 @@ internal static class IslandChecks
             form.Invoke(() => form.MouseUp += (_, _) => Interlocked.Increment(ref clicks));
             File.WriteAllText(settings, JsonSerializer.Serialize(new
             {
-                Island = false, ClickThrough = true, EdgeWake = 2, ReduceMotion = true,
+                Island = false, ClickThrough = true, PointerOpacity = 0, EdgeWake = 2, ReduceMotion = true,
                 FocusSeconds = 3, Pages = 2, RememberPage = false,
                 Order = new[] { new { Id = "focus-timer", Page = 1 } }
             }));
@@ -284,6 +284,10 @@ internal static class IslandChecks
                     "temporary notice preserves the foreground window and its input");
                 pointer.Click(notice);
                 Require(SpinWait.SpinUntil(() => clicks == 2, 1500), "ordinary notice click goes to the tab underneath");
+                Require(SpinWait.SpinUntil(() => GreenAt(top) > 245, 1500), "the pointer reveals the whole tab");
+                Thread.Sleep(3250);
+                pointer.Move(outside);
+                Require(SpinWait.SpinUntil(() => GreenAt(top) < 120, 1500), "transparent time does not consume the reminder");
                 pointer.Move(top);
                 Require(SpinWait.SpinUntil(() => Hit(top, app.Id) && GreenAt(top) <= 12, 1500),
                     "top edge brightens the same temporary notice");

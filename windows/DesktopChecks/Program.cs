@@ -28,7 +28,6 @@ internal static class Program
             }
             PersistenceChecks.Run(Path.Combine(folder, "persistence"));
             ModuleActionChecks.Run(Path.Combine(folder, "module-actions"));
-            CompactNoticeChecks.Run(Path.Combine(folder, "compact-notices"));
             DropChecks.Run();
             PluginChecks.Run(Path.Combine(folder, "plugins"));
             // Each example owns an isolated host. Report all of their failures on the same desktop run.
@@ -37,7 +36,7 @@ internal static class Program
             {
                 ("hydration", HydrationChecks.Run), ("local-status", LocalStatusChecks.Run),
                 ("focus-lab", FocusLabChecks.Run), ("drop-count", ModuleDropChecks.Run),
-                ("transfer", TransferChecks.Run)
+                ("transfer", TransferChecks.Run), ("compact-notices", CompactNoticeChecks.Run)
             })
             {
                 try { run(Path.Combine(folder, name)); }
