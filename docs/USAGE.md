@@ -6,19 +6,19 @@
 
 ## 安装与升级
 
-- **下载应用**　从 [v2.7.0 发布页](https://github.com/xijuangu/NotchBase/releases/tag/v2.7.0) 获取标准版 ZIP 和同名的 `.sha256` 文件。解压后把 `NotchBase.app` 拖到「应用程序」并打开。保留旁边的 `SharedCards` 文件夹，稍后可以[导入世界时钟](INSTALL-MODULES.md#先试一张世界时钟)。
+- **下载应用**　从 [v2.6.0 发布页](https://github.com/xijuangu/NotchBase/releases/tag/v2.6.0) 获取标准版 ZIP 和同名的 `.sha256` 文件。解压后把 `NotchBase.app` 拖到「应用程序」并打开。保留旁边的 `SharedCards` 文件夹，稍后可以[导入世界时钟](INSTALL-MODULES.md#先试一张世界时钟)。
 - **体验当前源码**　按[本机构建步骤](../README.md#安装与构建)生成 `build/NotchBase.app`，退出运行中的版本，再打开新应用。
 - **从旧版升级**　先保存正在编辑的文字和日程。退出旧应用，保留一份副本，再打开新版。在「通用 → 关于」查看版本。
 
 <details>
 <summary>系统要求、签名和下载校验</summary>
 
-v2.7.0 标准版适用于 macOS 14 及以上的 Apple Silicon Mac。文件名中的 `arm64` 表示处理器架构，`adhoc` 表示临时签名。该版本未经 Apple 公证，macOS 可能会阻止打开。也可以[在本机编译](../README.md#安装与构建)。
+v2.6.0 标准版适用于 macOS 14 及以上的 Apple Silicon Mac。文件名中的 `arm64` 表示处理器架构，`adhoc` 表示临时签名。该版本未经 Apple 公证，macOS 可能会阻止打开。也可以[在本机编译](../README.md#安装与构建)。
 
 把 ZIP 和校验文件放进同一文件夹，在该目录打开终端，运行以下命令。看到 `OK` 表示下载文件与发布者提供的校验值一致。
 
 ```bash
-shasum -a 256 -c NotchBase-v2.7.0-macOS-arm64-adhoc.zip.sha256
+shasum -a 256 -c NotchBase-v2.6.0-macOS-arm64-adhoc.zip.sha256
 ```
 
 </details>

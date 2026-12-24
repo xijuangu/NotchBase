@@ -9,9 +9,18 @@ sys.stderr.reconfigure(encoding='utf-8')
 
 root = pathlib.Path(__file__).resolve().parents[1]
 version = (root / 'VERSION').read_text(encoding='utf-8').strip()
+# Development builds may need a new SDK version before public downloads exist.
+# As soon as the release heading replaces 开发中, require all six new assets.
+changelog = (root / 'CHANGELOG.md').read_text(encoding='utf-8')
+published = version
+if f'## [{version}] · 开发中' in changelog.splitlines():
+    release = re.search(r'^## \[([\d.]+)\]\(https://github\.com/xijuangu/NotchBase/releases/tag/v\1\)', changelog, re.M)
+    if not release:
+        raise SystemExit('请在更新记录中保留当前公开版的发布链接')
+    published = release[1]
 prefix = 'https://github.com/xijuangu/NotchBase/releases/download/'
 downloads = {
-    f'{prefix}v{version}/NotchBase-v{version}-{platform}{checksum}'
+    f'{prefix}v{published}/NotchBase-v{published}-{platform}{checksum}'
     for platform in ('macOS-arm64-adhoc.zip', 'Windows-x64-Setup.exe', 'ModuleKit.zip')
     for checksum in ('', '.sha256')
 }
@@ -43,7 +52,7 @@ for path, body in pages.items():
                         examples.add(link)
                     continue
                 if link not in downloads:
-                    errors.append(f'{path.name} 版本或包名与 VERSION 不匹配 {link}')
+                    errors.append(f'{path.name} 版本或包名与公开版 {published} 不匹配 {link}')
                 if path == root / 'README.md':
                     found.add(link)
             continue
@@ -62,4 +71,4 @@ if f'## [{version}]' not in pages[root / 'CHANGELOG.md']:
     errors.append(f'请补充 {version} 更新记录')
 if errors:
     raise SystemExit('\n'.join(errors))
-print(f'文档检查通过 · {len(pages)} 份说明，{total} 个引用，{len(downloads)} 个 v{version} 下载入口，{len(examples)} 个取色板附件')
+print(f'文档检查通过 · {len(pages)} 份说明，{total} 个引用，{len(downloads)} 个 v{published} 下载入口，{len(examples)} 个取色板附件')

@@ -37,6 +37,8 @@ build/check-card build/desktop-checks/contracts/Counterpart.notchmodule
 
 [2.6 验收记录](VALIDATION-2.6.md)列出双端实图、几何对照、压力测试和验证范围。
 
+开发期间，变更记录用 `## [版本] · 开发中` 标出当前源码版本。首页和安装指南继续指向变更记录中最近一次公开发布。发布前把标题改为带版本链接和日期的正式条目，并一起更新应用、开发包和 SHA-256 的下载地址。`python3 scripts/check_docs.py` 会按相应阶段校验六个入口。
+
 独立工具从解压后的开发包编译传输助手和[合成通知模块](../Tests/AuthorTools/NoticeProbe)。Mac 用 `./scripts/test_plugin_install.sh` 运行，Windows 用下方的 `Test-Module.ps1`，然后运行桌面回归。检查三档宽度、窄屏约束、单侧文字、六条连续提醒、重启加载和停用撤回。
 
 在有刘海的屏幕和外接显示器上，对照左侧空白、活动进度和完成消息。用同一页面记录标题变化前、中、后的几何、焦点与滚动位置。Windows 还要对照顶边能否点击、普通区域穿透以及计时结束前后的前台窗口。检查 Actions 的原生输入步骤是否有跳过提示，并在验收记录中区分真实桌面、模拟尺寸和未验证的场景。

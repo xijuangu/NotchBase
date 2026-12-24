@@ -122,6 +122,20 @@ private struct EditButtonView: View {
 3. 在 `Module.swift` 中将 `supportsUndo = false` 改为 `supportsUndo = true`，Windows 对应 `Module.cs` 中的 `SupportsUndo`。把 `module.json` 的 `version` 改成 `1.1.0`，保留标识和署名。
 4. 重跑 `check`、`test`、`pack`，导入新生成的 1.1.0 文件并确认更新。打开原页，加一杯到 4 杯，点「撤销上一杯」回到 3 杯。此示例只撤销最近一次添加，退出或停用后保留计数。
 
+## 在 Windows 试用常驻指示
+
+在 `Windows` 目录运行 `.\Module.ps1 dev .\Examples\Quota -Trust`。选「单个」「并排左侧」和「并排右侧」，点「切换示例」轮播百分比与金额。点「切换宽度」可以固定为 127 DIP。用 `test` 替换 `dev` 查看各位置的实际分配。
+
+简单状态用 `SetCompactText`。Windows 2.7.0 会自动测量并整体居中。要分别提供名称、数值和进度，在 `module.json` 中写入 `"minimumHostVersion": "2.7.0"`，在 `Activate` 中使用以下代码。
+
+```csharp
+if (context is ICompactIndicatorHost host)
+    host.SetCompactIndicator(new CompactIndicator(
+        Text: "账户", Value: "68%", Progress: .68, Width: CompactWidth.Flexible(96, 144)));
+```
+
+`Automatic` 沿用尺寸回调或自然宽度。`ContentFit` 贴合当前内容，`Fixed(127)` 固定宽度，`Flexible(96, 144)` 在范围内调整。宽度均指内容区，受屏幕空间约束。对齐可选 `CompactAlignment.Center`、`Leading`、`Trailing`。内容变化后直接提交新的状态。仅调整尺寸偏好时用 `InvalidateCompactLayout()`。实现 `IModuleLayoutProvider` 时在清单声明 `moduleLayout`，可通过 `space.NaturalSize` 读取测量结果。
+
 ## 试用其他示例
 
 两端都带有 `Examples/DropCount`、`Examples/FocusLab` 和 `Examples/LocalStatus`。从上面的平台目录继续执行，把命令中的 `../Water` 或 `..\Water` 换成对应示例目录，直接从 `check` 开始。

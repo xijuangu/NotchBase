@@ -24,12 +24,12 @@ https://github.com/user-attachments/assets/4c5cb768-31f2-4884-9eb7-26a3e8306104
 
 ## 下载
 
-| 下载 2.7.0 标准版 | 适用设备 | 安装说明 |
+| 下载 2.6.0 标准版 | 适用设备 | 安装说明 |
 | --- | --- | --- |
-| [**macOS ZIP**](https://github.com/xijuangu/NotchBase/releases/download/v2.7.0/NotchBase-v2.7.0-macOS-arm64-adhoc.zip) · [SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.7.0/NotchBase-v2.7.0-macOS-arm64-adhoc.zip.sha256) | Apple Silicon，macOS 14 及以上 | [解压后将 NotchBase 拖入「应用程序」](docs/USAGE.md#安装与升级)。 |
-| [**Windows 安装包**](https://github.com/xijuangu/NotchBase/releases/download/v2.7.0/NotchBase-v2.7.0-Windows-x64-Setup.exe) · [SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.7.0/NotchBase-v2.7.0-Windows-x64-Setup.exe.sha256) | Windows 11 x64 | [运行安装包](docs/WINDOWS.md#安装与升级)，点「完成」打开 NotchBase。 |
+| [**macOS ZIP**](https://github.com/xijuangu/NotchBase/releases/download/v2.6.0/NotchBase-v2.6.0-macOS-arm64-adhoc.zip) · [SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.6.0/NotchBase-v2.6.0-macOS-arm64-adhoc.zip.sha256) | Apple Silicon，macOS 14 及以上 | [解压后将 NotchBase 拖入「应用程序」](docs/USAGE.md#安装与升级)。 |
+| [**Windows 安装包**](https://github.com/xijuangu/NotchBase/releases/download/v2.6.0/NotchBase-v2.6.0-Windows-x64-Setup.exe) · [SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.6.0/NotchBase-v2.6.0-Windows-x64-Setup.exe.sha256) | Windows 11 x64 | [运行安装包](docs/WINDOWS.md#安装与升级)，点「完成」打开 NotchBase。 |
 
-[**下载模块开发包**](https://github.com/xijuangu/NotchBase/releases/download/v2.7.0/NotchBase-v2.7.0-ModuleKit.zip) · [SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.7.0/NotchBase-v2.7.0-ModuleKit.zip.sha256)　日常使用和安装模块只需标准版。想自己做模块，开发包里有两端的 SDK、独立预览工具、传输助手、喝水计数、轻计时、本地状态、投放计数等示例，以及给编程助手的指引。
+[**下载模块开发包**](https://github.com/xijuangu/NotchBase/releases/download/v2.6.0/NotchBase-v2.6.0-ModuleKit.zip) · [SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.6.0/NotchBase-v2.6.0-ModuleKit.zip.sha256)　日常使用和安装模块只需标准版。想自己做模块，开发包里有两端的 SDK、独立预览工具、传输助手、喝水计数、轻计时、本地状态、投放计数等示例，以及给编程助手的指引。
 
 **升级会保留原有配置。** 从 Windows 2.0.x 升级时，请先保存手头的内容。新版 Windows 随附三个模块，[旧版暂存记录可在通用设置中取回](docs/WINDOWS.md#退出后保留什么)。
 
@@ -132,7 +132,7 @@ https://github.com/user-attachments/assets/4c5cb768-31f2-4884-9eb7-26a3e8306104
 
 ## 自己开发模块
 
-下载[模块开发包](https://github.com/xijuangu/NotchBase/releases/download/v2.7.0/NotchBase-v2.7.0-ModuleKit.zip)，[跟着分步命令做一个喝水计数器](https://xijuangu.github.io/NotchBase/#example)，再试试[保留计数的升级练习](SDK/README.md#安装重启升级)。**只需编译自己的模块**，主程序沿用标准版。先在独立窗口试用，满意后把生成的 `.notchplugin` 和校验值发给同平台的朋友。
+下载[模块开发包](https://github.com/xijuangu/NotchBase/releases/download/v2.6.0/NotchBase-v2.6.0-ModuleKit.zip)，[跟着分步命令做一个喝水计数器](https://xijuangu.github.io/NotchBase/#example)，再试试[保留计数的升级练习](SDK/README.md#安装重启升级)。**只需编译自己的模块**，主程序沿用标准版。先在独立窗口试用，满意后把生成的 `.notchplugin` 和校验值发给同平台的朋友。
 
 想让模块处理拖入的文件或文字，可以从[投放计数](SDK/README.md#试用其他示例)开始。想做倒计时，可以参考[轻计时](docs/NATIVE-MODULES.md#按需求选示例)。想把构建进度、可用额度或服务状态放在顶部，可以先把你的工具输出成[一份本地 JSON](docs/NATIVE-MODULES.md#本地状态的数据约定)，在「本地状态」里选中它。这些示例放在开发包里，按需安装。
 
