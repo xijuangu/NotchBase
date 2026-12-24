@@ -61,8 +61,12 @@ final class ModuleRegistry: ObservableObject {
         _ = install(module)
     }
 
+    func isBundled(_ module: any NotchModule) -> Bool {
+        catalog.contains { $0.id == module.id }
+    }
+
     func canRemove(_ module: any NotchModule) -> Bool {
-        modules.contains { $0 === module } && catalog.contains { $0.id == module.id }
+        modules.contains { $0 === module } && isBundled(module)
     }
 
     @discardableResult

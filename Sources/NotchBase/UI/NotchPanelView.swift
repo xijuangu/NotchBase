@@ -1,4 +1,7 @@
 import SwiftUI
+#if canImport(NotchBaseSDK)
+import NotchBaseSDK
+#endif
 
 struct NotchPanelView: View {
     @ObservedObject var registry: ModuleRegistry
@@ -14,6 +17,7 @@ struct NotchPanelView: View {
     @Environment(\.islandMotion) private var motion
     @Namespace private var pageIndicator
     @State private var pageHeights: [Int: CGFloat] = [:]
+    @State private var lastReveal: PanelSession.RevealRequest?
     private var currentPage: Int { pageLayout.currentPage }
     private var modules: [any NotchModule] {
         pageLayout.visibleModules(in: registry)
@@ -50,22 +54,39 @@ struct NotchPanelView: View {
         let measurement = PageMeasurement(modules: modules, tier: settings.panelWidth,
                                           available: CGSize(width: session.cardWidthLimit, height: session.contentLimit),
                                           scrollbar: bar)
+        let scrollingCards = ScrollViewReader { reader in
+            ScrollView {
+                cards(measurement)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .onGeometryChange(for: CGFloat.self, of: \.size.height) { height in
+                        // 横扫时离场的旧页面也会测量，不能再覆盖当前页面的高度。
+                        if page == pageLayout.currentPage { pageHeights[page] = height }
+                    }
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .frame(height: min(cardHeight ?? session.contentLimit, session.contentLimit))
+            .onChange(of: session.revealRequest, initial: true) {
+                // 页高来回跨过滚动阈值时，尊重用户在上次定位后的手动滚动。
+                guard let request = session.revealRequest, request != lastReveal,
+                      page == pageLayout.currentPage, modules.contains(where: { $0.id == request.moduleID }) else { return }
+                lastReveal = request
+                reader.scrollTo(request.moduleID, anchor: .top)
+            }
+        }
+        // 随附卡片在独立窗口编辑。短页直接绘制，避免监控条每次变化都经过滚动容器。
+        // 外装与自适应卡片保留同一容器，重排时保留焦点、滚动位置和投放目标。
+        let simplePage = NSScroller.preferredScrollerStyle == .overlay &&
+            modules.allSatisfy { registry.isBundled($0) && !($0 is any ModuleLayoutProviding) }
         return VStack(alignment: .leading, spacing: 10) {
             header
-            // 保持同一个滚动容器，重排时保留输入焦点、滚动位置和投放目标。
-            ScrollViewReader { reader in
-                ScrollView {
-                    cards(measurement)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .onGeometryChange(for: CGFloat.self, of: \.size.height) { height in
-                            // 横扫时离场的旧页面也会测量，不能再覆盖当前页面的高度。
-                            if page == pageLayout.currentPage { pageHeights[page] = height }
-                        }
-                }
-                .scrollBounceBehavior(.basedOnSize)
-                .frame(height: min(cardHeight ?? session.contentLimit, session.contentLimit))
-                .onChange(of: session.revealRequest, initial: true) {
-                    if let id = session.revealRequest?.moduleID { reader.scrollTo(id, anchor: .top) }
+            Group {
+                if simplePage {
+                    ViewThatFits(in: .vertical) {
+                        cards(measurement).fixedSize(horizontal: false, vertical: true)
+                        scrollingCards
+                    }
+                } else {
+                    scrollingCards
                 }
             }
             .frame(maxHeight: session.contentLimit, alignment: .top)
