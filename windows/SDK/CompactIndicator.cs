@@ -32,6 +32,7 @@ public readonly record struct CompactWidth
         minimum >= 0 && maximum > 0 && minimum <= maximum && double.IsFinite(maximum)
             ? new(minimum, maximum) : Automatic;
 
+    internal double Minimum => minimum ?? 0;
     internal double Resolve(double natural, double? preferred) =>
         minimum.HasValue ? Math.Clamp(natural, minimum.Value, maximum!.Value) : preferred ?? natural;
 }

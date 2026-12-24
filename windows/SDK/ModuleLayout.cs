@@ -80,9 +80,15 @@ public sealed record ModuleCompactLayout
     public static ModuleCompactLayout Indicators(Size available, IndicatorMeasurement left,
         IndicatorMeasurement? right = null, double spacing = 0, bool split = false)
     {
-        double minimum = right == null ? 16 : Math.Min(16, Math.Floor(available.Width / 2));
+        double minimum = right == null || split ? 16 : Math.Min(16, Math.Floor(available.Width / 2));
+        double leftMinimum = Math.Max(minimum, left.Width.Minimum);
+        double rightMinimum = right == null ? 0 : Math.Max(minimum, right.Value.Width.Minimum);
+        // Reserve both requested minima while they fit. Under pressure keep both icons
+        // usable and share the remaining space using the normal two-sided layout.
+        if (!split && right != null && leftMinimum + rightMinimum > available.Width)
+            leftMinimum = rightMinimum = minimum;
         return Arrange(left.Provider, right?.Provider, ModuleSurface.Indicator, null, available,
-            left.Natural, right?.Natural, spacing, minimum, right == null ? 0 : minimum, split, null,
+            left.Natural, right?.Natural, spacing, leftMinimum, rightMinimum, split, null,
             left.Width, right?.Width ?? default);
     }
 

@@ -81,5 +81,20 @@ internal static class ModuleLayoutChecks
         check(ModuleCompactLayout.Indicators(available, fixedWidth, fit).Size.Width == 101 &&
               ModuleCompactLayout.Indicators(available, new IndicatorMeasurement(natural, sibling)).Size.Width == 42,
             "the shared budget wins and automatic layout respects a legacy provider");
+
+        var wide = new Size(380, 21);
+        var other = new IndicatorMeasurement(new Size(220, 18));
+        foreach (var width in new[] { CompactWidth.Fixed(240), CompactWidth.Flexible(240, 260) })
+        {
+            var reserved = new IndicatorMeasurement(natural, Width: width);
+            var left = ModuleCompactLayout.Indicators(wide, reserved, other);
+            var right = ModuleCompactLayout.Indicators(wide, other, reserved);
+            check(left.Left?.Width == 240 && left.Right?.Width == 140 &&
+                  right.Right == left.Left && right.Left == left.Right,
+                  "preserve a requested minimum on either side when the other indicator grows");
+            var limited = ModuleCompactLayout.Indicators(wide, reserved, reserved);
+            check(!limited.Sequential && limited.Left?.Width == 190 && limited.Right?.Width == 190,
+                  "keep both controls usable when their minimums cannot fit together");
+        }
     }
 }
