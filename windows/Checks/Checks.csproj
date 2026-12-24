@@ -3,6 +3,8 @@
     <OutputType>Exe</OutputType>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../SDK/CompactNotice.cs" />
+    <Compile Include="../NotchBase/Panel/NoticeQueue.cs" />
     <ProjectReference Include="../Core/NotchBase.Core.csproj" />
   </ItemGroup>
 </Project>

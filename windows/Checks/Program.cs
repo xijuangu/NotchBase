@@ -13,6 +13,7 @@ void Check(bool ok, string name)
     if (!ok) throw new Exception($"Failed: {name}");
     count++;
 }
+NoticeQueueChecks.Run(Check);
 using (var cases = JsonDocument.Parse(File.ReadAllBytes("Tests/Contracts/cards.json")))
 {
     foreach (var item in cases.RootElement.EnumerateArray())

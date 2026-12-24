@@ -21,6 +21,7 @@ run_check() {
     "$stage/$name"
 }
 
+run_check NoticeQueueChecks SDK/Sources/NotchBaseSDK/*.swift Sources/NotchBase/Modules/NoticeQueue.swift
 run_check LayoutChecks "${base[@]}" "${settings[@]}" Sources/NotchBase/Core/IslandMotion.swift \
     Sources/NotchBase/UI/{NotchMark,CompactSlotView}.swift
 run_check DisplayChecks "${settings[@]}" Sources/NotchBase/Core/{ScreenGeometry,PanelPolicy}.swift
