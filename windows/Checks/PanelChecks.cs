@@ -160,6 +160,8 @@ internal static class PanelChecks
         // 220 DIP of text in a 100 DIP viewport. The 120 DIP overflow takes
         // 3 seconds to traverse, following the 500 ms lead and before a 700 ms tail.
         var line = NoticeReading.Plan("abcdefghijklmnopqrstuv", 100, Width, false);
+        var fits = NoticeReading.Plan("abcdefghijklmnopqrstuv", 300, Width, false, line, 3200);
+        check(fits.Duration == 3900, "when the rest fits, hold the final letters before moving on");
         check(line.Duration == 4200 && line.At(500).Offset == 0 && line.At(1500).Offset == 40 &&
             line.At(3500).Offset == 120 && line.At(4200).Offset == 120, "one smooth pass reaches the final character");
         const string mixed = "项👩🏽‍💻A\u0301目🇨🇳B";

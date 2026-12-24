@@ -79,6 +79,7 @@ struct NoticePresentation {
         let start: TimeInterval
         let origin: CGFloat
         let distance: CGFloat
+        let tailUntil: TimeInterval
         let pages: [Page]
 
         init(_ measure: Metrics, size: CGSize, previous: Reading?, elapsed: TimeInterval,
@@ -91,6 +92,11 @@ struct NoticePresentation {
             valueWidth = min(measure.valueWidth, max(0, free - min(16, natural)))
             viewport = min(natural, free - valueWidth)
             distance = max(0, natural - viewport)
+            if distance == 0, let previous, previous.distance > 0 {
+                tailUntil = elapsed + (reduced ? 1.6 : 0.7)
+            } else {
+                tailUntil = previous?.tailUntil ?? 0
+            }
             origin = min(distance, previous?.readPosition(at: elapsed) ?? 0)
             start = max(elapsed, begins + (reduced ? 0 : 0.5))
             if reduced && distance > 0 {
@@ -103,7 +109,7 @@ struct NoticePresentation {
 
         var finish: TimeInterval {
             if !pages.isEmpty { return start + Double(pages.count) * 1.6 }
-            return distance > 0 ? start + (distance - origin) / 40 + 0.7 : 0
+            return distance > 0 ? start + (distance - origin) / 40 + 0.7 : tailUntil
         }
 
         private func page(at elapsed: TimeInterval) -> Page? {

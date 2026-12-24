@@ -129,6 +129,8 @@ internal static class NoticeQueueChecks
         time += 10000;
         queue.Readable(reading.Id);
         check(queue.Remaining == 5000, "transitions preserve remaining duration");
+        queue.Readable(reading.Id, 4600);
+        check(queue.Remaining == 1600, "a wider surface shortens only the unread part");
         queue.Clear();
         var presentations = 0;
         queue.Changed += () => { if (queue.Current != null) presentations++; };

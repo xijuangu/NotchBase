@@ -22,13 +22,7 @@ final class NoticeQueue {
 
         func cancel() -> Bool { queue?.cancel(id) ?? false }
         func update(side: NoticeSide, value: String?, progress: Double?) -> Bool {
-            guard let queue, let item = queue.items[id],
-                  let next = item.notice.updating(side: side, value: value, progress: progress) else { return false }
-            if next != item.notice {
-                queue.items[id] = Item(id: id, source: item.source, notice: next)
-                if queue.order.first == id { queue.onChange?() }
-            }
-            return true
+            queue?.update(id, side: side, value: value, progress: progress) ?? false
         }
     }
 
@@ -81,15 +75,25 @@ final class NoticeQueue {
         }
     }
 
-    /// 从首次实际可读起算，更新数值或重复排版不会重置计时。
-    func readable(_ id: UUID, duration: TimeInterval = 3) {
-        guard current?.id == id, !isPaused, duration.isFinite else { return }
-        let requested = max(3, duration)
-        guard needsSurface || requested > self.duration else { return }
+    /// 时长按首次可读起算。换屏后采纳重新测得的结束时刻，普通续播沿用原计划。
+    func readable(_ id: UUID, duration: TimeInterval? = nil) {
+        guard current?.id == id, !isPaused, duration?.isFinite != false else { return }
+        let requested = max(3, duration ?? self.duration)
+        guard needsSurface || requested != self.duration else { return }
         needsSurface = false
         if started == nil { started = now() }
-        self.duration = max(self.duration, requested)
+        self.duration = requested
         onChange?()
+    }
+
+    private func update(_ id: UUID, side: NoticeSide, value: String?, progress: Double?) -> Bool {
+        guard let item = items[id],
+              let next = item.notice.updating(side: side, value: value, progress: progress) else { return false }
+        if next != item.notice {
+            items[id] = Item(id: id, source: item.source, notice: next)
+            if order.first == id { onChange?() }
+        }
+        return true
     }
 
     func tick() {

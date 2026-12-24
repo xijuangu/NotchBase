@@ -42,6 +42,9 @@ enum NoticePresentationChecks {
                                          split: true, title: false, reduced: false, continuing: long, elapsed: 1.5)
         precondition(narrower.frame(at: 1.5).left?.offset == 40 && narrower.duration > long.duration)
         precondition(narrower.frame(at: 2.5).left?.offset == 80)
+        let wider = NoticePresentation(item: pair, sourceTitle: "构建状态", available: CGSize(width: 900, height: 21),
+                                      split: true, title: false, reduced: false, continuing: long, elapsed: 3.2)
+        precondition(!wider.animates && abs(wider.duration - 3.9) < 0.001, "换到宽屏时读完末尾再进入下一条")
         let mixed = "已完成 release e\u{301}cole，👨‍👩‍👧‍👦 和 🇨🇳 都要完整显示"
         let alert = NoticeQueue.Item(id: UUID(), source: "build", notice: .init(right: .init(text: mixed)))
         let still = NoticePresentation(item: alert, sourceTitle: "构建状态", available: CGSize(width: 58, height: 20),

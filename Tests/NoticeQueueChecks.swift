@@ -131,6 +131,8 @@ struct NoticeQueueChecks {
         time += 10
         queue.readable(reading.id)
         precondition(queue.remaining == 5)
+        queue.readable(reading.id, duration: 4.6)
+        precondition(abs((queue.remaining ?? 0) - 1.6) < 0.001, "宽屏重新测量后只播剩余部分")
         queue.clear()
         var presentations = 0
         queue.onChange = { if queue.current != nil { presentations += 1 } }

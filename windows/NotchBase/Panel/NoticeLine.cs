@@ -89,7 +89,7 @@ internal sealed class NoticeLine
         private readonly DpiScale dpi;
         private TranslateTransform? translation;
         internal NoticeReading? Reading { get; private set; }
-        internal long Dwell => Reading is { Overflows: true } ? Reading.Duration : 1600;
+        internal long Dwell => Reading is { Overflows: true } or { Duration: > 3000 } ? Reading.Duration : 1600;
         internal Size Natural { get; }
         internal double Minimum { get; }
 

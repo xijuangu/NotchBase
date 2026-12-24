@@ -41,7 +41,13 @@ public sealed class NoticeReading
         fullWidth = measured;
         startAt = previous == null ? 0 : elapsed;
         double overflow = Math.Max(0, measured - width);
-        if (overflow == 0) { Duration = 3000; return; }
+        if (overflow == 0)
+        {
+            Duration = previous?.Overflows == true
+                ? Math.Max(3000, elapsed + (reduceMotion ? PageTime : Tail))
+                : previous?.Duration ?? 3000;
+            return;
+        }
 
         double offset = previous?.At(elapsed).Offset ?? 0;
         // A title uses a different font size. Rebase the read prefix on

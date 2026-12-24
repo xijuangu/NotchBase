@@ -14,17 +14,8 @@ internal sealed class NoticeQueue(Func<long>? now = null)
         public bool Cancel() => Environment.CurrentManagedThreadId == thread &&
             owner.TryGetTarget(out var queue) && queue.Cancel(id);
         public bool Update(NoticeSide side, string? value = null, double? progress = null)
-        {
-            if (Environment.CurrentManagedThreadId != thread || !owner.TryGetTarget(out var queue) ||
-                !queue.index.TryGetValue(id, out var node) ||
-                node.Value.Notice.Updating(side, value, progress) is not { } next) return false;
-            if (node.Value.Notice != next)
-            {
-                node.Value = node.Value with { Notice = next };
-                if (node == queue.entries.First) queue.NotifyChange();
-            }
-            return true;
-        }
+            => Environment.CurrentManagedThreadId == thread && owner.TryGetTarget(out var queue) &&
+               queue.Update(id, side, value, progress);
     }
 
     private readonly Func<long> clock = now ?? (() => Environment.TickCount64);
@@ -87,14 +78,26 @@ internal sealed class NoticeQueue(Func<long>? now = null)
         Changed?.Invoke();
     }
 
-    public void Readable(Guid id, long duration = 3000)
+    public void Readable(Guid id, long? duration = null)
     {
-        long requested = Math.Max(3000, duration);
-        if (Current?.Id != id || IsPaused || (!needsSurface && requested <= this.duration)) return;
+        long requested = Math.Max(3000, duration ?? this.duration);
+        if (Current?.Id != id || IsPaused || (!needsSurface && requested == this.duration)) return;
         needsSurface = false;
         started ??= clock();
-        this.duration = Math.Max(this.duration, requested);
+        this.duration = requested;
         Changed?.Invoke();
+    }
+
+    private bool Update(Guid id, NoticeSide side, string? value, double? progress)
+    {
+        if (!index.TryGetValue(id, out var node) ||
+            node.Value.Notice.Updating(side, value, progress) is not { } next) return false;
+        if (node.Value.Notice != next)
+        {
+            node.Value = node.Value with { Notice = next };
+            if (node == entries.First) NotifyChange();
+        }
+        return true;
     }
 
     public void Tick()
