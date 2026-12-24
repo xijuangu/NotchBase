@@ -30,7 +30,14 @@ internal static class PerformanceChecks
         Directory.CreateDirectory(folder);
         int idleSeconds = int.TryParse(Environment.GetEnvironmentVariable("NOTCHBASE_PERFORMANCE_IDLE_SECONDS"),
             out int seconds) ? Math.Clamp(seconds, 1, 3600) : 1;
-        CheckNotices(Path.Combine(folder, "notices"), idleSeconds);
+        // Separate startup work from steady-state CPU after the same notification burst.
+        CheckNotices(folder, "startup", idleSeconds);
+        CheckModules(folder, idleSeconds);
+        CheckNotices(folder, "warm", idleSeconds);
+    }
+
+    private static void CheckModules(string folder, int idleSeconds)
+    {
         using var host = new DesktopHost(new StateStore(folder), testing: true);
         host.Options.ReduceMotion = true;
         host.Start(false);
@@ -81,8 +88,9 @@ internal static class PerformanceChecks
         Console.WriteLine("PASS WPF native module workload, pagination, compact and hidden lifecycles");
     }
 
-    private static void CheckNotices(string folder, int idleSeconds)
+    private static void CheckNotices(string root, string phase, int idleSeconds)
     {
+        string folder = Path.Combine(root, "notices-" + phase);
         const int events = 250, updates = 5000;
         long now = 0;
         using var host = new DesktopHost(new StateStore(folder), testing: true, milliseconds: () => now);
@@ -131,7 +139,7 @@ internal static class PerformanceChecks
             host.Notices.Current == null && all.All(t => !t.Update(NoticeSide.Right, progress: .8)),
             "completed events release timers, views and update handles");
         PumpFor(idleSeconds * 1000);
-        Report(new { kind = "notices", accepted = all.Length, shown, updates, paused = idle.Since(pause),
+        Report(new { kind = "notices", phase, accepted = all.Length, shown, updates, paused = idle.Since(pause),
             playback = drained.Since(idle), empty = PerformanceSample.Take().Since(drained) });
     }
 
