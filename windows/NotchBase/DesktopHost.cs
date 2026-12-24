@@ -249,7 +249,7 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
 
     public void OpenSettings()
     {
-        if (editor?.IsVisible == true) { editor.Activate(); return; }
+        if (editor?.IsVisible == true) { BringSettingsForward(editor); return; }
         if (Busy) { Application.Current.Windows.OfType<Window>().FirstOrDefault(w => w.IsActive)?.Activate(); return; }
         if (Panel.Session.Expanded && !Panel.Session.Pinned) Panel.Collapse();
         if (settingsWindow == null)
@@ -264,10 +264,36 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
             window.SizeChanged += Reposition;
             window.Closed += (_, _) => { EndPreview(); settingsWindow = null; };
         }
-        if (settingsWindow.WindowState == WindowState.Minimized) settingsWindow.WindowState = WindowState.Normal;
         settingsWindow.Refresh();
-        settingsWindow.Show();
-        settingsWindow.Activate();
+        if (!settingsWindow.IsVisible) settingsWindow.Show();
+        BringSettingsForward(settingsWindow);
+    }
+
+    // Windows may retain keyboard focus in the foreground app after a click on
+    // the non-activating overlay. Only explicit settings requests raise a window.
+    private static void BringSettingsForward(Window window)
+    {
+        if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
+        if (!window.IsVisible || !window.IsEnabled || Native.IsInForeground(window)) return;
+        window.Activate();
+        if (Native.IsInForeground(window) || window.Topmost) return;
+
+        // Returning from the topmost band places this window above ordinary windows.
+        // Leave focus with the other app if Windows declined the activation.
+        try { window.Topmost = true; }
+        finally { window.Topmost = false; }
+    }
+
+    private void ShowModuleSettings(Window dialog)
+    {
+        if (VisibleSettings is { } owner)
+        {
+            dialog.Owner = owner;
+            dialog.WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        }
+        else dialog.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        dialog.Loaded += (_, _) => BringSettingsForward(dialog);
+        Prompt(dialog);
     }
 
     public void Configure(string id)
@@ -277,13 +303,7 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
         Modal(() =>
         {
             if (Extensions.HasSettings(id)) CustomSettings(id);
-            else
-            {
-                var dialog = new ModulePreferences(this, id);
-                if (settingsWindow?.IsVisible == true) dialog.Owner = settingsWindow;
-                else dialog.WindowStartupLocation = WindowStartupLocation.CenterScreen;
-                dialog.ShowDialog();
-            }
+            else ShowModuleSettings(new ModulePreferences(this, id));
             settingsWindow?.Refresh();
         });
     }
@@ -313,7 +333,7 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
                 allow.IsChecked = previous;
             };
         }
-        Extensions.Configure(id, settingsWindow, allow);
+        Extensions.Configure(id, ShowModuleSettings, allow);
     }
 
     public bool Commit()

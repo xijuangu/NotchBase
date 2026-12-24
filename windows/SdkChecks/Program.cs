@@ -151,7 +151,7 @@ internal static class Program
                 }
                 finally { dialog.Close(); }
             });
-            host.Configure(id, null);
+            host.Configure(id, dialog => dialog.ShowDialog());
             Check(rolledBack, "failed goal change restores the saved selection");
             Check(configured && prefs.ExtensionData[id]["goal"] == "12", "retry same goal while inactive");
             host.Dispose();

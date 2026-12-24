@@ -291,6 +291,8 @@ internal static class IslandChecks
                 }
                 finally { if (locked) form.Invoke(() => LockSetForegroundWindow(2)); }
                 pointer.Click(tab);
+                Require(SpinWait.SpinUntil(() => GetForegroundWindow() == window, 2000),
+                    "visible settings accept the next click");
                 ShowWindowAsync(window, 6); // SW_MINIMIZE
                 Require(SpinWait.SpinUntil(() => IsIconic(window), 2000), "settings minimized");
                 Open();
@@ -299,6 +301,18 @@ internal static class IslandChecks
                     "the same settings window returns on the previous page");
                 Cover();
                 Require(WindowFromPoint(slider) == handle, "restored settings are never permanently topmost");
+                pointer.RightClick(FindControl(app.Id, "查看CPU 与内存", true));
+                pointer.Click(FindControl(app.Id, "模块与页面…", true));
+                Require(SpinWait.SpinUntil(() => WindowFromPoint(slider) == window, 2500),
+                    "the tray's quick actions menu raises the same settings window");
+                Cover();
+                pointer.Click(FindControl(app.Id, "查看CPU 与内存", true));
+                pointer.Click(FindControl(app.Id, "CPU 与内存设置", true));
+                var cancel = FindControl(app.Id, "取消", true);
+                var dialog = WindowFromPoint(cancel);
+                Require(dialog != window, "module settings open above their owner");
+                pointer.Click(cancel);
+                Require(SpinWait.SpinUntil(() => !IsWindowVisible(dialog), 2000), "module settings accept cancel");
             }
             finally
             {

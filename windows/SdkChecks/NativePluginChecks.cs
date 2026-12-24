@@ -161,7 +161,7 @@ internal static class NativePluginChecks
 
             using (var host = Open(out var model))
             {
-                host.Configure(Id, null);
+                host.Configure(Id, dialog => dialog.ShowDialog());
                 check(loads == checkpoint && host.CreateView(Id) is TextBlock &&
                     host.InstalledPlugin(Id)?.MinimumHostVersion == "2.5.0" && disk.ReadPlugin(nextInfo).Info == nextInfo,
                     "inactive relaunch preserves the new host requirement without loading the DLL");
