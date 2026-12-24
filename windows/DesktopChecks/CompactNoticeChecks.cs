@@ -29,8 +29,17 @@ internal static class CompactNoticeChecks
         app.Start(false);
         var panel = app.Panel;
         panel.Session.Resize(2);
+        app.Options.ExtensionData[Source] = new() { ["startup"] = "fail" };
+        var rejected = app.Extensions.Preview(app.Workspace, package);
+        try { app.Extensions.Install(app.Workspace, rejected); }
+        catch (IOException) when (rejected.InstallFailed) { }
+        Require(rejected.InstallFailed && app.Notices.Current == null, "a rejected candidate cannot leak activation notices");
+        app.Options.ExtensionData[Source]["startup"] = "start";
         var review = app.Extensions.Preview(app.Workspace, package);
         app.Extensions.Install(app.Workspace, review);
+        Pump();
+        Require(app.Notices.Current is { Source: Source, Notice.Right.Text: "已启动" } activation &&
+            app.Notices.Consume(activation.Id), "the first activation notice arrives after the approved install");
         Pump();
         var surface = panel.Surface;
         Button SourceAction() => SettingsChecks.Find<Button>(app.Extensions.CreateView(Source)).Single();

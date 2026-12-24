@@ -7,6 +7,14 @@ namespace NoticeFixture;
 [NotchModule("org.example.build", "构建状态")]
 public sealed class BuildStatus : ICompactNoticeProvider
 {
+    public void Activate(IModuleContext context)
+    {
+        if (context.Read("startup") is not { } mode) return;
+        (context as ICompactNoticeHost)?.Post(new(Right: new(Text: "已启动")));
+        if (mode == "fail") throw new System.InvalidOperationException();
+        context.Write("startup", null);
+    }
+
     public FrameworkElement CreateView(IModuleContext context)
     {
         var action = new Button { Content = "报告完成" };

@@ -76,8 +76,7 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
         Workspace = new Workspace(settings, Extensions.Descriptors);
         Timer = new Countdown(settings, milliseconds ?? Native.TimerTime);
         Notices = new NoticeQueue(milliseconds ?? Native.NoticeTime);
-        Extensions.PostNotice = PostNotice;
-        Extensions.RetireNotices = id => Notices.Remove(id);
+        Extensions.Notices = Notices;
         Panel = new IslandWindow(this, testing);
         Extensions.Reveal = RevealIfIdle;
         alarm.Tick += (_, _) => RefreshTimer();

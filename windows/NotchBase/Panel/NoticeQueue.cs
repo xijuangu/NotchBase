@@ -35,6 +35,7 @@ internal sealed class NoticeQueue(Func<long>? now = null)
     private long played;
     private readonly LinkedList<Item> entries = new();
     private readonly Dictionary<Guid, LinkedListNode<Item>> index = new();
+    private WeakReference<NoticeQueue>? ticketOwner;
     public Item? Current => entries.First?.Value;
     public event Action? Changed;
     private void NotifyChange() => Changed?.Invoke();
@@ -59,7 +60,21 @@ internal sealed class NoticeQueue(Func<long>? now = null)
         var id = Guid.NewGuid();
         index.Add(id, entries.AddLast(new Item(id, source, notice)));
         if (entries.Count == 1) Changed?.Invoke();
-        return new Ticket(id, new(this), Environment.CurrentManagedThreadId);
+        return new Ticket(id, ticketOwner ??= new(this), Environment.CurrentManagedThreadId);
+    }
+
+    // A module may post during activation. Its tickets become live together
+    // only after the candidate has passed the first view and storage checks.
+    internal void CommitTo(NoticeQueue destination)
+    {
+        if (destination == this || entries.Count == 0) return;
+        bool show = destination.Current == null;
+        foreach (var item in entries)
+            destination.index.Add(item.Id, destination.entries.AddLast(item));
+        ticketOwner?.SetTarget(destination);
+        ticketOwner = null;
+        Clear();
+        if (show) destination.NotifyChange();
     }
 
     public void AwaitReadability()

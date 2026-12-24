@@ -354,7 +354,7 @@ internal sealed partial class ExtensionCatalog
             entry.Context = new Context(info.Id, settings, commit, notify);
             entry.Context.Stage();
             entry.Instance = entry.Construct();
-            entry.Instance.Activate(entry.Context);
+            entry.Context.Activate(entry.Instance, Notices != null);
             if (checkView)
             {
                 stage = PluginStage.View;

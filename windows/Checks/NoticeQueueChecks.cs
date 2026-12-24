@@ -144,5 +144,17 @@ internal static class NoticeQueueChecks
                 throw new InvalidOperationException("out-of-order notification");
         }
         check(queue.Current == null && presentations == 5_000, "only the current notice triggers a presentation");
+        var staging = new NoticeQueue();
+        var pending = staging.Post(download, "candidate")!;
+        check(queue.Current == null && pending.Update(NoticeSide.Right, "90%", .9), "approval keeps startup posts private");
+        var earlier = queue.Post(item, "active")!;
+        staging.CommitTo(queue);
+        check(staging.Current == null && queue.Current?.Id == earlier.Id, "approved items follow existing notices");
+        queue.Consume(earlier.Id);
+        check(queue.Current?.Id == pending.Id && queue.Current.Notice.Right?.Value == "90%" &&
+            pending.Update(NoticeSide.Right, "100%", 1) && pending.Cancel(), "activation ticket remains valid after commit");
+        var discarded = staging.Post(download, "candidate")!;
+        staging.Clear();
+        check(!discarded.Cancel() && queue.Current == null, "failed installation discards pending messages");
     }
 }

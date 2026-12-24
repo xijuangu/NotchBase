@@ -22,8 +22,7 @@ internal sealed partial class ExtensionCatalog : IDisposable
     private bool disposed;
 
     public IReadOnlyList<ModuleInfo> Descriptors => descriptors;
-    public Func<string, CompactNotice, ICompactNoticeTicket?>? PostNotice { private get; set; }
-    public Action<string>? RetireNotices { private get; set; }
+    public NoticeQueue? Notices { private get; set; }
 
     public ExtensionCatalog(Preferences settings, Action commit, Action<string> notify,
         StateStore? store = null, bool safeMode = false)
@@ -88,7 +87,7 @@ internal sealed partial class ExtensionCatalog : IDisposable
             try
             {
                 entry.Instance = entry.Construct();
-                entry.Instance.Activate(entry.Context);
+                entry.Context.Activate(entry.Instance, Notices != null);
                 AttachContext(id, entry);
             }
             catch (Exception)
@@ -182,13 +181,8 @@ internal sealed partial class ExtensionCatalog : IDisposable
     {
         if (entry.Context is not { } context) return;
         context.Attach(TryReveal);
-        // Activation and the candidate's first view have succeeded. Only this
-        // instance can publish events through its context until retirement.
-        if (entry.Instance is ICompactNoticeProvider)
-        {
-            context.Publish = notice => CurrentOwner(id, context) ? PostNotice?.Invoke(id, notice) : null;
-            context.Retire = () => RetireNotices?.Invoke(id);
-        }
+        if (entry.Instance is ICompactNoticeProvider && Notices is { } queue)
+            context.AttachNotices(queue, () => CurrentOwner(id, context));
     }
 
     private bool CurrentOwner(string id, Context owner) =>
@@ -275,9 +269,29 @@ internal sealed partial class ExtensionCatalog : IDisposable
             }
         }
 
-        public Func<CompactNotice, ICompactNoticeTicket?>? Publish { private get; set; }
-        public Action? Retire { private get; set; }
-        public ICompactNoticeTicket? Post(CompactNotice notice) => Current ? Publish?.Invoke(notice) : null;
+        private bool providesNotices;
+        private NoticeQueue? notices;
+        private Func<bool>? ownsSource;
+        private bool Allowed => Current && providesNotices && settings.CompactNotices && settings.NoticeEnabled(id) &&
+            (ownsSource == null || ownsSource());
+
+        public void Activate(INotchModule instance, bool available)
+        {
+            providesNotices = available && instance is ICompactNoticeProvider;
+            instance.Activate(this);
+        }
+
+        public ICompactNoticeTicket? Post(CompactNotice notice) =>
+            Allowed ? (notices ??= new NoticeQueue()).Post(notice, id) : null;
+
+        public void AttachNotices(NoticeQueue target, Func<bool> current)
+        {
+            var pending = notices;
+            notices = target;
+            ownsSource = current;
+            if (Allowed) pending?.CommitTo(target);
+            else pending?.Clear();
+        }
 
         public void Notify(string message)
         {
@@ -288,9 +302,10 @@ internal sealed partial class ExtensionCatalog : IDisposable
         {
             open = false;
             reveal = null;
-            Publish = null;
-            Retire?.Invoke();
-            Retire = null;
+            if (ownsSource == null) notices?.Clear();
+            else notices?.Remove(id);
+            notices = null;
+            ownsSource = null;
             Present(false, null);
             Resumed = null;
             VisibilityChanged = null;
