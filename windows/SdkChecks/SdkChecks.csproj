@@ -12,6 +12,7 @@
     <ProjectReference Include="Fixtures/Fixtures.csproj" />
     <ProjectReference Include="PluginFixture/PluginFixture.csproj" />
     <Compile Remove="Fixtures/**/*.cs;PluginFixture/**/*.cs" />
+    <Compile Include="../NotchBase/Panel/NoticeQueue.cs" LinkBase="Host" />
     <Compile Include="../NotchBase/Extensions/ExtensionCatalog.cs" LinkBase="Host" />
     <Compile Include="../NotchBase/Extensions/PluginRuntime.cs" LinkBase="Host" />
     <Compile Include="../NotchBase/Extensions/ModuleActions.cs" LinkBase="Host" />
