@@ -225,11 +225,11 @@ enum PanelPerformanceChecks {
             let after = validate()
             let shows = after.shows - before.shows, hides = after.hides - before.hides
             check(shows == hides && shows >= cycles * 2)
-            // 每轮只打开一页、再翻一页。用本机首次展开的实际工厂次数作为每页的预算。
             let builds = after.views - before.views
-            let budget = first.views * 2 * cycles
+            // 每轮打开一页再翻一页。按每页模块数计算上限，避免首帧的重复构建抬高预算。
+            let budget = ((count + pages - 1) / pages) * 2 * cycles
             check(builds <= budget,
-                  "关闭的面板仍在构建卡片，\(cycles) 轮共创建 \(builds) 次视图，预计至多 \(budget) 次")
+                  "开合与翻页重复构建卡片，\(cycles) 轮共创建 \(builds) 次视图，预计至多 \(budget) 次")
             print("PASS PERF cycles \(tag) n=\(cycles) warmup=\(pages) shows=\(shows) hides=\(hides) " +
                   "view_builds=\(builds) retained_windows=\(sampledWindows.allObjects.count) \(end.change(since: start)) " + String(format: "mid_mib=%.2f", midpoint.rss))
             for (index, event) in ["open_request", "open_settled", "close_request", "close_settled"].enumerated() {

@@ -40,15 +40,24 @@ struct ModuleCardView: View {
     let registry: ModuleRegistry
     // 卡片只转发操作。图钉等会话变化由实际读取状态的子视图观察。
     let session: PanelSession
-    let measurement: PageMeasurement
+    private let space: ModuleSpace?
+    private let minimumHeight: CGFloat?
+
+    init(module: any NotchModule, registry: ModuleRegistry, session: PanelSession, measurement: PageMeasurement) {
+        self.module = module
+        self.registry = registry
+        self.session = session
+        // 只把本卡需要的尺寸交给 SwiftUI。滚动条改变页面外框时无需重建模块内容。
+        space = module is any ModuleLayoutProviding ? measurement.space : nil
+        minimumHeight = measurement.minimumHeight(for: module)
+    }
 
     @ViewBuilder
     private var content: some View {
-        if let provider = module as? any ModuleLayoutProviding {
-            let space = measurement.space
+        if let space, let provider = module as? any ModuleLayoutProviding {
             module.makeExpandedView()
                 .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, minHeight: measurement.minimumHeight(for: module), alignment: .topLeading)
+                .frame(maxWidth: .infinity, minHeight: minimumHeight, alignment: .topLeading)
                 .onGeometryChange(for: ModuleAllocation.self) { geometry in
                     ModuleAllocation(space: space, size: geometry.size)
                 } action: { allocation in
