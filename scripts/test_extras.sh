@@ -18,7 +18,7 @@ common=(-swift-version 6 -target "$(uname -m)-apple-macos14.0" -parse-as-library
     Sources/NotchBase/Core/{IslandMotion,PanelSession}.swift
     Sources/NotchBase/UI/{IconButton,NotchButton,PreferenceControls}.swift)
 swiftc "${common[@]}" Sources/NotchBase/App/InitialLayout.swift \
-    Sources/NotchBase/Modules/{ModuleRegistry,ModuleRuntime,PageLayout}.swift \
+    Sources/NotchBase/Modules/{ModuleRegistry,ModuleRuntime,NoticeQueue,PageLayout}.swift \
     Sources/NotchBase/Extras/*.swift Sources/NotchBase/BuiltIn/*.swift \
     Sources/NotchBase/Core/{Log,FileTransfer}.swift Sources/NotchBase/UI/FileDragHandle.swift \
     Tests/ExtraChecks.swift -o "$stage/extras"
