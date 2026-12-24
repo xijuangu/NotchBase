@@ -1,5 +1,6 @@
 """Check in-repository documentation and the public download targets offline."""
 import pathlib
+import os
 import re
 import sys
 from urllib.parse import unquote
@@ -14,6 +15,8 @@ version = (root / 'VERSION').read_text(encoding='utf-8').strip()
 changelog = (root / 'CHANGELOG.md').read_text(encoding='utf-8')
 published = version
 if f'## [{version}] · 开发中' in changelog.splitlines():
+    if os.environ.get("GITHUB_REF", "").startswith("refs/tags/v"):
+        raise SystemExit('发布标签需要正式的更新记录与下载链接')
     release = re.search(r'^## \[([\d.]+)\]\(https://github\.com/xijuangu/NotchBase/releases/tag/v\1\)', changelog, re.M)
     if not release:
         raise SystemExit('请在更新记录中保留当前公开版的发布链接')

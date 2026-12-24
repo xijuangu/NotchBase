@@ -1,6 +1,6 @@
 ---
 name: notchbase-module-dev
-description: 使用 NotchBase 2.6 模块开发包创建、修改、检查和打包 macOS 或 Windows 原生模块。适用于为标准版制作可导入的 .notchplugin、验证升级和处理原生模块的展示问题。
+description: 使用 NotchBase 模块开发包创建、修改、检查和打包 macOS 或 Windows 原生模块。适用于为标准版制作可导入的 .notchplugin、验证升级和处理原生模块的展示问题。
 ---
 
 # NotchBase 原生模块

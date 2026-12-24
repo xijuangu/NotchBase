@@ -29,7 +29,9 @@ internal static class Preview
             {
                 string features = System.Text.Json.JsonSerializer.Serialize(implemented);
                 var minimum = implemented.Any(item => item is "compactNotices" or "moduleLayout") ? "2.6.0" : "2.5.0";
-                throw new InvalidDataException($"请在 module.json 填写 minimumHostVersion {minimum} 或更高版本，并把 capabilities 改为 {features}。");
+                string version = package.Info.MinimumHostVersion is { } declared && Version.Parse(declared) >= Version.Parse(minimum)
+                    ? "" : $"将 minimumHostVersion 设为 {minimum} 或更高版本，并";
+                throw new InvalidDataException($"请在 module.json 中{version}把 capabilities 改为 {features}。");
             }
             bool tested = false;
             int status = Run(app, type, package.Info.Title, package.Icon, args.Skip(3), args[1] == "test" ? () => tested = true : null);
