@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Threading;
@@ -214,7 +215,7 @@ internal static class Program
         return JsonDocument.Parse(file);
     }
 
-    internal static Point FindControl(int process, string name, bool requireEnabled = false) => Task.Run(() =>
+    internal static Point FindControl(int process, string name, bool requireEnabled = false, nint within = 0) => Task.Run(() =>
     {
         // UI Automation runs on a worker so neither WPF message loop is blocked.
         var root = new PropertyCondition(AutomationElement.ProcessIdProperty, process);
@@ -222,7 +223,12 @@ internal static class Program
         Point? previous = null;
         for (int i = 0; i < 20; i++)
         {
-            foreach (AutomationElement window in AutomationElement.RootElement.FindAll(TreeScope.Children, root))
+            // Owned WPF dialogs can be descendants of the settings window in UI Automation.
+            // Scope hit testing to the actual dialog HWND when one is expected.
+            IEnumerable<AutomationElement> windows = within == 0
+                ? AutomationElement.RootElement.FindAll(TreeScope.Children, root).Cast<AutomationElement>()
+                : [AutomationElement.FromHandle(within)];
+            foreach (var window in windows)
             {
                 try
                 {

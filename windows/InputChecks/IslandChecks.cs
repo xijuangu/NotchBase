@@ -308,9 +308,16 @@ internal static class IslandChecks
                 Cover();
                 pointer.Click(FindControl(app.Id, "查看CPU 与内存", true));
                 pointer.Click(FindControl(app.Id, "CPU 与内存设置", true));
-                var cancel = FindControl(app.Id, "取消", true);
-                var dialog = WindowFromPoint(cancel);
-                Require(dialog != window, "module settings open above their owner");
+                const uint enabledPopup = 6, owner = 4;
+                nint dialog = 0;
+                Require(SpinWait.SpinUntil(() =>
+                {
+                    dialog = GetWindow(window, enabledPopup);
+                    return dialog != 0 && dialog != window && IsWindowVisible(dialog) && GetWindow(dialog, owner) == window;
+                }, 3000), "module settings have the original settings window as owner");
+                var cancel = FindControl(app.Id, "取消", true, within: dialog);
+                Require(WindowFromPoint(cancel) == dialog && Hit(cancel, app.Id),
+                    "module settings receive clicks above the foreground app and their owner");
                 pointer.Click(cancel);
                 Require(SpinWait.SpinUntil(() => !IsWindowVisible(dialog), 2000), "module settings accept cancel");
             }
@@ -679,6 +686,7 @@ internal static class IslandChecks
     [DllImport("user32.dll")] internal static extern nint WindowFromPoint(Point point);
     [DllImport("user32.dll")] internal static extern bool IsWindowVisible(nint window);
     [DllImport("user32.dll")] private static extern nint GetForegroundWindow();
+    [DllImport("user32.dll")] private static extern nint GetWindow(nint window, uint command);
     [DllImport("user32.dll")] private static extern bool LockSetForegroundWindow(uint code);
     [DllImport("user32.dll")] private static extern bool ShowWindowAsync(nint hwnd, int command);
     [DllImport("user32.dll")] private static extern bool IsIconic(nint hwnd);
