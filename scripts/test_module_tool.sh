@@ -17,6 +17,9 @@ sdk="$temp/作者 工具"
 project="$temp/喝水 记录"
 mkdir "$sdk"
 cp -R "$kit"/{module.py,Examples,Sources,Tools,build_plugin.sh} "$sdk/"
+if [[ "$kit" == "$root/SDK" ]]; then
+    cp "$root"/Sources/NotchBase/{Modules/NoticeQueue,Core/NoticePresentation,UI/CompactNoticeView}.swift "$sdk/Tools/"
+fi
 
 tool() { python3 "$sdk/module.py" "$@"; }
 reject() {

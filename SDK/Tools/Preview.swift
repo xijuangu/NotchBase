@@ -30,9 +30,136 @@ private enum Mode: String, CaseIterable {
     case expanded = "展开", compact = "紧凑", settings = "设置", hidden = "隐藏"
 }
 
+private enum PresentationArea: String, CaseIterable {
+    case continuous = "连续", split = "刘海", title = "标题"
+    var size: CGSize {
+        switch self {
+        case .split: CGSize(width: 101, height: 21)
+        case .continuous: CGSize(width: 276, height: 24)
+        case .title: CGSize(width: 120, height: 21)
+        }
+    }
+}
+
+/// Each activation gets its own route, as in the app.
+@MainActor
+private final class NoticePort: ModuleHost, CompactNoticeHost {
+    weak var host: PreviewHost?
+    init(_ host: PreviewHost) { self.host = host }
+    func post(_ notice: CompactNotice) -> (any CompactNoticeTicket)? {
+        guard let host, host.active, host.port === self else { return nil }
+        return host.display.queue.post(notice, source: host.module.id)
+    }
+    func reveal(for duration: Duration) -> Bool { host?.reveal(for: duration) ?? false }
+    func presentEditor(title: String, content: AnyView) -> Bool {
+        host?.presentEditor(title: title, content: content) ?? false
+    }
+    func dismissEditor() { host?.dismissEditor() }
+}
+
 @MainActor
 private final class PreviewHost: NSObject, ObservableObject, ModuleHost, NSApplicationDelegate, NSWindowDelegate {
     let module: any NotchModule
+    let display = NoticeDisplay(queue: NoticeQueue())
+    private(set) var port: NoticePort?
+    @Published var area = PresentationArea.continuous { didSet { layout(); renderNotice() } }
+    @Published var reduced = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { didSet { renderNotice() } }
+    @Published var limit: CGFloat = 354 { didSet { layout() } }
+    @Published private(set) var card = CGSize(width: 354, height: 0)
+    @Published private(set) var indicator: ModuleCompactLayout?
+    @Published private(set) var diagnostic: String?
+
+    private func measure(_ space: ModuleSpace, in provider: any ModuleLayoutProviding) -> ModuleSize {
+        let size = provider.idealSize(in: space)
+        if !size.invalidFields.isEmpty {
+            let fields = size.invalidFields.joined(separator: "、")
+            let message = "\(space.surface).\(fields) 需要大于零的有限值，已采用默认尺寸。"
+            if diagnostic != message { diagnostic = message; print(message) }
+        }
+        return size.validated
+    }
+
+    private func layout() {
+        guard active else { return }
+        let provider = module as? any ModuleLayoutProviding
+        if mode == .expanded, let provider {
+            let capacity = ModuleSpace(surface: .card, available: CGSize(width: limit, height: 460),
+                                       page: CGSize(width: limit + 26, height: 510))
+            let ideal = measure(capacity, in: provider)
+            let width = min(limit, ceil(max(354, ideal.width ?? 0)))
+            let height = min(ideal.height ?? 0, capacity.available.height)
+            let size = CGSize(width: width, height: height)
+            card = size
+            provider.layoutDidChange(.init(space: capacity, size: size))
+            let view = NSHostingView(rootView: module.makeExpandedView().frame(width: width))
+            let measured = max(height, view.fittingSize.height)
+            if measured > height {
+                card.height = measured
+                provider.layoutDidChange(.init(space: capacity, size: card))
+            }
+        } else if mode == .compact {
+            let split = area == .split
+            let available = split ? area.size : PresentationArea.continuous.size
+            let natural = CGSize(width: 16, height: 16)
+            let sides = ModuleCompactLayout.resolve(provider: provider, surface: .indicator, noticeID: nil,
+                available: available, split: split, left: compact.leading == nil ? nil : natural,
+                right: compact.trailing == nil ? nil : natural, spacing: 8)
+            indicator = sides
+            sides.deliver(to: provider)
+        }
+    }
+
+    private func checkSizes() {
+        guard let provider = module as? any ModuleLayoutProviding else { return }
+        show(.expanded)
+        let widths = [354, 480, 600, 420].map { value -> String in
+            limit = CGFloat(value)
+            guard card.width.isFinite, card.width > 0, card.width <= limit,
+                  card.height.isFinite && card.height >= 0 else { fail("请核对卡片尺寸。") }
+            return String(Int(card.width))
+        }
+        limit = 354
+        for surface in [ModuleSurface.indicator, .notice, .title] {
+            for side in [ModuleSide.left, .right] {
+                let split = surface != .title
+                _ = measure(ModuleSpace(surface: surface, available: split ? PresentationArea.split.size : PresentationArea.title.size,
+                    side: side, isSplit: split, noticeID: surface == .indicator ? nil : UUID()), in: provider)
+            }
+        }
+        print("PASS moduleLayout · \(widths.joined(separator: " / "))")
+    }
+
+    private func renderNotice() {
+        display.titleSize = PresentationArea.title.size
+        display.update(module: active ? module : nil, title: area == .title, compact: area.size,
+                       split: area == .split, ready: true, reduced: reduced)
+    }
+
+    // Validate the actual payloads emitted by the module. No timer or window per waiting item.
+    private func checkNotices() {
+        var count = 0
+        while let item = display.queue.current {
+            for place in PresentationArea.allCases {
+                for reduced in [false, true] {
+                    let presentation = NoticePresentation(item: item, sourceTitle: module.title,
+                        available: place.size, split: place == .split, title: place == .title,
+                        reduced: reduced, provider: module as? any ModuleLayoutProviding)
+                    let layout = presentation.layout
+                    guard presentation.duration.isFinite, presentation.duration >= 3,
+                          layout.size.width <= place.size.width * (place == .split ? 2 : 1),
+                          layout.size.height <= place.size.height,
+                          (layout.left != nil) == (item.notice.left != nil),
+                          (layout.right != nil) == (item.notice.right != nil)
+                    else { fail("请检查紧凑通知的可用空间。") }
+                    layout.deliver(to: module as? any ModuleLayoutProviding)
+                    _ = presentation.frame(at: presentation.duration)
+                }
+            }
+            display.queue.consume(item.id)
+            count += 1
+        }
+        if count > 0 { print("PASS compactNotices · \(count) · 连续、刘海、标题与减弱动态效果") }
+    }
     @Published private(set) var active = false
     @Published private(set) var mode = Mode.expanded
     private(set) var compact: (leading: AnyView?, trailing: AnyView?) = (nil, nil)
@@ -67,14 +194,28 @@ private final class PreviewHost: NSObject, ObservableObject, ModuleHost, NSAppli
     init(module: any NotchModule) {
         self.module = module
         super.init()
-        (module as? any HostedModule)?.connect(to: self)
+        if !(module is any CompactNoticeProviding) { (module as? any HostedModule)?.connect(to: self) }
+        display.onChange = { [weak self] in self?.renderNotice() }
+        display.open = { [weak self] id in
+            guard let self, display.queue.consume(id) else { return }
+            show(.expanded)
+        }
     }
 
     func enable(_ value: Bool) {
         guard active != value else { return }
         if value { activation = UUID() }
         active = value
+        if value, let source = module as? any CompactNoticeProviding {
+            let port = NoticePort(self)
+            self.port = port
+            source.connect(to: port)
+        }
         if !value {
+            port?.host = nil
+            port = nil
+            display.queue.clear()
+            renderNotice()
             updateVisibility()
             dismissEditor()
         }
@@ -93,6 +234,7 @@ private final class PreviewHost: NSObject, ObservableObject, ModuleHost, NSAppli
         compact = active && mode == .compact
             ? (module.makeCompactLeadingView(), module.makeCompactTrailingView())
             : (nil, nil)
+        layout()
         let next = active && (mode == .expanded || compact.leading != nil || compact.trailing != nil)
         guard next != visible else { return }
         visible = next
@@ -137,7 +279,7 @@ private final class PreviewHost: NSObject, ObservableObject, ModuleHost, NSAppli
 
     func dismissEditor() { editor?.close(); editor = nil; testingEditor = nil }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
-    func applicationWillTerminate(_ notification: Notification) { enable(false) }
+    func applicationWillTerminate(_ notification: Notification) { enable(false); display.stop() }
 
     func check(_ requested: [String]) {
         for id in requested {
@@ -147,6 +289,8 @@ private final class PreviewHost: NSObject, ObservableObject, ModuleHost, NSAppli
             }
             print("已执行操作 · \(id)")
         }
+        checkNotices()
+        checkSizes()
         // Force SwiftUI to evaluate the views, not just their factories.
         // Return from hidden to compact before cycling activation.
         for next in [Mode.expanded, .compact, .settings, .hidden, .compact] {
@@ -178,14 +322,19 @@ private struct PreviewCard: View {
                         module.makeExpandedView()
                             .environment(ModuleAction.perform, host.boundAction)
                             .id(host.activation)
+                            .frame(width: host.card.width)
+                            .frame(minHeight: host.card.height)
                     }
-                    .padding(14)
+                    .padding(13)
                     .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
                 case .compact:
                     let (leading, trailing) = host.compact
-                    HStack(spacing: 40) {
-                        if let leading { leading.frame(width: 16, height: 16) }
-                        if let trailing { trailing.frame(width: 16, height: 16) }
+                    let left = host.indicator?.left
+                    let right = host.indicator?.right
+                    HStack(spacing: host.indicator?.spacing ?? 8) {
+                        if let leading { leading.frame(width: left?.width ?? 16, height: left?.height ?? 16) }
+                        if host.area == .split { Capsule().fill(.white.opacity(0.09)).frame(width: 102, height: 22) }
+                        if let trailing { trailing.frame(width: right?.width ?? 16, height: right?.height ?? 16) }
                         if leading == nil && trailing == nil { Image(systemName: module.icon) }
                     }
                     .font(.system(size: 11, weight: .semibold))
@@ -201,9 +350,29 @@ private struct PreviewCard: View {
                 }
             }
         }
-        .frame(width: 380)
+        .frame(width: host.mode == .expanded ? host.card.width + 26 : 380)
         .padding(.vertical, 18)
         .environment(\.colorScheme, .dark)
+    }
+}
+
+private struct PreviewNotice: View {
+    @ObservedObject var display: NoticeDisplay
+    var body: some View {
+        if let p = display.visible {
+            HStack(spacing: 0) {
+                if p.split {
+                    CompactNoticeView(display: display, presentation: p, side: .left)
+                    Capsule().fill(.white.opacity(0.09)).frame(width: 102, height: 22)
+                    CompactNoticeView(display: display, presentation: p, side: .right)
+                } else {
+                    CompactNoticeView(display: display, presentation: p)
+                }
+            }
+            .padding(.vertical, 8).padding(.horizontal, 12)
+            .background(Color.black, in: Capsule())
+            .padding(.bottom, 8)
+        }
     }
 }
 
@@ -220,6 +389,26 @@ private struct PreviewWindow: View {
                 Toggle("启用", isOn: Binding(get: { host.active }, set: { host.enable($0) })).toggleStyle(.switch)
             }
             .padding()
+            if host.module is any ModuleLayoutProviding {
+                HStack {
+                    Picker("宽度上限", selection: $host.limit) {
+                        Text("标准").tag(CGFloat(354))
+                        Text("适中").tag(CGFloat(480))
+                        Text("宽敞").tag(CGFloat(600))
+                    }.pickerStyle(.segmented)
+                    Text("\(Int(host.card.width)) pt").monospacedDigit().foregroundStyle(.secondary)
+                }.padding([.horizontal, .bottom])
+                if let issue = host.diagnostic { Text(issue).font(.caption).padding(.horizontal) }
+            }
+            if host.module is any CompactNoticeProviding {
+                HStack(spacing: 18) {
+                    Picker("提醒位置", selection: $host.area) {
+                        ForEach(PresentationArea.allCases, id: \.self) { Text($0.rawValue) }
+                    }.pickerStyle(.segmented)
+                    Toggle("减弱动态效果", isOn: $host.reduced)
+                }.padding([.horizontal, .bottom])
+                PreviewNotice(display: host.display)
+            }
             ScrollView { PreviewCard(host: host) }
                 .frame(maxWidth: .infinity)
                 .background(Color.black)
@@ -236,7 +425,7 @@ private struct PreviewWindow: View {
                 }
             }.padding(10)
         }
-        .frame(minWidth: 424, minHeight: 260)
+        .frame(minWidth: max(424, host.card.width + 66), minHeight: 260)
         .tint(.teal)
     }
 }
@@ -256,12 +445,13 @@ private enum Preview {
         else { fail("请通过 module.py 启动预览。") }
         let app = NSApplication.shared
         let module = load(path: args[2], id: manifest.id, title: manifest.title)
-        if let declared = manifest.capabilities {
-            let actual = ModuleCapability.provided(by: module).map(\.rawValue)
-            if declared != Set(actual) {
-                let list = actual.map { "\"\($0)\"" }.joined(separator: ", ")
-                fail("请把 module.json 中的 capabilities 改为 [\(list)]，与 Module.swift 的可选协议保持一致。")
-            }
+        let provided = ModuleCapability.provided(by: module)
+        let modern = provided.contains(.compactNotices) || provided.contains(.moduleLayout)
+        let actual = provided.map(\.rawValue)
+        if (manifest.capabilities != nil || modern) && manifest.capabilities != Set(actual) {
+            let list = actual.map { "\"\($0)\"" }.joined(separator: ", ")
+            let version = modern ? "2.6.0" : "2.5.0"
+            fail("请在 module.json 填写 minimumHostVersion \(version) 或更高版本，并把 capabilities 改为 [\(list)]。")
         }
         let host = PreviewHost(module: module)
         host.enable(true)
@@ -276,7 +466,8 @@ private enum Preview {
         }
         app.delegate = host
         app.setActivationPolicy(.regular)
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 432, height: 350),
+        let width = module is any ModuleLayoutProviding ? 676 : 460
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: 410),
                               styleMask: [.titled, .closable, .miniaturizable, .resizable],
                               backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false

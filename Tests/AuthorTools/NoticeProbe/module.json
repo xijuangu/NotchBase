@@ -1,0 +1,10 @@
+{
+  "id": "org.example.notice-probe",
+  "title": "构建进度",
+  "summary": "演练单侧消息、进度更新和结果提醒",
+  "author": "Example",
+  "version": "1.0.0",
+  "type": "NoticeProbe",
+  "minimumHostVersion": "2.6.0",
+  "capabilities": ["compactNotices", "actions"]
+}

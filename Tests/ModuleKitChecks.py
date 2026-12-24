@@ -37,7 +37,10 @@ with ZipFile(package) as z:
         data = json.loads(read(f"Data/{example}.json"))
         if not data["title"] or not data["items"]:
             raise SystemExit(f"Missing example content for {example}")
-    for sample in ("FocusLab", "LocalStatus", "DropCount"):
+    for api in ("ModuleLayout", "CompactNotice"):
+        read(f"macOS/Sources/NotchBaseSDK/{api}.swift")
+        read(f"Windows/SDK/{api}.cs")
+    for sample in ("FocusLab", "LocalStatus", "DropCount", "Transfer"):
         manifests = []
         for os, src in (("macOS", "swift"), ("Windows", "cs")):
             folder = f"{os}/Examples/{sample}"
@@ -48,4 +51,7 @@ with ZipFile(package) as z:
         if sample == "DropCount" and (manifests[0].get("minimumHostVersion") != "2.5.0" or
                                      manifests[0].get("capabilities") != ["actions", "fileDrop", "textDrop"]):
             raise SystemExit("DropCount needs all three host entry points")
+        if sample == "Transfer" and (manifests[0].get("minimumHostVersion") != "2.6.0" or
+                                     manifests[0].get("capabilities") != ["compactNotices", "moduleLayout"]):
+            raise SystemExit("Transfer needs notification and layout support")
     print(f"PASS Module Kit {version} · {len(paths)} source files · {sha}")

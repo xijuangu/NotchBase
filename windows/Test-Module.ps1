@@ -234,6 +234,22 @@ static class LoadProbe {
         throw 'The original four positional arguments must still produce Counter.'
     }
     Write-Host 'PASS original build command with positional arguments'
+    $transfer = Join-Path $root 'Transfer'
+    $notices = Join-Path $root 'Notices'
+    Copy-Item -LiteralPath (Join-Path ([IO.Path]::GetDirectoryName($cli)) 'Examples/Transfer') -Destination $transfer -Recurse
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot '../Tests/AuthorTools/NoticeProbe') -Destination $notices -Recurse
+    if ($env:OS -eq 'Windows_NT') {
+        & $cli test $transfer -Trust
+        & $cli test $notices -Trust -InvokeAction announce
+    }
+    foreach ($sample in $transfer, $notices) {
+        & $cli pack $sample
+        $file = Get-ChildItem -LiteralPath $sample -Filter '*.notchplugin' -File | Select-Object -First 1
+        if (([IO.File]::ReadAllText($file.FullName) | ConvertFrom-Json).minimumHostVersion -ne '2.6.0') {
+            throw 'Check the minimum version for compact notifications and layout.'
+        }
+        if ($Output) { Copy-Item -LiteralPath $file.FullName -Destination $Output }
+    }
     & (Join-Path $PSScriptRoot 'Tools/Test-Preview.ps1') -Kit ([IO.Path]::GetDirectoryName($cli)) -Root $root
 }
 finally {
