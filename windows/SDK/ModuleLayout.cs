@@ -70,10 +70,15 @@ public sealed record ModuleCompactLayout
                 leftMinimum, rightMinimum, split, rightAvailable);
 
     public static ModuleCompactLayout Indicators(IModuleLayoutProvider? left, IModuleLayoutProvider? right,
-        Size available, Size natural, double spacing, bool split = false)
+        Size available, Size natural, double spacing, bool split = false) =>
+        Indicators(left, right, available, natural, natural, spacing, split);
+
+    /// <summary>Each indicator has its own measured content and shares only the available budget.</summary>
+    public static ModuleCompactLayout Indicators(IModuleLayoutProvider? left, IModuleLayoutProvider? right,
+        Size available, Size leftNatural, Size rightNatural, double spacing, bool split = false)
     {
         double minimum = Math.Min(16, Math.Floor(available.Width / 2));
-        return Arrange(left, right, ModuleSurface.Indicator, null, available, natural, natural, spacing,
+        return Arrange(left, right, ModuleSurface.Indicator, null, available, leftNatural, rightNatural, spacing,
                        minimum, minimum, split, null);
     }
 

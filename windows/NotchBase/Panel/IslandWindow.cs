@@ -42,7 +42,7 @@ internal sealed partial class IslandWindow : Window, IDisposable
     private ScrollViewer? scroller;
     private int lastPage = -1;
     private const double HeaderHeight = 50;
-    private double CompactWidthLimit => Math.Min(412, current.Width);
+    private double CompactWidthLimit => Math.Min(IndicatorLine.MaxWidth, current.Width);
     private double Wide => Session.Expanded ? Math.Min(pageWidth, current.Width) : CompactWidthLimit;
     private double MaxHeightDip => Math.Max(130, Math.Min(820, current.Height - 16));
     private bool Motion => !Options.ReduceMotion && (testing || SystemParameters.ClientAreaAnimation);
@@ -542,6 +542,7 @@ internal sealed partial class IslandWindow : Window, IDisposable
             Surface.BeginAnimation(OpacityProperty, null);
             island.Opacity = 1;
             island.BeginAnimation(OpacityProperty, null);
+            reflowIndicators?.Invoke();
             NoticeOpacityChanged();
             PositionPanel();
         };

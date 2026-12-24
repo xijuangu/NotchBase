@@ -13,6 +13,10 @@ internal sealed partial class ExtensionCatalog
 
     private bool TryReveal(string id) => !disposed && !presenting && Reveal?.Invoke(id) == true;
 
+    // The first measurement (including the collapse animation) needs the latest value before
+    // presenting the new view. Visibility callbacks can then update it in place.
+    internal string? IndicatorText(string id) => entries.GetValueOrDefault(id)?.Context?.Label;
+
     public void Present(IReadOnlyCollection<string> visible, Action<string, string?>? compact = null)
     {
         if (disposed || SafeMode || presenting || entries.Count == 0) return;
@@ -35,7 +39,7 @@ internal sealed partial class ExtensionCatalog
     {
         private Func<string, bool>? reveal;
         private Action<string, string?>? display;
-        private string? label;
+        internal string? Label { get; private set; }
         private bool visible;
         public bool IsVisible => Current && visible;
         public event Action<bool>? VisibilityChanged;
@@ -46,16 +50,16 @@ internal sealed partial class ExtensionCatalog
         {
             if (!Current) return;
             string? value = PluginFile.CompactLabel(text);
-            if (label == value) return;
-            label = value;
-            display?.Invoke(id, label);
+            if (Label == value) return;
+            Label = value;
+            display?.Invoke(id, Label);
         }
 
         public void Present(bool shown, Action<string, string?>? compact)
         {
             // A new view needs the latest value even if the module stayed visible.
             display = shown ? compact : null;
-            display?.Invoke(id, label);
+            display?.Invoke(id, Label);
             if (shown == visible) return;
             visible = shown;
             try { VisibilityChanged?.Invoke(shown); }
