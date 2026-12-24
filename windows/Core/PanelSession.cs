@@ -19,7 +19,7 @@ public sealed class EdgePolicy(Preferences settings)
     {
         if (ClickableEdge && edgeAvailable && pointer.OnEdge && !pointer.Busy && !pointer.FullScreen) return 100;
         if (!pointer.OnIsland) return settings.IslandOpacity;
-        if (PassThrough) return Math.Min(settings.PointerOpacity, settings.IslandOpacity);
+        if (settings.ClickThrough) return Math.Min(settings.PointerOpacity, settings.IslandOpacity);
         return WholeIsland ? settings.IslandOpacity : 100;
     }
 

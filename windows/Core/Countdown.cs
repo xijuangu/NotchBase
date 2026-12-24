@@ -10,6 +10,7 @@ public sealed class Countdown(Preferences settings, Func<long>? milliseconds = n
     private readonly int?[] upcoming = new int?[2];
     private long deadline, paused;
     private int duration;
+    private bool reported;
     public bool Rest { get; private set; }
     public string Phase => Rest ? "休息" : "专注";
     public TimerStatus Status { get; private set; }
@@ -56,7 +57,11 @@ public sealed class Countdown(Preferences settings, Func<long>? milliseconds = n
     public void Start()
     {
         if (Status is not (TimerStatus.Ready or TimerStatus.Paused) || Seconds == 0) return;
-        if (Status == TimerStatus.Ready) duration = Seconds;
+        if (Status == TimerStatus.Ready)
+        {
+            duration = Seconds;
+            reported = false;
+        }
         deadline = now() + Milliseconds;
         Status = TimerStatus.Running;
     }
@@ -73,6 +78,15 @@ public sealed class Countdown(Preferences settings, Func<long>? milliseconds = n
         if (Status != TimerStatus.Running || Milliseconds > 0) return false;
         Status = TimerStatus.Finished;
         return true;
+    }
+
+    // Both Pause and Tick can cross the deadline. Report the round once
+    // while leaving the finished result on the card for the user.
+    public (string Phase, int Seconds)? TakeCompletion()
+    {
+        if (Status != TimerStatus.Finished || reported) return null;
+        reported = true;
+        return (Phase, duration);
     }
 
     public void Reset()
