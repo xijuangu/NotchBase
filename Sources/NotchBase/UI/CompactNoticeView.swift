@@ -34,7 +34,10 @@ struct CompactNoticeView: View {
                 row(presentation.frame(at: display.queue.elapsed))
             }
         } else if let anchor = display.readingStarted, !presentation.pageChanges.isEmpty {
-            let dates = [anchor] + presentation.pageChanges.map { anchor.addingTimeInterval($0 + 0.01) }
+            // SwiftUI 会把最后一个日期视作时间表终点。另列结束时刻，让最后一段也触发绘制。
+            let dates = [anchor] + (presentation.pageChanges + [presentation.duration]).map {
+                anchor.addingTimeInterval($0 + 0.01)
+            }
             TimelineView(.explicit(dates)) { _ in
                 row(presentation.frame(at: display.queue.elapsed))
             }

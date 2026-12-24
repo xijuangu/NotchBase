@@ -329,6 +329,52 @@ enum NoticePanelChecks {
         await settle(.expanded)
         precondition(snapshot("scrolled-after") == scrolled && clip.bounds == saved && !draft.cancel())
         precondition(!controller.session.isPinned && layout.currentPage == 0 && NSApp.keyWindow === key)
-        print("通知窗口检查通过 · 临时出现、刘海留白、标题、编辑选区、滚动、恢复常驻与隐藏、重叠暂停、进度、计时、键盘定位与静音")
+        controller.hide()
+        await settle(.hidden)
+        await checkLastPage(module: entry)
+        print("通知窗口检查通过 · 临时出现、刘海留白、标题、编辑选区、滚动、恢复常驻与隐藏、重叠暂停、进度、计时、键盘定位、静音与末段文字")
+    }
+
+    /// 时间表计算正确时，SwiftUI 仍可能跳过最后一次绘制。用笔画数明显不同的两段核对实际帧。
+    private static func checkLastPage(module: Card) async {
+        let queue = NoticeQueue()
+        let display = NoticeDisplay(queue: queue)
+        defer { display.stop() }
+        let width = ceil(("田田田田" as NSString).size(withAttributes: [.font: NoticePresentation.font]).width)
+        let size = CGSize(width: width, height: 21)
+        _ = queue.post(.init(right: .init(text: "一一一一田田田田")), source: module.id)
+        func present(ready: Bool) {
+            display.update(module: module, title: false, compact: size, split: false, ready: ready, reduced: true)
+        }
+        present(ready: false)
+        let row = display.visible!
+        precondition(row.pageChanges.count == 1 && row.frame(at: 2).right?.text == "田田田田")
+        let host = NSHostingView(rootView: CompactNoticeView(display: display, presentation: row)
+            .frame(width: width, height: size.height).background(.black))
+        let panel = NSPanel(contentRect: .init(x: 24, y: 100, width: width, height: size.height),
+                            styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        panel.contentView = host
+        panel.level = .floating
+        panel.alphaValue = 0.05
+        panel.ignoresMouseEvents = true
+        panel.orderFrontRegardless()
+        defer { panel.orderOut(nil); panel.close() }
+        func ink() -> Int {
+            let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds)!
+            host.cacheDisplay(in: host.bounds, to: bitmap)
+            var pixels = 0
+            for y in 0..<bitmap.pixelsHigh {
+                for x in 0..<bitmap.pixelsWide {
+                    if (bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB)?.redComponent ?? 0) > 0.5 { pixels += 1 }
+                }
+            }
+            return pixels
+        }
+        try? await Task.sleep(for: .milliseconds(120))
+        let first = ink()
+        present(ready: true)
+        try? await Task.sleep(for: .milliseconds(2200))
+        let last = ink()
+        precondition(first > 0 && last > first * 2, "减弱动态效果应播到末段，首帧 \(first) 像素，末帧 \(last) 像素")
     }
 }
