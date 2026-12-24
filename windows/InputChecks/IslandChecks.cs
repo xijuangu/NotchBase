@@ -302,8 +302,10 @@ internal static class IslandChecks
                 FindControl(app.Id, "暂停");
                 pointer.Click(FindControl(app.Id, "收起面板"));
                 pointer.Move(new Point(top.X, top.Y + 15));
-                Thread.Sleep(3400);
-                Require(GreenAt(top) > 245, "the new reminder starts behind a 0% pass-through area");
+                Thread.Sleep(2800);
+                var unseen = FindControl(app.Id, "查看专注计时，专注结束，3 秒");
+                Require(WindowFromPoint(unseen) == handle && GreenAt(top) > 245,
+                    "the new reminder exists behind a 0% pass-through area");
                 Pointer.Shortcut('U');
                 FindControl(app.Id, "CPU 与内存设置");
                 var title = FindControl(app.Id, "查看专注计时，专注结束，3 秒");
