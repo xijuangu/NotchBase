@@ -247,6 +247,68 @@ internal static class IslandChecks
         Console.WriteLine("PASS opt-in edge click, hidden combined wake and display-only island");
     }
 
+    public static void SettingsInFront(Pointer pointer, string exe, string profile)
+    {
+        var area = Screen.PrimaryScreen!.WorkingArea;
+        var outside = new Point(area.Left + 5, area.Top + area.Height / 2);
+        var settings = Path.Combine(profile, "settings.json");
+        var cover = new Rectangle(area.Left, area.Top, area.Width, area.Height - 1);
+        WithWindow(cover, Color.SteelBlue, (form, handle) =>
+        {
+            File.WriteAllText(settings, """{"Island":true,"ClickThrough":false,"Hover":false,"ReduceMotion":true}""");
+            using var app = Process.Start(new ProcessStartInfo(exe, "--startup") { UseShellExecute = false })!;
+            try
+            {
+                Require(app.WaitForInputIdle(15000), "settings host started");
+                void Cover()
+                {
+                    pointer.Click(outside);
+                    Require(SpinWait.SpinUntil(() => GetForegroundWindow() == handle, 2000),
+                        "another application takes focus normally");
+                }
+                void Open()
+                {
+                    pointer.Click(FindControl(app.Id, "查看CPU 与内存", true));
+                    pointer.Click(FindControl(app.Id, "设置", true));
+                }
+                Cover();
+                Open();
+                var tab = FindControl(app.Id, "面板与交互", true);
+                var window = WindowFromPoint(tab);
+                Require(GetForegroundWindow() == window, "the gear opens interactive settings above the foreground app");
+                pointer.Click(tab);
+                FindControl(app.Id, "常驻灵动岛不透明度");
+                Cover();
+                Require(WindowFromPoint(tab) == handle, "settings yield to an ordinary window");
+                // Reproduce a foreground process declining activation. Only lock our isolated test window.
+                bool locked = (bool)form.Invoke(() => LockSetForegroundWindow(1));
+                try
+                {
+                    Require(locked, "the foreground app is holding keyboard focus");
+                    Open();
+                    Require(SpinWait.SpinUntil(() => WindowFromPoint(tab) == window, 2500),
+                        "reopening a covered settings window makes it visible even when focus is declined");
+                }
+                finally { if (locked) form.Invoke(() => LockSetForegroundWindow(2)); }
+                pointer.Click(tab);
+                ShowWindowAsync(window, 6); // SW_MINIMIZE
+                Require(SpinWait.SpinUntil(() => IsIconic(window), 2000), "settings minimized");
+                Open();
+                var slider = FindControl(app.Id, "常驻灵动岛不透明度", true);
+                Require(!IsIconic(window) && WindowFromPoint(slider) == window,
+                    "the same settings window returns on the previous page");
+                Cover();
+                Require(WindowFromPoint(slider) == handle, "restored settings are never permanently topmost");
+            }
+            finally
+            {
+                pointer.Release();
+                if (!app.HasExited) { app.Kill(); app.WaitForExit(5000); }
+                File.Delete(settings);
+            }
+        });
+    }
+
     public static void TemporaryNotice(Pointer pointer, string exe, string profile)
     {
         var top = pointer.Top;
@@ -603,5 +665,8 @@ internal static class IslandChecks
     [DllImport("user32.dll")] internal static extern nint WindowFromPoint(Point point);
     [DllImport("user32.dll")] internal static extern bool IsWindowVisible(nint window);
     [DllImport("user32.dll")] private static extern nint GetForegroundWindow();
+    [DllImport("user32.dll")] private static extern bool LockSetForegroundWindow(uint code);
+    [DllImport("user32.dll")] private static extern bool ShowWindowAsync(nint hwnd, int command);
+    [DllImport("user32.dll")] private static extern bool IsIconic(nint hwnd);
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(nint window, out uint process);
 }
