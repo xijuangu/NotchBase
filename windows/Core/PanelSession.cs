@@ -15,9 +15,10 @@ public sealed class EdgePolicy(Preferences settings)
     public bool DwellAtEdge => (settings.EdgeWake & EdgeWake.Dwell) != 0;
     public bool WholeIsland => settings.Island && !settings.ClickThrough && settings.Hover;
     public bool CanDwell(bool onEdge, bool onIsland) => DwellAtEdge && onEdge || WholeIsland && onIsland;
-    public int Opacity(bool over)
+    public int Opacity(PointerSample pointer, bool edgeAvailable = true)
     {
-        if (!over) return settings.IslandOpacity;
+        if (ClickableEdge && edgeAvailable && pointer.OnEdge && !pointer.Busy && !pointer.FullScreen) return 100;
+        if (!pointer.OnIsland) return settings.IslandOpacity;
         if (PassThrough) return Math.Min(settings.PointerOpacity, settings.IslandOpacity);
         return WholeIsland ? settings.IslandOpacity : 100;
     }

@@ -44,7 +44,8 @@ internal static class PanelChecks
         check(strip == new Rectangle(-1050, -600, 180, 5), "120 × 3 DIP top edge on a scaled monitor above the desktop");
         var top = new PointerSample("left", OnEdge: true, OnIsland: true);
         var tab = top with { OnEdge = false };
-        check(edge.PassThrough && !edge.ClickableEdge && edge.Opacity(false) == 70 && edge.Opacity(true) == 15,
+        var outside = tab with { OnIsland = false };
+        check(edge.PassThrough && !edge.ClickableEdge && edge.Opacity(outside) == 70 && edge.Opacity(top) == 15,
             "the whole default island including the hot strip is passive and dims on crossing");
         check(!edge.Observe(tab, 0) && !edge.Observe(tab, 5000), "a tab underneath the island never starts the edge timer");
         check(!edge.Observe(top, 5001) && !edge.Observe(top, 5400) && edge.Observe(top, 5401),
@@ -61,12 +62,27 @@ internal static class PanelChecks
                 $"{choice} works independently of visibility ({resident})");
         }
         options.Island = true;
+        foreach (var wake in new[] { EdgeWake.Click, EdgeWake.Both })
+        {
+            options.EdgeWake = wake;
+            check(edge.Opacity(outside) == 70 && edge.Opacity(tab) == 15 && edge.Opacity(top) == 100 &&
+                edge.Opacity(tab) == 15 && edge.Opacity(outside) == 70, "only the clickable edge lights up the whole island");
+            check(edge.Opacity(top with { Busy = true }) == 15 && edge.Opacity(top with { FullScreen = true }) == 15 &&
+                edge.Opacity(top, edgeAvailable: false) == 15, "an unavailable strip never advertises a click");
+        }
+        options.PointerOpacity = 0;
+        options.IslandOpacity = 45;
+        check(edge.Opacity(tab) == 0 && edge.Opacity(top) == 100 && edge.Opacity(outside) == 45,
+            "zero hover stays recoverable through a clickable edge");
         options.EdgeWake = EdgeWake.Off;
+        check(edge.Opacity(top) == 0, "disabled edge uses normal hover opacity");
+        options.PointerOpacity = 15;
+        options.IslandOpacity = 70;
         options.ClickThrough = false;
-        check(!edge.PassThrough && edge.Opacity(true) == 100 && !edge.Observe(tab, 6000),
+        check(!edge.PassThrough && edge.Opacity(tab) == 100 && !edge.Observe(tab, 6000),
             "click navigation keeps opaque hover without opening");
         options.Hover = true;
-        check(!edge.Observe(tab, 7000) && edge.Observe(tab, 7400) && edge.Opacity(true) == 70,
+        check(!edge.Observe(tab, 7000) && edge.Observe(tab, 7400) && edge.Opacity(tab) == 70,
             "the old whole-island hover remains available");
         options.ClickThrough = true;
         check(!edge.Observe(tab, 8000) && !edge.Observe(top, 9000),

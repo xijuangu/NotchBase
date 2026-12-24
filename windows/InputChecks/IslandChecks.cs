@@ -101,24 +101,26 @@ internal static class IslandChecks
             }
         });
 
-        int Green()
+        int Green() => GreenAt(top);
+    }
+
+    private static int GreenAt(Point top)
+    {
+        using var pixel = new Bitmap(1, 1);
+        using (var graphics = Graphics.FromImage(pixel))
         {
-            using var pixel = new Bitmap(1, 1);
-            using (var graphics = Graphics.FromImage(pixel))
+            nint screen = GetDC(0);
+            var target = graphics.GetHdc();
+            try
             {
-                nint screen = GetDC(0);
-                var target = graphics.GetHdc();
-                try
-                {
-                    // SRCCOPY | CAPTUREBLT includes the layered island window.
-                    if (!BitBlt(target, 0, 0, 1, 1, screen, top.X - 30, top.Y + 2, 0x40CC0020))
-                        throw new InvalidOperationException("Failed to read desktop test pixel.");
-                }
-                finally { graphics.ReleaseHdc(target); ReleaseDC(0, screen); }
+                // SRCCOPY | CAPTUREBLT includes the layered island window.
+                if (!BitBlt(target, 0, 0, 1, 1, screen, top.X - 30, top.Y + 2, 0x40CC0020))
+                    throw new InvalidOperationException("Failed to read desktop test pixel.");
             }
-            var color = pixel.GetPixel(0, 0);
-            return color.G - color.R;
+            finally { graphics.ReleaseHdc(target); ReleaseDC(0, screen); }
         }
+        var color = pixel.GetPixel(0, 0);
+        return color.G - color.R;
     }
 
     public static void ClickEdge(Pointer pointer, string exe, string profile)
@@ -151,6 +153,43 @@ internal static class IslandChecks
                     pointer.Press(tab);
                     pointer.Release();
                     Require(SpinWait.SpinUntil(() => clicks == initial + 1, 2000), "island body stays transparent with edge click");
+                    if (mode == click)
+                    {
+                        // A different process owns the tab. Check the alpha of a point away from the
+                        // pointer so the result is about the whole island, not the click strip itself.
+                        double scale = (int)form.Invoke(() => form.DeviceDpi) / 96d;
+                        var width = (int)Math.Ceiling(120 * scale);
+                        var bottom = top.Y + (int)Math.Ceiling(3 * scale);
+                        var left = Screen.PrimaryScreen!.WorkingArea.Left + (Screen.PrimaryScreen!.WorkingArea.Width - width) / 2;
+                        void CheckAlpha(Point target, int expected)
+                        {
+                            pointer.Move(target);
+                            Require(SpinWait.SpinUntil(() => Math.Abs(GreenAt(top) - expected) <= 12, 1500),
+                                $"alpha at {target} gives green {expected}, saw {GreenAt(top)}");
+                        }
+
+                        CheckAlpha(tab, 255);
+                        CheckAlpha(top, 0);
+                        CheckAlpha(new Point(left - 1, top.Y), 255);
+                        CheckAlpha(new Point(left, top.Y), 0);
+                        CheckAlpha(new Point(left + width - 1, bottom - 1), 0);
+                        CheckAlpha(new Point(left + width, top.Y), 255);
+                        CheckAlpha(new Point(top.X, bottom), 255);
+                        CheckAlpha(top, 0);
+                        CheckAlpha(tab, 255);
+                        CheckAlpha(outside, 76);
+                        pointer.Press(tab);
+                        try
+                        {
+                            pointer.Slide(tab, top);
+                            CheckAlpha(top, 255);
+                            Require(!Hit(body, app.Id), "dragging over a clickable strip keeps the panel closed");
+                        }
+                        finally { pointer.Release(); }
+                        Require(SpinWait.SpinUntil(() => clicks == initial + 2, 2000), "the tab received the drag release");
+                        initial++;
+                        CheckAlpha(top, 0);
+                    }
                     pointer.Move(top);
                     if (mode == both)
                     {

@@ -30,7 +30,8 @@ internal sealed partial class IslandWindow : Window, IDisposable
     private Display current;
     private readonly EdgePolicy edge;
     private EdgeStrip? strip;
-    private bool pointerOver, windowWarning;
+    private PointerSample pointerSample;
+    private bool windowWarning;
     private long lastScroll, lastDisplayCheck;
     private bool disposed;
     private object? closing;
@@ -47,7 +48,7 @@ internal sealed partial class IslandWindow : Window, IDisposable
     private Preferences Options => host.Options;
     private Workspace Model => host.Workspace;
     private Countdown Clock => host.Timer;
-    private double CompactOpacity => edge.Opacity(pointerOver) / 100d;
+    private double CompactOpacity => edge.Opacity(pointerSample, strip?.IsVisible == true) / 100d;
     public PanelSession Session { get; }
     public Border Surface { get; } = new()
     {
@@ -219,7 +220,14 @@ internal sealed partial class IslandWindow : Window, IDisposable
     {
         edge.SuppressUntilExit();
         ++menuCount;
-        menu.Closed += (_, _) => { menuCount = Math.Max(0, menuCount - 1); Session.ProtectResize(Native.Now); };
+        UpdateEdgeStrip(false);
+        UpdateCompactOpacity(animate: true);
+        menu.Closed += (_, _) =>
+        {
+            menuCount = Math.Max(0, menuCount - 1);
+            Session.ProtectResize(Native.Now);
+            if (!disposed && !Interacting && !host.Busy && !Session.Expanded) Observe();
+        };
     }
 
     private void UpdateEdgeStrip(bool show)
@@ -258,27 +266,31 @@ internal sealed partial class IslandWindow : Window, IDisposable
         bool hot = edge.CanDwell(atEdge, onIsland);
         bool checkDisplay = (Options.Island || edge.ClickableEdge) &&
                             (screen != current || now - lastDisplayCheck >= 400);
-        bool full = (hot || checkDisplay) && Native.FullScreen(screen, handle);
-        if (checkDisplay)
+        bool full = hot || atEdge && edge.ClickableEdge || checkDisplay
+            ? Native.FullScreen(screen, handle) : pointerSample.FullScreen;
+        if (checkDisplay) lastDisplayCheck = now;
+        if (checkDisplay && screen != current || Options.Island && IsVisible == full && closing == null && (checkDisplay || full))
         {
-            lastDisplayCheck = now;
-            if (current != screen || Options.Island && IsVisible == full && closing == null ||
-                edge.ClickableEdge && (strip?.IsVisible == true) == full)
-            {
-                current = screen;
-                Refresh();
-            }
-        }
-        if (onIsland != pointerOver)
-        {
-            pointerOver = onIsland;
-            UpdateCompactOpacity(animate: true);
+            current = screen;
+            Refresh();
         }
 
-        // Recent is an extra hint for clicks which fit between two samples.
-        // Only mouse buttons should cancel a dwell, not unrelated keyboard input.
-        bool busy = buttons.Held || IsMouseCaptureWithin || hot && Native.ForegroundIsInteracting();
-        if (edge.Observe(new(screen.Id, atEdge, onIsland, busy, buttons.Recent, full), now)) Open(null, 0);
+        // The edge window owns an ongoing click until mouse-up. A drag started
+        // elsewhere, or a native menu, temporarily disarms that window instead.
+        bool busy = buttons.Held || IsMouseCaptureWithin || (hot || edge.ClickableEdge) && Native.ForegroundIsInteracting();
+        bool activeStrip = edge.ClickableEdge && !full && (!busy || strip?.IsMouseCaptured == true);
+        bool stripChanged = activeStrip != (strip?.IsVisible == true);
+        if (stripChanged) UpdateEdgeStrip(activeStrip);
+
+        // Recent catches clicks that fit between two samples. Only a mouse
+        // gesture should cancel a dwell, not unrelated keyboard input.
+        var sample = new PointerSample(screen.Id, atEdge, onIsland, busy, buttons.Recent, full);
+        if (stripChanged || sample != pointerSample)
+        {
+            pointerSample = sample;
+            UpdateCompactOpacity(animate: true);
+        }
+        if (edge.Observe(sample, now)) Open(null, 0);
     }
 
     public void Feedback(string text)
@@ -335,7 +347,9 @@ internal sealed partial class IslandWindow : Window, IDisposable
         bool visible = IsVisible && (closing == null || clip != null && oldOpacity > 0);
         bool expanded = Session.Expanded;
         bool full = !expanded && InFullScreen;
-        UpdateEdgeStrip(!expanded && edge.ClickableEdge && !full);
+        pointerSample = pointerSample with { FullScreen = full };
+        UpdateEdgeStrip(!expanded && edge.ClickableEdge && !full && !Interacting &&
+            !Native.ForegroundIsInteracting() && !Native.MouseButtons().Held);
         BeginRender();
         if (!expanded)
         {
@@ -367,7 +381,7 @@ internal sealed partial class IslandWindow : Window, IDisposable
         scroller = null;
         brand = null;
         FrameworkElement view = expanded ? ExpandedView() : Compact();
-        pointerOver = !expanded && PointerOnIsland();
+        pointerSample = expanded ? default : CompactPointer();
         Surface.Opacity = expanded ? 1 : CompactOpacity;
         double width = expanded ? Wide : compactWidth;
         Surface.Width = width;
@@ -411,7 +425,12 @@ internal sealed partial class IslandWindow : Window, IDisposable
         EndRender();
     }
 
-    private bool PointerOnIsland() => Native.Cursor(out var point) && current.Near(point, compactWidth, 31);
+    private PointerSample CompactPointer()
+    {
+        if (!Native.Cursor(out var point)) return default;
+        return new(current.Id, EdgePolicy.TopEdge(current.Work, current.Scale).Contains(point),
+            current.Near(point, compactWidth, 31), Interacting || Native.MouseButtons().Held || Native.ForegroundIsInteracting());
+    }
 
     private void WindowUnavailable()
     {
@@ -478,7 +497,7 @@ internal sealed partial class IslandWindow : Window, IDisposable
         Fade(previous, 0, 110);
         // During collapse the surface can still be as large as the previous page.
         // Only a pointer inside the final compact shape should keep it opaque.
-        pointerOver = dock && PointerOnIsland();
+        pointerSample = dock ? CompactPointer() : default;
         Fade(Surface, dock ? CompactOpacity : 0, 155, 125);
 
         double endWidth = island?.Width ?? Math.Min(width, 140);
@@ -500,7 +519,7 @@ internal sealed partial class IslandWindow : Window, IDisposable
             Surface.Height = endHeight;
             Surface.CornerRadius = new CornerRadius(0, 0, 15, 15);
             Surface.Clip = null;
-            pointerOver = PointerOnIsland();
+            pointerSample = CompactPointer();
             Surface.Opacity = CompactOpacity;
             Surface.BeginAnimation(OpacityProperty, null);
             island.Opacity = 1;
