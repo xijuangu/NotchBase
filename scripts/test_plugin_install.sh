@@ -32,6 +32,10 @@ build_host() (
     local source="$1" out="$2"
     mkdir -p "$out"
     cd "$source"
+    local notices=()
+    if [[ -f Sources/NotchBase/Modules/NoticeQueue.swift ]]; then
+        notices=(-D WITH_NOTICES Sources/NotchBase/Modules/NoticeQueue.swift)
+    fi
     swiftc "${target[@]}" -module-name NotchBaseSDK -emit-module \
         -emit-module-path "$out/NotchBaseSDK.swiftmodule" -emit-object -o "$out/NotchBaseSDK.o" \
         SDK/Sources/NotchBaseSDK/*.swift
@@ -41,6 +45,7 @@ build_host() (
         Sources/NotchBase/UI/PanelFileDrop.swift Sources/NotchBase/App/ModuleEditor.swift "$root/Tests/TestDrag.swift" \
         Sources/NotchBase/Modules/{NotchModule,ModuleSettings,PageLayout,ModuleRegistry,SharedCard,SharedCardModule}.swift \
         Sources/NotchBase/Modules/{PluginPackage,NativePluginLoader,PluginStore,ModuleLibrary,ModuleRuntime}.swift \
+        ${notices[@]+"${notices[@]}"} \
         "$root/Tests/PluginInstallChecks.swift" "$root/Tests/AuthorTools/InstalledExampleChecks.swift" -o "$out/$domain"
 )
 build_host "$root" "$stage"
@@ -96,6 +101,16 @@ if [[ -f "$kit/module.py" ]]; then
         "$kit/Examples/LocalStatus/Module.swift" Tests/LocalStatusChecks.swift -o "$stage/status"
     "$stage/status" Tests/Contracts/local-status.json
     ./scripts/test_module_tool.sh "$kit" "$profile"
+    cp -R "$kit/Examples/Transfer" "$profile/transfer"
+    cp -R Tests/AuthorTools/NoticeProbe "$profile/notices"
+    python3 "$kit/module.py" test "$profile/transfer" --trust | tee "$profile/sizes"
+    grep -Fq 'moduleLayout · 354 / 480 / 560 / 420' "$profile/sizes"
+    python3 "$kit/module.py" test "$profile/notices" --trust --action announce | tee "$profile/messages"
+    grep -Fq 'compactNotices · 6' "$profile/messages"
+    for example in transfer notices; do
+        python3 "$kit/module.py" pack "$profile/$example"
+        cp "$profile/$example/"*.notchplugin "$profile/"
+    done
     cp -R "$kit/Examples/DropCount" "$profile/drop"
     python3 "$kit/module.py" test "$profile/drop" --trust --action clear
     python3 "$kit/module.py" pack "$profile/drop"

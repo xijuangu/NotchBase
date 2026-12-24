@@ -27,6 +27,7 @@ final class ModuleRegistry: ObservableObject {
     private var removed: Set<String>
     var removedBundles: [BundleEntry] { catalog.filter { removed.contains($0.id) } }
     var didChangeInstallation: (() -> Void)?
+    var willEnable: ((any NotchModule) -> Void)?
     var didDisable: ((String) -> Void)?
     private var order: [String]
     private var presentedIDs: Set<String> = []
@@ -188,6 +189,7 @@ final class ModuleRegistry: ObservableObject {
 
     private func updateActivation(of module: any NotchModule) {
         let enabled = isEnabled(module)
+        if enabled { willEnable?(module) }
         module.activationDidChange(isActive: enabled)
         // 面板已经打开时启用模块，不必等到下次展开才开始更新。
         if enabled && presentedIDs.contains(module.id) { module.panelVisibilityDidChange(isVisible: true) }

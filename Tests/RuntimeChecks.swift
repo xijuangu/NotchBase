@@ -17,7 +17,7 @@ private final class EditorSpy: ModuleEditorPresenting {
 }
 
 @MainActor
-private final class Card: HostedModule, ModuleActionProviding, TextDropReceiving {
+private class Card: HostedModule, ModuleActionProviding, TextDropReceiving {
     let id: String
     var title: String { id }
     let icon = "doc"
@@ -44,6 +44,8 @@ private final class Card: HostedModule, ModuleActionProviding, TextDropReceiving
     }
 }
 
+private final class NoticeCard: Card, CompactNoticeProviding {}
+
 @main
 struct RuntimeChecks {
     @MainActor
@@ -61,6 +63,16 @@ struct RuntimeChecks {
         store.set("local-card", forKey: "settings.trailing")
         let preferences = AppSettings(defaults: store)
         precondition(preferences.display == .automatic && preferences.trailing == "local-card")
+        precondition(preferences.compactNotices && preferences.allowsNotices(from: "a"))
+        preferences.setNotices(false, for: "a")
+        preferences.compactNotices = false
+        let restarted = AppSettings(defaults: store)
+        precondition(!restarted.compactNotices && !restarted.allowsNotices(from: "a"))
+        restarted.compactNotices = true
+        precondition(!restarted.allowsNotices(from: "a") && restarted.allowsNotices(from: "b"))
+        precondition(!restarted.alwaysShowCompact && restarted.trailing == "local-card")
+        restarted.setNotices(true, for: "a")
+        precondition(AppSettings(defaults: store).allowsNotices(from: "a"))
         let layout = PageLayout(defaults: store)
         layout.beginPresentation()
         let reg = ModuleRegistry(defaults: store)
@@ -85,6 +97,42 @@ struct RuntimeChecks {
         precondition(PageLayout(defaults: store).pageIndex(forModuleID: "local-card") == 1)
 
         let editor = EditorSpy()
+        let notices = NoticeQueue()
+        let build = NoticeCard("build")
+        let sources = ModuleRegistry(defaults: store)
+        let legacy = Card("legacy")
+        sources.register(build)
+        sources.register(legacy)
+        let messages = ModuleRuntime(registry: sources, editor: editor, notices: notices,
+                                     allowsNotices: { restarted.compactNotices && restarted.allowsNotices(from: $0) }) {
+            _, _, _ in fatalError("紧凑通知不应请求展开面板")
+        }
+        messages.connect()
+        defer { withExtendedLifetime(messages) {} }
+        let message = CompactNotice(right: .init(text: "构建完成"))
+        precondition(!(legacy.host is any CompactNoticeHost))
+        let sender = build.host as! any CompactNoticeHost
+        let firstNotice = sender.post(message)!
+        precondition(notices.current?.id == firstNotice.id && notices.current?.source == build.id)
+        precondition(notices.current?.notice == message && firstNotice.cancel() && notices.current == nil)
+        restarted.setNotices(false, for: build.id)
+        precondition(sender.post(message) == nil && notices.current == nil)
+        restarted.setNotices(true, for: build.id)
+        let next = NoticeCard("sync")
+        sources.register(next)
+        let old = sender.post(message)!
+        let second = (next.host as! any CompactNoticeHost).post(message)!
+        let waiting = sender.post(message)!
+        sources.setEnabled(false, for: build)
+        guard notices.current?.id == second.id, !old.cancel(), !waiting.cancel() else {
+            print("停用时应撤回本次启用的全部通知，保留其他来源")
+            exit(1)
+        }
+        sources.setEnabled(true, for: build)
+        precondition(sender.post(message) == nil && second.cancel() && notices.current == nil)
+        precondition((build.host as! any CompactNoticeHost).post(message) != nil)
+        sources.shutdown()
+        precondition(notices.current == nil)
         var duration = Duration.zero
         var explicit = false
         let runtime = ModuleRuntime(registry: reg, editor: editor) { _, delay, userSelected in

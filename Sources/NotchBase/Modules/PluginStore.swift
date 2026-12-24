@@ -436,10 +436,12 @@ private final class DeferredPlugin: DeferredModule {
     let icon = "puzzlepiece.extension"
     let summary: String
     let problem: String?
+    let declaresCompactNotices: Bool
     init(_ receipt: PluginStore.Receipt, problem: String? = nil) {
         id = receipt.info.id
         title = receipt.info.title
         self.problem = problem
+        declaresCompactNotices = receipt.info.capabilities?.contains(.compactNotices) == true
         summary = problem ?? receipt.info.summary
     }
     func makeExpandedView() -> AnyView { AnyView(EmptyView()) }
