@@ -35,7 +35,7 @@ build/check-card build/desktop-checks/contracts/Counterpart.notchmodule
 
 ### 紧凑通知与自适应布局
 
-[2.6 验收记录](VALIDATION-2.6.md)列出双端实图、几何对照、压力测试和验证范围。
+[2.6 验收记录](VALIDATION-2.6.md)列出双端实图、几何对照、压力测试和验证范围。[Windows 紧凑指示与设置验收](VALIDATION-2.7.md)补充旧模块、新版独立预览、多档缩放和跨进程窗口检查。
 
 开发期间，变更记录用 `## [版本] · 开发中` 标出当前源码版本。首页和安装指南继续指向变更记录中最近一次公开发布。发布前把标题改为带版本链接和日期的正式条目，并一起更新应用、开发包和 SHA-256 的下载地址。`python3 scripts/check_docs.py` 会按相应阶段校验六个入口。
 
