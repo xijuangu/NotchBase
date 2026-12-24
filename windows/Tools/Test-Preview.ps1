@@ -4,6 +4,22 @@ param([Parameter(Mandatory)] [string] $Kit, [Parameter(Mandatory)] [string] $Roo
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $cli = Join-Path $Kit 'Module.ps1'
+$layout = Join-Path $Root 'Layout probe'
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot '../../Tests/AuthorTools/LayoutProbe') -Destination $layout -Recurse
+$package = Join-Path $layout 'Module.notchplugin'
+& (Join-Path $Kit 'Build-Plugin.ps1') -Source (Join-Path $layout 'Module.cs') -Manifest (Join-Path $layout 'module.json') -Output $package -PreparePreview
+if ([Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT) {
+    foreach ($mode in 'test', 'dev') {
+        $report = & dotnet (Join-Path $layout 'Preview/Preview.dll') --trust $mode $package
+        if ($LASTEXITCODE -ne 0 -or !($report -match 'Notice\.width.*Notice\.height')) {
+            throw "Missing actual notice size diagnostics in $mode. $report"
+        }
+        if ($mode -eq 'test' -and !($report -match '356 / 480 / 560 / 420')) {
+            throw "Expected standard, medium, wide and screen-limited card widths. $report"
+        }
+    }
+    Write-Host 'PASS test and dev diagnose invalid fields on a posted notice and use natural bounds'
+}
 $project = [IO.Directory]::CreateDirectory((Join-Path $Root 'Preview lifecycle')).FullName
 $source = Join-Path $project 'Module.cs'
 $manifest = Join-Path $project 'module.json'

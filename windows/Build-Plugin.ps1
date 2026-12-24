@@ -112,7 +112,7 @@ try {
         Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Tools/Preview.cs') -Destination $preview
         Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Core/DropText.cs') -Destination $preview
         Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'NotchBase/Platform/ModuleDrop.cs') -Destination $preview
-        foreach ($name in 'Core/NoticeReading.cs', 'NotchBase/Panel/NoticeQueue.cs',
+        foreach ($name in 'Core/PageMeasurement.cs', 'Core/NoticeReading.cs', 'NotchBase/Panel/NoticeQueue.cs',
                            'NotchBase/Panel/NoticeUI.cs', 'NotchBase/Panel/NoticeLine.cs') {
             Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination $preview
         }

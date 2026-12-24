@@ -38,7 +38,7 @@ SOURCES = {
         'Examples/LocalStatus/Module.cs', 'Examples/LocalStatus/module.json',
         'Examples/Transfer/Module.cs', 'Examples/Transfer/module.json',
         'SDK/CompactNotice.cs', 'SDK/ModuleLayout.cs',
-        'Core/NoticeReading.cs', 'NotchBase/Panel/NoticeQueue.cs', 'NotchBase/Panel/NoticeLine.cs',
+        'Core/PageMeasurement.cs', 'Core/NoticeReading.cs', 'NotchBase/Panel/NoticeQueue.cs', 'NotchBase/Panel/NoticeLine.cs',
         'NotchBase/Panel/NoticeUI.cs',
         'SDK/Module.cs', 'SDK/NotchBase.SDK.csproj', 'SDK/Pack/Program.cs',
         'Core/CardFile.cs', 'Core/DropText.cs', 'Core/LocalPaths.cs', 'Core/PluginFile.cs', 'Core/PluginMetadata.cs',

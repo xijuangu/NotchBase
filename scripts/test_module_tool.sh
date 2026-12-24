@@ -85,6 +85,15 @@ check_isolation
 echo "PASS explicit trust, temporary profiles, visibility, lifecycle and preview window"
 mv "$temp/template" "$project/Module.swift"
 
+cp -R "$root/Tests/AuthorTools/LayoutProbe" "$temp/layout"
+for mode in test dev; do
+    tool "$mode" "$temp/layout" --trust | tee "$temp/diagnostics"
+    grep -Fq 'notice.width、notice.height' "$temp/diagnostics"
+    grep -Fq 'PASS continuous fallback' "$temp/diagnostics"
+    if [[ "$mode" == test ]]; then grep -Fq 'indicator.width' "$temp/diagnostics"; fi
+done
+echo "PASS continuous layout diagnostics and per-field fallback in test and dev"
+
 # Authoring mistakes are rejected before a release can replace the previous package.
 cp "$project/module.json" "$temp/manifest"
 sed 's/"喝水计数"/"不一致"/' "$temp/manifest" > "$project/module.json"

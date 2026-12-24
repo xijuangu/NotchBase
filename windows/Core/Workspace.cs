@@ -22,8 +22,6 @@ public sealed class Placement
 [Flags]
 public enum EdgeWake { Off = 0, Dwell = 1, Click = 2, Both = Dwell | Click }
 
-public enum PanelWidth { Standard, Medium, Wide }
-
 // Modifier bits and virtual keys have the same values in WPF and RegisterHotKey.
 public readonly record struct PanelShortcut(int Modifiers, int VirtualKey)
 {

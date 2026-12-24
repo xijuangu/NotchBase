@@ -57,6 +57,33 @@ private final class NoticePort: ModuleHost, CompactNoticeHost {
     func dismissEditor() { host?.dismissEditor() }
 }
 
+/// 在真实分配时检查作者返回的原始字段，避免为诊断再次请求尺寸。
+@MainActor
+private final class PreviewLayout: ModuleLayoutProviding {
+    let id: String
+    private let provider: any ModuleLayoutProviding
+    private let warn: (String) -> Void
+
+    init(_ provider: any ModuleLayoutProviding, warn: @escaping (String) -> Void) {
+        id = provider.id
+        self.provider = provider
+        self.warn = warn
+    }
+
+    var title: String { provider.title }
+    var icon: String { provider.icon }
+    func makeExpandedView() -> AnyView { provider.makeExpandedView() }
+    func layoutDidChange(_ allocation: ModuleAllocation) { provider.layoutDidChange(allocation) }
+    func idealSize(in space: ModuleSpace) -> ModuleSize {
+        let size = provider.idealSize(in: space)
+        let invalid = size.invalidFields.map { "\(space.surface).\($0)" }
+        if !invalid.isEmpty {
+            warn("\(invalid.joined(separator: "、")) 需要大于零的有限值，已采用默认尺寸。")
+        }
+        return size.validated
+    }
+}
+
 @MainActor
 private final class PreviewHost: NSObject, ObservableObject, ModuleHost, NSApplicationDelegate, NSWindowDelegate {
     let module: any NotchModule
@@ -69,23 +96,22 @@ private final class PreviewHost: NSObject, ObservableObject, ModuleHost, NSAppli
     @Published private(set) var indicator: ModuleCompactLayout?
     @Published private(set) var diagnostic: String?
 
-    private func measure(_ space: ModuleSpace, in provider: any ModuleLayoutProviding) -> ModuleSize {
-        let size = provider.idealSize(in: space)
-        if !size.invalidFields.isEmpty {
-            let fields = size.invalidFields.joined(separator: "、")
-            let message = "\(space.surface).\(fields) 需要大于零的有限值，已采用默认尺寸。"
-            if diagnostic != message { diagnostic = message; print(message) }
+    private lazy var layoutProvider: PreviewLayout? = {
+        guard let provider = module as? any ModuleLayoutProviding else { return nil }
+        return PreviewLayout(provider) { [weak self] message in
+            guard let self, diagnostic != message else { return }
+            diagnostic = message
+            print(message)
         }
-        return size.validated
-    }
+    }()
 
     private func layout() {
         guard active else { return }
-        let provider = module as? any ModuleLayoutProviding
+        let provider = layoutProvider
         if mode == .expanded, let provider {
             let capacity = ModuleSpace(surface: .card, available: CGSize(width: limit, height: 460),
                                        page: CGSize(width: limit + 26, height: 510))
-            let ideal = measure(capacity, in: provider)
+            let ideal = provider.idealSize(in: capacity)
             let width = min(limit, ceil(max(354, ideal.width ?? 0)))
             let height = min(ideal.height ?? 0, capacity.available.height)
             let size = CGSize(width: width, height: height)
@@ -110,7 +136,7 @@ private final class PreviewHost: NSObject, ObservableObject, ModuleHost, NSAppli
     }
 
     private func checkSizes() {
-        guard let provider = module as? any ModuleLayoutProviding else { return }
+        guard let provider = layoutProvider else { return }
         show(.expanded)
         let widths = [354, 480, 600, 420].map { value -> String in
             limit = CGFloat(value)
@@ -122,8 +148,8 @@ private final class PreviewHost: NSObject, ObservableObject, ModuleHost, NSAppli
         for surface in [ModuleSurface.indicator, .notice, .title] {
             for side in [ModuleSide.left, .right] {
                 let split = surface != .title
-                _ = measure(ModuleSpace(surface: surface, available: split ? PresentationArea.split.size : PresentationArea.title.size,
-                    side: side, isSplit: split, noticeID: surface == .indicator ? nil : UUID()), in: provider)
+                _ = provider.idealSize(in: ModuleSpace(surface: surface, available: split ? PresentationArea.split.size : PresentationArea.title.size,
+                    side: side, isSplit: split, noticeID: surface == .indicator ? nil : UUID()))
             }
         }
         print("PASS moduleLayout · \(widths.joined(separator: " / "))")
@@ -131,7 +157,7 @@ private final class PreviewHost: NSObject, ObservableObject, ModuleHost, NSAppli
 
     private func renderNotice() {
         display.titleSize = PresentationArea.title.size
-        display.update(module: active ? module : nil, title: area == .title, compact: area.size,
+        display.update(module: active ? layoutProvider ?? module : nil, title: area == .title, compact: area.size,
                        split: area == .split, ready: true, reduced: reduced)
     }
 
@@ -143,7 +169,7 @@ private final class PreviewHost: NSObject, ObservableObject, ModuleHost, NSAppli
                 for reduced in [false, true] {
                     let presentation = NoticePresentation(item: item, sourceTitle: module.title,
                         available: place.size, split: place == .split, title: place == .title,
-                        reduced: reduced, provider: module as? any ModuleLayoutProviding)
+                        reduced: reduced, provider: layoutProvider)
                     let layout = presentation.layout
                     guard presentation.duration.isFinite, presentation.duration >= 3,
                           layout.size.width <= place.size.width * (place == .split ? 2 : 1),
@@ -151,7 +177,7 @@ private final class PreviewHost: NSObject, ObservableObject, ModuleHost, NSAppli
                           (layout.left != nil) == (item.notice.left != nil),
                           (layout.right != nil) == (item.notice.right != nil)
                     else { fail("请检查紧凑通知的可用空间。") }
-                    layout.deliver(to: module as? any ModuleLayoutProviding)
+                    layout.deliver(to: layoutProvider)
                     _ = presentation.frame(at: presentation.duration)
                 }
             }

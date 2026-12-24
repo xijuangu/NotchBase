@@ -1,5 +1,7 @@
 namespace NotchBase.Core;
 
+public enum PanelWidth { Standard, Medium, Wide }
+
 /// <summary>Translate the monitor work area to DIP once. The frame includes page and card insets.</summary>
 public readonly record struct PageMeasurement
 {
@@ -9,10 +11,15 @@ public readonly record struct PageMeasurement
     public double ContentLimit { get; }
 
     public PageMeasurement(PanelWidth tier, double workWidth, double scale, double scrollbar)
+        : this(tier, Math.Floor(workWidth / scale) - Insets - scrollbar)
     {
         Scrollbar = scrollbar;
+    }
+
+    // The independent preview supplies a content budget directly, without a monitor or a scrollbar.
+    internal PageMeasurement(PanelWidth tier, double available = double.PositiveInfinity)
+    {
         double limit = tier switch { PanelWidth.Medium => 480, PanelWidth.Wide => 600, _ => Standard };
-        double available = Math.Floor(workWidth / scale) - Insets - scrollbar;
         ContentLimit = Math.Clamp(available, 0, limit);
     }
 

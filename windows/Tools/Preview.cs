@@ -133,7 +133,8 @@ internal static class Preview
         var body = new Border
         {
             Background = new SolidColorBrush(Color.FromRgb(24, 24, 24)),
-            Padding = new Thickness(14), CornerRadius = new CornerRadius(14)
+            Padding = new Thickness(module is IModuleLayoutProvider ? PageMeasurement.CardInset : 14),
+            CornerRadius = new CornerRadius(14)
         };
         if (module is IFileDropReceiver or ITextDropReceiver)
             ModuleDrop.Attach(body, () => context.IsVisible ? module : null, context.Notify);
@@ -150,7 +151,7 @@ internal static class Preview
             });
         }
         content.Children.Add(context.Message);
-        var sizes = module is IModuleLayoutProvider provider ? new PreviewSizes(provider, body, context) : null;
+        var sizes = context.Layout is { } provider ? new PreviewSizes(provider, body, context) : null;
         if (sizes != null) content.Children.Insert(0, sizes.Controls);
         void ShowCard(bool show)
         {
@@ -176,6 +177,30 @@ internal static class Preview
 internal sealed class PreviewContext(INotchModule module, string title, Dictionary<string, string> values)
     : IModuleContext, IModulePresentation, ICompactNoticeHost, IDisposable
 {
+    // Inspect the exact space, side and ticket measured by the renderer, including in dev mode.
+    private sealed class PreviewLayout(IModuleLayoutProvider provider, PreviewContext context) : IModuleLayoutProvider
+    {
+        public FrameworkElement CreateView(IModuleContext owner) => provider.CreateView(owner);
+        public void LayoutDidChange(ModuleAllocation allocation) => provider.LayoutDidChange(allocation);
+        public ModuleSize IdealSize(ModuleSpace space)
+        {
+            var size = provider.IdealSize(space);
+            var invalid = size.InvalidFields;
+            if (invalid.Count > 0)
+            {
+                string fields = string.Join("、", invalid.Select(field => $"{space.Surface}.{field}"));
+                string warning = $"{fields} 需要大于零的有限值，已采用默认尺寸。";
+                if (context.Message.Text != warning) Console.WriteLine(warning);
+                context.Notify(warning);
+            }
+            return size.Validated;
+        }
+    }
+
+    private PreviewLayout? layout;
+    internal IModuleLayoutProvider? Layout => instance is IModuleLayoutProvider provider
+        ? layout ??= new PreviewLayout(provider, this) : null;
+
     private readonly NoticeQueue queue = new();
     private readonly DispatcherTimer alarm = new(DispatcherPriority.Background);
     private NoticeLine? line;
@@ -191,14 +216,14 @@ internal sealed class PreviewContext(INotchModule module, string title, Dictiona
             foreach (bool header in new[] { false, true })
             {
                 var space = header ? new Size(120, 22) : new Size(276, 24);
-                var sample = new NoticeLine(item, instance as IModuleLayoutProvider,
+                var sample = new NoticeLine(item, Layout,
                     header ? ModuleSurface.Title : ModuleSurface.Notice, space, new DpiScale(1, 1), reduced);
                 if (sample.Duration < 3000 || sample.Layout.Size.Width > space.Width ||
                     sample.Layout.Size.Height > space.Height ||
                     (sample.Layout.Left != null) != (item.Notice.Left != null) ||
                     (sample.Layout.Right != null) != (item.Notice.Right != null))
                     throw new InvalidDataException("请检查紧凑通知尺寸。");
-                sample.Layout.Deliver(instance as IModuleLayoutProvider);
+                sample.Layout.Deliver(Layout);
                 sample.Show(sample.Duration);
                 sample.Stop();
             }
@@ -235,7 +260,7 @@ internal sealed class PreviewContext(INotchModule module, string title, Dictiona
             {
                 line?.Stop();
                 bool titleArea = header.IsChecked == true;
-                var provider = instance as IModuleLayoutProvider;
+                var provider = Layout;
                 line = new NoticeLine(item, provider, titleArea ? ModuleSurface.Title : ModuleSurface.Notice,
                     new Size(titleArea ? 120 : 276, 24), VisualTreeHelper.GetDpi(content), reduced.IsChecked == true,
                     queue.Elapsed, line?.State);
@@ -368,6 +393,7 @@ internal sealed class PreviewContext(INotchModule module, string title, Dictiona
     {
         var previous = instance;
         instance = null;
+        layout = null;
         alarm.Stop();
         line?.Stop();
         queue.Clear();
@@ -402,29 +428,19 @@ internal sealed class PreviewSizes
         sizes.SelectionChanged += (_, _) => Apply(false);
     }
 
-    private ModuleSize Measure(ModuleSpace space)
+    private double Reflow(PageMeasurement page)
     {
-        var size = provider.IdealSize(space);
-        if (size.InvalidFields.Count > 0)
-        {
-            string warning = $"{space.Surface}.{string.Join("、", size.InvalidFields)} 需要大于零的有限值，已采用默认尺寸。";
-            Console.WriteLine(warning);
-            context.Notify(warning);
-        }
-        return size.Validated;
-    }
-
-    private double Reflow(double limit)
-    {
-        var space = new ModuleSpace(ModuleSurface.Card, new Size(limit, 460), new Size(limit + 28, 510));
-        var ideal = Measure(space);
-        var width = Math.Min(limit, Math.Max(356, Math.Ceiling(ideal.Width ?? 0)));
+        const double inset = 2 * PageMeasurement.CardInset;
+        var space = new ModuleSpace(ModuleSurface.Card, new Size(page.ContentLimit, 460),
+            new Size(page.ContentLimit + inset, 510));
+        var ideal = provider.IdealSize(space);
+        var width = page.ContentWidth(ideal.Width ?? 0);
         var height = Math.Min(460, ideal.Height ?? 0);
-        body.Width = width + 28;
-        body.MinHeight = height + 28;
+        body.Width = width + inset;
+        body.MinHeight = height + inset;
         provider.LayoutDidChange(new(space, new Size(width, height)));
         body.Measure(new Size(body.Width, double.PositiveInfinity));
-        var measured = body.DesiredSize.Height - 28;
+        var measured = body.DesiredSize.Height - inset;
         if (measured > height) provider.LayoutDidChange(new(space, new Size(width, measured)));
         label.Text = $"   {width} DIP";
         return width;
@@ -434,15 +450,16 @@ internal sealed class PreviewSizes
     {
         if (test)
         {
-            var widths = new[] { 356d, 480, 600, 420 }.Select(Reflow);
-            Console.WriteLine($"PASS moduleLayout · {string.Join(" / ", widths)}");
+            PageMeasurement[] pages = [new(PanelWidth.Standard), new(PanelWidth.Medium),
+                new(PanelWidth.Wide), new(PanelWidth.Wide, 420)];
+            Console.WriteLine($"PASS moduleLayout · {string.Join(" / ", pages.Select(Reflow))}");
             foreach (var surface in new[] { ModuleSurface.Notice, ModuleSurface.Title })
             foreach (var side in new[] { ModuleSide.Left, ModuleSide.Right })
-                Measure(new(surface, new Size(120, 22), Side: side, NoticeId: Guid.NewGuid()));
+                provider.IdealSize(new(surface, new Size(120, 22), Side: side, NoticeId: Guid.NewGuid()));
         }
-        Reflow(sizes.SelectedIndex switch { 1 => 480, 2 => 600, _ => 356 });
+        Reflow(new((PanelWidth)sizes.SelectedIndex));
         var space = new ModuleSpace(ModuleSurface.Indicator, new Size(101, 21), Side: ModuleSide.Left);
-        var size = Measure(space);
+        var size = provider.IdealSize(space);
         var actual = new Size(Math.Min(101, size.Width ?? 56), Math.Min(21, size.Height ?? 18));
         context.Compact.Width = actual.Width;
         provider.LayoutDidChange(new(space, actual));

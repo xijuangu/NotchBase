@@ -30,7 +30,7 @@ with ZipFile(package) as z:
     if read("VERSION").strip() != version or not read("LICENSE").startswith("MIT License"):
         raise SystemExit("Kit version or license mismatch")
     for item in ("macOS/module.py", "Windows/Module.ps1", "macOS/Tools/Preview.swift", "Windows/Tools/Preview.cs",
-                 "Windows/NotchBase/Platform/ModuleDrop.cs", "Windows/Core/DropText.cs",
+                 "Windows/NotchBase/Platform/ModuleDrop.cs", "Windows/Core/DropText.cs", "Windows/Core/PageMeasurement.cs",
                  "skills/notchbase-module-dev/SKILL.md", "skills/notchbase-module-dev/agents/openai.yaml"):
         read(item)
     for example in ("Build", "Quota", "Services"):

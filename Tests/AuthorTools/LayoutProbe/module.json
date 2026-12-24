@@ -1,0 +1,10 @@
+{
+  "id": "org.example.layout-probe",
+  "title": "尺寸诊断",
+  "summary": "检查真实连续区域的字段提示",
+  "author": "Example",
+  "version": "1.0.0",
+  "type": "LayoutProbe",
+  "minimumHostVersion": "2.6.0",
+  "capabilities": ["compactNotices", "moduleLayout"]
+}
