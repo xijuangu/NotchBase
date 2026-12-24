@@ -334,9 +334,14 @@ final class NotchCoordinator: ObservableObject {
         guard isRunning else { return }
         if showsNotice && desiredMode == .hidden { show(.compact) }
         if showsNotice && desiredMode == .compact {
-            borrowedCompact = true
-            cancelScheduledHide()
-        } else if borrowedCompact && !fileDrop.isActive && !session.isExporting && !isTrackingMenu {
+            // 常驻模式下窗口没有切换，首次覆盖时仍需停掉两个指示的可见期工作。
+            if !borrowedCompact {
+                borrowedCompact = true
+                registry.present([])
+                cancelScheduledHide()
+            }
+        } else if borrowedCompact && (settings.alwaysShowCompact ||
+                                     (!fileDrop.isActive && !session.isExporting && !isTrackingMenu)) {
             borrowedCompact = false
             if desiredMode == .compact {
                 if settings.alwaysShowCompact { scheduleModuleUpdate() }
@@ -433,7 +438,7 @@ final class NotchCoordinator: ObservableObject {
         case .hidden:
             registry.present([])
         case .compact:
-            if showsNotice && !settings.alwaysShowCompact { registry.present([]); return }
+            if showsNotice { registry.present([]); return }
             let ids = CompactContent.arrange(registry: registry, settings: settings, session: session)
             registry.present(ids)
         case .expanded:

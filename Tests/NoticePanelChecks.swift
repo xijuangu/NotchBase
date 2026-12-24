@@ -12,10 +12,14 @@ enum NoticePanelChecks {
         let title: String
         let icon = "hammer"
         private(set) var visible = false
+        private(set) var visibilityChanges = 0
         weak var host: (any ModuleHost)?
         init(_ id: String, _ title: String) { self.id = id; self.title = title }
         func connect(to host: any ModuleHost) { self.host = host }
-        func panelVisibilityDidChange(isVisible: Bool) { visible = isVisible }
+        func panelVisibilityDidChange(isVisible: Bool) {
+            visible = isVisible
+            visibilityChanges += 1
+        }
         func makeCompactLeadingView() -> AnyView? { id == "links" ? AnyView(Circle().fill(.red)) : nil }
         func makeCompactTrailingView() -> AnyView? { id == "build" ? AnyView(Circle().fill(.green)) : nil }
         func makeExpandedView() -> AnyView {
@@ -170,6 +174,7 @@ enum NoticePanelChecks {
         await settle(.expanded)
         let during = snapshot("during")
         precondition(original == during && queue.remaining == 3 && editing())
+        precondition(entry.visible && !build.visible, "标题通知应保留当前页模块的可见状态")
         precondition(layout.currentPage == 0 && controller.session.isPinned && NSApp.keyWindow === key)
         clock.now += 3
         queue.tick()
@@ -261,16 +266,40 @@ enum NoticePanelChecks {
         settings.alwaysShowCompact = true
         controller.hide()
         await settle(.compact)
+        precondition(build.visible && entry.visible)
         let a = build.post("构建完成")!
         let b = entry.post("资料已整理")!
         let c = build.post("构建完成")!
         let d = entry.post("文档已更新")!
         await settle(.compact)
+        precondition(!build.visible && !entry.visible, "通知占用常驻区时，两个指示都应停止刷新")
+        let changes = build.visibilityChanges + entry.visibilityChanges
+        for percent in 0...100 { precondition(a.update(side: .right, progress: Double(percent) / 100)) }
+        await settle(.compact)
+        precondition(build.visibilityChanges + entry.visibilityChanges == changes && queue.remaining == 3)
         settings.leading = build.id
         settings.trailing = entry.id
         settings.setNotices(false, for: build.id)
         await settle(.compact)
         precondition(!a.cancel() && !c.cancel() && queue.current?.id == b.id)
+        precondition(!build.visible && !entry.visible, "换侧和静音时下一条继续占用常驻区")
+        NotificationCenter.default.post(name: NSMenu.didBeginTrackingNotification, object: menu)
+        await settle(.compact)
+        precondition(build.visible && entry.visible && queue.isPaused)
+        queue.setPaused(true, reason: "fullScreen")
+        NotificationCenter.default.post(name: NSMenu.didEndTrackingNotification, object: menu)
+        await settle(.compact)
+        controller.openNotice(b.id)
+        controller.toggle()
+        await settle(.expanded)
+        precondition(queue.current?.id == b.id && controller.session.revealRequest == nil,
+                     "全屏暂停时普通展开不应消费未显示的提醒")
+        controller.hide()
+        await settle(.compact)
+        precondition(build.visible && entry.visible)
+        queue.setPaused(false, reason: "fullScreen")
+        await settle(.compact)
+        precondition(!build.visible && !entry.visible && queue.remaining == 3)
         clock.now += 3
         queue.tick()
         await settle(.compact)
