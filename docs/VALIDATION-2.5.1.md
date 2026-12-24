@@ -20,7 +20,7 @@
 
 | 2.5.0 窗口 | 2.5.1 窗口 |
 | --- | --- |
-| ![熟悉的点击与悬停选项](windows-interaction-2.5.0.png) | ![按展开、收起和位置分组的设置](windows-interaction.png) |
+| ![熟悉的点击与悬停选项](windows-interaction-2.5.0.png) | ![按展开、收起和位置分组的设置](windows-interaction-2.5.1.png) |
 
 [设置检查](../windows/DesktopChecks/SettingsChecks.cs)还覆盖最小宽度、键盘焦点、录制取消、拖动预览和写入失败时恢复。默认窗口可直接查看全部初始选项。较小窗口可以垂直滚动。
 
