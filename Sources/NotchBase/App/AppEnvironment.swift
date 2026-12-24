@@ -49,6 +49,8 @@ final class AppEnvironment {
     )
 
     func start() {
+        // 恢复时模块可能在首次启用回调里同步发送通知。
+        runtime.connect()
         Self.registerModules(in: registry)
         library.restore()
 
@@ -58,7 +60,6 @@ final class AppEnvironment {
 
         statusItem.start()
         coordinator.start()
-        runtime.connect()
         coordinator.session.performAction = { [weak runtime] id, action in
             runtime?.perform(.init(moduleID: id, actionID: action)) ?? false
         }

@@ -1,5 +1,8 @@
 import AppKit
 import SwiftUI
+#if canImport(NotchBaseSDK)
+import NotchBaseSDK
+#endif
 
 /// 在每块真实屏幕上只操作测试进程自己的窗口。用色块确认定位后的卡片确实可见。
 @MainActor
@@ -24,9 +27,57 @@ enum CompactPanelChecks {
     }
 
     static func run() async {
+        await widthChecks()
         for screen in NSScreen.screens {
             await exercise(screen)
         }
+    }
+
+    @MainActor
+    private final class SizingCard: ModuleLayoutProviding {
+        let id: String
+        let title = "排版测试"
+        let icon = "arrow.down.circle"
+        let request: ModuleSize
+        var allocation: ModuleAllocation?
+        init(_ id: String, _ request: ModuleSize) { self.id = id; self.request = request }
+        func makeExpandedView() -> AnyView { AnyView(Text("演示片段.mov").frame(height: 48)) }
+        func idealSize(in space: ModuleSpace) -> ModuleSize { request }
+        func layoutDidChange(_ allocation: ModuleAllocation) { self.allocation = allocation }
+    }
+
+    static func widthChecks() async {
+        let suite = "dev.notchbase.width-checks." + UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let settings = AppSettings(defaults: defaults)
+        let registry = ModuleRegistry(defaults: defaults)
+        let layout = PageLayout(defaults: defaults)
+        let transfer = SizingCard("transfer", .init(width: 560, height: 128))
+        let shortcut = SizingCard("shortcut", .init())
+        let normal = SizingCard("ordinary", .init())
+        for card in [transfer, shortcut, normal] { registry.register(card) }
+        layout.setPageCount(2)
+        layout.setPageIndex(1, forModuleID: normal.id)
+        let controller = NotchCoordinator(settings: settings, registry: registry, pageLayout: layout)
+        controller.start(monitorPointer: false)
+        defer { controller.stop() }
+        controller.showPinned()
+        try? await Task.sleep(for: .milliseconds(620))
+        for (tier, width) in [(PanelWidth.standard, CGFloat(354)), (.medium, 480), (.wide, 560)] {
+            settings.panelWidth = tier
+            try? await Task.sleep(for: .milliseconds(380))
+            precondition(transfer.allocation?.size == CGSize(width: width, height: 128) &&
+                         shortcut.allocation?.size.width == width && normal.allocation == nil,
+                         "当前页应分配 \(width)，实际为 \(String(describing: transfer.allocation))")
+        }
+        controller.session.cardWidthLimit = 420
+        try? await Task.sleep(for: .milliseconds(380))
+        precondition(transfer.allocation?.size.width == 420 && shortcut.allocation?.size.width == 420)
+        layout.setCurrentPage(1)
+        try? await Task.sleep(for: .milliseconds(380))
+        precondition(normal.allocation?.size.width == 354 && controller.session.isPinned)
+        print("面板宽度检查通过 · 当前页面、同页等宽、三档上限、屏幕收窄、普通页和固定状态")
     }
 
     private static func exercise(_ screen: NSScreen) async {

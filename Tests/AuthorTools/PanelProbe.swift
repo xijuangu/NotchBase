@@ -3,7 +3,7 @@ import SwiftUI
 
 /// 测试包经标准入口加载。用公开操作的标题回读探针计数，宿主无需测试专用接口。
 @MainActor
-final class PanelProbe: ModuleActionProviding, ObservableObject {
+final class PanelProbe: ModuleActionProviding, CompactNoticeProviding, ObservableObject {
     let id = "org.example.panel-probe"
     let title = "面板采样"
     let icon = "gauge"
@@ -11,6 +11,10 @@ final class PanelProbe: ModuleActionProviding, ObservableObject {
     @Published private(set) var updates = 0
 
     private var task: Task<Void, Never>?
+    private weak var notices: (any CompactNoticeHost)?
+    private var connectedAtLaunch = false
+
+    func connect(to host: any ModuleHost) { notices = host as? any CompactNoticeHost }
 
     // Only the temporary, re-identified standard application receives this token.
     // PanelPerformanceChecks and the installer continue to use in-memory counters.
@@ -28,13 +32,17 @@ final class PanelProbe: ModuleActionProviding, ObservableObject {
 
     private func recordTransition() {
         guard let report else { return }
-        let counts = [Int(ProcessInfo.processInfo.processIdentifier), starts, stops, shows, hides]
+        let counts = [Int(ProcessInfo.processInfo.processIdentifier), starts, stops, shows, hides, connectedAtLaunch ? 1 : 0]
         do { try JSONEncoder().encode(counts).write(to: report, options: .atomic) }
         catch { fatalError("无法写入临时采样结果") }
     }
 
     func activationDidChange(isActive: Bool) {
         precondition(task == nil && isActive == (starts == stops))
+        if isActive && report != nil && starts == 0 {
+            // Test a synchronous event on restore, then withdraw it before measuring steady state.
+            connectedAtLaunch = notices?.post(.init(right: .init(text: "已启动")))?.cancel() == true
+        }
         if isActive { starts += 1 } else { stops += 1 }
         recordTransition()
     }

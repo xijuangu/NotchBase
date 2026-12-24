@@ -9,11 +9,20 @@ struct PanelChecks {
         let app = NSApplication.shared
         app.setActivationPolicy(.prohibited)
         Task { @MainActor in
+            if CommandLine.arguments.contains("--layout") {
+                await CompactPanelChecks.widthChecks()
+                exit(0)
+            }
+            if CommandLine.arguments.contains("--notices") {
+                await NoticePanelChecks.run()
+                exit(0)
+            }
             do { try await PluginReviewChecks.run() }
             catch { print("模块预览失败 · \(error.localizedDescription)"); exit(1) }
             if CommandLine.arguments.contains("--plugin-review") { exit(0) }
             await CompactPanelChecks.run()
             if CommandLine.arguments.contains("--compact") { exit(0) }
+            await NoticePanelChecks.run()
             await exerciseResize()
             await PagedCardChecks.run()
             await exercisePanel()
@@ -266,7 +275,7 @@ struct PanelChecks {
             controller.hide()
             try? await Task.sleep(for: .milliseconds(560))
             precondition(controller.mode == .hidden && !NSApp.windows.contains(where: { $0.isVisible }),
-                         "快速收起超时，模式 \(controller.mode)，窗口数 \(NSApp.windows.filter(\.isVisible).count)")
+                         "快速收起超时，模式 \(controller.mode)，可见窗口 \(NSApp.windows.filter(\.isVisible).map { String(describing: type(of: $0)) })")
         }
 
         controller.showPinned()

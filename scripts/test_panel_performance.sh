@@ -48,15 +48,16 @@ swiftc "${target[@]}" -module-name NotchBaseSDK -emit-module \
 swiftc "${target[@]}" -I "$stage" "$stage/NotchBaseSDK.o" "${library[@]}" \
     -Xlinker -exported_symbol -Xlinker '_$s12NotchBaseSDK*' -Xlinker -dead_strip \
     Sources/NotchBase/Core/*.swift Sources/NotchBase/App/AppSettings.swift \
-    Sources/NotchBase/Modules/{NotchModule,ModuleSettings,ModuleRegistry,PageLayout,SharedCard,SharedCardModule}.swift \
+    Sources/NotchBase/Modules/{NotchModule,ModuleSettings,ModuleRegistry,NoticeQueue,PageLayout,SharedCard,SharedCardModule}.swift \
     Sources/NotchBase/Modules/{PluginPackage,NativePluginLoader,PluginStore,ModuleLibrary}.swift \
-    Sources/NotchBase/UI/{CompactSlotView,EmptyStateView,IconButton,NotchMark,NotchButton,ModuleCardView,NotchPanelView,PanelFileDrop,FileDragHandle}.swift \
+    Sources/NotchBase/UI/{CompactSlotView,CompactNoticeView,EmptyStateView,IconButton,NotchMark,NotchButton,ModuleCardView,NotchPanelView,PanelFileDrop,FileDragHandle}.swift \
     Tests/PanelPerformanceChecks.swift -o "$host"
 
 for ((i=0; i<12; i++)); do
     id="org.example.panel-probe-$i"
     sed "s/org.example.panel-probe/$id/" Tests/AuthorTools/PanelProbe.swift > "$stage/PanelProbe.swift"
     ./SDK/build_plugin.sh --type PanelProbe --id "$id" --title 面板采样 --version 1.0.0 --author NotchBase \
+        --minimum-host-version 2.6.0 --capability actions --capability compactNotices \
         --output "$stage/$i.notchplugin" "$stage/PanelProbe.swift" >"$stage/pack.log" 2>&1 || {
             cat "$stage/pack.log" >&2
             exit 1

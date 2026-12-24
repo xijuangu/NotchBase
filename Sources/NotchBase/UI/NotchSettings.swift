@@ -1,10 +1,18 @@
 import SwiftUI
 
+extension AppSettings {
+    func noticeSelection(for id: String) -> Binding<Bool> {
+        Binding(get: { self.allowsNotices(from: id) }, set: { self.setNotices($0, for: id) })
+    }
+}
+
 struct NotchSettings: View {
     @ObservedObject var settings: AppSettings
     @ObservedObject var registry: ModuleRegistry
 
     @State private var displays: [DisplayInfo] = []
+    @State private var choosingNotices = false
+    private var sources: [any NotchModule] { registry.modules.filter(\.supportsCompactNotices) }
 
     var body: some View {
         displayPreference
@@ -44,6 +52,29 @@ struct NotchSettings: View {
         Text("点击紧凑提示中的图标可直接查看对应模块。")
             .font(.callout).foregroundStyle(.secondary)
 
+        PreferenceGroup("提醒") {
+            PreferenceRow {
+                PreferenceToggle("紧凑通知", isOn: $settings.compactNotices)
+            }
+            Divider()
+            PreferenceRow {
+                Button { choosingNotices = true } label: {
+                    HStack {
+                        Text("允许提醒的模块")
+                        Spacer()
+                        let count = sources.filter { settings.allowsNotices(from: $0.id) }.count
+                        Text("\(count) 个模块").foregroundStyle(.secondary)
+                        Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .sheet(isPresented: $choosingNotices) { noticeSettings }
+            }
+        }
+        Text("平时隐藏紧凑提示时，收到通知也会短暂显示。点击通知可查看来源卡片。")
+            .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+
         PreferenceGroup("鼠标行为") {
             PreferenceRow {
                 if settings.alwaysShowCompact {
@@ -77,8 +108,47 @@ struct NotchSettings: View {
         displays = NSScreen.screens.map { DisplayInfo($0) }
     }
 
+    private var noticeSettings: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text("允许提醒的模块").font(.system(size: 17, weight: .semibold))
+                Spacer()
+                Button("完成") { choosingNotices = false }.keyboardShortcut(.defaultAction)
+            }
+            if sources.isEmpty {
+                Text("安装支持紧凑通知的模块后，可在这里选择。").foregroundStyle(.secondary)
+            } else {
+                ScrollView {
+                    VStack(spacing: 0) {
+                        let first = sources.first?.id
+                        ForEach(sources, id: \.id) { module in
+                            if module.id != first { Divider() }
+                            PreferenceRow {
+                                Text(verbatim: module.title).lineLimit(2).help(module.title)
+                                    .accessibilityHidden(true)
+                                Spacer()
+                                if !registry.isEnabled(module) {
+                                    Text("已停用").font(.caption).foregroundStyle(.secondary).fixedSize()
+                                }
+                                Toggle(module.title, isOn: settings.noticeSelection(for: module.id)).labelsHidden()
+                            }
+                        }
+                    }
+                    .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 13))
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .frame(maxHeight: 320).fixedSize(horizontal: false, vertical: true)
+            }
+            Text(settings.compactNotices ? "关闭提醒后，仍可在卡片中查看进展。" : "紧凑通知已关闭。再次开启时会沿用这里的选择。")
+                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(22).frame(width: 398)
+        .toggleStyle(.switch)
+        .onExitCommand { choosingNotices = false }
+    }
+
     private var displayPreference: some View {
-        PreferenceGroup("显示器") {
+        PreferenceGroup("位置与宽度") {
             PreferenceRow {
                 Label("面板位置", systemImage: "display")
                 Spacer()
@@ -106,6 +176,15 @@ struct NotchSettings: View {
                     .font(.callout).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
+            }
+            Divider()
+            PreferenceRow {
+                Text("面板宽度上限")
+                Spacer()
+                Picker("面板宽度上限", selection: $settings.panelWidth) {
+                    ForEach(PanelWidth.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                .labelsHidden().pickerStyle(.segmented).frame(width: 210)
             }
         }
     }

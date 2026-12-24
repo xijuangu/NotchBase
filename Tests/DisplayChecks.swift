@@ -57,6 +57,16 @@ struct DisplayChecks {
         precondition(left.inApproach(CGPoint(x: -960, y: 866), to: hit!))
         precondition(!left.inApproach(CGPoint(x: -1116, y: 866), to: hit!))
         precondition(top.contentLimit < left.contentLimit && laptop.contentLimit <= 420)
+        precondition(laptop.compactAvailable == CGSize(width: 101, height: 20))
+        precondition(top.compactAvailable == CGSize(width: 300, height: 21))
+        let narrow = ScreenGeometry(screenFrame: CGRect(x: 0, y: 0, width: 760, height: 650),
+                                    menubarHeight: 33, notchRect: CGRect(x: 300, y: 617, width: 160, height: 33))
+        precondition(narrow.compactAvailable == CGSize(width: 88, height: 21))
+        let sideDock = ScreenGeometry(screenFrame: CGRect(x: -556, y: 0, width: 556, height: 790),
+                                      menubarHeight: 24, notchRect: nil,
+                                      workFrame: CGRect(x: -536, y: 0, width: 536, height: 766))
+        precondition(sideDock.cardWidthLimit == 420, "居中面板为侧边程序坞、阴影和卡片边框留出余量")
+        precondition(laptop.cardWidthLimit >= 600 && left.cardWidthLimit >= 600)
 
         precondition(PanelMode.hidden.resolved(on: nil) == .hidden)
         precondition(PanelMode.expanded.resolved(on: nil) == nil)

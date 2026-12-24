@@ -1,5 +1,25 @@
 import Foundation
 
+enum PanelWidth: String, CaseIterable {
+    case standard, medium, wide
+
+    var title: String {
+        switch self {
+        case .standard: "标准"
+        case .medium: "适中"
+        case .wide: "宽敞"
+        }
+    }
+
+    var contentLimit: CGFloat {
+        switch self {
+        case .standard: 354
+        case .medium: 480
+        case .wide: 600
+        }
+    }
+}
+
 /// 鼠标移到刘海区域时的行为。
 enum HoverMode: String, CaseIterable, Identifiable {
     /// 显示紧凑提示，点击后展开。
@@ -46,12 +66,15 @@ enum DisplayPreference: Hashable {
 final class AppSettings: ObservableObject {
     private enum Key {
         static let display = "settings.display"
+        static let panelWidth = "settings.panelWidth"
         static let hideDelay = "settings.hideDelay"
         static let hoverDelay = "settings.hoverDelay"
         static let leading = "settings.leading"
         static let trailing = "settings.trailing"
         static let hoverMode = "settings.hoverMode"
         static let alwaysShowCompact = "settings.alwaysShowCompact"
+        static let compactNotices = "settings.compactNotices"
+        static let mutedNotices = "settings.mutedNotices"
         static let showStatusItem = "settings.showStatusItem"
     }
 
@@ -60,6 +83,10 @@ final class AppSettings: ObservableObject {
 
     @Published var display: DisplayPreference {
         didSet { defaults.set(display.stored, forKey: Key.display) }
+    }
+
+    @Published var panelWidth: PanelWidth {
+        didSet { defaults.set(panelWidth.rawValue, forKey: Key.panelWidth) }
     }
 
     @Published var hideDelay: Int { didSet { defaults.set(hideDelay, forKey: Key.hideDelay) } }
@@ -71,6 +98,26 @@ final class AppSettings: ObservableObject {
 
     @Published var alwaysShowCompact: Bool {
         didSet { defaults.set(alwaysShowCompact, forKey: Key.alwaysShowCompact) }
+    }
+
+    /// 关闭全部提醒时保留每个模块的选择。静音立即撤回本次运行中已接收的通知。
+    var didMuteNotices: ((String?) -> Void)?
+    @Published var compactNotices: Bool {
+        didSet {
+            defaults.set(compactNotices, forKey: Key.compactNotices)
+            if !compactNotices { didMuteNotices?(nil) }
+        }
+    }
+    @Published private var mutedNotices: Set<String>
+
+    func allowsNotices(from id: String) -> Bool { !mutedNotices.contains(id) }
+
+    func setNotices(_ allowed: Bool, for id: String) {
+        guard allowed != allowsNotices(from: id) else { return }
+        if allowed { mutedNotices.remove(id) }
+        else { mutedNotices.insert(id) }
+        defaults.set(mutedNotices.sorted(), forKey: Key.mutedNotices)
+        if !allowed { didMuteNotices?(id) }
     }
 
     @Published var hoverMode: HoverMode {
@@ -90,6 +137,7 @@ final class AppSettings: ObservableObject {
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         display = DisplayPreference(stored: defaults.string(forKey: Key.display))
+        panelWidth = defaults.string(forKey: Key.panelWidth).flatMap(PanelWidth.init(rawValue:)) ?? .standard
         let hide = defaults.integer(forKey: Key.hideDelay)
         let hover = defaults.integer(forKey: Key.hoverDelay)
         hideDelay = Self.hideDelays.contains(hide) ? hide : 500
@@ -97,6 +145,8 @@ final class AppSettings: ObservableObject {
         leading = defaults.string(forKey: Key.leading)
         trailing = defaults.string(forKey: Key.trailing)
         alwaysShowCompact = defaults.bool(forKey: Key.alwaysShowCompact)
+        compactNotices = defaults.object(forKey: Key.compactNotices) as? Bool ?? true
+        mutedNotices = Set(defaults.stringArray(forKey: Key.mutedNotices) ?? [])
         self.hoverMode = defaults.string(forKey: Key.hoverMode).flatMap(HoverMode.init(rawValue:)) ?? .peek
         let requested = defaults.object(forKey: Key.showStatusItem) as? Bool ?? true
         self.showStatusItem = requested || (defaults.string(forKey: Key.hoverMode) == HoverMode.off.rawValue)

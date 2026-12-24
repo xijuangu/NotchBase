@@ -7,7 +7,7 @@ stage="$(mktemp -d "$PWD/build/checks/run.XXXXXX")"
 trap 'rm -rf "$stage"' EXIT
 export CLANG_MODULE_CACHE_PATH="${CLANG_MODULE_CACHE_PATH:-$PWD/build/checks/cache}"
 target=(-swift-version 6 -target "$(uname -m)-apple-macos14.0")
-base=(SDK/Sources/NotchBaseSDK/*.swift Sources/NotchBase/Modules/{NotchModule,ModuleRegistry,ModuleSettings,ShelfSnapshot,PageLayout}.swift)
+base=(SDK/Sources/NotchBaseSDK/*.swift Sources/NotchBase/Modules/{NotchModule,ModuleRegistry,ModuleSettings,ShelfSnapshot,PageLayout,NoticeQueue}.swift)
 settings=(Sources/NotchBase/App/AppSettings.swift)
 builtins=(
     Sources/NotchBase/Core/{Log,IslandMotion,PanelSession,ScreenGeometry,FileTransfer,FileDropController}.swift
@@ -22,8 +22,9 @@ run_check() {
 }
 
 run_check NoticeQueueChecks SDK/Sources/NotchBaseSDK/*.swift Sources/NotchBase/Modules/NoticeQueue.swift
-run_check LayoutChecks "${base[@]}" "${settings[@]}" Sources/NotchBase/Core/IslandMotion.swift \
-    Sources/NotchBase/UI/{NotchMark,CompactSlotView}.swift
+run_check NoticePresentationChecks "${base[@]}" Sources/NotchBase/Core/NoticePresentation.swift
+run_check LayoutChecks "${base[@]}" "${settings[@]}" Sources/NotchBase/Core/{IslandMotion,PanelSession}.swift \
+    Sources/NotchBase/UI/{NotchMark,CompactSlotView,ModuleCardView}.swift
 run_check DisplayChecks "${settings[@]}" Sources/NotchBase/Core/{ScreenGeometry,PanelPolicy}.swift
 run_check RuntimeChecks "${base[@]}" "${settings[@]}" \
     Sources/NotchBase/{Core/FileTransfer,Modules/ModuleRuntime}.swift

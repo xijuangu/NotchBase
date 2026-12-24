@@ -72,7 +72,7 @@ struct SettingsView: View {
                                     Text(openingHint).id("module-list")
                                         .font(.callout).foregroundStyle(.secondary)
                                         .fixedSize(horizontal: false, vertical: true)
-                                    LayoutSettings(registry: registry, library: library, layout: pageLayout,
+                                    LayoutSettings(registry: registry, library: library, layout: pageLayout, settings: settings,
                                                    previewing: session.isPreviewing, onPreviewPage: { onPreview($0, nil) },
                                                    onPreviewModule: { module in
                                                        onPreview(pageLayout.pageIndex(forModuleID: module), module)

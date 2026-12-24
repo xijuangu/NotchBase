@@ -1,7 +1,8 @@
 import SwiftUI
 
 struct ModuleSettingsButton: View {
-    let module: any ConfigurableModule
+    let module: any NotchModule
+    var notices: Binding<Bool>?
     @State private var isPresented = false
 
     var body: some View {
@@ -16,19 +17,27 @@ struct ModuleSettingsButton: View {
         .help(module.title + "设置")
         .accessibilityLabel(module.title + "设置")
         .sheet(isPresented: $isPresented) {
-            ModuleSettingsSheet(module: module)
+            ModuleSettingsSheet(module: module, notices: notices)
         }
     }
 }
 
 struct ModuleSettingsSheet: View {
-    let module: any ConfigurableModule
+    let module: any NotchModule
+    var notices: Binding<Bool>?
     @Environment(\.dismiss) private var dismiss
     @State private var confirmingReset = false
 
     // 先把各组设置组合成一张表单，再由 ViewThatFits 在固定和滚动布局之间选择。
     private var settingsContent: some View {
-        VStack(alignment: .leading, spacing: 12) { module.makeSettingsView() }
+        VStack(alignment: .leading, spacing: 12) {
+            if let notices {
+                PreferenceGroup("提醒") {
+                    PreferenceRow { PreferenceToggle("紧凑通知", isOn: notices) }
+                }
+            }
+            if let configurable = module as? any ConfigurableModule { configurable.makeSettingsView() }
+        }
     }
 
     var body: some View {
@@ -49,15 +58,17 @@ struct ModuleSettingsSheet: View {
             .frame(maxHeight: 410, alignment: .top)
             .fixedSize(horizontal: false, vertical: true)
             HStack {
-                Button("恢复默认设置…") { confirmingReset = true }
-                    .confirmationDialog("恢复「\(module.title)」的默认设置？", isPresented: $confirmingReset, titleVisibility: .visible) {
-                        Button("恢复默认设置", role: .destructive) { module.restoreDefaults() }
-                    } message: {
-                        if let shelf = module as? any ShelfRestoring {
-                            Text(shelf.resetDescription)
+                if let configurable = module as? any ConfigurableModule {
+                    Button("恢复默认设置…") { confirmingReset = true }
+                        .confirmationDialog("恢复「\(module.title)」的默认设置？", isPresented: $confirmingReset, titleVisibility: .visible) {
+                            Button("恢复默认设置", role: .destructive) { configurable.restoreDefaults() }
+                        } message: {
+                            if let shelf = module as? any ShelfRestoring {
+                                Text(shelf.resetDescription)
+                            }
                         }
-                    }
-                    .help("恢复\(module.title)的默认设置")
+                        .help("恢复\(module.title)的默认设置")
+                }
                 Spacer()
                 Button("完成") { dismiss() }.keyboardShortcut(.defaultAction)
             }

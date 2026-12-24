@@ -1,7 +1,7 @@
 import SwiftUI
 
 @MainActor
-private final class StubModule: NotchModule {
+private class StubModule: NotchModule {
     let id: String
     let title = "模块"
     let icon = "cube"
@@ -19,6 +19,18 @@ private final class StubModule: NotchModule {
     func panelVisibilityDidChange(isVisible: Bool) { visibility.append(isVisible) }
 }
 
+@MainActor
+private final class TransferModule: StubModule, ModuleLayoutProviding {
+    var space: ModuleAllocation?
+    var request = ModuleSize(width: 560, height: 128)
+    var requiredHeight: CGFloat = 78
+    override func makeExpandedView() -> AnyView { AnyView(Color.clear.frame(height: requiredHeight)) }
+    func idealSize(in space: ModuleSpace) -> ModuleSize {
+        space.surface == .card ? request : .init(width: 180, height: 36)
+    }
+    func layoutDidChange(_ allocation: ModuleAllocation) { space = allocation }
+}
+
 @main
 struct LayoutChecks {
     @MainActor
@@ -29,6 +41,11 @@ struct LayoutChecks {
         store.set(12, forKey: "settings.hoverDelay")
         store.set(-1, forKey: "settings.hideDelay")
         let settings = AppSettings(defaults: store)
+        precondition(settings.panelWidth == .standard)
+        for tier in PanelWidth.allCases {
+            settings.panelWidth = tier
+            precondition(AppSettings(defaults: store).panelWidth == tier)
+        }
         precondition(settings.hoverDelay == 0 && settings.hideDelay == 500)
         precondition(!settings.alwaysShowCompact)
         settings.alwaysShowCompact = true
@@ -75,7 +92,57 @@ struct LayoutChecks {
         registry.setEnabled(true, for: b)
         precondition(slot(.trailing) == "b")
 
+        let transfer = TransferModule("transfer")
+        registry.register(transfer)
+        settings.leading = transfer.id
+        let session = PanelSession()
+        session.compactSplit = true
+        session.compactAvailable = CGSize(width: 101, height: 21)
+        let ids = CompactContent.arrange(registry: registry, settings: settings, session: session)
+        precondition(ids == [transfer.id, b.id] && session.compactOffset == 0)
+        precondition(transfer.space?.size == CGSize(width: 101, height: 21))
+        session.compactSplit = false
+        session.compactAvailable = CGSize(width: 300, height: 21)
+        _ = CompactContent.arrange(registry: registry, settings: settings, session: session)
+        precondition(transfer.space?.size == CGSize(width: 180, height: 21) && session.compactOffset == 82)
+        let preview = NSHostingView(rootView: CompactSlotView(registry: registry, settings: settings, side: .leading))
+        precondition(preview.fittingSize == CGSize(width: 109, height: 21), "设置预览保留单侧空间和 8 点边距")
+        precondition(transfer.space?.size.width == 180, "设置预览不得改写真实指示的分配")
+        settings.leading = nil
+        registry.setEnabled(false, for: transfer)
+        _ = CompactContent.arrange(registry: registry, settings: settings, session: session)
+        precondition(session.compactOffset == 0)
+
         let pages = PageLayout(defaults: store)
+        let content = CGSize(width: 600, height: 340)
+        func measure(_ tier: PanelWidth, _ screen: CGSize = content, scrollbar: CGFloat = 0) -> PageMeasurement {
+            PageMeasurement(modules: pages.visibleModules(in: registry), tier: tier,
+                            available: screen, scrollbar: scrollbar)
+        }
+        precondition(measure(.wide).contentWidth == 354, "停用卡片不会撑宽普通页面")
+        registry.setEnabled(true, for: transfer)
+        precondition(measure(.standard).contentWidth == 354)
+        precondition(measure(.medium).contentWidth == 480)
+        let wide = measure(.wide)
+        precondition(wide.contentWidth == 560 && wide.frameWidth == 586)
+        precondition(wide.minimumHeight(for: transfer) == 128 && wide.minimumHeight(for: a) == nil)
+        func measuredHeight() -> CGFloat {
+            let view = ModuleCardView(module: transfer, registry: registry, session: session, measurement: wide)
+            return NSHostingView(rootView: view.frame(width: wide.frameWidth)).fittingSize.height
+        }
+        let short = measuredHeight()
+        transfer.requiredHeight = 165
+        precondition(measuredHeight() == short + 37, "必要内容可以高于理想高度")
+        precondition(measure(.wide, CGSize(width: 435, height: 340), scrollbar: 15).contentWidth == 420)
+        transfer.request = ModuleSize(width: .nan, height: .infinity)
+        precondition(measure(.wide).contentWidth == 354 && measure(.wide).minimumHeight(for: transfer) == nil)
+        transfer.request = ModuleSize(width: 1500, height: 1000)
+        precondition(measure(.wide).contentWidth == 600 && measure(.wide).minimumHeight(for: transfer)! < 340)
+        pages.setPageCount(2)
+        pages.setPageIndex(1, forModuleID: transfer.id)
+        precondition(measure(.wide).contentWidth == 354, "只为当前页申请空间")
+        registry.setEnabled(false, for: transfer)
+        pages.setPageCount(1)
         precondition(pages.pageCount == 1)
         pages.setPageCount(99)
         precondition(pages.pageCount == 6)
