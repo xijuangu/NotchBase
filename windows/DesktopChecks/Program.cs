@@ -36,6 +36,7 @@ internal static class Program
             {
                 ("hydration", HydrationChecks.Run), ("local-status", LocalStatusChecks.Run),
                 ("focus-lab", FocusLabChecks.Run), ("drop-count", ModuleDropChecks.Run),
+                ("quota-indicator", IndicatorChecks.Run),
                 ("transfer", TransferChecks.Run), ("compact-notices", CompactNoticeChecks.Run)
             })
             {

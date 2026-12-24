@@ -250,6 +250,16 @@ static class LoadProbe {
         }
         if ($Output) { Copy-Item -LiteralPath $file.FullName -Destination $Output }
     }
+    $quota = Join-Path $root 'Quota'
+    Copy-Item -LiteralPath (Join-Path ([IO.Path]::GetDirectoryName($cli)) 'Examples/Quota') -Destination $quota -Recurse
+    $quotaManifest = Join-Path $quota 'module.json'
+    $initial = [IO.File]::ReadAllText($quotaManifest)
+    [IO.File]::WriteAllText($quotaManifest, $initial.Replace('2.7.0', '2.6.0'))
+    Assert-Rejected { & $cli pack $quota } 'minimumHostVersion.*2\.7\.0'
+    [IO.File]::WriteAllText($quotaManifest, $initial)
+    if ($env:OS -eq 'Windows_NT') { & $cli test $quota -Trust }
+    & $cli pack $quota
+    if ($Output) { Copy-Item -LiteralPath (Join-Path $quota 'org.example.quota-1.0.0.notchplugin') -Destination $Output }
     & (Join-Path $PSScriptRoot 'Tools/Test-Preview.ps1') -Kit ([IO.Path]::GetDirectoryName($cli)) -Root $root
 }
 finally {

@@ -8,71 +8,120 @@ using static NotchBase.Desktop.PanelUi;
 
 namespace NotchBase.Desktop;
 
-// The same WPF elements measure and display the native module's current status.
+// The preview and the installed host measure the same WPF elements they display.
 internal sealed class IndicatorLine
 {
     internal const double MaxWidth = 412, Height = 31;
     internal static double Inset(bool paired) => paired ? 8 : 12;
     private const double Gap = 6;
-    private readonly string title;
-    private readonly TextBlock icon, text;
+    private readonly string title, symbol;
+    private readonly TextBlock icon, text, value;
+    private readonly Border progress;
+    private readonly ScaleTransform fill = new(0, 1);
     private readonly DockPanel row;
     private readonly IModuleLayoutProvider? provider;
+    private readonly Func<CompactIndicator?> read;
+    private CompactIndicator? status;
+    internal bool Measuring { get; private set; }
     internal Grid Body { get; } = new() { ClipToBounds = true, UseLayoutRounding = true };
 
-    internal IndicatorLine(string title, string symbol, DpiScale dpi, IModuleLayoutProvider? provider)
+    internal IndicatorLine(string title, string symbol, DpiScale dpi, IModuleLayoutProvider? provider,
+        Func<CompactIndicator?> read)
     {
         this.title = title;
+        this.symbol = symbol;
         this.provider = provider;
+        this.read = read;
         VisualTreeHelper.SetRootDpi(Body, dpi);
         TextOptions.SetTextFormattingMode(Body, TextFormattingMode.Display);
         icon = Glyph(symbol, 13, Accent);
-        text = Caption(title, 12, Ink, true);
+        text = Caption(title, 12, Ink, true).Gap(Gap);
+        value = Caption("", 12, Accent, true).Gap(Gap);
         Typography.SetNumeralAlignment(text, FontNumeralAlignment.Tabular);
-        row = Line(text, icon.Gap(0, 0, Gap));
+        Typography.SetNumeralAlignment(value, FontNumeralAlignment.Tabular);
+        var bar = Block(Accent, 2);
+        bar.RenderTransform = fill;
+        progress = Block(Paint(0x424446), 2, bar).Gap(Gap);
+        progress.Height = 4;
+        progress.Width = 32;
+        progress.VerticalAlignment = VerticalAlignment.Center;
+        row = Line(text, icon, Inline(value, progress));
         row.HorizontalAlignment = HorizontalAlignment.Center;
         row.VerticalAlignment = VerticalAlignment.Center;
         Body.Children.Add(row);
     }
 
-    internal bool Update(string? label)
+    private void Update(CompactIndicator? next)
     {
-        string next = label ?? title;
-        if (text.Text == next) return false;
-        text.Text = next;
-        return true;
+        if (status == next) return;
+        status = next;
+        icon.Text = next?.Icon ?? symbol;
+        text.Text = next == null ? title : next.Text ?? "";
+        value.Text = next?.Value ?? "";
+        fill.ScaleX = next?.Progress ?? 0;
+        row.HorizontalAlignment = next?.Alignment switch
+        {
+            CompactAlignment.Leading => HorizontalAlignment.Left,
+            CompactAlignment.Trailing => HorizontalAlignment.Right,
+            _ => HorizontalAlignment.Center
+        };
     }
 
-    private Size Measure(double height)
+    private IndicatorMeasurement Measure()
     {
-        text.Visibility = Visibility.Visible;
-        icon.Margin = new Thickness(0, 0, Gap, 0);
+        Update(read());
+        text.Visibility = Visible(text.Text.Length > 0);
+        value.Visibility = Visible(value.Text.Length > 0);
+        progress.Visibility = Visible(status?.Progress != null);
         row.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         // Cover the final device pixel when a fractional monitor scale rounds the frame.
-        return new Size(Math.Ceiling(row.DesiredSize.Width) + 1, height);
+        var size = new Size(Math.Ceiling(row.DesiredSize.Width) + 1, Math.Ceiling(row.DesiredSize.Height));
+        return new IndicatorMeasurement(size, provider, status?.Width ?? default);
     }
+
+    private static Visibility Visible(bool shown) => shown ? Visibility.Visible : Visibility.Collapsed;
 
     private void Fit(Size size)
     {
+        // Authors may adapt content to the grant in LayoutDidChange. Fit the updated
+        // value once within this grant instead of starting a feedback loop.
+        if (read() != status) Measure();
         Body.Width = size.Width;
         Body.Height = size.Height;
-        bool fits = size.Width >= icon.DesiredSize.Width + Math.Min(12, text.DesiredSize.Width);
-        text.Visibility = fits ? Visibility.Visible : Visibility.Collapsed;
-        if (!fits) icon.Margin = new Thickness(0);
+        double room = size.Width - icon.DesiredSize.Width;
+        // Drop the decorative bar before shortening the name. Keep the number intact.
+        if (row.DesiredSize.Width > size.Width) progress.Visibility = Visibility.Collapsed;
+        if (value.DesiredSize.Width > room)
+        {
+            value.Visibility = text.Visibility = Visibility.Collapsed;
+            return;
+        }
+        room -= value.DesiredSize.Width;
+        if (room < Math.Min(Gap + 24, text.DesiredSize.Width)) text.Visibility = Visibility.Collapsed;
     }
 
-    internal static ModuleCompactLayout Arrange(Size bounds, IndicatorLine? left, IndicatorLine? right, bool paired)
+    internal static ModuleCompactLayout Arrange(Size bounds, IndicatorLine? left, IndicatorLine? right, bool paired,
+        ModuleCompactLayout? previous = null)
     {
         double padding = Inset(paired) * (paired ? 4 : 2);
         var available = new Size(Math.Max(0, bounds.Width - padding), Math.Max(0, bounds.Height - 10));
         // Built-in dashboards reserve stable space for changing metrics and time.
-        Size Natural(IndicatorLine? item) => item?.Measure(available.Height) ?? new Size(paired ? 88 : 126, available.Height);
-        var result = paired
-            ? ModuleCompactLayout.Indicators(left?.provider, right?.provider, available, Natural(left), Natural(right), 0)
-            : ModuleCompactLayout.Resolve(left?.provider, ModuleSurface.Indicator, null, available,
-                Natural(left), null, 0, leftMinimum: 16);
-        if (result.Left is { } a) left?.Fit(a);
-        if (result.Right is { } b) right?.Fit(b);
-        return result;
+        IndicatorMeasurement Natural(IndicatorLine? item) =>
+            item?.Measure() ?? new IndicatorMeasurement(new Size(paired ? 88 : 126, available.Height));
+        if (left != null) left.Measuring = true;
+        if (right != null) right.Measuring = true;
+        try
+        {
+            var result = ModuleCompactLayout.Indicators(available, Natural(left), paired ? Natural(right) : null);
+            if (result != previous) result.Deliver(left?.provider, right?.provider);
+            if (result.Left is { } a) left?.Fit(a);
+            if (result.Right is { } b) right?.Fit(b);
+            return result;
+        }
+        finally
+        {
+            if (left != null) left.Measuring = false;
+            if (right != null) right.Measuring = false;
+        }
     }
 }

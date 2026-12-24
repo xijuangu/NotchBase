@@ -9,6 +9,9 @@ public enum ModuleSide { Left, Right }
 public readonly record struct ModuleSpace(ModuleSurface Surface, Size Available, Size? Page = null,
     ModuleSide? Side = null, bool IsSplit = false, Guid? NoticeId = null)
 {
+    /// <summary>Full measured indicator group before clipping, excluding button padding.</summary>
+    public Size? NaturalSize { get; init; }
+
     /// <summary>Keep ordinary content usable even if an optional layout callback fails.</summary>
     public ModuleSize Measure(IModuleLayoutProvider? provider)
     {
@@ -71,29 +74,35 @@ public sealed record ModuleCompactLayout
 
     public static ModuleCompactLayout Indicators(IModuleLayoutProvider? left, IModuleLayoutProvider? right,
         Size available, Size natural, double spacing, bool split = false) =>
-        Indicators(left, right, available, natural, natural, spacing, split);
+        Indicators(available, new(natural, left), new(natural, right), spacing, split);
 
     /// <summary>Each indicator has its own measured content and shares only the available budget.</summary>
-    public static ModuleCompactLayout Indicators(IModuleLayoutProvider? left, IModuleLayoutProvider? right,
-        Size available, Size leftNatural, Size rightNatural, double spacing, bool split = false)
+    public static ModuleCompactLayout Indicators(Size available, IndicatorMeasurement left,
+        IndicatorMeasurement? right = null, double spacing = 0, bool split = false)
     {
-        double minimum = Math.Min(16, Math.Floor(available.Width / 2));
-        return Arrange(left, right, ModuleSurface.Indicator, null, available, leftNatural, rightNatural, spacing,
-                       minimum, minimum, split, null);
+        double minimum = right == null ? 16 : Math.Min(16, Math.Floor(available.Width / 2));
+        return Arrange(left.Provider, right?.Provider, ModuleSurface.Indicator, null, available,
+            left.Natural, right?.Natural, spacing, minimum, right == null ? 0 : minimum, split, null,
+            left.Width, right?.Width ?? default);
     }
 
     private static ModuleCompactLayout Arrange(IModuleLayoutProvider? first, IModuleLayoutProvider? second,
         ModuleSurface surface, Guid? noticeId, Size available, Size? left, Size? right, double spacing,
-        double leftMinimum, double rightMinimum, bool split, Size? rightAvailable)
+        double leftMinimum, double rightMinimum, bool split, Size? rightAvailable,
+        CompactWidth leftWidth = default, CompactWidth rightWidth = default)
     {
         ModuleAllocation? Allocate(ModuleSide side, Size? natural, Size limit, double minimum)
         {
             if (natural is not { } size) return null;
-            var space = new ModuleSpace(surface, limit, Side: side, IsSplit: split, NoticeId: noticeId);
+            var space = new ModuleSpace(surface, limit, Side: side, IsSplit: split, NoticeId: noticeId)
+            {
+                NaturalSize = surface == ModuleSurface.Indicator ? size : null
+            };
             var provider = side == ModuleSide.Left ? first : second;
             var ideal = space.Measure(provider);
             var height = Math.Max(ideal.Height ?? size.Height, surface == ModuleSurface.Indicator ? 0 : size.Height);
-            return new(space, new Size(Math.Min(limit.Width, Math.Max(minimum, ideal.Width ?? size.Width)),
+            var width = (side == ModuleSide.Left ? leftWidth : rightWidth).Resolve(size.Width, ideal.Width);
+            return new(space, new Size(Math.Min(limit.Width, Math.Max(minimum, width)),
                                        Math.Min(limit.Height, height)));
         }
 

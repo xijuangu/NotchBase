@@ -17,6 +17,9 @@ if ([Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT) {
         if ($mode -eq 'test' -and !($report -match '356 / 480 / 560 / 420')) {
             throw "Expected standard, medium, wide and screen-limited card widths. $report"
         }
+        if ($mode -eq 'test' -and !($report -match 'PASS indicator.*single.*left.*right')) {
+            throw "Expected single and paired allocations from the standalone preview. $report"
+        }
     }
     Write-Host 'PASS test and dev diagnose invalid fields on a posted notice and use natural bounds'
 }

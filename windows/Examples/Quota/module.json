@@ -1,0 +1,10 @@
+{
+  "id": "org.example.quota",
+  "title": "额度示例",
+  "summary": "用示例数据比较常驻指示的内容和宽度",
+  "author": "Example",
+  "version": "1.0.0",
+  "type": "QuotaModule",
+  "minimumHostVersion": "2.7.0",
+  "capabilities": ["moduleLayout"]
+}

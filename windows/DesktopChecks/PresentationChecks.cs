@@ -104,7 +104,8 @@ internal static class PresentationChecks
         var icon = labels.Single(t => t.Text == "\uE916");
         var text = labels.Single(t => t != icon);
         double start = icon.TranslatePoint(new Point(), button).X;
-        double end = text.TranslatePoint(new Point(text.DesiredSize.Width, 0), button).X;
+        double ink = text.DesiredSize.Width - text.Margin.Left - text.Margin.Right;
+        double end = text.TranslatePoint(new Point(ink, 0), button).X;
         return (start + end - button.ActualWidth) / 2;
     }
 }

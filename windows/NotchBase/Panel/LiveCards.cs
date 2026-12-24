@@ -22,7 +22,7 @@ internal sealed partial class IslandWindow
     private readonly List<(string Id, Action<DateTimeOffset> Update)> timeLabels = [];
     private readonly Dictionary<string, IndicatorLine> indicators = [];
     private Action? reflowIndicators;
-    private bool indicatorQueued, arrangingIndicators;
+    private bool indicatorQueued;
     private List<string> visibleCards = [], measuredCards = [];
     private Action? updateTimer;
     private long displayedMinute = -1;
@@ -77,7 +77,7 @@ internal sealed partial class IslandWindow
         // Expanded cards wait for the first measured viewport.
         if (Session.Expanded && scroller != null) return;
         UpdateVisibleWork();
-        host.Extensions.Present(indicators.Keys, ShowCompactText);
+        host.Extensions.Present(indicators.Keys, IndicatorChanged);
     }
 
     private bool CardVisible(string id) => !Session.Expanded || visibleCards.Contains(id);
@@ -105,10 +105,9 @@ internal sealed partial class IslandWindow
         if (timeLabels.Count > 0 || updateTimer != null) UpdateClocks();
     }
 
-    private void ShowCompactText(string id, string? value)
+    private void IndicatorChanged(string id, CompactIndicator? _)
     {
-        if (!indicators.TryGetValue(id, out var line) || !line.Update(value) || arrangingIndicators ||
-            indicatorQueued || closing != null) return;
+        if (indicatorQueued || closing != null || !indicators.TryGetValue(id, out var line) || line.Measuring) return;
         indicatorQueued = true;
         Dispatcher.InvokeAsync(() =>
         {
@@ -206,7 +205,6 @@ internal sealed partial class IslandWindow
             strip.Children.Add(divider);
         }
         Resize(layout);
-        Deliver(layout);
         if (indicators.Count > 0) reflowIndicators = Reflow;
         return strip;
 
@@ -214,18 +212,8 @@ internal sealed partial class IslandWindow
         {
             if (id == null || !host.Extensions.Descriptors.Any(m => m.Id == id)) return null;
             var info = Model.Info(id);
-            var line = new IndicatorLine(info.Title, info.Icon, new DpiScale(current.Scale, current.Scale), host.LayoutProvider(id));
-            line.Update(host.Extensions.IndicatorText(id));
-            return indicators[id] = line;
-        }
-
-        void Deliver(ModuleCompactLayout next)
-        {
-            // A provider may adapt its label to the grant. This is an update within that
-            // allocation, not another request to renegotiate it in a render loop.
-            arrangingIndicators = true;
-            try { next.Deliver(first == null ? null : host.LayoutProvider(first), second == null ? null : host.LayoutProvider(second)); }
-            finally { arrangingIndicators = false; }
+            return indicators[id] = new IndicatorLine(info.Title, info.Icon, new DpiScale(current.Scale, current.Scale),
+                host.LayoutProvider(id), () => host.Extensions.Indicator(id));
         }
 
         void Resize(ModuleCompactLayout next)
@@ -238,12 +226,11 @@ internal sealed partial class IslandWindow
 
         void Reflow()
         {
-            var next = IndicatorLine.Arrange(bounds, left, right, paired);
+            var next = IndicatorLine.Arrange(bounds, left, right, paired, layout);
             if (next == layout) return;
             layout = next;
             var previous = compactWidth;
             Resize(next);
-            Deliver(next);
             if (previous == compactWidth) return;
             var from = Surface.ActualWidth;
             Surface.Width = compactWidth;

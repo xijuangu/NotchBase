@@ -58,7 +58,13 @@ internal static class Program
         surface.Resumed += () => resumes++;
         Check(!surface.IsVisible, "activation alone does not make a module visible");
         string? label = null;
-        void Display(string key, string? text) { if (key == id) label = text; }
+        CompactIndicator? latest = null;
+        void Display(string key, CompactIndicator? status)
+        {
+            if (key != id) return;
+            latest = status;
+            label = status?.Text;
+        }
         surface.SetCompactText("00:12");
         host.Present([id], Display);
         host.Present([id], Display);
@@ -66,6 +72,18 @@ internal static class Program
             "first compact presentation uses the latest status and ignores nested reveals");
         surface.SetCompactText("00:11");
         Check(label == "00:11", "compact changes reach the existing presentation immediately");
+        var indicator = (ICompactIndicatorHost)context;
+        var quota = new CompactIndicator(Text: "示例", Value: "68%", Progress: .68, Icon: "\uE896",
+            Alignment: CompactAlignment.Trailing, Width: CompactWidth.Flexible(72, 138));
+        indicator.SetCompactIndicator(quota);
+        Check(latest == quota, "the active host receives one complete indicator");
+        Check(!Task.Run(() => { indicator.SetCompactIndicator(null); return latest != quota; }).GetAwaiter().GetResult(),
+            "background submissions leave the visible indicator alone");
+        indicator.SetCompactIndicator(quota with { Progress = double.NaN });
+        Check(latest == null, "invalid progress restores the module title");
+        indicator.SetCompactIndicator(quota);
+        surface.SetCompactText("示例");
+        Check(latest == new CompactIndicator(Text: "示例"), "a plain status replaces all structured fields");
         foreach (var invalid in new[] { "", "a\nb", "\u202e", "\ud800", "\ue000", "\u034f", new string('a', 25) })
         {
             surface.SetCompactText("ok");
@@ -93,6 +111,8 @@ internal static class Program
         host.Sync(workspace);
         host.Resume();
         surface.SetCompactText("stale");
+        indicator.SetCompactIndicator(quota);
+        indicator.InvalidateCompactLayout();
         Check(!surface.IsVisible && !surface.RequestReveal() && !reentered && resumes == 1 &&
             label == "00:10" && visible.SequenceEqual([true, false, true, false]), "retired presentation loses all access");
         Check(TestCard.Stopped == 1 && !context.Write("count", "99"), "stale handle");
