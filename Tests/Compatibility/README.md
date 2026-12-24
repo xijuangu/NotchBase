@@ -7,6 +7,12 @@
 
 运行 `python3 Tests/Compatibility/verify.py` 核对整包及内容。macOS 安装测试在新进程中覆盖安装、重开、更新、停启、安全模式与移除。Windows 桌面测试用旧包安装后升级到新包，输入测试在标准应用重启后再次点击旧包。保留这两份原件，新增对照时使用新目录或新文件名。编译器、构建路径及签名时间可能影响重编译结果。
 
+## 2.6.0 的 Windows 尺寸回调
+
+`Transfer-260-Windows.notchplugin` 来自标签 [v2.6.0](https://github.com/xijuangu/NotchBase/tree/v2.6.0) 的「传输助手」。在该标签执行 `python3 scripts/package_module_kit.py`，开发包的 SHA-256 为 `cb20257283125e3ea875bc624451a953a8f069b89d047f869dbda920e309dfdd`。解压后进入 Windows 目录，以 .NET SDK 10.0.405 执行 `.\Module.ps1 pack .\Examples\Transfer`。
+
+Windows 桌面检查给旧包和本次构建的模块分别创建临时配置，核对同一组尺寸回调、并排指示、下载进度和通知结束后恢复的百分比。旧包保留发布时的 SDK 类型引用，校验值收录在 [verify.py](verify.py)。
+
 ## 跨版本交接
 
 在 `build/v222` 准备标签 `v2.2.2` 的源码。CI 固定到该标签解析出的提交 `d5c2cf1b025258c2e3978c44fd351029b45152b1`。两个独立进程分别编译并引用各自的 SDK 与标准宿主，共用同一份临时配置。

@@ -11,7 +11,11 @@ namespace NotchBase.Desktop;
 
 internal static class TransferChecks
 {
-    public static void Run(string folder)
+    public static void Legacy(string folder) => Run(folder, "Tests/Compatibility/Transfer-260-Windows.notchplugin");
+
+    public static void Run(string folder) => Run(folder, null);
+
+    private static void Run(string folder, string? legacy)
     {
         const string id = "org.example.transfer";
         Directory.CreateDirectory(folder);
@@ -22,7 +26,8 @@ internal static class TransferChecks
         app.Workspace.Resize(2);
         void Install(string name)
         {
-            var file = Path.GetFullPath($"build/windows/plugins/{name}-1.0.0.notchplugin");
+            var file = Path.GetFullPath(legacy != null && name == id
+                ? legacy : $"build/windows/plugins/{name}-1.0.0.notchplugin");
             app.Extensions.Install(app.Workspace, app.Extensions.Preview(app.Workspace, file), 1);
         }
         Install(id);
@@ -49,7 +54,7 @@ internal static class TransferChecks
             Require(text.Contains("2.4 MB/s") == (width >= 440) && text.Any(t => t.StartsWith("剩余")) == (width >= 530),
                     $"the {tier} view keeps the essential tasks and adds columns as space allows");
             Require(target == card, "size-only updates preserve the card and its controls");
-            Snapshot(surface, $"transfer-{tier}.png");
+            if (legacy == null) Snapshot(surface, $"transfer-{tier}.png");
         }
         panel.Navigate(-1);
         Pump();
@@ -92,6 +97,11 @@ internal static class TransferChecks
         Pump();
         Require(surface.Width == widthBefore && SettingsChecks.Find<TextBlock>(surface).Any(t => t.Text.EndsWith("100%")),
                 "the latest progress returns with the current indicator allocation");
+        if (legacy != null)
+        {
+            Console.WriteLine("PASS unmodified v2.6.0 module binary, layout callbacks, live progress and restoration");
+            return;
+        }
         panel.Open(1);
         Pump();
         app.Options.PanelWidth = PanelWidth.Wide;

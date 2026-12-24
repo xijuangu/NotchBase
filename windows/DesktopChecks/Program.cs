@@ -38,7 +38,8 @@ internal static class Program
                 ("hydration", HydrationChecks.Run), ("local-status", LocalStatusChecks.Run),
                 ("focus-lab", FocusLabChecks.Run), ("drop-count", ModuleDropChecks.Run),
                 ("quota-indicator", IndicatorChecks.Run),
-                ("transfer", TransferChecks.Run), ("compact-notices", CompactNoticeChecks.Run)
+                ("transfer-260", TransferChecks.Legacy), ("transfer", TransferChecks.Run),
+                ("compact-notices", CompactNoticeChecks.Run)
             })
             {
                 try { run(Path.Combine(folder, name)); }
