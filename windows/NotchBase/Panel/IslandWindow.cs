@@ -246,7 +246,13 @@ internal sealed partial class IslandWindow : Window, IDisposable
         strip ??= new EdgeStrip(() =>
         {
             if (!disposed && !Session.Expanded && !host.Busy && !Interacting && edge.ClickableEdge &&
-                !InFullScreen && !Native.MouseButtons().Held && !Native.ForegroundIsInteracting()) Wake(0);
+                !InFullScreen && !Native.MouseButtons().Held && !Native.ForegroundIsInteracting())
+            {
+                // A fast click may beat the next 85 ms pointer sample.
+                pointerSample = CompactPointer();
+                UpdateCompactOpacity(animate: false);
+                Wake(0, WakeTarget);
+            }
         });
         if (strip.Place(current)) return;
         strip.Hide();
@@ -297,7 +303,7 @@ internal sealed partial class IslandWindow : Window, IDisposable
             pointerSample = sample;
             UpdateCompactOpacity(animate: true);
         }
-        if (edge.Observe(sample, now)) Wake(0);
+        if (edge.Observe(sample, now)) Wake(0, WakeTarget);
     }
 
     public void Feedback(string text)

@@ -81,6 +81,31 @@ internal static class CompactNoticeChecks
         panel.Collapse();
         Pump();
         Click(action);
+        var pressed = panel.WakeTarget;
+        app.Notices.SetPaused(true, "gesture");
+        Pump();
+        now += 170;
+        Require(pressed.HasValue && !panel.IsVisible, "an external press lasting two pointer samples masks the island");
+        app.ToggleFromTray(pressed);
+        Pump();
+        Require(panel.Session is { Expanded: true, Page: 1 } && app.Notices.Current == null,
+            "a held tray click still reaches the notice visible on mouse-down");
+        panel.Collapse();
+        Pump();
+        Click(action);
+        var retired = panel.WakeTarget;
+        app.Notices.SetPaused(true, "gesture");
+        Pump();
+        Require(((ICompactNoticeTicket)action.Tag).Cancel(), "withdraw the notice during a tray click");
+        Click(action);
+        var replacement = (ICompactNoticeTicket)action.Tag;
+        app.ToggleFromTray(retired);
+        Pump();
+        Require(panel.Session.Expanded && app.Notices.Current?.Id == replacement.Id &&
+            app.Notices.Remaining == 3000 && replacement.Cancel(), "a tray click cannot consume a replacement it never showed");
+        panel.Collapse();
+        Pump();
+        Click(action);
         var interrupted = (ICompactNoticeTicket)action.Tag;
         now += 1000;
         var menu = ModuleActionChecks.OpenMenu(app);
@@ -304,6 +329,27 @@ internal static class CompactNoticeChecks
             Require(app.Notices.Current == null && !app.Panel.IsVisible, "refresh cannot duplicate a completion");
             app.Timer.Reset();
         }
+        app.Options.CompactNotices = true;
+        app.Options.SetNoticeEnabled(Workspace.Timer, true);
+        app.Options.TimerSystemNotifications = false;
+        app.Options.ClickThrough = false;
+        Require(app.Commit(), "show the timer reminder in both positions");
+        app.Timer.Select(false);
+        app.Timer.SetSeconds(1500);
+        app.Timer.Start();
+        app.RefreshTimer();
+        now += 1_500_000;
+        app.RefreshTimer();
+        Pump();
+        var completed = app.Notices.Current!;
+        Require(completed.Notice.AccessibilityLabel == "专注结束，25 分钟", "whole-minute rounds use a short duration");
+        Snapshot(app.Panel.Surface, "timer-notice.png");
+        now += 1000;
+        app.Panel.Open(0);
+        Pump();
+        Require(app.Notices.Current?.Id == completed.Id && app.Notices.Remaining == 2000,
+            "opening a page manually carries the unfinished timer message to its title");
+        Snapshot(app.Panel.Surface, "timer-notice-title.png");
     }
 
     private static void Click(Button button)

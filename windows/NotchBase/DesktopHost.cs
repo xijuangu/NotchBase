@@ -91,12 +91,24 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
         {
             trayIcon = Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!) ?? Drawing.SystemIcons.Application;
             tray = new Forms.NotifyIcon { Text = "NotchBase", Icon = trayIcon, Visible = true };
-            tray.MouseUp += (_, e) => App.Current.Dispatcher.InvokeAsync(() =>
+            // Pin the user's choice at mouse-down. A longer press can temporarily
+            // hide the island before the shell delivers mouse-up.
+            Guid? trayTarget = null;
+            tray.MouseDown += (_, e) =>
             {
-                if (disposed) return;
-                if (e.Button == Forms.MouseButtons.Left) TogglePanel();
-                if (e.Button == Forms.MouseButtons.Right) OpenActions();
-            });
+                if (e.Button == Forms.MouseButtons.Left) trayTarget = Panel.WakeTarget;
+            };
+            tray.MouseUp += (_, e) =>
+            {
+                var target = trayTarget;
+                trayTarget = null;
+                App.Current.Dispatcher.InvokeAsync(() =>
+                {
+                    if (disposed) return;
+                    if (e.Button == Forms.MouseButtons.Left) ToggleFromTray(target);
+                    if (e.Button == Forms.MouseButtons.Right) OpenActions();
+                });
+            };
             SystemEvents.PowerModeChanged += OnPower;
             SystemEvents.SessionSwitch += OnSessionSwitch;
         }
@@ -203,11 +215,20 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
         return error;
     }
 
-    internal void TogglePanel()
+    internal void ToggleFromTray(Guid? pressedNotice)
+    {
+        if (disposed) return;
+        Notices.SetPaused(false, "gesture");
+        TogglePanel(pressedNotice);
+    }
+
+    internal void TogglePanel() => TogglePanel(Panel.WakeTarget);
+
+    private void TogglePanel(Guid? target)
     {
         if (disposed || Busy || settingsWindow?.RecordingShortcut == true) return;
         if (Panel.Session.Expanded) Panel.Collapse();
-        else Panel.Wake(3000);
+        else Panel.Wake(3000, target);
     }
 
     public void TogglePreview(int page)

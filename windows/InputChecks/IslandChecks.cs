@@ -261,6 +261,7 @@ internal static class IslandChecks
             {
                 Island = false, ClickThrough = true, PointerOpacity = 0, EdgeWake = 2, ReduceMotion = true,
                 FocusSeconds = 3, Pages = 2, RememberPage = false,
+                PanelShortcut = new { Modifiers = 6, VirtualKey = (int)'U' },
                 Order = new[] { new { Id = "focus-timer", Page = 1 } }
             }));
             using var app = Process.Start(new ProcessStartInfo(exe, "--startup") { UseShellExecute = false })!;
@@ -294,6 +295,21 @@ internal static class IslandChecks
                 pointer.Click(top);
                 var rest = FindControl(app.Id, "开始休息");
                 Require(Hit(rest, app.Id), "edge wake opens the finished timer on its current page");
+
+                // Stay in the pass-through area before the next reminder exists.
+                pointer.Click(FindControl(app.Id, "恢复本轮时长"));
+                pointer.Click(FindControl(app.Id, "开始"));
+                FindControl(app.Id, "暂停");
+                pointer.Click(FindControl(app.Id, "收起面板"));
+                pointer.Move(new Point(top.X, top.Y + 15));
+                Thread.Sleep(3400);
+                Require(GreenAt(top) > 245, "the new reminder starts behind a 0% pass-through area");
+                Pointer.Shortcut('U');
+                FindControl(app.Id, "CPU 与内存设置");
+                var title = FindControl(app.Id, "查看专注计时，专注结束，3 秒");
+                Require(Hit(title, app.Id), "ordinary wake leaves an entirely unseen reminder readable in the title");
+                pointer.Click(title);
+                Require(Hit(FindControl(app.Id, "开始休息"), app.Id), "the title still opens the timer");
             }
             finally
             {

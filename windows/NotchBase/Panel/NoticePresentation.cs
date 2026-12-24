@@ -130,10 +130,15 @@ internal sealed partial class IslandWindow
         }, DispatcherPriority.Render);
     }
 
-    public void Wake(int hold)
+    // WPF keeps IsVisible true at 0% opacity. A shortcut may follow an
+    // already displayed message, but must leave a never-shown one unread.
+    internal Guid? WakeTarget => VisibleNotice is { } item && item.Id == noticeLine?.Id &&
+        noticeButton is { IsVisible: true } && (announcedNotice == item.Id || CanReadNotice && Surface.Opacity > 0)
+            ? item.Id : null;
+
+    internal void Wake(int hold, Guid? target)
     {
-        if (VisibleNotice is { } current && current.Id == noticeLine?.Id && noticeButton is { IsVisible: true })
-            OpenNotice(current.Id, hold);
+        if (target is { } id && VisibleNotice?.Id == id) OpenNotice(id, hold);
         else Open(null, hold);
     }
 
