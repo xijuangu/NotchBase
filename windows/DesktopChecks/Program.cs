@@ -35,7 +35,8 @@ internal static class Program
             foreach (var (name, run) in new (string, Action<string>)[]
             {
                 ("hydration", HydrationChecks.Run), ("local-status", LocalStatusChecks.Run),
-                ("focus-lab", FocusLabChecks.Run), ("drop-count", ModuleDropChecks.Run)
+                ("focus-lab", FocusLabChecks.Run), ("drop-count", ModuleDropChecks.Run),
+                ("transfer", TransferChecks.Run), ("compact-notices", CompactNoticeChecks.Run)
             })
             {
                 try { run(Path.Combine(folder, name)); }
@@ -61,8 +62,13 @@ internal static class Program
             host.RefreshTimer();
             PumpFor(1300);
             Require(host.Timer.Status == TimerStatus.Finished && !host.Panel.Session.Expanded &&
+                SettingsChecks.Find<TextBlock>(host.Panel.Surface).Any(t => t.Text == "专注结束") &&
+                SettingsChecks.Find<TextBlock>(host.Panel.Surface).Any(t => t.Text == "1 秒"),
+                "timer completion shows the phase and duration without taking the user's pointer");
+            PumpFor(3200);
+            Require(Control<Button>(host.Panel.Surface, "CompactNotice") == null &&
                 SettingsChecks.Find<TextBlock>(host.Panel.Surface).Any(t => t.Text == "完成"),
-                "timer completion updates the passive indicator without taking the user's pointer");
+                "a real dispatcher deadline restores the finished indicator");
             host.Timer.Cancel();
             host.RefreshTimer();
             Pump();

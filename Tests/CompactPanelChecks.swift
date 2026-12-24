@@ -1,5 +1,8 @@
 import AppKit
 import SwiftUI
+#if canImport(NotchBaseSDK)
+import NotchBaseSDK
+#endif
 
 /// 在每块真实屏幕上只操作测试进程自己的窗口。用色块确认定位后的卡片确实可见。
 @MainActor
@@ -24,9 +27,118 @@ enum CompactPanelChecks {
     }
 
     static func run() async {
+        await widthChecks()
         for screen in NSScreen.screens {
             await exercise(screen)
         }
+    }
+
+    @MainActor
+    private final class SizingCard: ModuleLayoutProviding {
+        let id: String
+        let title = "排版测试"
+        let icon = "arrow.down.circle"
+        let request: ModuleSize
+        var allocation: ModuleAllocation?
+        init(_ id: String, _ request: ModuleSize) { self.id = id; self.request = request }
+        func makeExpandedView() -> AnyView { AnyView(Text("演示片段.mov").frame(height: 48)) }
+        func idealSize(in space: ModuleSpace) -> ModuleSize { request }
+        func layoutDidChange(_ allocation: ModuleAllocation) { self.allocation = allocation }
+    }
+
+    static func widthChecks() async {
+        let suite = "dev.notchbase.width-checks." + UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let settings = AppSettings(defaults: defaults)
+        let registry = ModuleRegistry(defaults: defaults)
+        let layout = PageLayout(defaults: defaults)
+        let transfer = SizingCard("transfer", .init(width: 560, height: 128))
+        let shortcut = SizingCard("shortcut", .init())
+        let normal = SizingCard("ordinary", .init())
+        for card in [transfer, shortcut, normal] { registry.register(card) }
+        let top = Card("above"), bottom = Card("below")
+        for card in [top, bottom] { registry.bundle(card.id, card.title) { card } }
+        layout.setPageCount(3)
+        layout.setPageIndex(1, forModuleID: normal.id)
+        for card in [top, bottom] { layout.setPageIndex(2, forModuleID: card.id) }
+        let controller = NotchCoordinator(settings: settings, registry: registry, pageLayout: layout)
+        controller.start(monitorPointer: false)
+        defer { controller.stop() }
+        controller.showPinned()
+        try? await Task.sleep(for: .milliseconds(620))
+        guard let root = NSApp.windows.first(where: { $0.isVisible && $0.level == IslandWindowLevel.panel })?.contentView
+        else { fatalError("缺少排版检查窗口") }
+        func viewport(_ view: NSView) -> NSScrollView? {
+            // 换页后，SwiftUI 可能暂时保留已经完全透明的视图。
+            if view.isHidden || view.alphaValue == 0 { return nil }
+            if let scroll = view as? NSScrollView { return scroll }
+            for child in view.subviews {
+                if let scroll = viewport(child) { return scroll }
+            }
+            return nil
+        }
+        guard let original = viewport(root) else { fatalError("可重排卡片应有稳定的滚动容器") }
+        for (tier, width) in [(PanelWidth.standard, CGFloat(354)), (.medium, 480), (.wide, 560)] {
+            settings.panelWidth = tier
+            try? await Task.sleep(for: .milliseconds(380))
+            precondition(transfer.allocation?.size == CGSize(width: width, height: 128) &&
+                         shortcut.allocation?.size.width == width && normal.allocation == nil,
+                         "当前页应分配 \(width)，实际为 \(String(describing: transfer.allocation))")
+        }
+        // 固定为长页，分别核对含常显滚动条的总空间和留给模块的净宽。
+        controller.session.contentLimit = 210
+        let gutter = NSScroller.preferredScrollerStyle == .legacy
+            ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0
+        let limits: [CGFloat] = gutter > 0 ? [420, 420 + gutter] : [420]
+        for limit in limits {
+            controller.session.cardWidthLimit = limit
+            try? await Task.sleep(for: .milliseconds(380))
+            let usable = limit - gutter
+            precondition(viewport(root) === original, "重排或出现滚动条时需要保留原容器")
+            precondition(transfer.allocation?.size == CGSize(width: usable, height: 128) &&
+                         shortcut.allocation?.size.width == usable && normal.allocation == nil,
+                         "总宽 \(limit)，滚动条 \(gutter)，应分配 \(usable)，实际为 \(String(describing: transfer.allocation))")
+        }
+        layout.setCurrentPage(1)
+        try? await Task.sleep(for: .milliseconds(380))
+        precondition(normal.allocation?.size.width == 354 && controller.session.isPinned)
+        precondition(viewport(root) != nil, "外装短页保留编辑环境")
+        layout.setCurrentPage(2)
+        func verifyViewport(height: CGFloat, atBottom: Bool = false) async {
+            controller.session.contentLimit = height
+            let fits = height == 240
+            let scrolls = !fits || NSScroller.preferredScrollerStyle == .legacy
+            // 等换页和高度动画结束，再核对实际滚动位置和卡片收到的可见性。
+            try? await Task.sleep(for: .milliseconds(320))
+            var stable = 0
+            for _ in 0..<35 {
+                let scroll = viewport(root)
+                let offset = scroll?.contentView.bounds.minY ?? 0
+                let correct = (scroll != nil) == scrolls && controller.session.isPinned &&
+                    (atBottom ? offset > 70 : offset <= 1) &&
+                    top.visible == !atBottom && bottom.visible == (fits || atBottom)
+                stable = correct ? stable + 1 : 0
+                if stable == 3 { return }
+                try? await Task.sleep(for: .milliseconds(40))
+            }
+            let scroll = viewport(root)
+            print("视口 \(height)，目标底部 \(atBottom)，期望滚动容器 \(scrolls)，偏移 \(String(describing: scroll?.contentView.bounds.minY))，顶卡 \(top.visible)，底卡 \(bottom.visible)")
+            exit(1)
+        }
+        await verifyViewport(height: 240)
+        await verifyViewport(height: 100)
+        controller.session.revealRequest = .init(moduleID: bottom.id)
+        await verifyViewport(height: 100, atBottom: true)
+        guard let scroll = viewport(root) else { fatalError("定位后缺少滚动容器") }
+        scroll.contentView.scroll(to: .zero)
+        scroll.reflectScrolledClipView(scroll.contentView)
+        await verifyViewport(height: 100)
+        await verifyViewport(height: 240)
+        await verifyViewport(height: 100)
+        controller.session.revealRequest = .init(moduleID: bottom.id)
+        await verifyViewport(height: 100, atBottom: true)
+        print("面板宽度检查通过 · 同页等宽、三档上限、屏幕收窄、固定状态、编辑容器、短页、滚动与重新定位")
     }
 
     private static func exercise(_ screen: NSScreen) async {

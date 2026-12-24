@@ -1,6 +1,6 @@
 # NotchBase Module Kit
 
-用这个开发包做出一张能直接安装的卡片。[从自己的卡片开始](#从自己的卡片开始)，或跟着喝水计数示例完成首次安装和升级。作者只需解压开发包和准备对应平台的工具链。使用者安装 NotchBase 2.5.1 后，双击收到的 `.notchplugin` 即可预览。
+用这个开发包做出一张能直接安装的卡片。[从自己的卡片开始](#从自己的卡片开始)，或跟着喝水计数示例完成首次安装和升级。作者只需解压开发包和准备对应平台的工具链。使用者安装 NotchBase 2.6.0 后，双击收到的 `.notchplugin` 即可预览。
 
 ## 做第一个模块
 
@@ -65,8 +65,25 @@ Windows 的 `check` 还会读取程序集元数据，将标识、标题、简介
 | `actions` | `ModuleActionProviding` | `IModuleActionProvider` |
 | `fileDrop` | `FileDropReceiving` | `IFileDropReceiver` |
 | `textDrop` | `TextDropReceiving` | `ITextDropReceiver` |
+| `compactNotices` | `CompactNoticeProviding` | `ICompactNoticeProvider` |
+| `moduleLayout` | `ModuleLayoutProviding` | `IModuleLayoutProvider` |
 
-2.5 的工具也接受原来的六字段项目。它们沿用格式 1。使用下面的卡片操作入口或 Windows 新接口时，请写入上述两项并用 2.5.0 及以上的应用安装。
+最后两项需要把 `minimumHostVersion` 设为 `2.6.0` 或更高。快捷操作和拖放可以从 `2.5.0` 开始。原来的六字段项目继续使用格式 1。
+
+### 试用传输助手
+
+在解压后的平台目录中打开独立预览。示例只模拟传输，数据来自模块本身。
+
+| 平台 | 预览命令 |
+| --- | --- |
+| Mac | `python3 module.py dev Examples/Transfer --trust` |
+| Windows | `.\Module.ps1 dev .\Examples\Transfer -Trust` |
+
+1. 点「模拟下载」，再点「推进至 90%」。已经出现的通知会原位更新。点「完成下载」，完成结果会排在进度之后。试着在预览里改成标题显示，或者打开减弱动态效果。
+2. 在「宽度上限」依次选择「标准」「适中」「宽敞」。观察进度条位置、下载速度和剩余时间。将示例申请的宽度从 560 改到 480，重开预览核对。
+3. 用 `test` 替换 `dev` 检查尺寸和启停。改用 `pack` 并去掉 `--trust` 或 `-Trust`，双击输出的 `.notchplugin` 安装。导入窗口会列出「紧凑通知」与「自适应布局」。
+
+在 UI 线程从 Mac 的 `connect(to:)` 或 Windows 的 `Activate` 获取发送入口。更新进度时复用句柄，结束或失败另发一条。用户静音或提醒已经播完时，继续更新模块自己的卡片。[查看两端代码与字段说明](https://github.com/xijuangu/NotchBase/blob/main/docs/NATIVE-MODULES.md#紧凑通知)
 
 ### 在 Mac 的卡片上输入文字
 

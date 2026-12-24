@@ -39,9 +39,13 @@ private final class TestClock: FocusTimerClock {
 }
 
 @MainActor
-private final class TimerHost: ModuleHost {
-    var requests: [Duration] = []
-    func reveal(for duration: Duration) -> Bool { requests.append(duration); return false }
+private final class TimerHost: ModuleHost, CompactNoticeHost {
+    var requests: [CompactNotice] = []
+    func post(_ notice: CompactNotice) -> (any CompactNoticeTicket)? {
+        requests.append(notice)
+        return nil // 静音时保留卡片中的结果
+    }
+    func reveal(for duration: Duration) -> Bool { fatalError("到期时应保留当前面板和焦点") }
     func presentEditor(title: String, content: AnyView) -> Bool { fatalError("不应打开编辑器") }
     func dismissEditor() { fatalError("不应操作编辑器") }
 }
@@ -100,7 +104,8 @@ struct FocusTimerChecks {
         clock.advance(to: .seconds(1600))
         expired()
         model.panelVisibilityDidChange(isVisible: true)
-        precondition(host.requests == [.seconds(4)] && model.state == .finished && model.timeLabel == "00:00:00")
+        precondition(host.requests.count == 1 && model.state == .finished && model.timeLabel == "00:00:00")
+        precondition(host.requests[0].left?.text == "专注结束" && host.requests[0].right?.text == "25 分钟")
         precondition(clock.pending == nil && model.progress == 1)
         precondition(model.durationLabel == "00:25:00" && model.nextLabel == "休息 00:01:01")
         precondition(model.disableWarning == nil && model.quitWarning == nil)
@@ -128,6 +133,7 @@ struct FocusTimerChecks {
         clock.now += .seconds(300) // 到期与暂停在同一轮事件中相遇。
         model.pause()
         precondition(model.state == .finished && host.requests.count == 2 && clock.pending == nil)
+        precondition(host.requests[1].left?.text == "休息结束" && host.requests[1].right?.text == "5 分钟")
         precondition(model.durationLabel == "00:05:00" && model.nextLabel == "专注 00:25:00")
         try checkMigration()
         checkCardAdjustments()
@@ -229,6 +235,7 @@ struct FocusTimerChecks {
         precondition(clock.wake == .milliseconds(949_750) && timer.state == .running)
         clock.advance(to: .seconds(950))
         precondition(timer.durationLabel == "00:14:00" && timer.nextLabel == "休息 00:01:00")
+        precondition(host.requests.first?.right?.text == "14 分钟")
         timer.prepareNext()
         precondition(timer.phase == .rest && timer.timeLabel == "00:01:00")
         timer.start(.rest)

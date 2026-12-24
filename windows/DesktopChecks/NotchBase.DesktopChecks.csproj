@@ -10,6 +10,8 @@
     <SelfContained>true</SelfContained>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Remove="NoticeFixture/**/*.cs" />
+    <ProjectReference Include="NoticeFixture/NoticeFixture.csproj" />
     <Compile Remove="ActionFixture/**/*.cs" />
     <ProjectReference Include="ActionFixture/ActionFixture.csproj" />
     <Compile Remove="DropFixture/**/*.cs" />

@@ -158,7 +158,13 @@ def preview(command, package, actions):
     subprocess.run([*compiler, "-module-name", "NotchBaseSDK", "-emit-module",
                     "-emit-module-path", temp / "NotchBaseSDK.swiftmodule", "-emit-object", "-o", sdk,
                     *sorted((KIT / "Sources/NotchBaseSDK").glob("*.swift"))], cwd=KIT, check=True)
-    subprocess.run([*compiler, "-I", temp, sdk, KIT / "Tools/Preview.swift", "-o", host,
+    # The archive carries the same queue and renderer as the app. In a checkout read them in place.
+    tools = KIT / "Tools"
+    shared = [tools / name for name in ("NoticeQueue.swift", "NoticePresentation.swift", "CompactNoticeView.swift")]
+    if not shared[0].is_file() and (KIT.parent / "SDK/module.py").resolve() == Path(__file__).resolve():
+        base = KIT.parent / "Sources/NotchBase"
+        shared = [base / "Modules/NoticeQueue.swift", base / "Core/NoticePresentation.swift", base / "UI/CompactNoticeView.swift"]
+    subprocess.run([*compiler, "-I", temp, sdk, tools / "Preview.swift", *shared, "-o", host,
                     "-Xlinker", "-exported_symbol", "-Xlinker", "_$s12NotchBaseSDK*"], cwd=KIT, check=True)
     home = temp / "profile"
     home.mkdir()

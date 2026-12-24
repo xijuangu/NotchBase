@@ -23,6 +23,11 @@ compile_library SelectionCard "${sample[@]}"
 swiftc "${target[@]}" -I "$stage" Tests/SDKChecks.swift \
     "$stage/SelectionCard.o" "$stage/NotchBaseSDK.o" -o "$stage/checks"
 "$stage/checks"
+swiftc "${target[@]}" -I "$stage" Tests/ModuleLayoutChecks.swift "$stage/NotchBaseSDK.o" -o "$stage/layout"
+"$stage/layout"
+swiftc "${target[@]}" -I "$stage" Tests/TransferChecks.swift SDK/Examples/Transfer/Module.swift \
+    "$stage/NotchBaseSDK.o" -o "$stage/transfer-checks"
+"$stage/transfer-checks"
 
 # 个人构建同时有应用内别名和外部模块的公开声明，验证二者的访问级别兼容。
 swiftc "${target[@]}" -typecheck -I "$stage" "${sample[@]}" \

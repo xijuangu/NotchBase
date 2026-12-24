@@ -46,6 +46,9 @@ internal static class Native
     private const int Transparent = 0x20, Layered = 0x80000;
     private const int FrameChanged = 0x20, NoMove = 2, NoSize = 1, NoZOrder = 4, KeepFocus = 0x10;
     internal static long Now => Environment.TickCount64;
+    // A queued suspend callback can itself be delivered after resume. Use
+    // awake time for reading, independently of a timer's absolute deadline.
+    internal static long NoticeTime() => QueryUnbiasedInterruptTime(out ulong ticks) ? (long)(ticks / 10_000) : Now;
     internal static bool Cursor(out PointPx point) => GetCursorPos(out point);
     // The high bit is authoritative. The low bit is only an extra hint for
     // short clicks between observations. No assumption about swapped buttons.
@@ -124,6 +127,9 @@ internal static class Native
         public WindowRect Rect;
     }
 
+    [DllImport("kernel32.dll")] private static extern bool QueryUnbiasedInterruptTime(out ulong ticks);
+    [DllImport("kernel32.dll")] private static extern ulong GetTickCount64();
+    internal static long TimerTime() => (long)GetTickCount64();
     [DllImport("user32.dll")] internal static extern nint MonitorFromPoint(PointPx p, uint flags);
     [DllImport("shcore.dll")] internal static extern int GetDpiForMonitor(nint monitor, int type, out uint x, out uint y);
     [DllImport("user32.dll")] private static extern bool GetCursorPos(out PointPx point);

@@ -22,6 +22,7 @@ internal sealed partial class ExtensionCatalog : IDisposable
     private bool disposed;
 
     public IReadOnlyList<ModuleInfo> Descriptors => descriptors;
+    public NoticeQueue? Notices { private get; set; }
 
     public ExtensionCatalog(Preferences settings, Action commit, Action<string> notify,
         StateStore? store = null, bool safeMode = false)
@@ -86,8 +87,8 @@ internal sealed partial class ExtensionCatalog : IDisposable
             try
             {
                 entry.Instance = entry.Construct();
-                entry.Instance.Activate(entry.Context);
-                entry.Context.Attach(TryReveal);
+                entry.Context.Activate(entry.Instance, Notices != null);
+                AttachContext(id, entry);
             }
             catch (Exception)
             {
@@ -99,6 +100,10 @@ internal sealed partial class ExtensionCatalog : IDisposable
     }
 
     public FrameworkElement CreateView(string id) => CreateView(id, out _);
+
+    public IModuleLayoutProvider? LayoutProvider(string id) =>
+        entries.GetValueOrDefault(id)?.Context is { } context && CurrentOwner(id, context)
+            ? entries[id].Instance as IModuleLayoutProvider : null;
 
     public FrameworkElement CreateView(string id, out Func<INotchModule?>? receiver)
     {
@@ -134,7 +139,11 @@ internal sealed partial class ExtensionCatalog : IDisposable
     public bool HasSettings(string id) => !disposed && !SafeMode && entries.TryGetValue(id, out var entry) &&
         typeof(IConfigurableModule).IsAssignableFrom(entry.Type);
 
-    public void Configure(string id, Window? owner)
+    public bool SupportsCompactNotices(string id) => entries.TryGetValue(id, out var entry) &&
+        (entry.Plugin is { } plugin ? plugin.Info.Capabilities.HasFlag(PluginCapabilities.CompactNotices) :
+            typeof(ICompactNoticeProvider).IsAssignableFrom(entry.Type));
+
+    public void Configure(string id, Window? owner, FrameworkElement? header = null)
     {
         if (!HasSettings(id)) return;
         var entry = entries[id];
@@ -144,6 +153,7 @@ internal sealed partial class ExtensionCatalog : IDisposable
             // An inactive module can edit preferences without activating its background work.
             var module = (IConfigurableModule)(entry.Instance ?? entry.Construct());
             var body = module.CreateSettingsView(context);
+            if (header != null) body = new StackPanel { Children = { header, body } };
             var dialog = new Window
             {
                 Title = entry.Title + "设置", Width = 400, SizeToContent = SizeToContent.Height,
@@ -165,6 +175,14 @@ internal sealed partial class ExtensionCatalog : IDisposable
             dialog.ShowDialog();
         }
         catch (Exception) { notify($"暂时无法打开「{entry.Title}」的设置，请重试。"); }
+    }
+
+    private void AttachContext(string id, Entry entry)
+    {
+        if (entry.Context is not { } context) return;
+        context.Attach(TryReveal);
+        if (entry.Instance is ICompactNoticeProvider && Notices is { } queue)
+            context.AttachNotices(queue, () => CurrentOwner(id, context));
     }
 
     private bool CurrentOwner(string id, Context owner) =>
@@ -210,7 +228,7 @@ internal sealed partial class ExtensionCatalog : IDisposable
     }
 
     private sealed partial class Context(string id, Preferences settings, Action commit, Action<string> notify)
-        : IModuleContext, IDisposable
+        : IModuleContext, ICompactNoticeHost, IDisposable
     {
         private readonly int thread = Environment.CurrentManagedThreadId;
         private bool open = true;
@@ -251,6 +269,30 @@ internal sealed partial class ExtensionCatalog : IDisposable
             }
         }
 
+        private bool providesNotices;
+        private NoticeQueue? notices;
+        private Func<bool>? ownsSource;
+        private bool Allowed => Current && providesNotices && settings.CompactNotices && settings.NoticeEnabled(id) &&
+            (ownsSource == null || ownsSource());
+
+        public void Activate(INotchModule instance, bool available)
+        {
+            providesNotices = available && instance is ICompactNoticeProvider;
+            instance.Activate(this);
+        }
+
+        public ICompactNoticeTicket? Post(CompactNotice notice) =>
+            Allowed ? (notices ??= new NoticeQueue()).Post(notice, id) : null;
+
+        public void AttachNotices(NoticeQueue target, Func<bool> current)
+        {
+            var pending = notices;
+            notices = target;
+            ownsSource = current;
+            if (Allowed) pending?.CommitTo(target);
+            else pending?.Clear();
+        }
+
         public void Notify(string message)
         {
             if (Current && Draft == null && !string.IsNullOrWhiteSpace(message)) notify(message);
@@ -260,6 +302,10 @@ internal sealed partial class ExtensionCatalog : IDisposable
         {
             open = false;
             reveal = null;
+            if (ownsSource == null) notices?.Clear();
+            else notices?.Remove(id);
+            notices = null;
+            ownsSource = null;
             Present(false, null);
             Resumed = null;
             VisibilityChanged = null;

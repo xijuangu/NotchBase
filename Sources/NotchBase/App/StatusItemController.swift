@@ -97,6 +97,13 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     }
 
     private func appendActions(to commands: NSMenu) {
+        if let notice = coordinator.noticeMenuEntry {
+            let item = NSMenuItem(title: "查看通知 · " + notice.title, action: #selector(openNotice(_:)), keyEquivalent: "")
+            item.image = NSImage(systemSymbolName: "bell", accessibilityDescription: nil)
+            item.target = self
+            item.representedObject = notice.id
+            commands.addItem(item)
+        }
         for group in runtime.groups {
             let module = NSMenuItem(title: group.title, action: nil, keyEquivalent: "")
             module.image = NSImage(systemSymbolName: group.icon, accessibilityDescription: nil)
@@ -124,6 +131,12 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     @objc private func performAction(_ sender: NSMenuItem) {
         guard let key = sender.representedObject as? ModuleRuntime.ActionKey else { return }
         runtime.perform(key)
+    }
+
+    @objc private func openNotice(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? UUID else { return }
+        // 等原生菜单退出跟踪，仍只打开用户选中的这一条。
+        Task { @MainActor [weak self] in self?.coordinator.openNotice(id) }
     }
 
     func presentActions() {

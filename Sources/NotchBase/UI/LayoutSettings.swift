@@ -7,6 +7,7 @@ struct LayoutSettings: View {
     @State private var importing = false
     @State private var targeted = false
     @ObservedObject var layout: PageLayout
+    @ObservedObject var settings: AppSettings
     let previewing: Bool
     let onPreviewPage: (Int) -> Void
     let onPreviewModule: (String) -> Void
@@ -242,8 +243,9 @@ struct LayoutSettings: View {
                         Text("第 \(page) 页").font(.caption).foregroundStyle(.secondary)
                             .help("重新启用时回到第 \(page) 页")
                     }
-                    if let configurable = module as? any ConfigurableModule {
-                        ModuleSettingsButton(module: configurable)
+                    if module is any ConfigurableModule || module.supportsCompactNotices {
+                        ModuleSettingsButton(module: module, notices: module.supportsCompactNotices
+                                             ? settings.noticeSelection(for: module.id) : nil)
                     }
                     Toggle(module.title, isOn: Binding(get: { registry.isEnabled(module) },
                                                        set: { change(module, to: $0) }))

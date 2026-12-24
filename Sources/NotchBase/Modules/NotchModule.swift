@@ -25,7 +25,19 @@ protocol ImportedModule: NotchModule {}
 
 /// 只展示安装信息，直到用户启用时再加载模块代码。
 @MainActor
-protocol DeferredModule: NotchModule {}
+protocol DeferredModule: NotchModule {
+    var declaresCompactNotices: Bool { get }
+}
+
+extension DeferredModule {
+    var declaresCompactNotices: Bool { false }
+}
+
+extension NotchModule {
+    var supportsCompactNotices: Bool {
+        self is any CompactNoticeProviding || (self as? any DeferredModule)?.declaresCompactNotices == true
+    }
+}
 
 @MainActor
 protocol ModuleWithTemporaryWork: NotchModule {

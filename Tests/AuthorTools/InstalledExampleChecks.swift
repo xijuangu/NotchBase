@@ -1,5 +1,8 @@
 import AppKit
 import SwiftUI
+#if WITH_NOTICES
+import NotchBaseSDK
+#endif
 
 /// These actions only use the public contracts of the separately built modules.
 @MainActor enum InstalledExampleChecks {
@@ -85,6 +88,56 @@ import SwiftUI
         print("PASS DropCount · 指定目标、文件计数、取消、文字计数与清除结果")
     }
 
+    #if WITH_NOTICES
+    private static func checkModernModules(_ transfer: any NotchModule, probe: any NotchModule,
+                                           registry: ModuleRegistry) {
+        var now: TimeInterval = 0
+        let notices = NoticeQueue(now: { now })
+        let runtime = ModuleRuntime(registry: registry, editor: ModuleEditor(), notices: notices) { _, _, _ in false }
+        runtime.connect()
+        guard let provider = transfer as? any ModuleLayoutProviding,
+              transfer is any CompactNoticeProviding, probe is any CompactNoticeProviding,
+              let announce = runtime.groups.flatMap(\.entries).first(where: {
+                  $0.key.moduleID == probe.id && $0.key.actionID == "announce"
+              }) else { fatalError("原生示例缺少布局或提醒入口") }
+        for width: CGFloat in [354, 480, 560, 420] {
+            let limit = width == 560 ? 600 : width
+            let bounds = ModuleSpace(surface: .card, available: CGSize(width: limit, height: 460))
+            precondition(provider.idealSize(in: bounds) == ModuleSize(width: 560, height: 128))
+            let actual = CGSize(width: width, height: width < 440 ? 145 : 128)
+            provider.layoutDidChange(.init(space: bounds, size: actual))
+            let card = NSHostingView(rootView: transfer.makeExpandedView().frame(width: width))
+            precondition(card.fittingSize == actual, "安装后卡片按实际分配重排")
+        }
+        let row = ModuleCompactLayout.resolve(provider: provider, surface: .indicator, noticeID: nil,
+            available: CGSize(width: 101, height: 21), split: true, left: CGSize(width: 16, height: 16), right: nil, spacing: 0)
+        row.deliver(to: provider)
+        precondition(row.left == CGSize(width: 98, height: 18) && transfer.makeCompactLeadingView() != nil)
+        _ = probe.makeExpandedView()
+        precondition(runtime.perform(announce.key))
+        var seen = Set<UUID>()
+        let labels = ["构建完成", "构建完成", "已生成，双端安装包", "下载，100%", "下载完成，182 MB",
+                      "🧑🏽‍💻 NotchBase 的 Windows 和 macOS 安装包已经构建完成，可以开始验收了。"]
+        for (index, label) in labels.enumerated() {
+            guard let event = notices.current else { fatalError("缺少第 \(index + 1) 条通知") }
+            precondition(event.source == probe.id && seen.insert(event.id).inserted)
+            precondition(event.notice.accessibilityLabel == label)
+            if index == 0 { precondition(event.notice.left == nil) }
+            if index == 1 { precondition(event.notice.right == nil) }
+            if index == 3 { precondition(event.notice.right?.progress == 1) }
+            notices.readable(event.id)
+            now += 3
+            notices.tick()
+        }
+        precondition(notices.current == nil && runtime.perform(announce.key))
+        registry.setEnabled(false, for: probe)
+        precondition(notices.current == nil && !runtime.perform(announce.key))
+        registry.setEnabled(true, for: probe)
+        precondition(!runtime.perform(announce.key))
+        print("PASS Transfer / NoticeProbe · 独立安装、尺寸重排、六条连续事件、停用撤回与过期操作")
+    }
+    #endif
+
     static func run(phase: String, registry: ModuleRegistry, layout: PageLayout,
                     install: (String, Int) async throws -> Void) async throws {
         let counter = "org.example.hydration", timer = "org.example.focus-lab"
@@ -111,6 +164,10 @@ import SwiftUI
             try await install(counter + "-1.0.0", 1)
             try await install(status + "-1.0.0", 1)
             try await install(drop + "-1.0.0", 1)
+            #if WITH_NOTICES
+            try await install("org.example.transfer-1.0.0", 1)
+            try await install("org.example.notice-probe-1.0.0", 1)
+            #endif
             checkCups(0)
             for _ in 0..<3 { press(counter, "add") }
             checkCups(3)
@@ -159,6 +216,9 @@ import SwiftUI
         default: fatalError(phase)
         }
         try checkDrops(find(drop), registry: registry, layout: layout)
+        #if WITH_NOTICES
+        checkModernModules(find("org.example.transfer"), probe: find("org.example.notice-probe"), registry: registry)
+        #endif
         let local = find(status)
         precondition(local.makeCompactLeadingView() != nil)
         _ = local.makeExpandedView()

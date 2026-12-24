@@ -1,10 +1,14 @@
 import SwiftUI
+#if canImport(NotchBaseSDK)
+import NotchBaseSDK
+#endif
 
 struct NotchPanelView: View {
     @ObservedObject var registry: ModuleRegistry
     @ObservedObject var pageLayout: PageLayout
     @ObservedObject var session: PanelSession
-    let settings: AppSettings
+    let notices: NoticeDisplay
+    @ObservedObject var settings: AppSettings
     let onCompactPress: (CompactSide) -> Void
     let onOpenSettings: () -> Void
     let onCollapse: () -> Void
@@ -12,6 +16,8 @@ struct NotchPanelView: View {
 
     @Environment(\.islandMotion) private var motion
     @Namespace private var pageIndicator
+    @State private var pageHeights: [Int: CGFloat] = [:]
+    @State private var lastReveal: PanelSession.RevealRequest?
     private var currentPage: Int { pageLayout.currentPage }
     private var modules: [any NotchModule] {
         pageLayout.visibleModules(in: registry)
@@ -20,10 +26,12 @@ struct NotchPanelView: View {
     var body: some View {
         VStack(spacing: 0) {
             if session.floatingCompact {
-                HStack(spacing: 0) {
-                    CompactSlotView(registry: registry, settings: settings, side: .leading, onPress: onCompactPress)
-                    Color.white.opacity(0.22).frame(width: 1, height: 14)
-                    CompactSlotView(registry: registry, settings: settings, side: .trailing, onPress: onCompactPress)
+                CompactNoticeSlot(display: notices) {
+                    HStack(spacing: 0) {
+                        CompactSlotView(registry: registry, settings: settings, side: .leading, session: session, onPress: onCompactPress)
+                        Color.white.opacity(0.22).frame(width: 1, height: 14)
+                        CompactSlotView(registry: registry, settings: settings, side: .trailing, session: session, onPress: onCompactPress)
+                    }
                 }
                 .frame(height: 36 - ScreenGeometry.floatingInset * 2)
             } else {
@@ -38,18 +46,47 @@ struct NotchPanelView: View {
     }
 
     private var expanded: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        let page = currentPage
+        let cardHeight = pageHeights[page]
+        let scrolling = (cardHeight ?? 0) > session.contentLimit
+        let bar = scrolling && NSScroller.preferredScrollerStyle == .legacy
+            ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0
+        let measurement = PageMeasurement(modules: modules, tier: settings.panelWidth,
+                                          available: CGSize(width: session.cardWidthLimit, height: session.contentLimit),
+                                          scrollbar: bar)
+        let scrollingCards = ScrollViewReader { reader in
+            ScrollView {
+                cards(measurement)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .onGeometryChange(for: CGFloat.self, of: \.size.height) { height in
+                        // 横扫时离场的旧页面也会测量，不能再覆盖当前页面的高度。
+                        if page == pageLayout.currentPage { pageHeights[page] = height }
+                    }
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .frame(height: min(cardHeight ?? session.contentLimit, session.contentLimit))
+            .onChange(of: session.revealRequest, initial: true) {
+                // 页高来回跨过滚动阈值时，尊重用户在上次定位后的手动滚动。
+                guard let request = session.revealRequest, request != lastReveal,
+                      page == pageLayout.currentPage, modules.contains(where: { $0.id == request.moduleID }) else { return }
+                lastReveal = request
+                reader.scrollTo(request.moduleID, anchor: .top)
+            }
+        }
+        // 随附卡片在独立窗口编辑。短页直接绘制，避免监控条每次变化都经过滚动容器。
+        // 外装与自适应卡片保留同一容器，重排时保留焦点、滚动位置和投放目标。
+        let simplePage = NSScroller.preferredScrollerStyle == .overlay &&
+            modules.allSatisfy { registry.isBundled($0) && !($0 is any ModuleLayoutProviding) }
+        return VStack(alignment: .leading, spacing: 10) {
             header
-            ViewThatFits(in: .vertical) {
-                cards.fixedSize(horizontal: false, vertical: true)
-                ScrollViewReader { reader in
-                    ScrollView { cards }
-                        .frame(height: session.contentLimit)
-                        .onChange(of: session.revealRequest, initial: true) {
-                            if let id = session.revealRequest?.moduleID {
-                                reader.scrollTo(id, anchor: .top)
-                            }
-                        }
+            Group {
+                if simplePage {
+                    ViewThatFits(in: .vertical) {
+                        cards(measurement).fixedSize(horizontal: false, vertical: true)
+                        scrollingCards
+                    }
+                } else {
+                    scrollingCards
                 }
             }
             .frame(maxHeight: session.contentLimit, alignment: .top)
@@ -59,7 +96,7 @@ struct NotchPanelView: View {
             .animation(motion.page, value: currentPage)
             .modifier(IslandContentHeight(motion: motion))
         }
-        .frame(width: 380, alignment: .leading)
+        .frame(width: measurement.frameWidth, alignment: .leading)
         .fixedSize(horizontal: false, vertical: true)
         .foregroundStyle(.white)
         .environmentObject(session)
@@ -69,18 +106,19 @@ struct NotchPanelView: View {
 
     private var header: some View {
         HStack(spacing: 6) {
-            NotchMark(width: 16, height: 5)
-            Text("NotchBase").font(.system(size: 13, weight: .semibold, design: .rounded))
-            Spacer()
+            NoticeTitle(display: notices)
+                .frame(maxWidth: .infinity, alignment: .leading)
             if pageLayout.pageCount > 1 {
                 pageStrip.animation(motion.page, value: currentPage)
             }
-            Spacer()
-            IconButton(systemName: session.isPinned ? "pin.fill" : "pin",
-                       accessibilityLabel: session.isPinned ? "取消固定" : "固定面板",
-                       active: session.isPinned) { session.isPinned.toggle() }
-            IconButton(systemName: "gearshape", accessibilityLabel: "设置", action: onOpenSettings)
-            IconButton(systemName: "chevron.up", accessibilityLabel: "收起面板", action: onCollapse)
+            HStack(spacing: 6) {
+                IconButton(systemName: session.isPinned ? "pin.fill" : "pin",
+                           accessibilityLabel: session.isPinned ? "取消固定" : "固定面板",
+                           active: session.isPinned) { session.isPinned.toggle() }
+                IconButton(systemName: "gearshape", accessibilityLabel: "设置", action: onOpenSettings)
+                IconButton(systemName: "chevron.up", accessibilityLabel: "收起面板", action: onCollapse)
+            }
+            .frame(maxWidth: pageLayout.pageCount > 1 ? .infinity : nil, alignment: .trailing)
         }
     }
 
@@ -110,14 +148,14 @@ struct NotchPanelView: View {
     }
 
     @ViewBuilder
-    private var cards: some View {
+    private func cards(_ measurement: PageMeasurement) -> some View {
         if modules.isEmpty {
             EmptyStateView(hasOtherPages: !registry.enabledModules.isEmpty,
                            hasRegisteredModules: !registry.modules.isEmpty || !registry.removedBundles.isEmpty, onOpenSettings: onOpenSettings)
         } else {
             VStack(spacing: 8) {
                 ForEach(modules, id: \.id) { module in
-                    ModuleCardView(module: module, registry: registry, session: session)
+                    ModuleCardView(module: module, registry: registry, session: session, measurement: measurement)
                         // 同一实例快速停用再启用，也需要重新绑定卡片操作。
                         .id(registry.activationIDs[module.id])
                         .onGeometryChange(for: Bool.self) { geometry in
@@ -147,5 +185,43 @@ private struct IslandContentHeight: ViewModifier {
             }
             .frame(height: height, alignment: .top)
             .clipped()
+    }
+}
+
+/// 原有紧凑指示在队列清空后按当前设置重新构建。物理刘海保留两个等宽容器。
+struct CompactNoticeSlot<Fallback: View>: View {
+    @ObservedObject var display: NoticeDisplay
+    var side: CompactSide?
+    @ViewBuilder var fallback: () -> Fallback
+
+    var body: some View {
+        if let presentation = display.visible, !presentation.title {
+            CompactNoticeView(display: display, presentation: presentation, side: side.map { $0 == .leading ? .left : .right })
+        } else {
+            fallback()
+        }
+    }
+}
+
+/// 标题本身仍参与排版，通知只使用品牌和分页之间已有的空间。
+struct NoticeTitle: View {
+    @ObservedObject var display: NoticeDisplay
+
+    var body: some View {
+        let active = display.visible?.title == true
+        HStack(spacing: 6) {
+            NotchMark(width: 16, height: 5)
+            Text("NotchBase").font(.system(size: 13, weight: .semibold, design: .rounded)).lineLimit(1)
+            Spacer(minLength: 0)
+        }
+        .opacity(active ? 0 : 1)
+        .accessibilityHidden(active)
+        .frame(height: 24)
+        .onGeometryChange(for: CGSize.self, of: \.size) { display.titleSize = $0 }
+        .overlay(alignment: .leading) {
+            if let presentation = display.visible, presentation.title {
+                CompactNoticeView(display: display, presentation: presentation)
+            }
+        }
     }
 }

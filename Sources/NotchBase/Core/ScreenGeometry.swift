@@ -12,6 +12,7 @@ struct ScreenGeometry: Equatable {
     let menubarHeight: CGFloat
     /// 硬件刘海的矩形。无刘海的屏幕取 nil。
     let notchRect: NSRect?
+    var workFrame: NSRect?
 
     var hasNotch: Bool { notchRect != nil }
 
@@ -43,12 +44,32 @@ struct ScreenGeometry: Equatable {
     /// 库的窗口高度是屏幕的一半。预留刘海、标题行和窗口内边距。
     var contentLimit: CGFloat {
         let reserved = (notchRect?.height).map { $0 + 64 } ?? (116 + menubarHeight)
-        return max(100, min(420, floor(screenFrame.height / 2 - reserved)))
+        let visible = screenFrame.maxY - (workFrame ?? screenFrame).minY
+        return max(100, min(420, floor(min(screenFrame.height / 2, visible) - reserved)))
     }
 
     // DynamicNotchKit 悬浮样式的内容内边距和透明阴影留白。
     static let floatingInset: CGFloat = 15
     static let floatingMargin: CGFloat = 20
+
+    /// 保持屏幕中心不变。刘海样式还为两侧圆角各留 15 点，悬浮样式需留阴影。
+    var cardWidthLimit: CGFloat {
+        let work = workFrame ?? screenFrame
+        let half = min(screenFrame.midX - work.minX, work.maxX - screenFrame.midX)
+        let outside = Self.floatingInset + (hasNotch ? 15 : Self.floatingMargin)
+        return max(0, floor(2 * (half - outside - 13)))
+    }
+
+    /// 紧凑提示沿用半屏窗口。刘海两翼各扣除圆角、外边距和摄像头旁的间距。
+    var compactAvailable: CGSize {
+        let window = floor(screenFrame.width / 2)
+        if let notchRect {
+            let side = floor((window - notchRect.width) / 2) - 6 - 8 - 8
+            return CGSize(width: min(101, max(0, side)), height: min(21, max(0, notchRect.height - 12)))
+        }
+        let line = window - 2 * (Self.floatingMargin + Self.floatingInset)
+        return CGSize(width: min(300, max(0, line)), height: min(21, contentLimit))
+    }
 
     func panelRect(fitting size: NSSize) -> NSRect? {
         let shadow = hasNotch ? 0 : Self.floatingMargin
@@ -91,7 +112,8 @@ extension NSScreen {
         ScreenGeometry(
             screenFrame: frame,
             menubarHeight: frame.maxY - visibleFrame.maxY,
-            notchRect: hardwareNotchRect
+            notchRect: hardwareNotchRect,
+            workFrame: visibleFrame.intersection(frame.insetBy(dx: max(safeAreaInsets.left, safeAreaInsets.right), dy: 0))
         )
     }
 }

@@ -116,15 +116,20 @@ public interface ITextDropReceiver : INotchModule
     bool ReceiveText(string text);
 }
 
+/// <summary>Declare compactNotices to post through the context provided to Activate.</summary>
+public interface ICompactNoticeProvider : INotchModule { }
+
 public static class ModuleCapabilities
 {
     /// <summary>Get the format 2 capability names in a fixed order without constructing the module.</summary>
     public static IReadOnlyList<string> ImplementedBy(Type type)
     {
-        var names = new List<string>(3);
+        var names = new List<string>(5);
         if (typeof(IModuleActionProvider).IsAssignableFrom(type)) names.Add("actions");
         if (typeof(IFileDropReceiver).IsAssignableFrom(type)) names.Add("fileDrop");
         if (typeof(ITextDropReceiver).IsAssignableFrom(type)) names.Add("textDrop");
+        if (typeof(ICompactNoticeProvider).IsAssignableFrom(type)) names.Add("compactNotices");
+        if (typeof(IModuleLayoutProvider).IsAssignableFrom(type)) names.Add("moduleLayout");
         return names;
     }
 }

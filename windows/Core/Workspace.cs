@@ -58,6 +58,25 @@ public sealed class Preferences : IJsonOnDeserializing
     public int LastPage { get; set; }
     public bool RememberPage { get; set; }
     public bool Island { get; set; } = true;
+    [JsonConverter(typeof(InteractionValue<bool>))]
+    public bool CompactNotices { get; set; } = true;
+    [JsonConverter(typeof(InteractionValue<bool>))]
+    public bool TimerSystemNotifications { get; set; }
+    [JsonConverter(typeof(MutedSelection))]
+    public string[] MutedNoticeModules
+    {
+        get;
+        set => field = value is null or [] ? [] : value.Where(IslandId).Distinct().ToArray();
+    } = [];
+
+    public bool NoticeEnabled(string id) => !MutedNoticeModules.Contains(id);
+
+    public void SetNoticeEnabled(string id, bool enabled)
+    {
+        if (NoticeEnabled(id) == enabled) return;
+        MutedNoticeModules = enabled ? MutedNoticeModules.Where(item => item != id).ToArray() : [.. MutedNoticeModules, id];
+    }
+
     public int IslandOpacity { get; set; } = 70;
     [JsonConverter(typeof(IslandSelection))]
     public string[] IslandModules
@@ -79,6 +98,8 @@ public sealed class Preferences : IJsonOnDeserializing
     public int OpenDelay { get; set; } = 400;
     public int CloseDelay { get; set; } = 250;
     public string Display { get; set; } = "pointer";
+    [JsonConverter(typeof(InteractionValue<PanelWidth>))]
+    public PanelWidth PanelWidth { get; set; }
     public bool ReduceMotion { get; set; }
     public int SampleSeconds { get; set; } = 2;
     public bool ShowCores { get; set; } = true;
@@ -120,16 +141,19 @@ public sealed class Preferences : IJsonOnDeserializing
     }
 
     // A malformed selection should not reset unrelated preferences.
-    private sealed class IslandSelection : JsonConverter<string[]>
+    private sealed class IslandSelection() : ModuleSelection(2) { }
+    private sealed class MutedSelection() : ModuleSelection(int.MaxValue) { }
+    private abstract class ModuleSelection(int limit) : JsonConverter<string[]>
     {
         public override string[] Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options)
         {
             if (reader.TokenType != JsonTokenType.StartArray) { reader.Skip(); return []; }
             var ids = new List<string>(2);
+            var seen = new HashSet<string>();
             while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
             {
                 // A valid ASCII character can occupy six bytes in an escaped JSON string.
-                if (ids.Count == 2 || reader.TokenType != JsonTokenType.String || reader.ValueSpan.Length > MaxIslandId * 6)
+                if (ids.Count == limit || reader.TokenType != JsonTokenType.String || reader.ValueSpan.Length > MaxIslandId * 6)
                 {
                     reader.Skip();
                     continue;
@@ -137,7 +161,7 @@ public sealed class Preferences : IJsonOnDeserializing
                 try
                 {
                     var id = reader.GetString()!;
-                    if (IslandId(id) && !ids.Contains(id)) ids.Add(id);
+                    if (IslandId(id) && seen.Add(id)) ids.Add(id);
                 }
                 catch (InvalidOperationException) { /* Ignore an unpaired UTF-16 escape. */ }
             }
@@ -192,6 +216,7 @@ public sealed class Preferences : IJsonOnDeserializing
         edgeWake ??= !Island && Hover ? EdgeWake.Dwell : EdgeWake.Off;
         if (PanelShortcut is { Valid: false }) PanelShortcut = null;
         if (!Enum.IsDefined(EdgeWake)) EdgeWake = EdgeWake.Off;
+        if (!Enum.IsDefined(PanelWidth)) PanelWidth = PanelWidth.Standard;
         IslandOpacity = Math.Clamp(IslandOpacity, 20, 100);
         PointerOpacity = Math.Clamp(PointerOpacity, 0, IslandOpacity);
         SampleSeconds = SampleSeconds is 1 or 2 or 5 or 10 ? SampleSeconds : 2;

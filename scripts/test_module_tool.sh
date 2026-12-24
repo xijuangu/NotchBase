@@ -17,6 +17,9 @@ sdk="$temp/作者 工具"
 project="$temp/喝水 记录"
 mkdir "$sdk"
 cp -R "$kit"/{module.py,Examples,Sources,Tools,build_plugin.sh} "$sdk/"
+if [[ "$kit" == "$root/SDK" ]]; then
+    cp "$root"/Sources/NotchBase/{Modules/NoticeQueue,Core/NoticePresentation,UI/CompactNoticeView}.swift "$sdk/Tools/"
+fi
 
 tool() { python3 "$sdk/module.py" "$@"; }
 reject() {
@@ -81,6 +84,15 @@ grep -qx window "$PROBE_MARKER"
 check_isolation
 echo "PASS explicit trust, temporary profiles, visibility, lifecycle and preview window"
 mv "$temp/template" "$project/Module.swift"
+
+cp -R "$root/Tests/AuthorTools/LayoutProbe" "$temp/layout"
+for mode in test dev; do
+    tool "$mode" "$temp/layout" --trust | tee "$temp/diagnostics"
+    grep -Fq 'notice.width、notice.height' "$temp/diagnostics"
+    grep -Fq 'PASS continuous fallback' "$temp/diagnostics"
+    if [[ "$mode" == test ]]; then grep -Fq 'indicator.width' "$temp/diagnostics"; fi
+done
+echo "PASS continuous layout diagnostics and per-field fallback in test and dev"
 
 # Authoring mistakes are rejected before a release can replace the previous package.
 cp "$project/module.json" "$temp/manifest"

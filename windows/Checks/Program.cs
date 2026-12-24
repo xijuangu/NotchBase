@@ -13,6 +13,7 @@ void Check(bool ok, string name)
     if (!ok) throw new Exception($"Failed: {name}");
     count++;
 }
+NoticeQueueChecks.Run(Check);
 using (var cases = JsonDocument.Parse(File.ReadAllBytes("Tests/Contracts/cards.json")))
 {
     foreach (var item in cases.RootElement.EnumerateArray())
@@ -112,6 +113,7 @@ foreach (var text in new[] { null, "", "\r\t\n ", "a\0b", "x\u001by", "x\u0085y"
                              new string('a', 65537), new string('字', 21846) })
     Check(!DropText.IsAccepted(text), "invalid, blank or oversized drop text");
 PluginChecks.Run(Check);
+TimerCompletionChecks.Run(Check);
 long now = 0;
 var focus = new Countdown(new Preferences(), () => now);
 focus.Select(true);

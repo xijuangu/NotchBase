@@ -1,5 +1,8 @@
 import Foundation
 import SwiftUI
+#if canImport(NotchBaseSDK)
+import NotchBaseSDK
+#endif
 
 /// 所有时刻均相对同一单调时钟。每个计时器最多保留一个待执行的唤醒。
 @MainActor
@@ -35,7 +38,7 @@ private final class ContinuousTimerClock: FocusTimerClock {
 }
 
 @MainActor
-final class FocusTimerModule: ModuleWithTemporaryWork, ConfigurableModule, ModuleActionProviding, HostedModule, ObservableObject {
+final class FocusTimerModule: ModuleWithTemporaryWork, ConfigurableModule, ModuleActionProviding, CompactNoticeProviding, ObservableObject {
     let id = "focus-timer"
     let title = "专注计时"
     let icon = "timer"
@@ -262,7 +265,10 @@ final class FocusTimerModule: ModuleWithTemporaryWork, ConfigurableModule, Modul
         cancelWake()
         displaySeconds = 0
         state = .finished
-        host?.reveal(for: .seconds(4))
+        let duration = length.isMultiple(of: 60) ? "\(length / 60) 分钟" : formatted(length)
+        (host as? any CompactNoticeHost)?.post(.init(
+            left: .init(icon: .timer, text: phase.rawValue + "结束"), right: .init(text: duration)
+        ))
     }
 
     private func update() {

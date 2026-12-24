@@ -72,7 +72,8 @@ private struct NativeWorkload {
         for id in ids {
             let input = try Data(contentsOf: folder.appendingPathComponent(id))
             let values = try JSONDecoder().decode([Int].self, from: input)
-            guard values.count == 5, values[0] == Int(pid), values[1] == 1, values[2] == 0,
+            guard values.count == 6, values[5] == 1 else { throw Failure.unexpectedModules("cold-start compactNotices") }
+            guard values[0] == Int(pid), values[1] == 1, values[2] == 0,
                   (0...1).contains(values[3] - values[4]) else { throw Failure.unexpectedModules(id) }
             if values[3] != values[4] { visible.append(id) }
             counters.append(values)

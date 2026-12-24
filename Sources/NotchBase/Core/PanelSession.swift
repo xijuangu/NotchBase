@@ -19,7 +19,16 @@ final class PanelSession: ObservableObject {
     var staysOpen: Bool { isPinned || isPreviewing }
     /// 无刘海时复用同一个悬浮窗口，在紧凑提示和完整面板之间切换。
     @Published var floatingCompact = false
+    @Published var compactAvailable = CGSize(width: 300, height: 21)
+    @Published var compactSplit = false
+    @Published var compactLeadingSize = CGSize(width: 16, height: 16)
+    @Published var compactTrailingSize = CGSize(width: 16, height: 16)
+    var compactOffset: CGFloat {
+        compactSplit ? 0 : (compactLeadingSize.width - compactTrailingSize.width) / 2
+    }
+    var compactDidResize: @MainActor () -> Void = {}
     @Published var contentLimit: CGFloat = 340
+    @Published var cardWidthLimit: CGFloat = 600
     @Published var isExporting = false
     struct DropPrompt: Equatable {
         let title: String

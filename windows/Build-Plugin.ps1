@@ -59,9 +59,9 @@ try {
     if ($sourceItem.Extension -eq '.cs') {
         $sdk = [IO.Directory]::CreateDirectory((Join-Path $temp 'SDK')).FullName
         $module = [IO.Directory]::CreateDirectory((Join-Path $temp 'Module')).FullName
-        Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'SDK/Module.cs') -Destination $sdk
-        $ui = Join-Path $PSScriptRoot 'SDK/ModuleUI.cs'
-        if ([IO.File]::Exists($ui)) { Copy-Item -LiteralPath $ui -Destination $sdk }
+        foreach ($name in 'Module', 'ModuleUI', 'CompactNotice', 'ModuleLayout') {
+            Copy-Item -LiteralPath (Join-Path $PSScriptRoot "SDK/$name.cs") -Destination $sdk
+        }
         Copy-Item -LiteralPath $dll -Destination (Join-Path $module 'Plugin.cs')
         @'
 <Project Sdk="Microsoft.NET.Sdk">
@@ -112,6 +112,10 @@ try {
         Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Tools/Preview.cs') -Destination $preview
         Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Core/DropText.cs') -Destination $preview
         Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'NotchBase/Platform/ModuleDrop.cs') -Destination $preview
+        foreach ($name in 'Core/PageMeasurement.cs', 'Core/NoticeReading.cs', 'NotchBase/Panel/NoticeQueue.cs',
+                           'NotchBase/Panel/NoticeUI.cs', 'NotchBase/Panel/NoticeLine.cs') {
+            Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination $preview
+        }
         $project = Join-Path $preview 'Preview.csproj'
         @'
 <Project Sdk="Microsoft.NET.Sdk">

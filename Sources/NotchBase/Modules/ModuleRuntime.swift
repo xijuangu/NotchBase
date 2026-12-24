@@ -1,4 +1,7 @@
 import SwiftUI
+#if canImport(NotchBaseSDK)
+import NotchBaseSDK
+#endif
 
 /// 编辑器只在用户选择快捷操作时由宿主创建。常规面板始终保持非激活状态。
 @MainActor
@@ -29,7 +32,7 @@ final class ModuleRuntime {
         let entries: [Entry]
     }
 
-    private final class Host: ModuleHost {
+    private class Host: ModuleHost {
         let id: String
         weak var owner: (any NotchModule)?
         weak var runtime: ModuleRuntime?
@@ -53,43 +56,64 @@ final class ModuleRuntime {
         func dismissEditor() { runtime?.editor.close(owner: id) }
     }
 
+    private final class NoticeHost: Host, CompactNoticeHost {
+        func post(_ notice: CompactNotice) -> (any CompactNoticeTicket)? {
+            guard let runtime, runtime.registry.activationIDs[id] != nil,
+                  runtime.hosts[id] === self, runtime.allowsNotices(id) else { return nil }
+            return runtime.notices.post(notice, source: id)
+        }
+    }
+
     private let registry: ModuleRegistry
     private let editor: any ModuleEditorPresenting
+    private let notices: NoticeQueue
+    private let allowsNotices: (String) -> Bool
     private let reveal: (String, Duration, Bool) -> Bool
     private var hosts: [String: Host] = [:]
     private var revision = UUID()
     private var actingID: String?
 
     init(registry: ModuleRegistry, editor: any ModuleEditorPresenting,
+         notices: NoticeQueue = NoticeQueue(), allowsNotices: @escaping (String) -> Bool = { _ in true },
          reveal: @escaping (String, Duration, Bool) -> Bool) {
         self.registry = registry
         self.editor = editor
+        self.notices = notices
+        self.allowsNotices = allowsNotices
         self.reveal = reveal
         registry.didDisable = { [weak self] id in
+            guard let self else { return }
             // A menu from the previous activation must stay invalid after a quick restart.
-            self?.revision = UUID()
-            self?.editor.close(owner: id)
+            revision = UUID()
+            if hosts[id] is NoticeHost {
+                hosts.removeValue(forKey: id)?.runtime = nil
+                self.notices.remove(source: id)
+            }
+            self.editor.close(owner: id)
         }
     }
 
     func connect() {
+        registry.willEnable = { [weak self] module in self?.connect(module) }
         registry.didChangeInstallation = { [weak self] in
             guard let self else { return }
             revision = UUID()
             for (id, host) in hosts where !registry.modules.contains(where: { $0 === host.owner }) {
                 hosts.removeValue(forKey: id)?.runtime = nil
             }
-            connectInstalled()
+            registry.modules.forEach { connect($0) }
         }
-        connectInstalled()
+        registry.modules.forEach { connect($0) }
     }
 
-    private func connectInstalled() {
-        for case let module as any HostedModule in registry.modules where hosts[module.id] == nil {
-            let host = Host(module, runtime: self)
-            hosts[module.id] = host
-            module.connect(to: host)
-        }
+    private func connect(_ candidate: any NotchModule) {
+        guard let module = candidate as? any HostedModule, hosts[module.id] == nil else { return }
+        // 需要通知能力的模块每次启用都换一个宿主，上一轮保留的回调随停用失效。
+        let supportsNotices = module is any CompactNoticeProviding
+        guard !supportsNotices || registry.isEnabled(module) else { return }
+        let host = supportsNotices ? NoticeHost(module, runtime: self) : Host(module, runtime: self)
+        hosts[module.id] = host
+        module.connect(to: host)
     }
 
     private func active(_ id: String) -> (any NotchModule)? {

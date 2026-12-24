@@ -69,7 +69,7 @@ if ($?) { .\build\windows\personal\NotchBase.exe }
 - 每个模块使用一个子目录，例如 `LocalModules\Windows\Greeting\`。构建脚本收集这一层的 `.cs` 源文件。采用原始文件和目录，显式写出所需的 `using`。
 - 用 `public` 具体类实现 `INotchModule`，提供公开无参构造函数，添加 `[NotchModule]`。
 - 标识符遵循[共享卡片的标识规则](INSTALL-MODULES.md#自己写一张卡片)。总长最多 80 字节，每段最多 63 字节，均以小写字母开头。例如将 `org.example.2card` 写成 `org.example.card2`。首段 `shared` 保留给共享卡片。同一标识出现多次时，宿主按类型全名排序，保留第一项并提示。
-- 标题、说明和图标由宿主绘制。图标可以使用 Segoe Fluent Icons 的字符，例如 `Icon = "\uE8EF"`。卡片主体约 350 个设备无关像素宽，背景为深色。为纯图标按钮设置可访问名称，内容随可用宽度排列。
+- 标题、说明和图标由宿主绘制。图标可以使用 Segoe Fluent Icons 的字符，例如 `Icon = "\uE8EF"`。标准卡片主体约 356 DIP 宽，背景为深色。可用 `IModuleLayoutProvider` [申报理想尺寸](NATIVE-MODULES.md#自适应布局)。为纯图标按钮设置可访问名称，内容随可用宽度排列。
 - `LocalModules` 已列入仓库忽略规则。个人版将源码编译成 `NotchBase.Personal.dll` 并随宿主输出。标准版和个人版均可导入共享卡片与原生模块。
 
 ## 生命周期与设置

@@ -126,6 +126,8 @@ internal sealed class PluginReviewWindow : Window
             if (review.Capabilities.HasFlag(PluginCapabilities.Actions)) features.Add("快捷操作");
             if (review.Capabilities.HasFlag(PluginCapabilities.FileDrop)) features.Add("接收文件");
             if (review.Capabilities.HasFlag(PluginCapabilities.TextDrop)) features.Add("接收文字");
+            if (review.Capabilities.HasFlag(PluginCapabilities.CompactNotices)) features.Add("紧凑通知");
+            if (review.Capabilities.HasFlag(PluginCapabilities.ModuleLayout)) features.Add("自适应布局");
             if (features.Count > 0) metadata.Add(Detail("模块功能", string.Join("、", features)));
         }
         metadata.Add(Detail("作者署名", review.Author));

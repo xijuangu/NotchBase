@@ -221,8 +221,8 @@ var moduleActions: [ModuleAction] {
 
 ## 界面与兼容性
 
-- 卡片按自然尺寸布局。面板内容宽 380 pt，卡片左右各留 13 pt。内容过高时由面板滚动。使用 `GeometryReader` 时指定高度。
-- 每侧紧凑提示占 16 × 16 pt。自动模式按用户顺序选择本侧首个可用指示。模块停用后回退到默认标记。用文字、图标或勾选显示状态，给纯图标按钮添加 `accessibilityLabel`。
+- 标准面板内容宽 380 pt，卡片左右各留 13 pt。卡片可按[自适应布局](NATIVE-MODULES.md#自适应布局)申报理想宽高，同页按实际分配的内容宽度重排。内容过高时由面板滚动。使用 `GeometryReader` 时指定高度。
+- 每侧紧凑指示默认占 16 × 16 pt。模块可用 `ModuleLayoutProviding` 申请更宽的内容区。自动模式按用户顺序选择本侧首个可用指示。模块停用后回退到默认标记。用文字、图标或勾选显示状态，给纯图标按钮添加 `accessibilityLabel`。
 - 宿主管理开合、翻页和卡片高度变化。局部反馈用 SwiftUI 动画并尊重系统减弱动态效果。为列表项提供稳定标识，让业务更新独立于动画时序。
 - 请用匹配目标宿主版本的 SDK 编译模块。使用其他版本前，先在目标版本验证二进制加载和可选能力。`FileDragHandle`、`PanelSession`、`ModuleRegistry`、`.animateChange` 属于应用内部实现，修改宿主时可参考[文件中转视图](../Sources/NotchBase/BuiltIn/FileShelfView.swift)。
 

@@ -324,8 +324,8 @@ internal sealed partial class ExtensionCatalog
         var receipt = candidate.Plugin!;
         var id = receipt.Info.Id;
         if (entries.TryGetValue(id, out var previous)) Stop(previous);
-        candidate.Context?.Attach(TryReveal);
         entries[id] = candidate;
+        AttachContext(id, candidate);
         int index = descriptors.FindIndex(m => m.Id == id);
         if (index >= 0) descriptors[index] = receipt.Descriptor;
         else descriptors.Add(receipt.Descriptor);
@@ -354,7 +354,7 @@ internal sealed partial class ExtensionCatalog
             entry.Context = new Context(info.Id, settings, commit, notify);
             entry.Context.Stage();
             entry.Instance = entry.Construct();
-            entry.Instance.Activate(entry.Context);
+            entry.Context.Activate(entry.Instance, Notices != null);
             if (checkView)
             {
                 stage = PluginStage.View;

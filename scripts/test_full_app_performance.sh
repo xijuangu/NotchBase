@@ -33,6 +33,7 @@ for ((i=0; i<12; i++)); do
     id="org.example.panel-probe-$i"
     sed "s/org.example.panel-probe/$id/" Tests/AuthorTools/PanelProbe.swift > "$stage/PanelProbe.swift"
     ./SDK/build_plugin.sh --type PanelProbe --id "$id" --title 面板采样 --version 1.0.0 --author NotchBase \
+        --minimum-host-version 2.6.0 --capability actions --capability compactNotices \
         --output "$stage/$i.notchplugin" "$stage/PanelProbe.swift" >"$stage/pack.log" 2>&1 || {
             cat "$stage/pack.log" >&2
             exit 1

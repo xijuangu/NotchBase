@@ -4,6 +4,7 @@ using System.Runtime.Loader;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Threading;
 using NotchBase.Core;
 using NotchBase.SDK;
 using NotchBase.Desktop;
@@ -27,7 +28,8 @@ internal static class Preview
             if (!implemented.SequenceEqual(PluginFile.CapabilityNames(package.Info.Capabilities)))
             {
                 string features = System.Text.Json.JsonSerializer.Serialize(implemented);
-                throw new InvalidDataException($"请在 module.json 填写 minimumHostVersion 2.5.0 和 capabilities {features}，与 Module.cs 的接口保持一致。");
+                var minimum = implemented.Any(item => item is "compactNotices" or "moduleLayout") ? "2.6.0" : "2.5.0";
+                throw new InvalidDataException($"请在 module.json 填写 minimumHostVersion {minimum} 或更高版本，并把 capabilities 改为 {features}。");
             }
             bool tested = false;
             int status = Run(app, type, package.Info.Title, args.Skip(3), args[1] == "test" ? () => tested = true : null);
@@ -57,7 +59,8 @@ internal static class Preview
         panel.Children.Add(content);
         var window = new Window
         {
-            Title = title + " · 独立预览", Width = 434, SizeToContent = SizeToContent.Height,
+            Title = title + " · 独立预览", Width = typeof(IModuleLayoutProvider).IsAssignableFrom(type) ? 700 : 434,
+            SizeToContent = SizeToContent.Height,
             MaxHeight = SystemParameters.WorkArea.Height * .9, WindowStartupLocation = WindowStartupLocation.CenterScreen,
             Background = Brushes.Black, Foreground = Brushes.White, ShowActivated = !test, ShowInTaskbar = !test,
             Content = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }
@@ -77,6 +80,7 @@ internal static class Preview
                 active.RunAction(id, required: true);
                 Console.WriteLine($"PASS action {id}");
             }
+            if (test) active.CheckNotices();
             showCard = BuildViews(content, module, active, test);
         }
         void Stop()
@@ -120,6 +124,7 @@ internal static class Preview
 
     private static Action<bool> BuildViews(StackPanel content, INotchModule module, PreviewContext context, bool test)
     {
+        if (module is ICompactNoticeProvider) context.AttachNotifications(content);
         var indicator = new DockPanel { Margin = new Thickness(0, 0, 0, 14) };
         indicator.Children.Add(ModuleUI.Status("紧凑指示"));
         context.Compact.HorizontalAlignment = HorizontalAlignment.Right;
@@ -128,7 +133,8 @@ internal static class Preview
         var body = new Border
         {
             Background = new SolidColorBrush(Color.FromRgb(24, 24, 24)),
-            Padding = new Thickness(14), CornerRadius = new CornerRadius(14)
+            Padding = new Thickness(module is IModuleLayoutProvider ? PageMeasurement.CardInset : 14),
+            CornerRadius = new CornerRadius(14)
         };
         if (module is IFileDropReceiver or ITextDropReceiver)
             ModuleDrop.Attach(body, () => context.IsVisible ? module : null, context.Notify);
@@ -145,10 +151,13 @@ internal static class Preview
             });
         }
         content.Children.Add(context.Message);
+        var sizes = context.Layout is { } provider ? new PreviewSizes(provider, body, context) : null;
+        if (sizes != null) content.Children.Insert(0, sizes.Controls);
         void ShowCard(bool show)
         {
             if (!show) context.Present(false);
             body.Child = show ? CheckView(module.CreateView(context)) : null;
+            if (show) sizes?.Apply(test);
             body.Visibility = indicator.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
             if (show) context.Present(true);
         }
@@ -166,8 +175,118 @@ internal static class Preview
 }
 
 internal sealed class PreviewContext(INotchModule module, string title, Dictionary<string, string> values)
-    : IModuleContext, IModulePresentation, IDisposable
+    : IModuleContext, IModulePresentation, ICompactNoticeHost, IDisposable
 {
+    // Inspect the exact space, side and ticket measured by the renderer, including in dev mode.
+    private sealed class PreviewLayout(IModuleLayoutProvider provider, PreviewContext context) : IModuleLayoutProvider
+    {
+        public FrameworkElement CreateView(IModuleContext owner) => provider.CreateView(owner);
+        public void LayoutDidChange(ModuleAllocation allocation) => provider.LayoutDidChange(allocation);
+        public ModuleSize IdealSize(ModuleSpace space)
+        {
+            var size = provider.IdealSize(space);
+            var invalid = size.InvalidFields;
+            if (invalid.Count > 0)
+            {
+                string fields = string.Join("、", invalid.Select(field => $"{space.Surface}.{field}"));
+                string warning = $"{fields} 需要大于零的有限值，已采用默认尺寸。";
+                if (context.Message.Text != warning) Console.WriteLine(warning);
+                context.Notify(warning);
+            }
+            return size.Validated;
+        }
+    }
+
+    private PreviewLayout? layout;
+    internal IModuleLayoutProvider? Layout => instance is IModuleLayoutProvider provider
+        ? layout ??= new PreviewLayout(provider, this) : null;
+
+    private readonly NoticeQueue queue = new();
+    private readonly DispatcherTimer alarm = new(DispatcherPriority.Background);
+    private NoticeLine? line;
+    public ICompactNoticeTicket? Post(CompactNotice notice) =>
+        Current && instance is ICompactNoticeProvider ? queue.Post(notice, title) : null;
+
+    internal void CheckNotices()
+    {
+        int count = 0;
+        while (queue.Current is { } item)
+        {
+            foreach (bool reduced in new[] { false, true })
+            foreach (bool header in new[] { false, true })
+            {
+                var space = header ? new Size(120, 22) : new Size(276, 24);
+                var sample = new NoticeLine(item, Layout,
+                    header ? ModuleSurface.Title : ModuleSurface.Notice, space, new DpiScale(1, 1), reduced);
+                if (sample.Duration < 3000 || sample.Layout.Size.Width > space.Width ||
+                    sample.Layout.Size.Height > space.Height ||
+                    (sample.Layout.Left != null) != (item.Notice.Left != null) ||
+                    (sample.Layout.Right != null) != (item.Notice.Right != null))
+                    throw new InvalidDataException("请检查紧凑通知尺寸。");
+                sample.Layout.Deliver(Layout);
+                sample.Show(sample.Duration);
+                sample.Stop();
+            }
+            queue.Consume(item.Id);
+            count++;
+        }
+        if (count > 0) Console.WriteLine($"PASS compactNotices · {count} · 连续、标题与减弱动态效果");
+    }
+
+    internal void AttachNotifications(StackPanel content)
+    {
+        var header = new CheckBox { Content = "模拟标题", Foreground = Brushes.White };
+        var reduced = new CheckBox { Content = "减弱动态效果", IsChecked = !SystemParameters.ClientAreaAnimation,
+            Foreground = Brushes.White, Margin = new Thickness(20, 0, 0, 0) };
+        var options = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 12) };
+        options.Children.Add(header);
+        options.Children.Add(reduced);
+        content.Children.Add(options);
+        var row = new Border { Height = 32, Margin = new Thickness(0, 0, 0, 8), Visibility = Visibility.Collapsed };
+        content.Children.Add(row);
+        bool pending = false;
+        void Present(bool reflow)
+        {
+            alarm.Stop();
+            if (!Current || queue.Current is not { } item)
+            {
+                line?.Stop();
+                line = null;
+                row.Child = null;
+                row.Visibility = Visibility.Collapsed;
+                return;
+            }
+            if (reflow || line?.Id != item.Id || !line.Update(item.Notice))
+            {
+                line?.Stop();
+                bool titleArea = header.IsChecked == true;
+                var provider = Layout;
+                line = new NoticeLine(item, provider, titleArea ? ModuleSurface.Title : ModuleSurface.Notice,
+                    new Size(titleArea ? 120 : 276, 24), VisualTreeHelper.GetDpi(content), reduced.IsChecked == true,
+                    queue.Elapsed, line?.State);
+                row.Child = line.Body;
+                row.Visibility = Visibility.Visible;
+                line.Layout.Deliver(provider);
+            }
+            queue.Readable(item.Id, line.Duration);
+            long? next = line.Show(queue.Elapsed);
+            long delay = Math.Min(queue.Remaining ?? 3000, next - queue.Elapsed ?? long.MaxValue);
+            alarm.Interval = TimeSpan.FromMilliseconds(Math.Max(1, delay));
+            alarm.Start();
+        }
+        void Render()
+        {
+            if (pending || !Current) return;
+            pending = true;
+            content.Dispatcher.InvokeAsync(() => { pending = false; Present(false); }, DispatcherPriority.Render);
+        }
+        queue.Changed += Render;
+        header.Click += (_, _) => Present(true);
+        reduced.Click += (_, _) => Present(true);
+        alarm.Tick += (_, _) => { alarm.Stop(); queue.Tick(); Render(); };
+        row.MouseLeftButtonUp += (_, _) => { if (line != null) queue.Consume(line.Id); };
+        if (queue.Current != null) Render();
+    }
     private INotchModule? instance = module;
     private ContextMenu? menu;
     private bool handlingActions;
@@ -274,6 +393,10 @@ internal sealed class PreviewContext(INotchModule module, string title, Dictiona
     {
         var previous = instance;
         instance = null;
+        layout = null;
+        alarm.Stop();
+        line?.Stop();
+        queue.Clear();
         if (menu != null) menu.IsOpen = false;
         try { Present(false); }
         finally
@@ -282,5 +405,63 @@ internal sealed class PreviewContext(INotchModule module, string title, Dictiona
             Resumed = null;
             previous?.Deactivate();
         }
+    }
+}
+
+internal sealed class PreviewSizes
+{
+    internal readonly StackPanel Controls = new() { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 12) };
+    private readonly ComboBox sizes = new() { ItemsSource = new[] { "标准", "适中", "宽敞" }, SelectedIndex = 0, MinWidth = 84 };
+    private readonly TextBlock label = ModuleUI.Status("");
+    private readonly Border body;
+    private readonly PreviewContext context;
+    private readonly IModuleLayoutProvider provider;
+
+    public PreviewSizes(IModuleLayoutProvider provider, Border body, PreviewContext context)
+    {
+        this.provider = provider;
+        this.body = body;
+        this.context = context;
+        Controls.Children.Add(ModuleUI.Status("宽度上限   "));
+        Controls.Children.Add(sizes);
+        Controls.Children.Add(label);
+        sizes.SelectionChanged += (_, _) => Apply(false);
+    }
+
+    private double Reflow(PageMeasurement page)
+    {
+        const double inset = 2 * PageMeasurement.CardInset;
+        var space = new ModuleSpace(ModuleSurface.Card, new Size(page.ContentLimit, 460),
+            new Size(page.ContentLimit + inset, 510));
+        var ideal = provider.IdealSize(space);
+        var width = page.ContentWidth(ideal.Width ?? 0);
+        var height = Math.Min(460, ideal.Height ?? 0);
+        body.Width = width + inset;
+        body.MinHeight = height + inset;
+        provider.LayoutDidChange(new(space, new Size(width, height)));
+        body.Measure(new Size(body.Width, double.PositiveInfinity));
+        var measured = body.DesiredSize.Height - inset;
+        if (measured > height) provider.LayoutDidChange(new(space, new Size(width, measured)));
+        label.Text = $"   {width} DIP";
+        return width;
+    }
+
+    internal void Apply(bool test)
+    {
+        if (test)
+        {
+            PageMeasurement[] pages = [new(PanelWidth.Standard), new(PanelWidth.Medium),
+                new(PanelWidth.Wide), new(PanelWidth.Wide, 420)];
+            Console.WriteLine($"PASS moduleLayout · {string.Join(" / ", pages.Select(Reflow))}");
+            foreach (var surface in new[] { ModuleSurface.Notice, ModuleSurface.Title })
+            foreach (var side in new[] { ModuleSide.Left, ModuleSide.Right })
+                provider.IdealSize(new(surface, new Size(120, 22), Side: side, NoticeId: Guid.NewGuid()));
+        }
+        Reflow(new((PanelWidth)sizes.SelectedIndex));
+        var space = new ModuleSpace(ModuleSurface.Indicator, new Size(101, 21), Side: ModuleSide.Left);
+        var size = provider.IdealSize(space);
+        var actual = new Size(Math.Min(101, size.Width ?? 56), Math.Min(21, size.Height ?? 18));
+        context.Compact.Width = actual.Width;
+        provider.LayoutDidChange(new(space, actual));
     }
 }

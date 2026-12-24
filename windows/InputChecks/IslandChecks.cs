@@ -101,24 +101,26 @@ internal static class IslandChecks
             }
         });
 
-        int Green()
+        int Green() => GreenAt(top);
+    }
+
+    private static int GreenAt(Point top)
+    {
+        using var pixel = new Bitmap(1, 1);
+        using (var graphics = Graphics.FromImage(pixel))
         {
-            using var pixel = new Bitmap(1, 1);
-            using (var graphics = Graphics.FromImage(pixel))
+            nint screen = GetDC(0);
+            var target = graphics.GetHdc();
+            try
             {
-                nint screen = GetDC(0);
-                var target = graphics.GetHdc();
-                try
-                {
-                    // SRCCOPY | CAPTUREBLT includes the layered island window.
-                    if (!BitBlt(target, 0, 0, 1, 1, screen, top.X - 30, top.Y + 2, 0x40CC0020))
-                        throw new InvalidOperationException("Failed to read desktop test pixel.");
-                }
-                finally { graphics.ReleaseHdc(target); ReleaseDC(0, screen); }
+                // SRCCOPY | CAPTUREBLT includes the layered island window.
+                if (!BitBlt(target, 0, 0, 1, 1, screen, top.X - 30, top.Y + 2, 0x40CC0020))
+                    throw new InvalidOperationException("Failed to read desktop test pixel.");
             }
-            var color = pixel.GetPixel(0, 0);
-            return color.G - color.R;
+            finally { graphics.ReleaseHdc(target); ReleaseDC(0, screen); }
         }
+        var color = pixel.GetPixel(0, 0);
+        return color.G - color.R;
     }
 
     public static void ClickEdge(Pointer pointer, string exe, string profile)
@@ -138,7 +140,7 @@ internal static class IslandChecks
                 pointer.Move(outside);
                 File.WriteAllText(settings, JsonSerializer.Serialize(new
                 {
-                    Island = island, ClickThrough = true, EdgeWake = mode, OpenDelay = 500,
+                    Island = island, IslandOpacity = 70, ClickThrough = true, EdgeWake = mode, OpenDelay = 500,
                     PointerOpacity = 0, CloseDelay = 250, ReduceMotion = true,
                     Pages = 2, Order = new[] { new { Id = "focus-timer", Page = 1 } }
                 }));
@@ -151,6 +153,43 @@ internal static class IslandChecks
                     pointer.Press(tab);
                     pointer.Release();
                     Require(SpinWait.SpinUntil(() => clicks == initial + 1, 2000), "island body stays transparent with edge click");
+                    if (mode == click)
+                    {
+                        // A different process owns the tab. Check the alpha of a point away from the
+                        // pointer so the result is about the whole island, not the click strip itself.
+                        double scale = (int)form.Invoke(() => form.DeviceDpi) / 96d;
+                        var width = (int)Math.Ceiling(120 * scale);
+                        var bottom = top.Y + (int)Math.Ceiling(3 * scale);
+                        var left = Screen.PrimaryScreen!.WorkingArea.Left + (Screen.PrimaryScreen!.WorkingArea.Width - width) / 2;
+                        void CheckAlpha(Point target, int expected)
+                        {
+                            pointer.Move(target);
+                            Require(SpinWait.SpinUntil(() => Math.Abs(GreenAt(top) - expected) <= 12, 1500),
+                                $"alpha at {target} gives green {expected}, saw {GreenAt(top)}");
+                        }
+
+                        CheckAlpha(tab, 255);
+                        CheckAlpha(top, 0);
+                        CheckAlpha(new Point(left - 1, top.Y), 255);
+                        CheckAlpha(new Point(left, top.Y), 0);
+                        CheckAlpha(new Point(left + width - 1, bottom - 1), 0);
+                        CheckAlpha(new Point(left + width, top.Y), 255);
+                        CheckAlpha(new Point(top.X, bottom), 255);
+                        CheckAlpha(top, 0);
+                        CheckAlpha(tab, 255);
+                        CheckAlpha(outside, 76);
+                        pointer.Press(tab);
+                        try
+                        {
+                            pointer.Slide(tab, top);
+                            CheckAlpha(top, 255);
+                            Require(!Hit(body, app.Id), "dragging over a clickable strip keeps the panel closed");
+                        }
+                        finally { pointer.Release(); }
+                        Require(SpinWait.SpinUntil(() => clicks == initial + 2, 2000), "the tab received the drag release");
+                        initial++;
+                        CheckAlpha(top, 0);
+                    }
                     pointer.Move(top);
                     if (mode == both)
                     {
@@ -206,6 +245,81 @@ internal static class IslandChecks
             }
         });
         Console.WriteLine("PASS opt-in edge click, hidden combined wake and display-only island");
+    }
+
+    public static void TemporaryNotice(Pointer pointer, string exe, string profile)
+    {
+        var top = pointer.Top;
+        var outside = new Point(top.X - 155, top.Y + 55);
+        var settings = Path.Combine(profile, "settings.json");
+        pointer.Move(outside);
+        WithWindow(new Rectangle(top.X - 210, top.Y, 420, 80), Color.Lime, (form, handle) =>
+        {
+            int clicks = 0;
+            form.Invoke(() => form.MouseUp += (_, _) => Interlocked.Increment(ref clicks));
+            File.WriteAllText(settings, JsonSerializer.Serialize(new
+            {
+                Island = false, ClickThrough = true, PointerOpacity = 0, EdgeWake = 2, ReduceMotion = true,
+                FocusSeconds = 3, Pages = 2, RememberPage = false,
+                PanelShortcut = new { Modifiers = 6, VirtualKey = (int)'U' },
+                Order = new[] { new { Id = "focus-timer", Page = 1 } }
+            }));
+            using var app = Process.Start(new ProcessStartInfo(exe, "--startup") { UseShellExecute = false })!;
+            try
+            {
+                Require(app.WaitForInputIdle(15000) && SpinWait.SpinUntil(() => Hit(top, app.Id), 3000),
+                    "clickable edge ready over the other application");
+                pointer.Click(top);
+                FindControl(app.Id, "CPU 与内存设置");
+                pointer.Click(FindControl(app.Id, "第 2 页"));
+                pointer.Click(FindControl(app.Id, "开始"));
+                FindControl(app.Id, "暂停");
+                pointer.Click(FindControl(app.Id, "收起面板"));
+                Require(SpinWait.SpinUntil(() => GreenAt(top) > 245, 1500), "normal island hidden during the timer");
+                pointer.Click(outside);
+                Require(SpinWait.SpinUntil(() => GetForegroundWindow() == handle && clicks == 1, 1500),
+                    "underlying application has focus");
+                Require(SpinWait.SpinUntil(() => GreenAt(top) < 120, 5000), "completion temporarily shows the island");
+                var notice = FindControl(app.Id, "查看专注计时，专注结束，3 秒");
+                Require(GetForegroundWindow() == handle && WindowFromPoint(notice) == handle,
+                    "temporary notice preserves the foreground window and its input");
+                pointer.Click(notice);
+                Require(SpinWait.SpinUntil(() => clicks == 2, 1500), "ordinary notice click goes to the tab underneath");
+                Require(SpinWait.SpinUntil(() => GreenAt(top) > 245, 1500), "the pointer reveals the whole tab");
+                Thread.Sleep(3250);
+                pointer.Move(outside);
+                Require(SpinWait.SpinUntil(() => GreenAt(top) < 120, 1500), "transparent time does not consume the reminder");
+                pointer.Move(top);
+                Require(SpinWait.SpinUntil(() => Hit(top, app.Id) && GreenAt(top) <= 12, 1500),
+                    "top edge brightens the same temporary notice");
+                pointer.Click(top);
+                var rest = FindControl(app.Id, "开始休息");
+                Require(Hit(rest, app.Id), "edge wake opens the finished timer on its current page");
+
+                // Stay in the pass-through area before the next reminder exists.
+                pointer.Click(FindControl(app.Id, "恢复本轮时长"));
+                pointer.Click(FindControl(app.Id, "开始"));
+                FindControl(app.Id, "暂停");
+                pointer.Click(FindControl(app.Id, "收起面板"));
+                pointer.Move(new Point(top.X, top.Y + 15));
+                Thread.Sleep(2800);
+                var unseen = FindControl(app.Id, "查看专注计时，专注结束，3 秒");
+                Require(WindowFromPoint(unseen) == handle && GreenAt(top) > 245,
+                    "the new reminder exists behind a 0% pass-through area");
+                Pointer.Shortcut('U');
+                FindControl(app.Id, "CPU 与内存设置");
+                var title = FindControl(app.Id, "查看专注计时，专注结束，3 秒");
+                Require(Hit(title, app.Id), "ordinary wake leaves an entirely unseen reminder readable in the title");
+                pointer.Click(title);
+                Require(Hit(FindControl(app.Id, "开始休息"), app.Id), "the title still opens the timer");
+            }
+            finally
+            {
+                pointer.Release();
+                if (!app.HasExited) { app.Kill(); app.WaitForExit(5000); }
+                File.Delete(settings);
+            }
+        });
     }
 
     public static void Shortcut(Pointer pointer, string exe, string profile)

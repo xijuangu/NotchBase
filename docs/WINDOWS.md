@@ -12,7 +12,7 @@
 
 **从 2.0.0 或 2.0.1 升级**　Windows 2.2.0 移除了文件中转和文字暂存。升级前，请先保存正在编辑的内容。若关闭了退出恢复，先将需要的文字和文件路径另存，再从托盘退出。已保存的[旧版记录可以从通用设置取回](#退出后保留什么)。原来的默认布局会合为一页，自定义分页和顺序继续保留。
 
-1. 从 [v2.5.1 发布页](https://github.com/xijuangu/NotchBase/releases/tag/v2.5.1) 下载 [Windows 11 x64 安装包](https://github.com/xijuangu/NotchBase/releases/download/v2.5.1/NotchBase-v2.5.1-Windows-x64-Setup.exe) 和 [SHA-256 校验文件](https://github.com/xijuangu/NotchBase/releases/download/v2.5.1/NotchBase-v2.5.1-Windows-x64-Setup.exe.sha256)。
+1. 从 [v2.6.0 发布页](https://github.com/xijuangu/NotchBase/releases/tag/v2.6.0) 下载 [Windows 11 x64 安装包](https://github.com/xijuangu/NotchBase/releases/download/v2.6.0/NotchBase-v2.6.0-Windows-x64-Setup.exe) 和 [SHA-256 校验文件](https://github.com/xijuangu/NotchBase/releases/download/v2.6.0/NotchBase-v2.6.0-Windows-x64-Setup.exe.sha256)。
 2. 核对下载内容后运行安装包。安装范围为当前账户，默认目录是 `%LOCALAPPDATA%\Programs\NotchBase`。安装包已包含运行所需的 .NET。
 3. 点「完成」打开 NotchBase，也可以从开始菜单搜索 **NotchBase**。想登录时自动打开，请在「设置 → 通用」打开「登录时启动」。
 
@@ -24,7 +24,7 @@
 让安装包和校验文件保持原名，放在同一个文件夹。在该目录打开 PowerShell，用 [Get-FileHash](https://learn.microsoft.com/zh-cn/powershell/module/microsoft.powershell.utility/get-filehash) 比较校验值。
 
 ```powershell
-$file = 'NotchBase-v2.5.1-Windows-x64-Setup.exe'
+$file = 'NotchBase-v2.6.0-Windows-x64-Setup.exe'
 $expected = ((Get-Content -LiteralPath "$file.sha256" -Raw) -split '\s+')[0]
 (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -eq $expected
 ```
@@ -73,7 +73,7 @@ $expected = ((Get-Content -LiteralPath "$file.sha256" -Raw) -split '\s+')[0]
 
 拖动「常驻不透明度」可实时预览，范围为 20% 到 100%，默认 70%。开启「鼠标穿透」后，指针经过时默认降至 15%，移开后恢复。把「经过时不透明度」设为 0%，鼠标经过时就会完全淡出。展开的面板始终清晰可见。
 
-常驻灵动岛开启穿透时，倒计时结束会发送通知，计时摘要显示「完成」。收到模块提醒时，收起的面板也会保持原状。
+如果「顶边唤醒」允许点击，指针进入屏幕最上沿中央的点击区域时，整条灵动岛会提亮。移回穿透区后，灵动岛会恢复「经过时不透明度」。只用停留展开时，顶边仍可操作下方窗口。
 
 <p align="center">
   <img src="windows-compact.png" width="150" alt="常驻灵动岛显示 CPU 与内存占用">
@@ -88,6 +88,15 @@ $expected = ((Get-Content -LiteralPath "$file.sha256" -Raw) -split '\s+')[0]
 
 </details>
 
+## 紧凑通知与面板宽度
+
+专注或休息结束时，灵动岛会短暂显示本轮类型和时长。你也可以安装支持紧凑通知的原生模块。平时隐藏灵动岛也能收到提醒，播完后会恢复原来的显示方式。面板展开时，提醒临时显示在标题位置。
+
+- **查看来源**　开启穿透时，普通点击仍交给下方窗口。提醒出现时，按你选好的顶边手势、快捷键或任务栏图标，就能直接打开来源卡片。关闭穿透后可点提醒本身，展开面板后也可以直接点标题里的提醒。
+- **读完每条消息**　短消息约 3 秒，长消息会滚动一遍。关闭 Windows 动画效果后，长消息分段显示。多条提醒按收到的顺序播放，拖动和使用菜单时暂停。若经过时的不透明度设为 0%，把指针移开就能接着读。退出应用会清空待播提醒。
+- **选择提醒**　在「设置 → 面板与交互」中开关「紧凑通知」，或在「允许提醒的模块」里单独静音。需要 Windows 通知中心保留计时结果时，另行开启「计时结束时发送系统通知」。此项默认关闭。
+- **调整宽度**　「面板宽度上限」提供标准、适中、宽敞三档。选「宽敞」后，支持自适应的卡片可以显示更多细节，普通页依然保持紧凑。
+
 ## 三个随附模块
 
 第一次打开时，三个模块在同一页。
@@ -95,7 +104,7 @@ $expected = ((Get-Content -LiteralPath "$file.sha256" -Raw) -split '\s+')[0]
 | 模块 | 试试看 |
 | --- | --- |
 | CPU 与内存 | 查看处理器负载和内存用量，按需要调整刷新间隔和各核心显示。 |
-| 专注计时 | 选择专注或休息，直接调时、分、秒。暂停或结束后点重置，回到本轮的类型和完整时长。 |
+| 专注计时 | 选择专注或休息，直接调时、分、秒。结束时看顶部的紧凑通知。暂停或结束后点重置，回到本轮的类型和完整时长。 |
 | 常用入口 | 添加应用、文件或项目目录。可在模块设置里选择每页显示 1 至 10 项。 |
 
 要在项目目录打开终端，请在文件夹入口旁点「…」，选择「在终端中打开」。「常用入口设置 → 首选终端」默认优先使用 Windows Terminal，找不到时使用 PowerShell。也可手动选用 Windows Terminal、PowerShell 或命令提示符。

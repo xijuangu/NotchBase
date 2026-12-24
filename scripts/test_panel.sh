@@ -16,10 +16,10 @@ else
 fi
 swiftc -swift-version 6 -target "$(uname -m)-apple-macos14.0" "${library[@]}" \
     Sources/NotchBase/Core/*.swift Sources/NotchBase/App/{AppSettings,LaunchAtLogin,ModuleEditor,SettingsWindowController,StatusItemController}.swift \
-    Sources/NotchBase/Modules/{ModuleSettings,ShelfSnapshot,NotchModule,ModuleRegistry,ModuleRuntime,PageLayout,SharedCard,ModuleLibrary,PluginPackage,PluginStore,NativePluginLoader,SharedCardModule}.swift \
+    Sources/NotchBase/Modules/{ModuleSettings,ShelfSnapshot,NotchModule,ModuleRegistry,ModuleRuntime,NoticeQueue,PageLayout,SharedCard,ModuleLibrary,PluginPackage,PluginStore,NativePluginLoader,SharedCardModule}.swift \
     Sources/NotchBase/BuiltIn/*.swift \
-    Sources/NotchBase/Extras/{QuickAccessModule,CalendarModule,CalendarEditor,TextShelfModule}.swift \
+    Sources/NotchBase/Extras/{QuickAccessModule,CalendarModule,CalendarEditor,TextShelfModule,FocusTimerModule}.swift \
     Sources/NotchBase/UI/{SettingsView,LayoutSettings,ModuleSettingsButton,NotchSettings,SharedCardReview,PluginReview}.swift \
-    Sources/NotchBase/UI/{CompactSlotView,EmptyStateView,IconButton,NotchMark,NotchButton,ModuleCardView,NotchPanelView,PanelFileDrop,PreferenceControls,FileDragHandle}.swift \
-    Tests/{TestDrag,CompactPanelChecks,PagedCardChecks,PanelChecks,PluginReviewChecks}.swift -o build/checks/panel-checks
+    Sources/NotchBase/UI/{CompactSlotView,CompactNoticeView,EmptyStateView,IconButton,NotchMark,NotchButton,ModuleCardView,NotchPanelView,PanelFileDrop,PreferenceControls,FileDragHandle}.swift \
+    Tests/{TestDrag,CompactPanelChecks,NoticePanelChecks,PagedCardChecks,PanelChecks,PluginReviewChecks}.swift -o build/checks/panel-checks
 build/checks/panel-checks "$@"
