@@ -71,9 +71,19 @@ enum CompactPanelChecks {
                          shortcut.allocation?.size.width == width && normal.allocation == nil,
                          "当前页应分配 \(width)，实际为 \(String(describing: transfer.allocation))")
         }
-        controller.session.cardWidthLimit = 420
-        try? await Task.sleep(for: .milliseconds(380))
-        precondition(transfer.allocation?.size.width == 420 && shortcut.allocation?.size.width == 420)
+        // 固定为长页，分别核对含常显滚动条的总空间和留给模块的净宽。
+        controller.session.contentLimit = 210
+        let gutter = NSScroller.preferredScrollerStyle == .legacy
+            ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0
+        let limits: [CGFloat] = gutter > 0 ? [420, 420 + gutter] : [420]
+        for limit in limits {
+            controller.session.cardWidthLimit = limit
+            try? await Task.sleep(for: .milliseconds(380))
+            let usable = limit - gutter
+            precondition(transfer.allocation?.size == CGSize(width: usable, height: 128) &&
+                         shortcut.allocation?.size.width == usable && normal.allocation == nil,
+                         "总宽 \(limit)，滚动条 \(gutter)，应分配 \(usable)，实际为 \(String(describing: transfer.allocation))")
+        }
         layout.setCurrentPage(1)
         try? await Task.sleep(for: .milliseconds(380))
         precondition(normal.allocation?.size.width == 354 && controller.session.isPinned)
