@@ -30,21 +30,35 @@ internal static class PresentationChecks
             app.Workspace.Assign(item.ModuleId, 1);
         }
         app.Extensions.Install(app.Workspace, app.Extensions.Preview(app.Workspace, package), page: 1);
+        var panel = app.Panel;
+        var surface = panel.Surface;
+        Button Launcher() => OverlayChecks.FindButton(surface, "查看计数探针")!;
+        app.Options.IslandModules = [Id];
+        panel.Refresh();
+        Pump();
+        Snapshot(surface, "indicator-single.png");
+        var single = Launcher();
+        double singleWidth = surface.ActualWidth;
+        double singleOffset = CenterOffset(single);
         app.Options.IslandModules = [Workspace.Links, Id];
         Require(app.Commit(), "fixed the independent module on the island");
         Pump();
-        var panel = app.Panel;
-        var surface = panel.Surface;
         string? State(string key) => app.Options.ExtensionData[Id].TryGetValue(key, out var value) ? value : null;
-        Button Launcher() => OverlayChecks.FindButton(surface, "查看计数探针")!;
         var button = Launcher();
         var label = SettingsChecks.Find<TextBlock>(button).Single(t => t.Text == "0 次");
+        double before = surface.ActualWidth;
+        var pairedOffset = CenterOffset(button);
         Require(State("visible") == "yes" && !panel.SamplingActive && !panel.ClockActive,
             "the fixed indicator is visible with no host polling");
         app.Extensions.Resume();
         Pump();
         Require(button == Launcher() && label.Text == "已更新", "the existing indicator updates in place");
         Snapshot(surface, "plugin-compact.png");
+        Console.WriteLine($"Indicator single {singleWidth:F1} DIP, offsets {singleOffset:F1} / {pairedOffset:F1}, pair {before:F1} → {surface.ActualWidth:F1}");
+        Require(Math.Abs(singleOffset) <= 1 && Math.Abs(pairedOffset) <= 1 && Math.Abs(CenterOffset(button)) <= 1,
+            "the icon and label are centered together in each native module button");
+        Require(singleWidth < 100 && surface.ActualWidth > before,
+            "an unsized native indicator fits its short text and grows in place with a longer status");
 
         button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Pump();
@@ -81,5 +95,16 @@ internal static class PresentationChecks
         Require(State("allowed") == "yes" && panel.Session.Page == 1 && panel.Session.Expanded &&
             State("visible") == "yes" && !panel.IsActive, "an idle desktop accepts a reveal without taking focus");
         Console.WriteLine("PASS native indicator updates, navigation, viewport visibility and reveal policy");
+    }
+
+    // Compare the outer edges of what the author supplied, not the stretched caption container.
+    private static double CenterOffset(Button button)
+    {
+        var labels = SettingsChecks.Find<TextBlock>(button).Where(t => t.IsVisible).ToArray();
+        var icon = labels.Single(t => t.Text == "\uE916");
+        var text = labels.Single(t => t != icon);
+        double start = icon.TranslatePoint(new Point(), button).X;
+        double end = text.TranslatePoint(new Point(text.DesiredSize.Width, 0), button).X;
+        return (start + end - button.ActualWidth) / 2;
     }
 }
