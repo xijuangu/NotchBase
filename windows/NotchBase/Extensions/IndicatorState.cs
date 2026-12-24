@@ -10,11 +10,11 @@ internal sealed class IndicatorState
     internal CompactIndicator? Value { get; private set; }
     internal Action? Changed { get; set; }
 
-    internal void SetText(string? text) =>
-        Set(PluginFile.CompactLabel(text) is { } label ? new CompactIndicator(Text: label) : null);
+    internal void SetText(string? text) => Set(text == null ? null : new CompactIndicator(Text: text));
 
     internal void Set(CompactIndicator? next)
     {
+        if (next == Value) return;
         if (next != null)
         {
             string? name = PluginFile.CompactLabel(next.Text);
@@ -22,7 +22,8 @@ internal sealed class IndicatorState
             bool valid = (name != null || next.Text == null) && (value != null || next.Value == null) &&
                 (next.Progress is null or (>= 0 and <= 1)) && Enum.IsDefined(next.Alignment) &&
                 (next.Icon == null || PluginFile.DisplayIcon(next.Icon) == next.Icon);
-            next = valid ? next with { Text = name, Value = value } : null;
+            if (!valid) next = null;
+            else if (next.Text != name || next.Value != value) next = next with { Text = name, Value = value };
         }
         if (next == Value) return;
         Value = next;

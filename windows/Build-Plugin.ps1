@@ -112,7 +112,7 @@ try {
         Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Tools/Preview.cs') -Destination $preview
         Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Core/DropText.cs') -Destination $preview
         Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'NotchBase/Platform/ModuleDrop.cs') -Destination $preview
-        foreach ($name in 'Core/PageMeasurement.cs', 'Core/NoticeReading.cs', 'NotchBase/Panel/NoticeQueue.cs',
+        foreach ($name in 'NotchBase/app.manifest', 'Core/PageMeasurement.cs', 'Core/NoticeReading.cs', 'NotchBase/Panel/NoticeQueue.cs',
                            'NotchBase/Panel/NoticeUI.cs', 'NotchBase/Panel/NoticeLine.cs',
                            'NotchBase/Extensions/IndicatorState.cs', 'NotchBase/Panel/IndicatorLine.cs') {
             Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination $preview
@@ -124,6 +124,8 @@ try {
     <TargetFramework>net10.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
     <OutputType>Exe</OutputType>
+    <UseAppHost>true</UseAppHost>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
     <DisableWinExeOutputInference>true</DisableWinExeOutputInference>
   </PropertyGroup>
   <ItemGroup>

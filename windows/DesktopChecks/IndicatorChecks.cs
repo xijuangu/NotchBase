@@ -107,5 +107,7 @@ internal static class IndicatorChecks
             $"a narrow slot retains the icon and the value at {scale}");
         Draw(16);
         Require(Visible().Single().Text == "\uE916", $"an icon fits at the minimum size at {scale}");
+        Require(IndicatorLine.Label(16, "常用入口", "\uE734") is TextBlock { Text: "\uE734" },
+            "a constrained launcher owns just its icon");
     }
 }

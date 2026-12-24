@@ -184,27 +184,16 @@ internal sealed partial class IslandWindow
         compactHeight = CompactHeightLimit;
         var (first, second) = Model.IslandContent(Clock.Status != TimerStatus.Ready);
         bool paired = second != null;
-        double inset = IndicatorLine.Inset(paired);
         var left = NativeIndicator(first);
         var right = NativeIndicator(second);
         var bounds = new Size(CompactWidthLimit, compactHeight);
         var layout = IndicatorLine.Arrange(bounds, left, right, paired);
         var button = CompactButton(first, paired, layout.Left!.Value, left);
         var other = paired ? CompactButton(second, true, layout.Right!.Value, right) : null;
-        var strip = new Grid { Height = compactHeight };
-        Border? divider = null;
-        if (other == null) strip.Children.Add(button);
-        else
-        {
-            strip.Children.Add(Inline(button, other));
-            divider = Block(Edge, .5);
-            divider.HorizontalAlignment = HorizontalAlignment.Left;
-            divider.Width = 1;
-            divider.Height = 14;
-            divider.IsHitTestVisible = false;
-            strip.Children.Add(divider);
-        }
-        Resize(layout);
+        var strip = new IndicatorStrip(compactHeight);
+        strip.SetItems(button, other);
+        strip.Resize(layout, bounds.Width);
+        compactWidth = strip.Width;
         if (indicators.Count > 0) reflowIndicators = Reflow;
         return strip;
 
@@ -216,26 +205,21 @@ internal sealed partial class IslandWindow
                 host.LayoutProvider(id), () => host.Extensions.Indicator(id));
         }
 
-        void Resize(ModuleCompactLayout next)
-        {
-            button.Width = next.Left!.Value.Width + 2 * inset;
-            if (other != null) other.Width = next.Right!.Value.Width + 2 * inset;
-            if (divider != null) divider.Margin = new Thickness(button.Width - .5, 0, 0, 0);
-            strip.Width = compactWidth = Math.Min(bounds.Width, button.Width + (other?.Width ?? 0));
-        }
-
         void Reflow()
         {
             var next = IndicatorLine.Arrange(bounds, left, right, paired, layout);
             if (next == layout) return;
             layout = next;
             var previous = compactWidth;
-            Resize(next);
+            strip.Resize(next, bounds.Width);
+            compactWidth = strip.Width;
             if (previous == compactWidth) return;
             var from = Surface.ActualWidth;
             Surface.Width = compactWidth;
             Surface.BeginAnimation(WidthProperty, Motion && from > 0 ? Ease(from, compactWidth, 160) : null);
-            pointerSample = CompactPointer();
+            // Observe owns mouse-button history, including short clicks between its samples.
+            if (Native.Cursor(out var point))
+                pointerSample = pointerSample with { OnIsland = current.Near(point, compactWidth, compactHeight) };
             UpdateCompactOpacity(animate: false);
         }
     }
@@ -288,11 +272,8 @@ internal sealed partial class IslandWindow
         {
             var count = id == Workspace.Links && Options.Shortcuts.Count > 0
                 ? Caption(Options.Shortcuts.Count.ToString(), 11, Soft).Gap(4) : null;
-            var caption = Caption(info?.Title ?? "NotchBase", 12, Ink, true);
-            var icon = Glyph(info?.Icon ?? "\uE8A9", 13, Accent);
-            var label = Line(caption, icon.Gap(0, 0, 6), count);
-            label.HorizontalAlignment = HorizontalAlignment.Center;
-            content.Children.Add(allocation.Width < 40 ? icon : label);
+            content.Children.Add(IndicatorLine.Label(allocation.Width, info?.Title ?? "NotchBase",
+                info?.Icon ?? "\uE8A9", count));
         }
         var button = Tap(content, info == null ? "展开 NotchBase" : "查看" + info.Title, () =>
         {

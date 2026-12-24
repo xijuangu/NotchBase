@@ -10,15 +10,16 @@ $package = Join-Path $layout 'Module.notchplugin'
 & (Join-Path $Kit 'Build-Plugin.ps1') -Source (Join-Path $layout 'Module.cs') -Manifest (Join-Path $layout 'module.json') -Output $package -PreparePreview
 if ([Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT) {
     foreach ($mode in 'test', 'dev') {
-        $report = & dotnet (Join-Path $layout 'Preview/Preview.dll') --trust $mode $package
+        $report = & (Join-Path $layout 'Preview/Preview.exe') --trust $mode $package
         if ($LASTEXITCODE -ne 0 -or !($report -match 'Notice\.width.*Notice\.height')) {
             throw "Missing actual notice size diagnostics in $mode. $report"
         }
         if ($mode -eq 'test' -and !($report -match '356 / 480 / 560 / 420')) {
             throw "Expected standard, medium, wide and screen-limited card widths. $report"
         }
-        if ($mode -eq 'test' -and !($report -match 'PASS indicator.*single.*left.*right')) {
-            throw "Expected single and paired allocations from the standalone preview. $report"
+        if ($mode -eq 'test' -and (!($report -match 'PASS indicator.*single 113.*left 61.*right 79') -or
+            !(($report -match '^PROBE ' -join ',') -match 'PROBE Left 113x18,PROBE Left 61x18,PROBE Right 79x18'))) {
+            throw "Expected the provider to receive the actual single, left and right indicator sizes. $report"
         }
     }
     Write-Host 'PASS test and dev diagnose invalid fields on a posted notice and use natural bounds'

@@ -386,6 +386,8 @@ internal sealed class PreviewContext(INotchModule module, string title, string i
         if (Current) indicator.Changed?.Invoke();
     }
 
+    private enum IndicatorPosition { Single, Left, Right }
+
     internal FrameworkElement IndicatorPreview(bool test)
     {
         var side = new ComboBox { ItemsSource = new[] { "单个", "并排左侧", "并排右侧" }, SelectedIndex = 0, MinWidth = 96 };
@@ -399,33 +401,32 @@ internal sealed class PreviewContext(INotchModule module, string title, string i
         var backdrop = PanelUi.Block(PanelUi.Row, 9, frame);
         backdrop.Padding = new Thickness(0, 0, 0, 9);
         backdrop.Margin = new Thickness(0, 6, 0, 14);
-        var sample = new IndicatorLine(title, icon, VisualTreeHelper.GetDpi(frame), Layout, () => indicator.Value);
-        var companion = new Border
-        {
-            Width = 88 + 2 * IndicatorLine.Inset(true), HorizontalAlignment = HorizontalAlignment.Center,
-            Child = PanelUi.Inline(PanelUi.Glyph("\uE734", 13, PanelUi.Accent), PanelUi.Caption("常用入口", strong: true))
-        };
-        var content = PanelUi.Inline();
-        frame.Child = content;
+        var strip = new IndicatorStrip(IndicatorLine.Height);
+        frame.Child = strip;
+        var slot = new Border();
+        var companion = new Border { Child = IndicatorLine.Label(88, "常用入口", "\uE734") };
+        IndicatorLine? sample = null;
         var bounds = new Size(IndicatorLine.MaxWidth, IndicatorLine.Height);
         ModuleCompactLayout? layout = null;
-        int mode = -1;
-        double Draw(int index)
+        IndicatorPosition? mode = null;
+        double Draw(IndicatorPosition position)
         {
-            bool paired = index != 0, right = index == 2;
-            var next = IndicatorLine.Arrange(bounds, right ? null : sample, right ? sample : null, paired, layout);
-            layout = next;
-            var size = (right ? next.Right : next.Left)!.Value;
-            if (index != mode)
+            bool paired = position != IndicatorPosition.Single, right = position == IndicatorPosition.Right;
+            if (sample == null)
             {
-                mode = index;
-                var inset = IndicatorLine.Inset(paired);
-                sample.Body.Margin = new Thickness(inset, 0, inset, 0);
-                content.Children.Clear();
-                if (right) content.Children.Add(companion);
-                content.Children.Add(sample.Body);
-                if (index == 1) content.Children.Add(companion);
+                sample = new IndicatorLine(title, icon, VisualTreeHelper.GetDpi(frame), Layout, () => indicator.Value);
+                slot.Child = sample.Body;
             }
+            if (mode != position)
+            {
+                mode = position;
+                double inset = IndicatorLine.Inset(paired);
+                slot.Padding = companion.Padding = new Thickness(inset, 0, inset, 0);
+                strip.SetItems(right ? companion : slot, right ? slot : paired ? companion : null);
+            }
+            layout = IndicatorLine.Arrange(bounds, right ? null : sample, right ? sample : null, paired, layout);
+            strip.Resize(layout, bounds.Width);
+            var size = (right ? layout.Right : layout.Left)!.Value;
             dimensions.Text = $"   {size.Width:0.#} × {size.Height:0.#} DIP";
             return size.Width;
         }
@@ -434,13 +435,13 @@ internal sealed class PreviewContext(INotchModule module, string title, string i
         refreshIndicator = () =>
         {
             if (!IsVisible) return;
-            if (test && mode < 0)
-                Console.WriteLine($"PASS indicator · single {Draw(0)} · left {Draw(1)} · right {Draw(2)}");
-            Draw(side.SelectedIndex);
+            if (test && mode == null)
+                Console.WriteLine($"PASS indicator · single {Draw(IndicatorPosition.Single)} · left {Draw(IndicatorPosition.Left)} · right {Draw(IndicatorPosition.Right)}");
+            Draw((IndicatorPosition)side.SelectedIndex);
         };
         indicator.Changed = () =>
         {
-            if (pending || !IsVisible || sample.Measuring) return;
+            if (pending || !IsVisible || sample?.Measuring == true) return;
             pending = true;
             frame.Dispatcher.InvokeAsync(() => { pending = false; refreshIndicator?.Invoke(); }, DispatcherPriority.Render);
         };

@@ -51,6 +51,15 @@ internal sealed class IndicatorLine
         Body.Children.Add(row);
     }
 
+    internal static FrameworkElement Label(double width, string title, string symbol, TextBlock? count = null)
+    {
+        var icon = Glyph(symbol, 13, Accent);
+        if (width < 40) return icon;
+        var line = Line(Caption(title, 12, Ink, true), icon.Gap(0, 0, Gap), count);
+        line.HorizontalAlignment = HorizontalAlignment.Center;
+        return line;
+    }
+
     private void Update(CompactIndicator? next)
     {
         if (status == next) return;
@@ -123,5 +132,45 @@ internal sealed class IndicatorLine
             if (left != null) left.Measuring = false;
             if (right != null) right.Measuring = false;
         }
+    }
+}
+
+// A preview uses plain containers in the same slots as the desktop's live buttons.
+internal sealed class IndicatorStrip : Grid
+{
+    private readonly StackPanel buttons = Inline();
+    private readonly Border divider = Block(Edge, .5);
+
+    internal IndicatorStrip(double height)
+    {
+        Height = height;
+        divider.HorizontalAlignment = HorizontalAlignment.Left;
+        divider.Width = 1;
+        divider.Height = 14;
+        divider.IsHitTestVisible = false;
+        Children.Add(buttons);
+        Children.Add(divider);
+    }
+
+    internal void SetItems(FrameworkElement first, FrameworkElement? second = null)
+    {
+        buttons.Children.Clear();
+        buttons.Children.Add(first);
+        if (second != null) buttons.Children.Add(second);
+        divider.Visibility = second == null ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    internal void Resize(ModuleCompactLayout layout, double limit)
+    {
+        double padding = 2 * IndicatorLine.Inset(layout.Right.HasValue);
+        double width = layout.Left!.Value.Width + padding;
+        ((FrameworkElement)buttons.Children[0]).Width = width;
+        if (layout.Right is { } right)
+        {
+            divider.Margin = new Thickness(width - .5, 0, 0, 0);
+            ((FrameworkElement)buttons.Children[1]).Width = right.Width + padding;
+            width += right.Width + padding;
+        }
+        Width = Math.Min(limit, width);
     }
 }

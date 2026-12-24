@@ -41,7 +41,7 @@ SOURCES = {
         'SDK/CompactNotice.cs', 'SDK/CompactIndicator.cs', 'SDK/ModuleLayout.cs',
         'NotchBase/Extensions/IndicatorState.cs', 'NotchBase/Panel/IndicatorLine.cs',
         'Core/PageMeasurement.cs', 'Core/NoticeReading.cs', 'NotchBase/Panel/NoticeQueue.cs', 'NotchBase/Panel/NoticeLine.cs',
-        'NotchBase/Panel/NoticeUI.cs',
+        'NotchBase/Panel/NoticeUI.cs', 'NotchBase/app.manifest',
         'SDK/Module.cs', 'SDK/NotchBase.SDK.csproj', 'SDK/Pack/Program.cs',
         'Core/CardFile.cs', 'Core/DropText.cs', 'Core/LocalPaths.cs', 'Core/PluginFile.cs', 'Core/PluginMetadata.cs',
     )},
