@@ -84,6 +84,9 @@ internal static class ModuleLayoutChecks
 
         var wide = new Size(380, 21);
         var other = new IndicatorMeasurement(new Size(220, 18));
+        var fractional = ModuleCompactLayout.Indicators(new Size(167.25, 21), other, other);
+        check(fractional.Left == fractional.Right && fractional.Size.Width == 167.25,
+              "equal content shares fractional DIP budgets before WPF rounds to device pixels");
         foreach (var width in new[] { CompactWidth.Fixed(240), CompactWidth.Flexible(240, 260) })
         {
             var reserved = new IndicatorMeasurement(natural, Width: width);

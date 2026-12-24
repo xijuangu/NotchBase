@@ -121,7 +121,10 @@ public sealed record ModuleCompactLayout
         if (paired && !sequential && a is { } l && b is { } r)
         {
             double room = available.Width - gap;
-            double share = Math.Min(l.Size.Width, Math.Max(leftMinimum, Math.Floor(room / 2)));
+            // A fractional DIP need not be a fraction of a physical pixel. Keep
+            // indicator allocations symmetric until the renderer rounds them.
+            double half = surface == ModuleSurface.Indicator ? room / 2 : Math.Floor(room / 2);
+            double share = Math.Min(l.Size.Width, Math.Max(leftMinimum, half));
             double w = Math.Min(r.Size.Width, Math.Max(rightMinimum, room - share));
             a = l with { Size = new Size(Math.Min(l.Size.Width, room - w), l.Size.Height) };
             b = r with { Size = new Size(w, r.Size.Height) };

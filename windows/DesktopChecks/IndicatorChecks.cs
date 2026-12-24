@@ -30,10 +30,11 @@ internal static class IndicatorChecks
         Button Launcher() => OverlayChecks.FindButton(surface, "查看额度示例")!;
         bool Shows(string text) => SettingsChecks.Find<TextBlock>(surface).Any(t => t.IsVisible && t.Text == text);
         var card = app.Extensions.CreateView(id);
-        void Click(string action)
+        void Click(string action, int count = 1)
         {
             var button = SettingsChecks.Find<Button>(card).Single(b => AutomationProperties.GetName(b) == action);
-            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            for (int i = 0; i < count; ++i)
+                button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Pump();
         }
         var original = Launcher();
@@ -42,6 +43,18 @@ internal static class IndicatorChecks
         var first = surface.Width;
         Require(first < 151 && Shows("Kimi") && Shows("8%"), "natural quota indicator fits its content");
         Snapshot(surface, "quota-fit.png");
+        int resizes = 0;
+        void CountResize(object sender, SizeChangedEventArgs args)
+        {
+            if (args.WidthChanged) resizes++;
+        }
+        surface.SizeChanged += CountResize;
+        Click("切换示例", 100);
+        surface.SizeChanged -= CountResize;
+        Require(Shows("100%") && Launcher() == original && resizes == 1 && surface.Width > first,
+            "a burst of 100 status changes uses the final value and one visible resize");
+        Click("切换示例", 2);
+        Require(Shows("8%") && MatchesWidth(surface, first), "a second burst restores the short value");
         Click("切换宽度");
         Require(MatchesWidth(surface, 151) && Launcher() == original,
             "127 DIP preference plus padding, without a text change or a new button");
@@ -67,6 +80,14 @@ internal static class IndicatorChecks
         Pump();
         Require(MatchesWidth(Launcher(), first - 8), "two indicators have independent padding and natural widths");
         Snapshot(surface, "quota-pair.png");
+        var paired = Launcher();
+        var adjacent = OverlayChecks.FindButton(surface, "查看常用入口")!;
+        Click("切换示例");
+        double boundary = adjacent.TranslatePoint(new Point(), surface).X;
+        Require(paired == Launcher() && paired.ActualWidth > first - 8 &&
+                Math.Abs(boundary - paired.ActualWidth) <= 1 &&
+                Math.Abs(boundary + adjacent.ActualWidth - surface.ActualWidth) <= 1,
+            "the two click targets still meet at the new boundary");
         Launcher().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Pump();
         Require(app.Panel.Session.Expanded && OverlayChecks.FindButton(surface, "切换示例") != null,
