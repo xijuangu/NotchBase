@@ -360,6 +360,36 @@ enum NoticePanelChecks {
         precondition(!controller.session.isPinned && layout.currentPage == 0 && NSApp.keyWindow === key)
         controller.hide()
         await settle(.hidden)
+        // 高密度进度只刷新当前这一行，等待项无需窗口。每条用同一只可控时钟走完整段。
+        settings.setNotices(true, for: build.id)
+        let alternate = entry.host as! any CompactNoticeHost
+        let batchCount = 250
+        queue.setPaused(true, reason: "menu")
+        let batch = (0..<batchCount).map { index in
+            let source = index.isMultiple(of: 2) ? sender : alternate
+            return source.post(.init(left: .init(icon: .download, text: "下载"),
+                                     right: .init(value: "0%", progress: 0)))!
+        }
+        await settle(.hidden)
+        precondition(Set(batch.map(\.id)).count == batchCount && queue.remaining == nil)
+        queue.setPaused(false, reason: "menu")
+        await settle(.compact)
+        let burstWindow = NSApp.windows.first { $0.isVisible && $0.level == IslandWindowLevel.panel }!
+        for step in 1...5_000 {
+            precondition(batch[0].update(side: .right, progress: Double(step % 101) / 100))
+        }
+        for event in batch {
+            for _ in 0..<400 {
+                if queue.remaining != nil { break }
+                try? await Task.sleep(for: .milliseconds(3))
+            }
+            precondition(burstWindow.isVisible && queue.current?.id == event.id && queue.remaining == 3)
+            clock.now += 3
+            queue.tick()
+        }
+        await settle(.hidden)
+        precondition(!burstWindow.isVisible && queue.current == nil && batch.allSatisfy { !$0.cancel() })
+        print("PASS 紧凑通知 · \(batchCount) 条依次显示，5,000 次进度更新，使用同一窗口")
         await checkLastPage(module: entry)
         print("通知窗口检查通过 · 临时出现、刘海留白、标题、编辑选区、滚动、恢复常驻与隐藏、重叠暂停、进度、计时、键盘定位、静音与末段文字")
     }
