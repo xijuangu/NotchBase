@@ -233,6 +233,7 @@ internal sealed partial class IslandWindow
             Height = Math.Max(0, compactHeight - 10), Margin = new Thickness(inset, 0, inset, 0), ClipToBounds = true
         };
         if (native != null) content.Children.Add(native.Body);
+        else if (allocation.Width < 40) content.Children.Add(Glyph(info?.Icon ?? "\uE8A9", 13, Accent));
         else if (id == Workspace.Timer)
         {
             var text = Caption(Clock.Status == TimerStatus.Finished ? "完成" : Countdown.Format(Clock.Seconds),

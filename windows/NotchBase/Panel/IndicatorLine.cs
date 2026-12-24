@@ -129,9 +129,11 @@ internal sealed class IndicatorLine
     {
         double padding = Inset(paired) * (paired ? 4 : 2);
         var available = new Size(Math.Max(0, bounds.Width - padding), Math.Max(0, bounds.Height - 10));
-        // Built-in dashboards reserve stable space for changing metrics and time.
-        IndicatorMeasurement Natural(IndicatorLine? item) =>
-            item?.Measure() ?? new IndicatorMeasurement(new Size(paired ? 88 : 126, available.Height));
+        // Keep the neighbouring built-in control stable even when a module changes
+        // from a short number to a fixed width larger than its share of the screen.
+        double reserved = paired ? Math.Min(88, Math.Floor(available.Width / 2)) : 126;
+        IndicatorMeasurement Natural(IndicatorLine? item) => item?.Measure() ??
+            new IndicatorMeasurement(new Size(reserved, available.Height), Width: CompactWidth.Fixed(reserved));
         if (left != null) left.Measuring = true;
         if (right != null) right.Measuring = true;
         try

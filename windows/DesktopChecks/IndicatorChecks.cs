@@ -37,15 +37,17 @@ internal static class IndicatorChecks
             Pump();
         }
         var original = Launcher();
-        var first = surface.ActualWidth;
+        bool MatchesWidth(FrameworkElement element, double expected) => element.Width == expected &&
+            Math.Abs(element.ActualWidth - expected) * VisualTreeHelper.GetDpi(element).DpiScaleX <= 1;
+        var first = surface.Width;
         Require(first < 151 && Shows("Kimi") && Shows("8%"), "natural quota indicator fits its content");
         Snapshot(surface, "quota-fit.png");
         Click("切换宽度");
-        Require(surface.ActualWidth == 151 && Launcher() == original,
+        Require(MatchesWidth(surface, 151) && Launcher() == original,
             "127 DIP preference plus padding, without a text change or a new button");
         Snapshot(surface, "quota-fixed.png");
         Click("切换示例");
-        Require(Shows("100%") && surface.ActualWidth == 151 && Launcher() == original,
+        Require(Shows("100%") && MatchesWidth(surface, 151) && Launcher() == original,
             "fixed numeric updates preserve the button and the window");
         Snapshot(surface, "quota-full.png");
         var notice = app.PostNotice(Workspace.Timer, new(Left: new(Text: "计时结束")))!;
@@ -55,15 +57,15 @@ internal static class IndicatorChecks
         Click("切换示例");
         Require(Shows("计时结束") && !Shows("¥32.60") && notice.Cancel(), "covered changes leave the notice alone");
         Pump();
-        Require(Shows("¥32.60") && Shows("示例账户") && Shows("\uE8C7") && surface.ActualWidth != 151,
+        Require(Shows("¥32.60") && Shows("示例账户") && Shows("\uE8C7") && surface.Width != 151,
             "restoring uses the latest icon, mixed text, value and remeasured width");
         Snapshot(surface, "quota-restored.png");
         Click("切换示例");
-        Require(surface.ActualWidth == first && Shows("8%"), "returning to the first account restores its width");
+        Require(MatchesWidth(surface, first) && Shows("8%"), "returning to the first account restores its width");
         app.Options.IslandModules = [id, Workspace.Links];
         Require(app.Commit(), "pair quota status with a stable launcher");
         Pump();
-        Require(Launcher().ActualWidth == first - 8, "two indicators have independent padding and natural widths");
+        Require(MatchesWidth(Launcher(), first - 8), "two indicators have independent padding and natural widths");
         Snapshot(surface, "quota-pair.png");
         Launcher().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Pump();
@@ -127,6 +129,14 @@ internal static class IndicatorChecks
         status = status with { Value = "888%" };
         var sameDigits = IndicatorLine.Arrange(full, item, null, false, longNumber);
         Require(sameDigits.Size.Width == longNumber.Size.Width, $"tabular digits keep a stable width at {scale}");
+        foreach (var width in new[] { CompactWidth.Fixed(364), CompactWidth.ContentFit, CompactWidth.Fixed(364) })
+        {
+            status = status with { Width = width };
+            var pair = IndicatorLine.Arrange(full, item, null, true);
+            var swapped = IndicatorLine.Arrange(full, null, item, true);
+            Require(pair.Right?.Width == 88 && swapped.Left?.Width == 88 && pair.Left == swapped.Right,
+                "a changing module cannot collapse the adjacent built-in indicator");
+        }
         Require(IndicatorLine.Label(16, "常用入口", "\uE734") is TextBlock { Text: "\uE734" },
             "a constrained launcher owns just its icon");
     }
