@@ -28,7 +28,7 @@ internal static class PluginChecks
 
     internal static void Run(string folder)
     {
-        PresentationChecks.Run(Path.Combine(folder, "presentation"));
+        Directory.CreateDirectory(folder);
         var first = Path.GetFullPath("Tests/Compatibility/Counter-222-Windows.notchplugin");
         string WithRequirements(string source, params string[] capabilities)
         {

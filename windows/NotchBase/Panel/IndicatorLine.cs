@@ -22,6 +22,7 @@ internal sealed class IndicatorLine
     private readonly IModuleLayoutProvider? provider;
     private readonly Func<CompactIndicator?> read;
     private CompactIndicator? status;
+    private double naturalWidth;
     internal bool Measuring { get; private set; }
     internal Grid Body { get; } = new() { ClipToBounds = true, UseLayoutRounding = true };
 
@@ -82,10 +83,24 @@ internal sealed class IndicatorLine
         text.Visibility = Visible(text.Text.Length > 0);
         value.Visibility = Visible(value.Text.Length > 0);
         progress.Visibility = Visible(status?.Progress != null);
-        row.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        // A changed child can still have a parent with a valid cached measure until
+        // WPF's next pass. Read each rendered element directly, including its margin.
+        double height = 0;
+        naturalWidth = 0;
+        MeasurePart(icon);
+        MeasurePart(text);
+        MeasurePart(value);
+        MeasurePart(progress);
         // Cover the final device pixel when a fractional monitor scale rounds the frame.
-        var size = new Size(Math.Ceiling(row.DesiredSize.Width) + 1, Math.Ceiling(row.DesiredSize.Height));
+        var size = new Size(Math.Ceiling(naturalWidth) + 1, Math.Ceiling(height));
         return new IndicatorMeasurement(size, provider, status?.Width ?? default);
+
+        void MeasurePart(FrameworkElement element)
+        {
+            element.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            naturalWidth += element.DesiredSize.Width;
+            height = Math.Max(height, element.DesiredSize.Height);
+        }
     }
 
     private static Visibility Visible(bool shown) => shown ? Visibility.Visible : Visibility.Collapsed;
@@ -99,7 +114,7 @@ internal sealed class IndicatorLine
         Body.Height = size.Height;
         double room = size.Width - icon.DesiredSize.Width;
         // Drop the decorative bar before shortening the name. Keep the number intact.
-        if (row.DesiredSize.Width > size.Width) progress.Visibility = Visibility.Collapsed;
+        if (naturalWidth > size.Width) progress.Visibility = Visibility.Collapsed;
         if (value.DesiredSize.Width > room)
         {
             value.Visibility = text.Visibility = Visibility.Collapsed;

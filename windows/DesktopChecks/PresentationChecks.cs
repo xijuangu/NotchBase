@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using NotchBase.Core;
 using static NotchBase.Desktop.Program;
 
@@ -59,6 +60,12 @@ internal static class PresentationChecks
             "the icon and label are centered together in each native module button");
         Require(singleWidth < 100 && surface.ActualWidth > before,
             "an unsized native indicator fits its short text and grows in place with a longer status");
+        var untrimmed = PanelUi.Caption(label.Text, label.FontSize, strong: true);
+        VisualTreeHelper.SetRootDpi(untrimmed, VisualTreeHelper.GetDpi(label));
+        TextOptions.SetTextFormattingMode(untrimmed, TextFormattingMode.Display);
+        untrimmed.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        Require(label.ActualWidth + .5 >= untrimmed.DesiredSize.Width,
+            "the new status has room for all its glyphs, not just the old caption width");
 
         button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Pump();

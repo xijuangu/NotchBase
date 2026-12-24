@@ -69,8 +69,16 @@ internal static class IndicatorChecks
         Pump();
         Require(app.Panel.Session.Expanded && OverlayChecks.FindButton(surface, "切换示例") != null,
             "an updated status still opens its card");
-        foreach (double scale in new[] { 1d, 1.25, 1.5, 1.75, 2 }) AtScale(scale);
-        Console.WriteLine("PASS quota indicator, fixed and live updates, notice recovery and 100–200% WPF layouts");
+        Console.WriteLine("PASS quota indicator, fixed and live updates, notice recovery and navigation");
+    }
+
+    public static void Scales(string _)
+    {
+        foreach (double scale in new[] { 1d, 1.25, 1.5, 1.75, 2 })
+        {
+            AtScale(scale);
+            Console.WriteLine($"PASS indicator layout at {scale * 100}% WPF scale");
+        }
     }
 
     // Detached WPF roots exercise font metrics and rounding without changing the desktop.
@@ -107,6 +115,18 @@ internal static class IndicatorChecks
             $"a narrow slot retains the icon and the value at {scale}");
         Draw(16);
         Require(Visible().Single().Text == "\uE916", $"an icon fits at the minimum size at {scale}");
+        status = new(Text: "中", Value: "8%");
+        var full = new Size(412, 31);
+        var shortLabel = IndicatorLine.Arrange(full, item, null, false);
+        status = status with { Text = "更新完成" };
+        var longLabel = IndicatorLine.Arrange(full, item, null, false, shortLabel);
+        status = status with { Value = "100%" };
+        var longNumber = IndicatorLine.Arrange(full, item, null, false, longLabel);
+        Require(shortLabel.Size.Width < longLabel.Size.Width && longLabel.Size.Width < longNumber.Size.Width,
+            $"measure the latest name and numeric value before a layout pass at {scale}");
+        status = status with { Value = "888%" };
+        var sameDigits = IndicatorLine.Arrange(full, item, null, false, longNumber);
+        Require(sameDigits.Size.Width == longNumber.Size.Width, $"tabular digits keep a stable width at {scale}");
         Require(IndicatorLine.Label(16, "常用入口", "\uE734") is TextBlock { Text: "\uE734" },
             "a constrained launcher owns just its icon");
     }
