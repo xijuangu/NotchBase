@@ -12,9 +12,9 @@ struct PluginIssue: LocalizedError {
 
 /// 一个安装文件只含一个平台的代码。预览与确认共享同一份只读快照。
 struct PluginPackage: Sendable {
-    static let currentHostVersion = "2.5.1"
+    static let currentHostVersion = "2.6.0"
     private static let invalidMinimum = PluginIssue("请向作者核对 minimumHostVersion，应为 2.5.0 或更高的三段版本号，每段省略前导零。")
-    private static let invalidCapabilities = PluginIssue("请向作者核对 capabilities，应为数组，仅支持 actions、fileDrop、textDrop，每项最多填写一次。")
+    private static let invalidCapabilities = PluginIssue("请向作者核对 capabilities 数组，可填写 actions、fileDrop、textDrop、compactNotices 和 moduleLayout，每项最多填写一次。")
 
     struct Info: Codable, Equatable, Sendable {
         let format: Int
@@ -34,13 +34,20 @@ struct PluginPackage: Sendable {
                 case .actions: "快捷操作"
                 case .fileDrop: "接收文件"
                 case .textDrop: "接收文字"
+                case .compactNotices: "紧凑通知"
+                case .moduleLayout: "自适应布局"
                 }
             }
         }
 
         @MainActor
         func verifyFeatures(of module: any NotchModule) throws {
-            if let capabilities, Set(capabilities) != Set(ModuleCapability.provided(by: module)) {
+            let features = Set(ModuleCapability.provided(by: module))
+            if let capabilities {
+                guard Set(capabilities) == features else {
+                    throw PluginIssue("模块提供的功能与安装预览不同，请向作者核实。")
+                }
+            } else if !features.isDisjoint(with: [.compactNotices, .moduleLayout]) {
                 throw PluginIssue("模块提供的功能与安装预览不同，请向作者核实。")
             }
         }
@@ -62,6 +69,10 @@ struct PluginPackage: Sendable {
                       !minimum.lexicographicallyPrecedes([2, 5, 0]) else { throw invalidMinimum }
                 guard let capabilities, capabilities.count <= ModuleCapability.allCases.count,
                       Set(capabilities).count == capabilities.count else { throw invalidCapabilities }
+                if minimum.lexicographicallyPrecedes([2, 6, 0]),
+                   capabilities.contains(.compactNotices) || capabilities.contains(.moduleLayout) {
+                    throw PluginIssue("紧凑通知和自适应布局需要 minimumHostVersion 为 2.6.0 或更高版本。")
+                }
                 let current = PluginPackage.currentHostVersion
                 guard let installed = Self.numbers(current), !installed.lexicographicallyPrecedes(minimum) else {
                     throw PluginIssue("此模块需要 NotchBase \(minimumHostVersion) 或更高版本。当前为 \(current)，请先更新应用。")

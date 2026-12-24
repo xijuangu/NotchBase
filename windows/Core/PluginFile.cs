@@ -7,7 +7,7 @@ using System.Text.Json.Serialization;
 namespace NotchBase.Core;
 
 [Flags]
-public enum PluginCapabilities { None = 0, Actions = 1, FileDrop = 2, TextDrop = 4 }
+public enum PluginCapabilities { None = 0, Actions = 1, FileDrop = 2, TextDrop = 4, CompactNotices = 8, ModuleLayout = 16 }
 
 public sealed record PluginIdentity(string Id, string Title, string Author, string Version,
     string Summary, string Sha256, string PackageHash)
@@ -24,7 +24,8 @@ public sealed class PluginFile
 {
     public const string Platform = "windows-x64";
     // The extracted Module Kit builds this reader without the repository's VERSION file.
-    public const string CurrentHostVersion = "2.5.1";
+    public const string CurrentHostVersion = "2.6.0";
+    private const PluginCapabilities AddedIn260 = PluginCapabilities.CompactNotices | PluginCapabilities.ModuleLayout;
     private static readonly Version FirstVersionWithCapabilities = new(2, 5, 0);
     public const int MaxBytes = 12 * 1024 * 1024;
     public const int MaxPayload = 8 * 1024 * 1024;
@@ -119,6 +120,8 @@ public sealed class PluginFile
             {
                 if (!ValidMinimum(minimum))
                     throw new InvalidDataException("minimumHostVersion 请填写 2.5.0 或更高版本，使用三段数字，省略前导零。");
+                if (!ValidRequirements(minimum, capabilities))
+                    throw new InvalidDataException("紧凑通知和自适应布局需要 minimumHostVersion 为 2.6.0 或更高版本。");
                 if (Version.Parse(minimum) > Version.Parse(CurrentHostVersion))
                     throw new InvalidDataException($"此模块需要 NotchBase {minimum} 或更高版本，当前为 {CurrentHostVersion}。请先更新 NotchBase。");
             }
@@ -146,7 +149,9 @@ public sealed class PluginFile
     [
         (PluginCapabilities.Actions, "actions"),
         (PluginCapabilities.FileDrop, "fileDrop"),
-        (PluginCapabilities.TextDrop, "textDrop")
+        (PluginCapabilities.TextDrop, "textDrop"),
+        (PluginCapabilities.CompactNotices, "compactNotices"),
+        (PluginCapabilities.ModuleLayout, "moduleLayout")
     ];
 
     public static string[] CapabilityNames(PluginCapabilities flags) =>
@@ -155,14 +160,14 @@ public sealed class PluginFile
     private static PluginCapabilities ReadCapabilities(JsonElement list)
     {
         if (list.ValueKind != JsonValueKind.Array || list.GetArrayLength() > Capabilities.Length)
-            throw new InvalidDataException("capabilities 应为数组，可填写 actions、fileDrop 和 textDrop。");
+            throw new InvalidDataException("请在 capabilities 数组中列出模块功能，每项填写一次。");
         var flags = PluginCapabilities.None;
         foreach (var item in list.EnumerateArray())
         {
             var name = item.ValueKind == JsonValueKind.String ? item.GetString() : null;
             var flag = Capabilities.FirstOrDefault(c => c.Name == name).Flag;
             if (flag == PluginCapabilities.None)
-                throw new InvalidDataException("capabilities 仅支持 actions、fileDrop 和 textDrop。");
+                throw new InvalidDataException("capabilities 可填写 actions、fileDrop、textDrop、compactNotices 和 moduleLayout。");
             if ((flags & flag) != 0) throw new InvalidDataException("请移除 capabilities 中的重复项。");
             flags |= flag;
         }
@@ -174,8 +179,11 @@ public sealed class PluginFile
         Label(info.Title, 40) && Label(info.Author, 60) && (info.Summary == "" || Label(info.Summary, 160)) &&
         ValidVersion(info.Version) && IsHash(info.Sha256) && IsHash(info.PackageHash) &&
         (info.MinimumHostVersion == null ? info.Capabilities == PluginCapabilities.None :
-            ValidMinimum(info.MinimumHostVersion) && (info.Capabilities & ~(PluginCapabilities.Actions |
-                PluginCapabilities.FileDrop | PluginCapabilities.TextDrop)) == 0);
+            ValidMinimum(info.MinimumHostVersion) && ValidRequirements(info.MinimumHostVersion, info.Capabilities));
+
+    private static bool ValidRequirements(string minimum, PluginCapabilities features) =>
+        (features & ~(PluginCapabilities.Actions | PluginCapabilities.FileDrop | PluginCapabilities.TextDrop | AddedIn260)) == 0 &&
+        ((features & AddedIn260) == 0 || Version.Parse(minimum) >= new Version(2, 6, 0));
 
     private static bool ValidMinimum(string value) =>
         ValidVersion(value) && Version.Parse(value) >= FirstVersionWithCapabilities;

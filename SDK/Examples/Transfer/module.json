@@ -1,0 +1,10 @@
+{
+  "id": "org.example.transfer",
+  "title": "传输助手",
+  "summary": "演示传输进度、紧凑通知和自适应排版",
+  "author": "Example",
+  "version": "1.0.0",
+  "type": "TransferModule",
+  "minimumHostVersion": "2.6.0",
+  "capabilities": ["compactNotices", "moduleLayout"]
+}

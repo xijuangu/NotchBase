@@ -22,7 +22,9 @@ final class AppEnvironment {
 
     private lazy var runtime = ModuleRuntime(registry: registry, editor: ModuleEditor(closeWarning: { [weak registry] id in
         (registry?.modules.first { $0.id == id } as? any ModuleWithTemporaryWork)?.editorCloseWarning
-    })) { [weak self] id, duration, selected in
+    }), notices: coordinator.noticeQueue, allowsNotices: { [settings] id in
+        settings.compactNotices && settings.allowsNotices(from: id)
+    }) { [weak self] id, duration, selected in
         self?.coordinator.reveal(moduleID: id, duration: duration, userSelected: selected) ?? false
     }
 
@@ -40,7 +42,7 @@ final class AppEnvironment {
         pageLayout: pageLayout,
         session: coordinator.session,
         launchAtLogin: launchAtLogin,
-        version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "2.5.1",
+        version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "2.6.0",
         onPreview: { [weak self] page, module in self?.coordinator.togglePreview(page: page, moduleID: module) },
         onActions: { [weak self] in self?.statusItem.presentActions() },
         onQuit: { NSApp.terminate(nil) }

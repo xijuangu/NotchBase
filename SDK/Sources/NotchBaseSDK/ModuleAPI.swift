@@ -124,7 +124,7 @@ public protocol HostedModule: NotchModule {
 
 /// 模块通过可选协议接入的功能。打包时把对应名称写入 module.json 的 capabilities。
 public enum ModuleCapability: String, Codable, CaseIterable, Sendable {
-    case actions, fileDrop, textDrop
+    case actions, fileDrop, textDrop, compactNotices, moduleLayout
 
     @MainActor
     public static func provided(by module: any NotchModule) -> [Self] {
@@ -132,6 +132,8 @@ public enum ModuleCapability: String, Codable, CaseIterable, Sendable {
         if module is any ModuleActionProviding { result.append(.actions) }
         if module is any FileDropReceiving { result.append(.fileDrop) }
         if module is any TextDropReceiving { result.append(.textDrop) }
+        if module is any CompactNoticeProviding { result.append(.compactNotices) }
+        if module is any ModuleLayoutProviding { result.append(.moduleLayout) }
         return result
     }
 }

@@ -14,7 +14,7 @@ import sys
 import tempfile
 import unicodedata
 
-CURRENT_HOST_VERSION = "2.5.1"
+CURRENT_HOST_VERSION = "2.6.0"
 sdk = Path(sys.argv[1])
 p = argparse.ArgumentParser(prog="build_plugin.sh", description="将使用 NotchBase SDK 的 Swift 类打包成 macOS 原生模块。")
 p.add_argument("--validate-info", action="store_true", help="只核对项目清单，供创建项目时使用")
@@ -26,7 +26,7 @@ p.add_argument("--author", help="作者署名")
 p.add_argument("--version", help="例如 1.0.0")
 p.add_argument("--summary", help="模块简介，与模块 summary 一致")
 p.add_argument("--minimum-host-version", help="模块要求的 NotchBase 最低版本，从 2.5.0 开始")
-p.add_argument("--capability", action="append", default=[], help="使用的功能，可分别传入 actions、fileDrop、textDrop")
+p.add_argument("--capability", action="append", default=[], help="每项填写一个功能名，可重复传入此参数")
 p.add_argument("--output", "-o", type=Path, help="生成的 .notchplugin 文件路径")
 p.add_argument("sources", nargs="*", type=Path, help="组成模块的一个或多个 Swift 源文件")
 args = p.parse_args(sys.argv[2:])
@@ -60,8 +60,11 @@ if args.minimum_host_version is not None:
         p.error("minimumHostVersion 从 2.5.0 开始。兼容早期应用的模块可沿用原来的六个字段。")
     if minimum > numbers(CURRENT_HOST_VERSION, "NotchBase"):
         p.error(f"minimumHostVersion 为 {args.minimum_host_version}，请使用对应版本的开发包。")
-    if len(set(args.capability)) != len(args.capability) or not set(args.capability) <= {"actions", "fileDrop", "textDrop"}:
-        p.error("capabilities 支持 actions、fileDrop、textDrop，每项填写一次。")
+    new_features = {"compactNotices", "moduleLayout"}
+    if len(set(args.capability)) != len(args.capability) or not set(args.capability) <= {"actions", "fileDrop", "textDrop"} | new_features:
+        p.error("capabilities 支持 actions、fileDrop、textDrop、compactNotices 和 moduleLayout，每项填写一次。")
+    if minimum < (2, 6, 0) and not set(args.capability).isdisjoint(new_features):
+        p.error("紧凑通知和自适应布局需要 minimumHostVersion 为 2.6.0 或更高版本。")
 elif args.capability:
     p.error("声明 capabilities 时请提供 --minimum-host-version。")
 for label, value, limit in [("名称", args.title, 40), ("作者", args.author, 60), ("简介", args.summary or "", 160)]:
