@@ -269,7 +269,7 @@ internal sealed partial class DesktopHost
         }
         var show = new MenuItem { Header = "在面板中显示" };
         foreach (var module in Workspace.Modules.Where(m => m.Active).OrderBy(m => m.Page))
-            show.Items.Add(ActionItem($"第 {module.Page + 1} 页    {Workspace.Info(module.Id).Title}", () => Panel.Open(module.Page, 3500)));
+            show.Items.Add(ActionItem($"第 {module.Page + 1} 页    {Workspace.Info(module.Id).Title}", () => RevealModule(module.Id)));
         if (show.HasItems) menu.Items.Add(show);
         if (menu.Items[^1] is not Separator) menu.Items.Add(new Separator());
         menu.Items.Add(ActionItem("导入模块…", () => ImportModule(null)));

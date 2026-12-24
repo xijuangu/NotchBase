@@ -60,10 +60,12 @@ internal sealed partial class IslandWindow
     private void BeginRender()
     {
         StopUpdates();
+        sizedCards.Clear();
         timeLabels.Clear();
         compactLabels.Clear();
         visibleCards.Clear();
         updateTimer = null;
+        timerCard = null;
         showUsage = null;
     }
 
@@ -165,16 +167,32 @@ internal sealed partial class IslandWindow
     }
 
     private double compactWidth = 150;
+    private double compactHeight = 31;
+    private double CompactHeightLimit => Math.Min(31, current.Height);
 
     private FrameworkElement Compact()
     {
+        compactHeight = CompactHeightLimit;
         var (first, second) = Model.IslandContent(Clock.Status != TimerStatus.Ready);
-        compactWidth = Math.Min(second == null ? 150 : 208, Wide);
-        if (second == null) return CompactButton(first, false);
+        var left = first == null ? null : host.LayoutProvider(first);
+        var right = second == null ? null : host.LayoutProvider(second);
+        bool paired = second != null;
+        double padding = paired ? 32 : 24;
+        var available = new Size(Math.Max(0, CompactWidthLimit - padding), Math.Max(0, compactHeight - 10));
+        var natural = new Size(paired ? 88 : 126, available.Height);
+        var row = paired
+            ? ModuleCompactLayout.Indicators(left, right, available, natural, 0)
+            : ModuleCompactLayout.Resolve(left, ModuleSurface.Indicator, null, available, natural, null, 0, leftMinimum: 16);
+        row.Deliver(left, right);
+        compactWidth = Math.Min(CompactWidthLimit, row.Size.Width + padding);
+        var button = CompactButton(first, paired, row.Left!.Value);
+        if (!paired) return button;
 
-        var pair = new Grid { Width = compactWidth, Height = 31 };
-        pair.Children.Add(Inline(CompactButton(first, true), CompactButton(second, true)));
+        var pair = new Grid { Width = compactWidth, Height = compactHeight };
+        pair.Children.Add(Inline(button, CompactButton(second, true, row.Right!.Value)));
         var divider = Block(Edge, .5);
+        divider.HorizontalAlignment = HorizontalAlignment.Left;
+        divider.Margin = new Thickness(button.Width - .5, 0, 0, 0);
         divider.Width = 1;
         divider.Height = 14;
         divider.IsHitTestVisible = false;
@@ -182,10 +200,14 @@ internal sealed partial class IslandWindow
         return pair;
     }
 
-    private Button CompactButton(string? id, bool paired)
+    private Button CompactButton(string? id, bool paired, Size allocation)
     {
         var info = id == null ? null : Model.Info(id);
-        var content = new Grid { Height = 31, Margin = new Thickness(paired ? 8 : 12, 0, paired ? 8 : 12, 0) };
+        double inset = paired ? 8 : 12;
+        var content = new Grid
+        {
+            Height = allocation.Height, Margin = new Thickness(inset, 0, inset, 0), ClipToBounds = true
+        };
         if (id == Workspace.Timer)
         {
             var text = Caption(Clock.Status == TimerStatus.Finished ? "完成" : Countdown.Format(Clock.Seconds),
@@ -229,14 +251,14 @@ internal sealed partial class IslandWindow
                 ? Caption(Options.Shortcuts.Count.ToString(), 11, Soft).Gap(4) : null;
             var caption = Caption(info?.Title ?? "NotchBase", 12, Ink, true);
             if (id != null && host.Extensions.Descriptors.Any(m => m.Id == id)) compactLabels[id] = caption;
-            content.Children.Add(Line(caption,
-                Glyph(info?.Icon ?? "\uE8A9", 13, Accent).Gap(0, 0, 6), count));
+            var icon = Glyph(info?.Icon ?? "\uE8A9", 13, Accent);
+            content.Children.Add(allocation.Width < 40 ? icon : Line(caption, icon.Gap(0, 0, 6), count));
         }
         var button = Tap(content, info == null ? "展开 NotchBase" : "查看" + info.Title, () =>
         {
             if (id != null && Model.Active(id)) Reveal(id, hold: 0);
             else Open(null, 0);
-        }, paired ? compactWidth / 2 : compactWidth, 31, Brushes.Transparent);
+        }, allocation.Width + 2 * inset, compactHeight, Brushes.Transparent);
         button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
         return button;
     }

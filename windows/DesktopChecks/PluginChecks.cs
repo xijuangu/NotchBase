@@ -21,7 +21,7 @@ internal static class PluginChecks
     {
         var manifest = JsonNode.Parse(package)!.AsObject();
         manifest["format"] = 2;
-        manifest["minimumHostVersion"] = "2.5.0";
+        manifest["minimumHostVersion"] = capabilities.Any(c => c is "compactNotices" or "moduleLayout") ? "2.6.0" : "2.5.0";
         manifest["capabilities"] = new JsonArray(capabilities.Select(name => JsonValue.Create(name)).ToArray());
         File.WriteAllText(output, manifest.ToJsonString());
     }

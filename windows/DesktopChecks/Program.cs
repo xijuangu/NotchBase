@@ -28,6 +28,7 @@ internal static class Program
             }
             PersistenceChecks.Run(Path.Combine(folder, "persistence"));
             ModuleActionChecks.Run(Path.Combine(folder, "module-actions"));
+            CompactNoticeChecks.Run(Path.Combine(folder, "compact-notices"));
             DropChecks.Run();
             PluginChecks.Run(Path.Combine(folder, "plugins"));
             // Each example owns an isolated host. Report all of their failures on the same desktop run.
@@ -35,7 +36,8 @@ internal static class Program
             foreach (var (name, run) in new (string, Action<string>)[]
             {
                 ("hydration", HydrationChecks.Run), ("local-status", LocalStatusChecks.Run),
-                ("focus-lab", FocusLabChecks.Run), ("drop-count", ModuleDropChecks.Run)
+                ("focus-lab", FocusLabChecks.Run), ("drop-count", ModuleDropChecks.Run),
+                ("transfer", TransferChecks.Run)
             })
             {
                 try { run(Path.Combine(folder, name)); }
@@ -61,8 +63,13 @@ internal static class Program
             host.RefreshTimer();
             PumpFor(1300);
             Require(host.Timer.Status == TimerStatus.Finished && !host.Panel.Session.Expanded &&
+                SettingsChecks.Find<TextBlock>(host.Panel.Surface).Any(t => t.Text == "专注结束") &&
+                SettingsChecks.Find<TextBlock>(host.Panel.Surface).Any(t => t.Text == "1 秒"),
+                "timer completion shows the phase and duration without taking the user's pointer");
+            PumpFor(3200);
+            Require(Control<Button>(host.Panel.Surface, "CompactNotice") == null &&
                 SettingsChecks.Find<TextBlock>(host.Panel.Surface).Any(t => t.Text == "完成"),
-                "timer completion updates the passive indicator without taking the user's pointer");
+                "a real dispatcher deadline restores the finished indicator");
             host.Timer.Cancel();
             host.RefreshTimer();
             Pump();

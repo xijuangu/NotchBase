@@ -247,6 +247,59 @@ internal static class IslandChecks
         Console.WriteLine("PASS opt-in edge click, hidden combined wake and display-only island");
     }
 
+    public static void TemporaryNotice(Pointer pointer, string exe, string profile)
+    {
+        var top = pointer.Top;
+        var outside = new Point(top.X - 155, top.Y + 55);
+        var settings = Path.Combine(profile, "settings.json");
+        pointer.Move(outside);
+        WithWindow(new Rectangle(top.X - 210, top.Y, 420, 80), Color.Lime, (form, handle) =>
+        {
+            int clicks = 0;
+            form.Invoke(() => form.MouseUp += (_, _) => Interlocked.Increment(ref clicks));
+            File.WriteAllText(settings, JsonSerializer.Serialize(new
+            {
+                Island = false, ClickThrough = true, EdgeWake = 2, ReduceMotion = true,
+                FocusSeconds = 3, Pages = 2, RememberPage = false,
+                Order = new[] { new { Id = "focus-timer", Page = 1 } }
+            }));
+            using var app = Process.Start(new ProcessStartInfo(exe, "--startup") { UseShellExecute = false })!;
+            try
+            {
+                Require(app.WaitForInputIdle(15000) && SpinWait.SpinUntil(() => Hit(top, app.Id), 3000),
+                    "clickable edge ready over the other application");
+                pointer.Click(top);
+                FindControl(app.Id, "CPU 与内存设置");
+                pointer.Click(FindControl(app.Id, "第 2 页"));
+                pointer.Click(FindControl(app.Id, "开始"));
+                FindControl(app.Id, "暂停");
+                pointer.Click(FindControl(app.Id, "收起面板"));
+                Require(SpinWait.SpinUntil(() => GreenAt(top) > 245, 1500), "normal island hidden during the timer");
+                pointer.Click(outside);
+                Require(SpinWait.SpinUntil(() => GetForegroundWindow() == handle && clicks == 1, 1500),
+                    "underlying application has focus");
+                Require(SpinWait.SpinUntil(() => GreenAt(top) < 120, 5000), "completion temporarily shows the island");
+                var notice = FindControl(app.Id, "查看专注计时，专注结束，3 秒");
+                Require(GetForegroundWindow() == handle && WindowFromPoint(notice) == handle,
+                    "temporary notice preserves the foreground window and its input");
+                pointer.Click(notice);
+                Require(SpinWait.SpinUntil(() => clicks == 2, 1500), "ordinary notice click goes to the tab underneath");
+                pointer.Move(top);
+                Require(SpinWait.SpinUntil(() => Hit(top, app.Id) && GreenAt(top) <= 12, 1500),
+                    "top edge brightens the same temporary notice");
+                pointer.Click(top);
+                var rest = FindControl(app.Id, "开始休息");
+                Require(Hit(rest, app.Id), "edge wake opens the finished timer on its current page");
+            }
+            finally
+            {
+                pointer.Release();
+                if (!app.HasExited) { app.Kill(); app.WaitForExit(5000); }
+                File.Delete(settings);
+            }
+        });
+    }
+
     public static void Shortcut(Pointer pointer, string exe, string profile)
     {
         string settings = Path.Combine(profile, "settings.json");

@@ -30,6 +30,7 @@ public interface ISettingsHost
     bool HasLegacyRecords { get; }
     void ShowLegacyRecords();
     bool HasCustomSettings(string id);
+    bool SupportsCompactNotices(string id) => id == Core.Workspace.Timer;
     void Configure(string id);
     void Guard(Action work);
     void Alert(string message);

@@ -67,7 +67,50 @@ public sealed partial class SettingsWindow
             island.Add(OpacityControls(policy.PassThrough));
         }
         Section("收起时的显示", island);
-        Section("位置与动画", [DisplayOptions()]);
+        Section("提醒", NoticeSettings());
+        var width = Choice("面板宽度上限", Options.PanelWidth, new[]
+        {
+            (PanelWidth.Standard, "标准"), (PanelWidth.Medium, "适中"), (PanelWidth.Wide, "宽敞")
+        }, v => Change(Options.PanelWidth, v, x => Options.PanelWidth = x), 164);
+        Identify(width, "PanelWidth");
+        Section("位置与动画", [DisplayOptions(), Pair(Label("面板宽度上限"), width)]);
+    }
+
+    private bool showNoticeSources;
+
+    private IEnumerable<FrameworkElement> NoticeSettings()
+    {
+        yield return Toggle("CompactNotices", "紧凑通知", "平时隐藏灵动岛时，也会短暂显示提醒。",
+            Options.CompactNotices, value => Options.CompactNotices = value);
+        var modules = Model.Modules.Where(m => !m.Removed && host.SupportsCompactNotices(m.Id)).ToArray();
+        var count = modules.Count(m => Options.NoticeEnabled(m.Id));
+        var list = ButtonFor($"{count} 个模块", () =>
+        {
+            showNoticeSources = !showNoticeSources;
+            Refresh();
+            focusTargets["NoticeSources"].BringIntoView();
+        }, showNoticeSources ? "\uE70E" : "\uE70D", "Quiet", "允许提醒的模块");
+        Identify(list, "NoticeSources");
+        AutomationProperties.SetHelpText(list, $"允许 {count} 个模块提醒，" + (showNoticeSources ? "收起列表" : "展开列表"));
+        yield return Pair(Label("允许提醒的模块"), list);
+        if (showNoticeSources)
+        {
+            foreach (var module in modules)
+            {
+                string id = module.Id, name = Model.Info(id).Title;
+                var allow = Switch($"允许{name}提醒", Options.NoticeEnabled(id), value =>
+                    Change(Options.NoticeEnabled(id), value, enabled => Options.SetNoticeEnabled(id, enabled)));
+                Identify(allow, "Notice-" + id);
+                var label = Label(module.Active ? name : name + "（已停用）");
+                label.TextTrimming = TextTrimming.CharacterEllipsis;
+                label.TextWrapping = TextWrapping.NoWrap;
+                label.ToolTip = name;
+                label.Margin = new Thickness(14, 0, 10, 0);
+                yield return Pair(label, allow);
+            }
+        }
+        yield return Toggle("TimerSystemNotifications", "计时结束时发送系统通知", "由 Windows 设置决定如何显示。",
+            Options.TimerSystemNotifications, value => Options.TimerSystemNotifications = value);
     }
 
     private FrameworkElement DisplayOptions()

@@ -9,7 +9,27 @@ namespace NotchBase.Desktop;
 
 internal sealed partial class IslandWindow
 {
-    private FrameworkElement TimerView()
+    private Border? timerCard;
+
+    private FrameworkElement TimerView() => timerCard = new Border { Child = TimerControls() };
+
+    public void TimerChanged()
+    {
+        if (disposed || host.Busy) return;
+        if (!Session.Expanded)
+        {
+            if (VisibleNotice == null) Refresh();
+            return;
+        }
+        // A timer completing on another page must leave the user's editor
+        // untouched. Only replace the controls on the timer card itself.
+        if (timerCard == null) return;
+        updateTimer = null;
+        timerCard.Child = TimerControls();
+        UpdateClocks();
+    }
+
+    private FrameworkElement TimerControls()
     {
         bool ready = Clock.Status == TimerStatus.Ready;
         bool running = Clock.Status == TimerStatus.Running;

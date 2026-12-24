@@ -91,6 +91,17 @@ internal sealed partial class ModulePreferences : Window
                 Note("用「… → 在终端中打开」进入文件夹或文件所在目录。");
                 break;
         }
+
+        if (host.SupportsCompactNotices(id))
+        {
+            var toggle = Switch("允许紧凑通知", draft.NoticeEnabled(id), value => draft.SetNoticeEnabled(id, value));
+            AutomationProperties.SetAutomationId(toggle, "ModuleNotices");
+            if (id == Workspace.Timer)
+                Rows(Pair(Label("允许紧凑通知"), toggle),
+                    Toggle("计时结束时发送系统通知", draft.TimerSystemNotifications, value => draft.TimerSystemNotifications = value));
+            else Rows(Pair(Label("允许紧凑通知"), toggle));
+            if (!Settings.CompactNotices) Note("在「面板与交互」开启紧凑通知后生效。");
+        }
     }
 
     private void Apply()
@@ -111,6 +122,7 @@ internal sealed partial class ModulePreferences : Window
     // Copy only this card's controls so changes in other parts of the app survive the dialog.
     private void CopyOptions(Preferences from, Preferences to)
     {
+        if (host.SupportsCompactNotices(id)) to.SetNoticeEnabled(id, from.NoticeEnabled(id));
         switch (id)
         {
             case Workspace.Monitor:
@@ -120,6 +132,7 @@ internal sealed partial class ModulePreferences : Window
             case Workspace.Timer:
                 to.FocusSeconds = from.FocusSeconds;
                 to.RestSeconds = from.RestSeconds;
+                to.TimerSystemNotifications = from.TimerSystemNotifications;
                 break;
             case Workspace.Links:
                 to.ShortcutCount = from.ShortcutCount;

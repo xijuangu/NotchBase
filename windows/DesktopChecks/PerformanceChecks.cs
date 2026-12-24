@@ -9,6 +9,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
 using NotchBase.Core;
+using NotchBase.SDK;
 using static NotchBase.Desktop.Program;
 
 namespace NotchBase.Desktop;
@@ -29,6 +30,7 @@ internal static class PerformanceChecks
         Directory.CreateDirectory(folder);
         int idleSeconds = int.TryParse(Environment.GetEnvironmentVariable("NOTCHBASE_PERFORMANCE_IDLE_SECONDS"),
             out int seconds) ? Math.Clamp(seconds, 1, 3600) : 1;
+        CheckNotices(Path.Combine(folder, "notices"), idleSeconds);
         using var host = new DesktopHost(new StateStore(folder), testing: true);
         host.Options.ReduceMotion = true;
         host.Start(false);
@@ -77,6 +79,60 @@ internal static class PerformanceChecks
         Require(probes.All(p => p.Counts["stop"] == 1), "all twelve instances stopped exactly once");
         Idle(host, probes, 1, "disabled", idleSeconds);
         Console.WriteLine("PASS WPF native module workload, pagination, compact and hidden lifecycles");
+    }
+
+    private static void CheckNotices(string folder, int idleSeconds)
+    {
+        const int events = 250, updates = 5000;
+        long now = 0;
+        using var host = new DesktopHost(new StateStore(folder), testing: true, milliseconds: () => now);
+        host.Options.Island = false;
+        host.Options.EdgeWake = EdgeWake.Off;
+        host.Start(false);
+        var panel = host.Panel;
+        var longText = string.Concat(Enumerable.Repeat("安装包已准备就绪，可以开始测试了。", 8));
+        var scrolling = host.PostNotice(Workspace.Timer, new(Right: new(Text: longText)))!;
+        PumpFor(450);
+        now += 1100;
+        host.Notices.SetPaused(true, "menu");
+        Pump();
+        Require(!panel.IsVisible && !panel.NoticeActive && !panel.ClockActive, "paused text releases the active surface");
+        var pause = PerformanceSample.Take();
+        PumpFor(idleSeconds * 1000);
+        var idle = PerformanceSample.Take();
+        Require(host.Notices.Elapsed == 1100 && scrolling.Cancel(), "paused text holds the same reading position");
+        host.Options.ReduceMotion = true;
+        var all = Enumerable.Range(0, events).Select(_ => host.PostNotice(Workspace.Timer,
+            new(new(NoticeIcon.Download, "下载"), new(Value: "0%", Progress: 0)))!).ToArray();
+        Require(all.All(t => t != null) && all.Select(t => t.Id).Distinct().Count() == events,
+            "identical synthetic events retain distinct identities");
+        Pump();
+        Require(!panel.IsVisible && !panel.NoticeActive, "queued events create no visible controls");
+        host.Notices.SetPaused(false, "menu");
+        Pump();
+        var original = Control<Button>(panel.Surface, "CompactNotice");
+        for (int i = 1; i <= updates; i++)
+            Require(all[0].Update(NoticeSide.Right, progress: i / (double)updates), "live progress update");
+        Pump();
+        Require(original != null && original == Control<Button>(panel.Surface, "CompactNotice"),
+            "a burst of progress updates retains the visible control");
+        int shown = 0;
+        foreach (var ticket in all)
+        {
+            Require(host.Notices.Current?.Id == ticket.Id && host.Notices.Remaining == 3000 && panel.NoticeActive &&
+                Control<Button>(panel.Surface, "CompactNotice") != null, "the current event owns the full visible interval");
+            shown++;
+            now += 3000;
+            host.Notices.Tick();
+            Pump();
+        }
+        var drained = PerformanceSample.Take();
+        Require(!panel.IsVisible && !panel.NoticeActive && !panel.SamplingActive && !panel.ClockActive &&
+            host.Notices.Current == null && all.All(t => !t.Update(NoticeSide.Right, progress: .8)),
+            "completed events release timers, views and update handles");
+        PumpFor(idleSeconds * 1000);
+        Report(new { kind = "notices", accepted = all.Length, shown, updates, paused = idle.Since(pause),
+            playback = drained.Since(idle), empty = PerformanceSample.Take().Since(drained) });
     }
 
     private static Probe Install(DesktopHost host, string folder, int index)

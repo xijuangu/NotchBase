@@ -175,7 +175,8 @@ internal static class SettingsChecks
                 !Find<ComboBox>(surface).Any(c => AutomationProperties.GetAutomationId(c) == "IslandModule2"),
                 "automatic mode needs one selector");
             if (window.Scroller.ViewportHeight >= 572 && window.ActualWidth >= 840)
-                Require(window.Scroller.ScrollableHeight == 0, "all fresh interaction choices fit the default window");
+                Require(opacity.TranslatePoint(new Point(0, opacity.ActualHeight), window.Scroller).Y <= window.Scroller.ViewportHeight,
+                    "the default viewport includes the common wake and island controls");
             snapshot(surface, "settings-interaction.png");
             void KeyEvent(RoutedEvent type) => opacity.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice,
                 PresentationSource.FromVisual(opacity), Environment.TickCount, Key.Left) { RoutedEvent = type });
@@ -212,6 +213,15 @@ internal static class SettingsChecks
             Require(monitor.Width >= 135 && !monitor.IntersectsWith(InWindow(Control<CheckBox>(surface, "ReduceMotion"))),
                 "monitor menu and motion switch keep separate hit targets");
             snapshot(surface, "settings-interaction-narrow.png");
+            var panelWidth = Control<ComboBox>(surface, "PanelWidth");
+            Require(panelWidth.SelectedItem is "标准" && panelWidth.Items.Contains("适中") &&
+                panelWidth.Items.Contains("宽敞"), "the width control offers three tiers with a standard default");
+            FocusManager.SetFocusedElement(window, panelWidth);
+            panelWidth.SelectedItem = "宽敞";
+            Settle(window);
+            Require(settings.PanelWidth == PanelWidth.Wide &&
+                FocusManager.GetFocusedElement(window) == Control<ComboBox>(surface, "PanelWidth"),
+                "a width change preserves the keyboard focus on the selector");
             window.Width = width;
             SelectEdge("关闭");
             Control<CheckBox>(surface, "ClickThrough").IsChecked = false;
@@ -227,6 +237,23 @@ internal static class SettingsChecks
             Require(settings.IslandOpacity == 30 && settings.Hover && !Find<Slider>(surface).Any() &&
                 !Present("IslandModule1") && !Present("Hover") && !Present("ClickThrough") && !Present("OpenDelay"),
                 "hidden island remembers appearance and hides unrelated controls");
+            Require(Control<CheckBox>(surface, "CompactNotices").IsChecked == true &&
+                Control<CheckBox>(surface, "TimerSystemNotifications").IsChecked == false,
+                "timer reminder defaults work with the island hidden");
+            Click(Control<Button>(surface, "NoticeSources"));
+            Settle(window);
+            var allow = Control<CheckBox>(surface, "Notice-" + Workspace.Timer);
+            allow.BringIntoView();
+            Settle(window);
+            Require(allow.IsChecked == true && allow.Focusable && window.Scroller.ScrollableWidth == 0,
+                "the module list is keyboard accessible");
+            snapshot(surface, "settings-notice-sources.png");
+            FocusManager.SetFocusedElement(window, allow);
+            allow.IsChecked = false;
+            Settle(window);
+            Require(!settings.NoticeEnabled(Workspace.Timer) &&
+                FocusManager.GetFocusedElement(window) == Control<CheckBox>(surface, "Notice-" + Workspace.Timer),
+                "muting one module keeps keyboard focus");
             SelectEdge("停留展开");
             Require(Present("OpenDelay"), "top edge works without an island");
             SelectEdge("关闭");
@@ -292,6 +319,9 @@ internal static class SettingsChecks
                 Require(editor.Body.ActualWidth > 0 && editor.Body.ActualHeight > 0, "module form " + module.Id);
                 if (module.Id == Workspace.Timer)
                 {
+                    var notices = Control<CheckBox>(surface, "ModuleNotices");
+                    Require(notices.IsChecked == false, "the timer dialog reflects the mute set in interaction preferences");
+                    notices.IsChecked = true;
                     snapshot(surface, "settings-timer.png");
                     var controls = Find<TextBox>(surface).ToDictionary(AutomationProperties.GetName);
                     Require(controls.Count == 6, "two time editors");
@@ -309,7 +339,8 @@ internal static class SettingsChecks
                         "failed save keeps the draft open and original defaults");
                     user.SaveAllowed = true;
                     Click(editor.Save);
-                    Require(!editor.IsVisible && settings.RestSeconds == 3723 && settings.FocusSeconds == 1500,
+                    Require(!editor.IsVisible && settings.RestSeconds == 3723 && settings.FocusSeconds == 1500 &&
+                        settings.NoticeEnabled(Workspace.Timer),
                         "retry saves all three units and closes the editor");
                 }
                 else if (module.Id == Workspace.Links)
@@ -331,7 +362,11 @@ internal static class SettingsChecks
     private static void IslandModules(IReadOnlyDictionary<string, string> displays, Action<FrameworkElement, string> snapshot)
     {
         var personal = new ModuleInfo("local.reports", "华东地区每日项目进度与最近任务汇总", "报告", "\uE734");
-        var user = new Profile(displays, [personal]);
+        var reports = Enumerable.Range(1, 12).Select(index => personal with
+        {
+            Id = $"local.report{index}", Title = $"{personal.Title} · 每周构建和分发进度跟踪记录 {index}"
+        }).ToArray();
+        var user = new Profile(displays, [personal, .. reports]);
         var model = user.Workspace;
         var settings = model.Settings;
         settings.Island = true;
@@ -389,6 +424,26 @@ internal static class SettingsChecks
             Select(1, "自动");
             Require(settings.IslandModules.Length == 0 && !Find<ComboBox>(surface).Any(c =>
                 AutomationProperties.GetAutomationId(c) == "IslandModule2"), "return to automatic");
+
+            Click(Control<Button>(surface, "NoticeSources"));
+            Settle(window);
+            var last = reports[^1];
+            var toggle = Control<CheckBox>(surface, "Notice-" + last.Id);
+            toggle.BringIntoView();
+            Settle(window);
+            Require(window.Scroller.ScrollableWidth == 0 && window.Scroller.ScrollableHeight > 0 &&
+                Find<CheckBox>(surface).Count(c => AutomationProperties.GetAutomationId(c).StartsWith("Notice-")) == 14 &&
+                AutomationProperties.GetName(toggle) == $"允许{last.Title}提醒" &&
+                Find<TextBlock>(surface).Any(t => Equals(t.ToolTip, last.Title) && t.TextTrimming == TextTrimming.CharacterEllipsis),
+                "a narrow window keeps all notice sources and exposes full names to assistive technology");
+            FocusManager.SetFocusedElement(window, toggle);
+            toggle.IsChecked = false;
+            Settle(window);
+            Require(!settings.NoticeEnabled(last.Id) && settings.NoticeEnabled(personal.Id) &&
+                Find<TextBlock>(Control<Button>(surface, "NoticeSources")).Any(t => t.Text == "13 个模块") &&
+                FocusManager.GetFocusedElement(window) == Control<CheckBox>(surface, "Notice-" + last.Id),
+                "muting a long name updates the count and keeps focus in a scrolling list");
+            snapshot(surface, "settings-notice-sources-narrow.png");
         }
         finally { window.Close(); }
     }
@@ -452,6 +507,7 @@ internal static class SettingsChecks
             else Workspace.SetEnabled(id, false);
             return true;
         }
+        public bool SupportsCompactNotices(string id) => id == Core.Workspace.Timer || id.StartsWith("local.", StringComparison.Ordinal);
         public bool HasCustomSettings(string id) => false;
         public string? Configured { get; private set; }
         public void Configure(string id) => Configured = id;
