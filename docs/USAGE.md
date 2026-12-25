@@ -29,15 +29,17 @@ shasum -a 256 -c NotchBase-v2.6.0-macOS-arm64-adhoc.zip.sha256
 
 ## 第一次打开
 
-首次使用时，六个模块全部开启。点面板顶部的圆点或用触控板左右轻扫翻页。内容较多时可上下滚动。
+首次使用时，七个模块全部开启。点面板顶部的圆点或用触控板左右轻扫翻页。内容较多时可上下滚动。
 
 | 第 1 页 | 第 2 页 | 第 3 页 |
 | --- | --- | --- |
-| [CPU 与内存](#cpu-与内存)、[文件中转](#文件中转)、[文字暂存](EXTRAS.md#文字暂存) | [专注计时](EXTRAS.md#专注计时)、[常用入口](EXTRAS.md#常用入口) | [日历日程](EXTRAS.md#日历日程) |
+| [CPU 与内存](#cpu-与内存)、[文件中转](#文件中转)、[文字暂存](EXTRAS.md#文字暂存) | [专注计时](EXTRAS.md#专注计时)、[常用入口](EXTRAS.md#常用入口)、[AI 额度](AI-QUOTA.md) | [日历日程](EXTRAS.md#日历日程) |
 
 <p align="center">
   <img src="notchbase-default.png" width="410" alt="Mac 的第 1 页，查看 CPU 和内存占用，拖入文件或文字">
 </p>
+
+升级后，原有布局保持不变。在「模块与页面 → 未启用」打开「AI 额度」，按[连接指南](AI-QUOTA.md)添加 Kimi Coding Plan、DeepSeek、Codex 或自己的服务。
 
 ### 紧凑提示
 

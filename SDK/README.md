@@ -1,6 +1,8 @@
 # NotchBase Module Kit
 
-用这个开发包做出一张能直接安装的卡片。[从自己的卡片开始](#从自己的卡片开始)，或跟着喝水计数示例完成首次安装和升级。作者只需解压开发包和准备对应平台的工具链。使用者安装 NotchBase 2.7.0 后，双击收到的 `.notchplugin` 即可预览。
+用这个开发包做出一张能直接安装的卡片。[从自己的卡片开始](#从自己的卡片开始)，或跟着喝水计数示例完成首次安装和升级。作者只需解压开发包和准备对应平台的工具链。使用者安装 NotchBase 2.8.0 后，双击收到的 `.notchplugin` 即可预览。
+
+标准版随附的「AI 额度」也可以从同一份源码独立打包。参考 [Mac 版](https://github.com/xijuangu/NotchBase/tree/main/Sources/NotchBase/AIQuota)、[Windows 版](https://github.com/xijuangu/NotchBase/tree/main/windows/NotchBase/AIQuota)与[连接说明](https://github.com/xijuangu/NotchBase/blob/main/docs/AI-QUOTA.md)。开发包的「额度示例」使用合成数据，适合离线试排版。
 
 ## 做第一个模块
 
@@ -126,7 +128,7 @@ private struct EditButtonView: View {
 
 在 `Windows` 目录运行 `.\Module.ps1 dev .\Examples\Quota -Trust`。选「单个」「并排左侧」和「并排右侧」，点「切换示例」轮播百分比与金额。点「切换宽度」可以固定为 127 DIP。用 `test` 替换 `dev` 查看各位置的实际分配。
 
-简单状态用 `SetCompactText`。Windows 2.7.0 会自动测量并整体居中。要分别提供名称、数值和进度，在 `module.json` 中写入 `"minimumHostVersion": "2.7.0"`，在 `Activate` 中使用以下代码。
+简单状态用 `SetCompactText`。Windows 版从 2.7.0 起会自动测量并整体居中。要分别提供名称、数值和进度，在 `module.json` 中写入 `"minimumHostVersion": "2.7.0"`，在 `Activate` 中使用以下代码。
 
 ```csharp
 if (context is ICompactIndicatorHost host)

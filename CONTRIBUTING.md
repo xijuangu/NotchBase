@@ -11,6 +11,7 @@
 | macOS 客户端 | `Sources/NotchBase/`、`App/` | `./scripts/test.sh`、`./scripts/build_app.sh` |
 | Windows 的模块规则、布局和本地数据 | `windows/Core/` | `dotnet run --project windows/Checks -c Release` |
 | Windows 窗口、交互和安装 | `windows/NotchBase/`、`windows/Installer/` | Windows 桌面检查和安装测试 |
+| AI 额度 | `Sources/NotchBase/AIQuota/`、`windows/NotchBase/AIQuota/` | `./scripts/test_ai_quota.sh`、`dotnet run --project windows/QuotaChecks -c Release`，共用[合成样本](Tests/Contracts/ai-quota.json) |
 | 共享卡片 | `Examples/SharedCards/`、`Tests/Contracts/` | 用同一组文件检查两端的读取和拒绝结果 |
 | 原生扩展 | `SDK/`、`windows/SDK/` | 从[独立开发包](docs/NATIVE-MODULES.md)编译示例，导入标准版，再验证个人版兼容 |
 

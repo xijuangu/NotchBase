@@ -6,7 +6,7 @@
 
 **macOS 与 Windows 原生支持 · 轻量常驻 · 免费开源**
 
-[官网](https://xijuangu.github.io/NotchBase/) · [下载](#下载) · [第一次打开](#第一次打开) · [安装模块](#安装别人分享的模块) · [让 AI 写一个模块](#让-ai-写一个模块) · [更新记录](CHANGELOG.md)
+[官网](https://xijuangu.github.io/NotchBase/) · [下载](#下载) · [第一次打开](#第一次打开) · [AI 额度](#ai-额度) · [安装模块](#安装别人分享的模块) · [让 AI 写一个模块](#让-ai-写一个模块) · [更新记录](CHANGELOG.md)
 
 https://github.com/user-attachments/assets/4c5cb768-31f2-4884-9eb7-26a3e8306104
 
@@ -31,7 +31,7 @@ https://github.com/user-attachments/assets/4c5cb768-31f2-4884-9eb7-26a3e8306104
 
 [**下载模块开发包**](https://github.com/xijuangu/NotchBase/releases/download/v2.6.0/NotchBase-v2.6.0-ModuleKit.zip) · [SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.6.0/NotchBase-v2.6.0-ModuleKit.zip.sha256)　日常使用和安装模块只需标准版。想自己做模块，开发包里有两端的 SDK、独立预览工具、传输助手、喝水计数、轻计时、本地状态、投放计数等示例，以及给编程助手的指引。
 
-**升级会保留原有配置。** 从 Windows 2.0.x 升级时，请先保存手头的内容。新版 Windows 随附三个模块，[旧版暂存记录可在通用设置中取回](docs/WINDOWS.md#退出后保留什么)。
+**升级会保留原有配置。** 从 Windows 2.0.x 升级时，请先保存手头的内容。[旧版暂存记录可在通用设置中取回](docs/WINDOWS.md#退出后保留什么)。
 
 ## 第一次打开
 
@@ -62,13 +62,25 @@ https://github.com/user-attachments/assets/4c5cb768-31f2-4884-9eb7-26a3e8306104
 
 想让面板多留一会儿，点击图钉固定，再点一次取消固定。点击齿轮进入「模块与页面」，用开关启停模块，点页码换页，用「…」调整顺序或移除。点击「预览」查看布局，再点一次结束预览。
 
+## AI 额度
+
+**还剩多少，什么时候恢复？** 在顶部放一个账户，展开看全部。Kimi Coding Plan 和 Codex 按各自的时间窗口显示剩余比例与重置时间，DeepSeek 按币种显示余额。你也可以接入自己的 HTTPS 接口。
+
+<p align="center">
+  <img src="docs/validation-2.8/mac-card.png" width="382" alt="AI 额度卡片示例，分别显示 Kimi 的 5 小时和月度额度、DeepSeek 余额、Codex 用量与自定义接口">
+</p>
+
+给工作账户设一个 20% 的提醒。余量降到 20% 时，顶部会提示一次，恢复后再提示一次。日常只想偶尔看一眼，选手动刷新即可。
+
+[**连接第一个账户**](docs/AI-QUOTA.md) · [试用无需密钥的示例](docs/AI-QUOTA.md#接入自己的接口) · [查看数据来源](docs/AI-QUOTA-SOURCES.md)
+
 ## 按自己的习惯安排
 
 | 新装时的布局 | 随附模块 | 可以试试 |
 | --- | --- | --- |
-| Windows · 一页 | CPU 与内存、专注计时、常用入口 | 把负载和倒计时并排放在灵动岛上。想专心工作，可设一个快捷键随时展开或收起。 |
+| Windows · 一页 | CPU 与内存、专注计时、常用入口、AI 额度 | 把负载和倒计时并排放在灵动岛上。想专心工作，可设一个快捷键随时展开或收起。 |
 | Mac · 第 1 页 | CPU 与内存、文件中转、文字暂存 | 从访达把几份文件拖到屏幕顶部，切到聊天窗口后一起拖出。 |
-| Mac · 第 2 页 | 专注计时、常用入口 | 直接在面板上调时、分、秒。计时结束后，可按本轮时长再来一次。 |
+| Mac · 第 2 页 | 专注计时、常用入口、AI 额度 | 直接在面板上调时、分、秒。计时结束后，可按本轮时长再来一次。 |
 | Mac · 第 3 页 | 日历日程 | 浏览月历，按需连接系统日历，添加日程或调整时间。 |
 
 **只看自己关心的内容。** 两端都支持 1 到 6 页、多显示器和独立模块设置。Windows 可在「面板与交互」选择[灵动岛显示的模块、调整不透明度或恢复点击摘要跳转](docs/WINDOWS.md#自定义常驻灵动岛)。Mac 可[常驻紧凑提示并自选左右两侧的模块](docs/USAGE.md#紧凑提示)，也能[分别设置是否恢复文件路径和暂存文字](docs/USAGE.md#重启后保留什么)。

@@ -25,7 +25,18 @@ build/check-card build/desktop-checks/contracts/Counterpart.notchmodule
 
 手动运行工作流、推送发布分支或版本标签时，下载 Windows 正式版 2.0.0 和 2.0.1，核对各自的 SHA-256 后分别安装并覆盖升级。测试使用合成数据，比对原件、旧暂存列表和自定义布局。普通拉取请求覆盖新装、同版本覆盖和卸载。
 
-在 [Windows 输入检查](../windows/InputChecks/Program.cs) 中核对首次启动的不透明度、跨进程左击、右击和拖动、顶边唤醒、快捷键、展开后滚轮翻页、收起重开、全屏恢复与旧配置下的摘要点击，以及把长路径的共享卡片和原生模块拖进设置。若进程返回 `77`，表示运行器缺少交互桌面。工作流会记录跳过的检查，请在可交互的桌面补测。发布时只取同一个标签提交的两套标准包与开发包，个人版示例与桌面检查文件留在测试区。
+在 [Windows 输入检查](../windows/InputChecks/Program.cs) 中核对首次启动的不透明度、跨进程左击、右击和拖动、顶边唤醒、快捷键、展开后滚轮翻页、收起重开、全屏恢复与旧配置下的摘要点击，以及把长路径的共享卡片和原生模块拖进设置。若进程返回 `77`，表示运行器缺少交互桌面。工作流会记录跳过的检查，请在可交互的桌面补测。发布时只取同一个标签提交的两套标准包、两份独立模块与开发包，个人版示例与桌面检查文件留在测试区。
+
+## AI 额度
+
+两端先运行离线检查。使用[共享样本](../Tests/Contracts/ai-quota.json)、隔离设置、受控服务及模拟的命令行进程。自动化只使用合成数据。查询个人账户需要持有人单独授权。
+
+| 平台 | 账户与刷新 | 从开发包独立构建 |
+| --- | --- | --- |
+| Mac | `./scripts/test_ai_quota.sh` | `./scripts/package_ai_quota.sh "/path/to/ModuleKit/macOS"` |
+| Windows | `dotnet run --project windows/QuotaChecks -c Release` | `./windows/Modules/AIQuota/Build.ps1 -Kit 'C:\ModuleKit\Windows'` |
+
+两个构建脚本省略路径时使用仓库内 SDK。发布任务使用解压的开发包。Mac 由 `test_plugin_install.sh` 构建并核对实际加载。Windows 请先完成上面的构建，再运行 `DesktopChecks`。核对新装、旧版布局、移除后经确认导入、重启只保留一个实例、移除独立版与恢复随附版。发布时取出 `NotchBase-AIQuota-macOS` 和 `NotchBase-AIQuota-Windows` 中同名的模块及校验文件。
 
 ## 模块开发包
 
@@ -37,7 +48,7 @@ build/check-card build/desktop-checks/contracts/Counterpart.notchmodule
 
 [2.6 验收记录](VALIDATION-2.6.md)列出双端实图、几何对照、压力测试和验证范围。[Windows 紧凑指示与设置验收](VALIDATION-2.7.md)补充旧模块、新版独立预览、多档缩放和跨进程窗口检查。
 
-开发期间，变更记录用 `## [版本] · 开发中` 标出当前源码版本。首页和安装指南继续指向变更记录中最近一次公开发布。发布前把标题改为带版本链接和日期的正式条目，并一起更新应用、开发包和 SHA-256 的下载地址。`python3 scripts/check_docs.py` 会按相应阶段校验六个入口。
+开发期间，变更记录用 `## [版本] · 开发中` 标出当前源码版本。首页和安装指南继续指向变更记录中最近一次公开发布。发布前把标题改为带版本链接和日期的正式条目，并一起更新应用、开发包和 SHA-256 的下载地址。`python3 scripts/check_docs.py` 会按相应阶段校验应用、模块和开发包的下载入口。
 
 独立工具从解压后的开发包编译传输助手和[合成通知模块](../Tests/AuthorTools/NoticeProbe)。Mac 用 `./scripts/test_plugin_install.sh` 运行，Windows 用下方的 `Test-Module.ps1`，然后运行桌面回归。检查三档宽度、窄屏约束、单侧文字、六条连续提醒、重启加载和停用撤回。
 
@@ -101,7 +112,7 @@ dotnet publish windows/NotchBase -c Release -r win-x64 --self-contained true -o 
 | `test.sh` | 分页、手势、选屏、模块生命周期、投放、暂存恢复、共享卡片和 Swift 自动注册。日历和常用入口的终端测试使用系统服务替身。 |
 | `test_sdk.sh` | 已包含在 `test.sh` 中。独立编译 SDK、字符统计、随手计数和调用方。 |
 | `test_plugin_install.sh` | 校验标准版导出的 SDK 符号，分进程验证安装、更新、启用、安全模式、移除及重启。 |
-| `test_extras.sh` | 六张随附卡片的组合测试，覆盖注册、移除、重启、重新添加、快捷操作、投放和停用清理。 |
+| `test_extras.sh` | 七张随附卡片的组合测试，覆盖注册、移除、重启、重新添加、快捷操作、投放和停用清理。 |
 | `build_app.sh` | 生成标准版 `build/NotchBase.app`。完整 Xcode 优先使用 SwiftPM，命令行工具使用 `swiftc`。用 `NOTCHBASE_BUILD=swiftpm` 或 `NOTCHBASE_BUILD=swiftc` 指定构建方式，实际结果见 `build/build-method`。 |
 | `test_file_drop.sh` | 用独立拖动粘贴板和模拟拖动信息验证窗口层级、延迟松手、移动请求、自投、重复回调、类型变化和文本大小限制。 |
 | `test_panel.sh` | 验证日历切日与编辑窗口、常用入口分页、页面分组与预览、图钉、面板缩放与收起保护、换屏、拖出穿透和快速开合。 |
@@ -117,14 +128,14 @@ dotnet publish windows/NotchBase -c Release -r win-x64 --self-contained true -o 
 ```bash
 ./scripts/package_release.sh
 python3 Tests/ReleaseChecks.py
-(cd build/release && shasum -a 256 -c NotchBase-v2.7.0-macOS-arm64-adhoc.zip.sha256)
+(cd build/release && shasum -a 256 -c NotchBase-v2.8.0-macOS-arm64-adhoc.zip.sha256)
 ```
 
-校验命令以 2.7.0 的 Apple Silicon 构建为例，执行时按实际版本与架构替换文件名。脚本检查标准构建的签名、版本、图标、资源、许可和源码摘要，读取应用架构后生成 ZIP 与同名 `.sha256` 文件。
+校验命令以 2.8.0 的 Apple Silicon 构建为例，执行时按实际版本与架构替换文件名。脚本检查标准构建的签名、版本、图标、资源、许可和源码摘要，读取应用架构后生成 ZIP 与同名 `.sha256` 文件。
 
 - **构建输入**　[build_manifest.py](../scripts/build_manifest.py) 汇总宿主和 SDK 源码、根清单、应用元数据、权限、图标及构建脚本，摘要写入 `Contents/Resources/Source.sha256`。改动这些输入后重新构建。
 - **交付文件**　选用 `build/release/` 下的 ZIP 和校验文件。ZIP 包含标准应用、`SharedCards/` 下的三张示例卡片、`LICENSE`、`NOTICE` 和 `THIRD_PARTY_NOTICES.txt`。每次重签或重新封装后都用最终 ZIP 的 SHA-256。
-- **临时签名检查**　[ReleaseChecks.py](../Tests/ReleaseChecks.py) 逐项比对归档清单和内容，检查签名、六张随附卡片、共享卡片导入、日历权限和个人构建隔离。它在临时副本上验证强化运行时与权限回读。正式签名包由下节的公证脚本验证。
+- **临时签名检查**　[ReleaseChecks.py](../Tests/ReleaseChecks.py) 逐项比对归档清单和内容，检查签名、七张随附卡片、共享卡片导入、日历权限和个人构建隔离。它在临时副本上验证强化运行时与权限回读。正式签名包由下节的公证脚本验证。
 
 ## Developer ID 签名与 Apple 公证
 
@@ -148,7 +159,7 @@ xcrun notarytool store-credentials NotchBase-notary
 ```bash
 ./scripts/check_signing.sh
 ./scripts/package_release.sh --notarize
-(cd build/release && shasum -a 256 -c NotchBase-v2.7.0-macOS-arm64-notarized.zip.sha256)
+(cd build/release && shasum -a 256 -c NotchBase-v2.8.0-macOS-arm64-notarized.zip.sha256)
 ```
 
 1. 脚本核对标准构建并复制到项目内的临时目录。在副本上启用强化运行时，按 [NotchBase.entitlements](../App/NotchBase.entitlements) 声明日历能力，使用时间戳正式签名，再执行 `codesign --verify --deep --strict`。
@@ -196,7 +207,7 @@ build/checks/full-app build/NotchBase.app 5 3
 
 同次测试中，投放目标选择 10,000 次用时 11.631 ms，2,000 个合成文件地址去重为 1,000 条并清空用时 6.312 ms。两项均在内存中执行，预热一次后取 7 轮中位数。
 
-回归检查关注三个结果。隐藏和停用时采样发布为零，可见时持续更新，收起后采样任务停止。评估六张卡片的整体资源占用、暂存写盘、长期能耗、动画帧率和访达拖动延迟时，请在目标设备上运行完整应用并单独记录。
+回归检查关注三个结果。隐藏和停用时采样发布为零，可见时持续更新，收起后采样任务停止。评估七张卡片的整体资源占用、暂存写盘、长期能耗、动画帧率和访达拖动延迟时，请在目标设备上运行完整应用并单独记录。
 
 ## 人工验收与发布
 
