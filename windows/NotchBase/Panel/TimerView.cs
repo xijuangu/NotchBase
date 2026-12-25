@@ -1,6 +1,7 @@
 using System;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Media;
 using NotchBase.Core;
 using static NotchBase.Desktop.PanelUi;
@@ -34,7 +35,9 @@ internal sealed partial class IslandWindow
         bool ready = Clock.Status == TimerStatus.Ready;
         bool running = Clock.Status == TimerStatus.Running;
         bool finished = Clock.Status == TimerStatus.Finished;
-        var row = new Grid { Height = 65 };
+        var row = new Grid { MinHeight = 65 };
+        row.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto, MinHeight = 65 });
+        row.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         void Change(Action action)
         {
             action();
@@ -73,12 +76,13 @@ internal sealed partial class IslandWindow
         if (running) updateTimer = Update;
         var display = Inline();
         display.HorizontalAlignment = HorizontalAlignment.Center;
+        var parts = new StackPanel[3];
         string[] names = ["小时", "分钟", "秒"];
         for (int i = 0; i < 3; i++)
         {
             int index = i;
             if (i > 0) display.Children.Add(Caption(":", 23, Muted, true).Gap(0, -3));
-            var part = Stack();
+            var part = parts[i] = Stack();
             void Step(bool up)
             {
                 int delta = (index == 0 ? 3600 : index == 1 ? 60 : 1) * (up ? 1 : -1);
@@ -88,6 +92,7 @@ internal sealed partial class IslandWindow
                 (up ? "增加" : "减少") + names[index], () => Step(up), 37, 17, Brushes.Transparent);
             if (!finished) part.Children.Add(Adjust(true));
             digits[index].TextAlignment = TextAlignment.Center;
+            Typography.SetNumeralAlignment(digits[index], FontNumeralAlignment.Tabular);
             if (running || finished)
             {
                 digits[index].Width = 37;
@@ -104,6 +109,8 @@ internal sealed partial class IslandWindow
         if (ready && Clock.Seconds != Clock.Default || !running && !ready)
             right.Children.Add(Tool("\uE72C", ready ? "恢复默认时长" : "恢复本轮时长",
                 () => Change(Clock.Reset), false, 23).Gap(0, 0, 4));
+        if (finished)
+            right.Children.Add(Tool("\uE70F", "设置下一轮时长", () => Change(Clock.NextPhase), false, 23).Gap(0, 0, 4));
         var primary = finished ? Clock.Rest ? "专注" : "休息" : running ? "暂停" : ready ? "开始" : "继续";
         var go = Tap(Caption(primary, 12, running ? Soft : Accent, true), finished ? "开始" + primary : primary, () => Change(() =>
         {
@@ -117,14 +124,24 @@ internal sealed partial class IslandWindow
         go.IsEnabled = !ready || Clock.Seconds > 0;
         right.Children.Add(go);
         row.Children.Add(right);
-        if (finished)
+        row.SizeChanged += (_, e) =>
         {
-            var edit = Tap(Glyph("\uE70F", 12), "设置下一轮时长", () => Change(Clock.NextPhase), 22, 20, Brushes.Transparent);
-            edit.HorizontalAlignment = HorizontalAlignment.Right;
-            edit.VerticalAlignment = VerticalAlignment.Bottom;
-            edit.Margin = new Thickness(0, 0, 15, -3);
-            row.Children.Add(edit);
-        }
+            if (!e.WidthChanged) return;
+            bool narrow = e.NewSize.Width < (finished ? 350 : 320);
+            bool wide = e.NewSize.Width >= 440;
+            Grid.SetRow(left, narrow ? 1 : 0);
+            Grid.SetRow(right, narrow ? 1 : 0);
+            for (int i = 0; i < parts.Length; i++)
+            {
+                digits[i].FontSize = wide ? 31 : 25;
+                foreach (FrameworkElement element in parts[i].Children)
+                {
+                    element.Width = wide ? 54 : 37;
+                    if (element is Button button && button.Content == digits[i])
+                        element.Height = wide ? 40 : 31;
+                }
+            }
+        };
         return row;
     }
 }

@@ -12,7 +12,7 @@ struct PluginIssue: LocalizedError {
 
 /// 一个安装文件只含一个平台的代码。预览与确认共享同一份只读快照。
 struct PluginPackage: Sendable {
-    static let currentHostVersion = "2.8.0"
+    static let currentHostVersion = "2.8.1"
     private static let invalidMinimum = PluginIssue("请向作者核对 minimumHostVersion，应为 2.5.0 或更高的三段版本号，每段省略前导零。")
     private static let invalidCapabilities = PluginIssue("请向作者核对 capabilities 数组，可填写 actions、fileDrop、textDrop、compactNotices 和 moduleLayout，每项最多填写一次。")
 

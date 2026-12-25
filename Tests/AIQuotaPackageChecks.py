@@ -9,7 +9,7 @@ root = Path(__file__).resolve().parents[1]
 identity = json.loads((root / "windows/Modules/AIQuota/module.json").read_text(encoding="utf-8"))
 targets = {
     "macOS-arm64": ("2.6.0", ["actions", "compactNotices", "moduleLayout"]),
-    "Windows-x64": ("2.7.0", ["compactNotices"]),
+    "Windows-x64": ("2.7.0", ["compactNotices", "moduleLayout"]),
 }
 
 

@@ -14,6 +14,8 @@ internal interface IQuotaVault
     string Open(string cipher, string target);
 }
 
+internal enum QuotaWidth { Automatic, Compact, Wide }
+
 internal sealed class QuotaEntry(int slot, QuotaAccount account)
 {
     public int Slot { get; } = slot;
@@ -21,6 +23,7 @@ internal sealed class QuotaEntry(int slot, QuotaAccount account)
     public string Name => Account.Display;
     public QuotaResult? Result { get; set; }
     public string? Error { get; set; }
+    public bool RateLimited { get; set; }
     public DateTimeOffset? Attempted { get; set; }
     public DateTimeOffset? Updated { get; set; }
     public long? NextReset => Result?.Values.Min(value => value.ResetUnix);
@@ -33,7 +36,13 @@ internal sealed class QuotaEntry(int slot, QuotaAccount account)
 internal sealed class QuotaSession : IDisposable
 {
     private const int Maximum = 6;
-    internal static readonly int[] RefreshMinutes = [0, 5, 15, 30, 60];
+    internal static readonly int[] Intervals = [0, 15, 30, 60, 120, 180, 300, 600, 900, 1800, 3600];
+    internal static string IntervalLabel(int seconds) => seconds switch
+    {
+        0 => "手动",
+        < 60 => $"每 {seconds} 秒",
+        _ => $"每 {seconds / 60} 分钟"
+    };
     private readonly Func<string, string?, bool> write;
     private readonly IQuotaVault vault;
     private readonly Lazy<QuotaClient> client;
@@ -43,7 +52,9 @@ internal sealed class QuotaSession : IDisposable
     private CancellationTokenSource? active;
     private QuotaEntry? reading;
     public bool Busy => active != null;
-    private sealed record Options(int Minutes = 15, bool Rotate = false, int Selected = 0);
+    // Preserve minute-based profiles. Older versions treat a sub-minute choice as manual.
+    private sealed record Options(int Minutes = 15, bool Rotate = false, int Selected = 0,
+        int? SubminuteSeconds = null, QuotaWidth Width = QuotaWidth.Automatic);
     private Options options = new();
     private int selected;
     private DateTimeOffset? rotation;
@@ -59,8 +70,9 @@ internal sealed class QuotaSession : IDisposable
         {
             try
             {
-                if (JsonSerializer.Deserialize<Options>(saved) is { } value && RefreshMinutes.Contains(value.Minutes))
-                    options = value;
+                if (JsonSerializer.Deserialize<Options>(saved) is { } value)
+                    options = value.Minutes is >= 0 and <= 60 && Intervals.Contains(value.SubminuteSeconds ?? value.Minutes * 60)
+                        ? value : value with { Minutes = 15, SubminuteSeconds = null };
             }
             catch (JsonException) { }
         }
@@ -81,7 +93,8 @@ internal sealed class QuotaSession : IDisposable
     public event Action<QuotaEntry, bool>? Alert;
     public event Action? Updated;
     public event Action? OptionsChanged;
-    public int Minutes => options.Minutes;
+    public int RefreshSeconds => options.SubminuteSeconds ?? options.Minutes * 60;
+    public QuotaWidth Width => Enum.IsDefined(options.Width) ? options.Width : QuotaWidth.Automatic;
     public bool Rotate => options.Rotate;
     public QuotaEntry? Selected => entries.Find(entry => entry.Slot == selected) ?? entries.FirstOrDefault();
 
@@ -97,10 +110,14 @@ internal sealed class QuotaSession : IDisposable
         return true;
     }
 
-    public bool Configure(int minutes, bool rotate)
+    public bool Configure(int seconds, bool rotate, QuotaWidth? width = null)
     {
-        if (!RefreshMinutes.Contains(minutes)) return false;
-        var changed = options with { Minutes = minutes, Rotate = rotate };
+        if (!Intervals.Contains(seconds) || width.HasValue && !Enum.IsDefined(width.Value)) return false;
+        var changed = options with
+        {
+            Minutes = seconds / 60, SubminuteSeconds = seconds is > 0 and < 60 ? seconds : null,
+            Rotate = rotate, Width = width ?? Width
+        };
         if (!write("options", JsonSerializer.Serialize(changed))) return false;
         options = changed;
         rotation = CanRotate ? clock().AddSeconds(10) : null;
@@ -110,9 +127,10 @@ internal sealed class QuotaSession : IDisposable
 
     private DateTimeOffset? Due(QuotaEntry entry)
     {
-        if (Minutes == 0 || !visible && !entry.Account.Threshold.HasValue) return null;
+        if (RefreshSeconds == 0 || !visible && !entry.Account.Threshold.HasValue) return null;
         if (entry.Attempted is not { } attempted) return clock();
-        var next = attempted.AddMinutes(Minutes);
+        int minimum = entry.RateLimited ? 300 : entry.Error != null ? 60 : 0;
+        var next = attempted.AddSeconds(Math.Max(RefreshSeconds, minimum));
         var future = entry.Result?.Values.Where(row => row.ResetUnix > attempted.ToUnixTimeSeconds()).Min(row => row.ResetUnix);
         if (entry.Error == null && future is long reset && reset < next.ToUnixTimeSeconds())
             next = DateTimeOffset.FromUnixTimeSeconds(reset);
@@ -127,7 +145,7 @@ internal sealed class QuotaSession : IDisposable
             if (disposed || entries.Count == 0) return null;
             DateTimeOffset? next = Busy ? null : entries.Select(Due).Min();
             // A manual card still has a display deadline. Due() keeps network reads opt-in.
-            if (visible && Minutes == 0 && !Busy)
+            if (visible && RefreshSeconds == 0 && !Busy)
             {
                 long now = clock().ToUnixTimeSeconds();
                 var reset = entries.Where(row => row.Error == null && row.NextReset > now).Min(row => row.NextReset);
@@ -262,6 +280,7 @@ internal sealed class QuotaSession : IDisposable
         if (disposed || token.IsCancellationRequested || !entries.Contains(entry)) return;
         entry.Attempted = clock();
         entry.Error = result.Error;
+        entry.RateLimited = result.RateLimited;
         if (entry.Error != null) return;
         entry.Result = result;
         entry.Updated = entry.Attempted;

@@ -10,10 +10,10 @@ namespace NotchBase.Desktop;
 
 internal sealed partial class IslandWindow
 {
-    private sealed class SizedCard(string id, IModuleLayoutProvider provider, FrameworkElement view)
+    private sealed class SizedCard(string id, IModuleLayoutProvider? provider, FrameworkElement view)
     {
         public string Id { get; } = id;
-        public IModuleLayoutProvider Provider { get; } = provider;
+        public IModuleLayoutProvider? Provider { get; } = provider;
         public Border Content { get; } = new() { Child = view, ClipToBounds = true };
         public ModuleAllocation? Delivered { get; set; }
     }
@@ -25,9 +25,12 @@ internal sealed partial class IslandWindow
 
     private FrameworkElement FitCard(string id, FrameworkElement view)
     {
-        if (host.LayoutProvider(id) is not { } provider) return view;
+        var provider = host.LayoutProvider(id);
+        if (provider == null && id is not (Workspace.Monitor or Workspace.Timer or Workspace.Links)) return view;
         var card = new SizedCard(id, provider, view);
         sizedCards.Add(card);
+        // Built-in controls reflow in place on WPF SizeChanged. SDK modules receive the allocation.
+        if (provider == null) return card.Content;
         card.Content.Loaded += (_, _) => Deliver(card);
         card.Content.SizeChanged += (_, _) => Deliver(card);
         return card.Content;
@@ -35,7 +38,7 @@ internal sealed partial class IslandWindow
 
     private void Deliver(SizedCard card)
     {
-        if (disposed || !Session.Expanded || !card.Content.IsLoaded || !sizedCards.Contains(card) ||
+        if (card.Provider == null || disposed || !Session.Expanded || !card.Content.IsLoaded || !sizedCards.Contains(card) ||
             host.LayoutProvider(card.Id) != card.Provider) return;
         var next = new ModuleAllocation(cardSpace, card.Content.RenderSize);
         if (card.Delivered == next) return;
@@ -57,7 +60,7 @@ internal sealed partial class IslandWindow
         double requested = 0;
         foreach (var card in sizedCards)
         {
-            var ideal = cardSpace.Measure(card.Provider);
+            var ideal = card.Provider == null ? BuiltInSize(card.Id, cardSpace) : cardSpace.Measure(card.Provider);
             requested = Math.Max(requested, ideal.Width ?? 0);
             card.Content.MinHeight = Math.Min(cardSpace.Available.Height, ideal.Height ?? 0);
         }

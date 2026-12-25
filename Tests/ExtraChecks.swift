@@ -38,6 +38,7 @@ enum ExtraChecks {
         precondition((first.modules[1] as! FileShelfModule).options.restoreOnLaunch)
         precondition((first.modules[2] as! TextShelfModule).options.restoreOnLaunch)
         precondition((first.modules[6] as! CalendarModule).connection == .offline)
+        checkLayout(first.enabledModules)
         let quick = first.modules[4]
         pages.moveWithinPage(quick, by: -1, in: first)
         pages.setPageIndex(1, forModuleID: "text-shelf")
@@ -128,5 +129,42 @@ enum ExtraChecks {
         restored.shutdown()
         precondition(store.data(forKey: "modules.options.project-terminal") == legacy)
         print("模块集成通过 · 首次七张三页、自定义布局保留、日历离线、暂存恢复、移除与重装、排序、路由和旧版升级")
+    }
+
+    @MainActor
+    private static func checkLayout(_ modules: [any NotchModule]) {
+        let monitor = modules[0] as! SystemMonitorModule
+        let timer = modules[3] as! FocusTimerModule
+        let quota = modules[5] as! AIQuotaModule
+        let calendar = modules[6] as! CalendarModule
+        let providers = modules.compactMap { $0 as? any ModuleLayoutProviding }
+        precondition(providers.count == 7)
+        for provider in providers {
+            precondition(provider.makeCompactLeadingView() != nil || provider.makeCompactTrailingView() != nil)
+        }
+        let space = ModuleSpace(surface: .card, available: CGSize(width: 600, height: 420))
+        for width: CGFloat in [354, 480, 600, 420, 296] {
+            for provider in providers {
+                precondition(provider.idealSize(in: space) == ModuleSize(width: 600))
+                provider.layoutDidChange(.init(space: space, size: CGSize(width: width, height: 120)))
+            }
+            precondition(timer.wideCard == (width >= 440))
+            precondition(calendar.sideBySide == (width >= 540) && quota.twoColumns == calendar.sideBySide)
+        }
+        func indicators(_ width: CGFloat, split: Bool = true) -> ModuleCompactLayout {
+            ModuleCompactLayout.indicators(left: monitor, right: quota, available: CGSize(width: width, height: 20),
+                                           split: split, natural: CGSize(width: 16, height: 16), spacing: 17)
+        }
+        let notch = indicators(101)
+        precondition(notch.left?.width == 96 && notch.right == notch.left)
+        let narrow = indicators(42)
+        precondition(narrow.left?.width == 42 && narrow.right == narrow.left)
+        precondition(indicators(160, split: false).size.width <= 160)
+        monitor.options.indicator = .bars
+        quota.indicatorWidth = .wide
+        precondition(indicators(101).left?.width == 22 && indicators(101).right?.width == 101)
+        precondition(indicators(300, split: false).right?.width == 144)
+        monitor.options.indicator = nil
+        quota.indicatorWidth = .automatic
     }
 }

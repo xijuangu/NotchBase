@@ -2,6 +2,12 @@
 
 [首页](README.md) · [Mac 使用指南](docs/USAGE.md) · [Windows 使用指南](docs/WINDOWS.md) · [公开下载](https://github.com/xijuangu/NotchBase/releases) · [路线图](docs/ROADMAP.md)
 
+## [2.8.1](https://github.com/xijuangu/NotchBase/releases/tag/v2.8.1) · 2026-12-25
+
+- **让面板多放下几个常用入口。** 在「面板与交互」把宽度上限调到「宽敞」。空间足够时，常用入口和多个 AI 账户会分两列显示。窄窗口里也能看清倒计时和操作按钮。
+- **在 Mac 刘海两侧看读数。** CPU 与内存支持自动、仅 CPU、仅内存和双柱图。文件中转、文字暂存和常用入口可以显示数量，日历可以显示今天的日期。展开宽面板后，月历和当天日程可以并排查看。
+- **AI 额度 1.1.0。** 可以选每 15 秒或 30 秒刷新，默认仍为 15 分钟。在「管理账户」里还能调整紧凑宽度。输入时密钥可见，编辑已有账户时留空即可沿用原密钥。
+
 ## [2.8.0](https://github.com/xijuangu/NotchBase/releases/tag/v2.8.0) · 2026-12-25
 
 - **在屏幕顶部看 AI 额度。** 添加 Kimi Coding Plan、DeepSeek、Codex 或自定义接口。卡片按账户显示余额和剩余用量，紧凑区可固定一个账户或轮流显示。

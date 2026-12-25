@@ -98,6 +98,7 @@ internal sealed record QuotaValue(decimal Amount, QuotaUnit Unit, int? Minutes =
 }
 internal sealed record QuotaResult(QuotaValue[] Values, string? Error = null, bool? ServiceAvailable = null)
 {
+    public bool RateLimited { get; init; }
     public QuotaValue? Primary => Values.FirstOrDefault()?.Unit == QuotaUnit.Percent
         ? Values.MinBy(value => value.Amount) : Values.FirstOrDefault();
     public static QuotaResult Failed(string message) => new([], message);
@@ -157,7 +158,7 @@ internal sealed class QuotaClient(HttpMessageHandler? handler = null, Func<Proce
                 404 => "请检查查询地址",
                 429 => "查询频繁，请稍后刷新",
                 _ => "服务暂时不可用，请稍后刷新"
-            });
+            }) with { RateLimited = (int)response.StatusCode == 429 };
         try
         {
             using var json = JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(cancellation).ConfigureAwait(false));

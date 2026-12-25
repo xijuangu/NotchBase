@@ -29,6 +29,7 @@ internal static partial class Program
         await OfflineUntilConfigured();
         await ProtectedAccount();
         await RefreshPolicy();
+        await FastRefresh();
         await ThresholdTransitions();
         await RecoverAfterFailure();
         await CancelLateResults();
@@ -287,6 +288,37 @@ internal static partial class Program
               "Manual refresh works immediately and timestamps the result");
     }
 
+    private static async Task FastRefresh()
+    {
+        var host = new Host();
+        host.Data["options"] = """{"Minutes":5,"Rotate":false,"Selected":0}""";
+        int reads = 0;
+        using var session = host.Connect(new Gateway(_ => ++reads == 2
+            ? new HttpResponseMessage(System.Net.HttpStatusCode.TooManyRequests) : Json("""{"value":22}""")));
+        Check(session.RefreshSeconds == 300, "Older profiles retain their minute interval");
+        Check(session.Width == QuotaWidth.Automatic && session.Configure(300, false, QuotaWidth.Compact),
+            "Use automatic sizing until a preference is saved");
+        session.Save(null, new(QuotaProvider.Custom, "https://gateway.example/quota", "value"), null);
+        foreach (int seconds in new[] { 0, 30, 60, 120, 180, 300, 600, 900, 1800, 3600, 15 })
+        {
+            Check(session.Configure(seconds, false), "Save a supported refresh interval");
+            using var restored = host.Connect(new Gateway(_ => throw new InvalidOperationException()));
+            Check(restored.RefreshSeconds == seconds && restored.Entries.Count == 1 && restored.Width == QuotaWidth.Compact,
+                "Restore seconds, width and accounts");
+        }
+        Check(!session.Configure(-1, false), "Reject invalid refresh intervals");
+        await session.TickAsync(true);
+        Check(session.Next == host.Now.AddSeconds(15), "Fast refresh is scheduled in seconds");
+        host.Now = host.Now.AddSeconds(14);
+        await session.TickAsync(true);
+        Check(reads == 1, "Do not request early");
+        host.Now = host.Now.AddSeconds(1);
+        await session.TickAsync(true);
+        Check(reads == 2 && session.Next == host.Now.AddMinutes(5), "Slow automatic requests after rate limiting");
+        await session.TickAsync(true, manual: true);
+        Check(reads == 3 && session.Next == host.Now.AddSeconds(15), "A successful retry restores the interval");
+    }
+
     private static async Task ThresholdTransitions()
     {
         var host = new Host();
@@ -375,7 +407,7 @@ internal static partial class Program
             await session.TickAsync(true);
             Check(session.Selected?.Slot == 0 && session.Select(1) && session.Selected?.Result?.Primary?.Amount == 5,
                   "Clicking an account chooses its compact indicator");
-            session.Configure(15, true);
+            session.Configure(900, true);
             await session.TickAsync(true);
             Check(session.Next == host.Now.AddSeconds(10), "Visible rotation waits ten seconds");
             host.Now = host.Now.AddSeconds(10);
@@ -447,7 +479,7 @@ internal static partial class Program
               session.Save(null, new(QuotaProvider.Kimi), SampleKey) != null,
               "A maximum of six accounts with distinct display names");
         session.Select(2);
-        session.Configure(5, true);
+        session.Configure(300, true);
         session.Select(3);
         Check(!session.Rotate && session.Selected?.Slot == 3, "Selecting a card row pins the chosen account");
     }

@@ -24,14 +24,14 @@ https://github.com/user-attachments/assets/4c5cb768-31f2-4884-9eb7-26a3e8306104
 
 ## 下载
 
-| 下载 2.8.0 标准版 | 适用设备 | 安装说明 |
+| 下载 2.8.1 标准版 | 适用设备 | 安装说明 |
 | --- | --- | --- |
-| [**macOS ZIP**](https://github.com/xijuangu/NotchBase/releases/download/v2.8.0/NotchBase-v2.8.0-macOS-arm64-adhoc.zip) · [SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.8.0/NotchBase-v2.8.0-macOS-arm64-adhoc.zip.sha256) | Apple Silicon，macOS 14 及以上 | [解压后将 NotchBase 拖入「应用程序」](docs/USAGE.md#安装与升级)。 |
-| [**Windows 安装包**](https://github.com/xijuangu/NotchBase/releases/download/v2.8.0/NotchBase-v2.8.0-Windows-x64-Setup.exe) · [SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.8.0/NotchBase-v2.8.0-Windows-x64-Setup.exe.sha256) | Windows 11 x64 | [运行安装包](docs/WINDOWS.md#安装与升级)，点「完成」打开 NotchBase。 |
+| [**macOS ZIP**](https://github.com/xijuangu/NotchBase/releases/download/v2.8.1/NotchBase-v2.8.1-macOS-arm64-adhoc.zip) · [SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.8.1/NotchBase-v2.8.1-macOS-arm64-adhoc.zip.sha256) | Apple Silicon，macOS 14 及以上 | [解压后将 NotchBase 拖入「应用程序」](docs/USAGE.md#安装与升级)。 |
+| [**Windows 安装包**](https://github.com/xijuangu/NotchBase/releases/download/v2.8.1/NotchBase-v2.8.1-Windows-x64-Setup.exe) · [SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.8.1/NotchBase-v2.8.1-Windows-x64-Setup.exe.sha256) | Windows 11 x64 | [运行安装包](docs/WINDOWS.md#安装与升级)，点「完成」打开 NotchBase。 |
 
-[**下载模块开发包 · 2.8.0 文档修订版**](https://github.com/xijuangu/NotchBase/releases/download/v2.8.0/NotchBase-v2.8.0-ModuleKit-r2.zip) · [SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.8.0/NotchBase-v2.8.0-ModuleKit-r2.zip.sha256)　日常使用和安装模块只需标准版。开发包包含双端 SDK、预览工具、示例和 AI 助手指引。此次修订补齐了离线教程，原有工程可直接沿用。
+[**下载模块开发包 · 2.8.1**](https://github.com/xijuangu/NotchBase/releases/download/v2.8.1/NotchBase-v2.8.1-ModuleKit.zip) · [SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.8.1/NotchBase-v2.8.1-ModuleKit.zip.sha256)　日常使用和安装模块只需标准版。开发包包含双端 SDK、预览工具、示例和 AI 助手指引。
 
-**[AI 额度独立包](docs/AI-QUOTA.md#使用独立包)**　[Mac 版](https://github.com/xijuangu/NotchBase/releases/download/v2.8.0/NotchBase-AIQuota-v1.0.0-macOS-arm64.notchplugin) · [SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.8.0/NotchBase-AIQuota-v1.0.0-macOS-arm64.notchplugin.sha256)　[Windows 版](https://github.com/xijuangu/NotchBase/releases/download/v2.8.0/NotchBase-AIQuota-v1.0.0-Windows-x64.notchplugin) · [SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.8.0/NotchBase-AIQuota-v1.0.0-Windows-x64.notchplugin.sha256)。2.8 已随附这个模块，升级用户在「模块与页面 → 未启用」里打开即可。
+**[AI 额度独立包](docs/AI-QUOTA.md#使用独立包)**　[Mac 版](https://github.com/xijuangu/NotchBase/releases/download/v2.8.1/NotchBase-AIQuota-v1.1.0-macOS-arm64.notchplugin) · [SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.8.1/NotchBase-AIQuota-v1.1.0-macOS-arm64.notchplugin.sha256)　[Windows 版](https://github.com/xijuangu/NotchBase/releases/download/v2.8.1/NotchBase-AIQuota-v1.1.0-Windows-x64.notchplugin) · [SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.8.1/NotchBase-AIQuota-v1.1.0-Windows-x64.notchplugin.sha256)。2.8.1 标准版已随附 AI 额度 1.1.0。升级后可在「模块与页面」中启用。
 
 **升级会保留原有配置。** 从 Windows 2.0.x 升级时，请先保存手头的内容。[旧版暂存记录可在通用设置中取回](docs/WINDOWS.md#退出后保留什么)。
 
@@ -62,6 +62,8 @@ https://github.com/user-attachments/assets/4c5cb768-31f2-4884-9eb7-26a3e8306104
 
 先在「常用入口」添加一个项目文件夹。点击名称打开文件夹，点击旁边的「…」可在首选终端里打开它。再试试右键点击面板，从「快捷操作」打开常用工具。
 
+**想同时看几个项目？** 在「面板与交互」把「面板宽度上限」调到「宽敞」。空间足够时，常用入口和多个 AI 账户会排成两列。Mac 上的月历和当天日程也能并排查看。
+
 想让面板多留一会儿，点击图钉固定，再点一次取消固定。点击齿轮进入「模块与页面」，用开关启停模块，点页码换页，用「…」调整顺序或移除。点击「预览」查看布局，再点一次结束预览。
 
 ## AI 额度
@@ -73,7 +75,7 @@ https://github.com/user-attachments/assets/4c5cb768-31f2-4884-9eb7-26a3e8306104
   <img src="docs/validation-2.8/windows-card.png" width="46%" align="top" alt="Windows 版示例，查看 Kimi 剩余用量和 DeepSeek 的人民币、美元余额">
 </p>
 
-给工作账户设一个 20% 的提醒。余量降到 20% 时，顶部会提示一次，恢复后再提示一次。日常只想偶尔看一眼，选手动刷新即可。
+给工作账户设一个 20% 的提醒。余量降到 20% 时，顶部会提示一次，恢复后再提示一次。默认每 15 分钟刷新一次。需要跟踪短时间内的用量变化，可以在「管理账户」里选 15 秒或 30 秒。偶尔看一眼，选手动刷新即可。
 
 [**连接第一个账户**](docs/AI-QUOTA.md) · [试用无需密钥的示例](docs/AI-QUOTA.md#接入自己的接口) · [查看数据来源](docs/AI-QUOTA-SOURCES.md)
 
@@ -151,7 +153,7 @@ https://github.com/user-attachments/assets/4c5cb768-31f2-4884-9eb7-26a3e8306104
 
 ## 自己开发模块
 
-下载[模块开发包](https://github.com/xijuangu/NotchBase/releases/download/v2.8.0/NotchBase-v2.8.0-ModuleKit-r2.zip)，[跟着分步命令做一个喝水计数器](https://xijuangu.github.io/NotchBase/#example)，再试试[保留计数的升级练习](SDK/README.md#安装重启升级)。**只需编译自己的模块**，主程序沿用标准版。先在独立窗口试用，满意后把生成的 `.notchplugin` 和校验值发给同平台的朋友。
+下载[模块开发包](https://github.com/xijuangu/NotchBase/releases/download/v2.8.1/NotchBase-v2.8.1-ModuleKit.zip)，[跟着分步命令做一个喝水计数器](https://xijuangu.github.io/NotchBase/#example)，再试试[保留计数的升级练习](SDK/README.md#安装重启升级)。**只需编译自己的模块**，主程序沿用标准版。先在独立窗口试用，满意后把生成的 `.notchplugin` 和校验值发给同平台的朋友。
 
 **做一张会报进度、能自动重排的卡片。** 打开[传输助手](SDK/README.md#试用传输助手)，从 68% 推进到 90%，再点完成。平时显示进度，完成时单独提醒。把「面板宽度上限」从标准调到宽敞，卡片会多显示下载速度和剩余时间。
 

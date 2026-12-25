@@ -245,7 +245,10 @@ struct LayoutSettings: View {
                     }
                     if module is any ConfigurableModule || module.supportsCompactNotices {
                         ModuleSettingsButton(module: module, notices: module.supportsCompactNotices
-                                             ? settings.noticeSelection(for: module.id) : nil)
+                                             ? settings.noticeSelection(for: module.id) : nil) {
+                            // 模块偏好可能改变 SDK 理想宽度。关闭设置时重测一次，避免随每次采样重排。
+                            if registry.isEnabled(module) { registry.objectWillChange.send() }
+                        }
                     }
                     Toggle(module.title, isOn: Binding(get: { registry.isEnabled(module) },
                                                        set: { change(module, to: $0) }))

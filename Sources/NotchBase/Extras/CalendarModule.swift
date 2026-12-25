@@ -1,6 +1,9 @@
 import Combine
 import EventKit
 import SwiftUI
+#if canImport(NotchBaseSDK)
+import NotchBaseSDK
+#endif
 
 /// 单次日程的引用，供内存中的月历快照定位系统日历记录。
 struct CalendarReference: Equatable, Sendable {
@@ -292,7 +295,7 @@ private struct EventMonthSnapshot: Sendable {
 }
 
 @MainActor
-final class CalendarModule: ModuleWithTemporaryWork, ConfigurableModule, HostedModule, ModuleActionProviding, ObservableObject {
+final class CalendarModule: ModuleWithTemporaryWork, ConfigurableModule, AdaptiveCardModule, HostedModule, ModuleActionProviding, ObservableObject {
     let id = "calendar"
     let title = "日历日程"
     let icon = "calendar"
@@ -371,6 +374,19 @@ final class CalendarModule: ModuleWithTemporaryWork, ConfigurableModule, HostedM
     }
 
     func connect(to host: any ModuleHost) { self.host = host }
+    @Published private(set) var sideBySide = false
+    func layoutDidChange(_ allocation: ModuleAllocation) {
+        guard allocation.space.surface == .card else { return }
+        let wide = allocation.size.width >= 540
+        if sideBySide != wide { sideBySide = wide }
+    }
+
+    func makeCompactLeadingView() -> AnyView? {
+        AnyView(CompactSummary(model: self, title: "今天") { model in
+            let parts = model.calendar.dateComponents([.month, .day], from: model.today)
+            return "\(parts.month ?? 0)/\(parts.day ?? 0)"
+        })
+    }
     func makeExpandedView() -> AnyView { AnyView(CalendarCard(model: self)) }
     func makeSettingsView() -> AnyView { AnyView(CalendarSettings(model: self)) }
     func restoreDefaults() {
@@ -791,7 +807,6 @@ private struct CalendarCard: View {
         let calendar = model.calendar
         let year = calendar.component(.year, from: model.selection)
         let month = calendar.component(.month, from: model.selection)
-        let days = model.monthDays
         VStack(spacing: 6) {
             HStack(spacing: 6) {
                 Text(verbatim: "\(year) 年 \(month) 月")
@@ -814,59 +829,72 @@ private struct CalendarCard: View {
                     .accessibilityLabel("日程选项").help("显示标题或断开系统日历")
                 }
             }
-            VStack(spacing: 1) {
-                HStack(spacing: 0) {
-                    ForEach(model.options.weekdays, id: \.self) { name in
-                        Text(name)
-                            .foregroundStyle((name == "日" || name == "六") ? Color.mint.opacity(0.8) : .white.opacity(0.64))
-                            .font(.system(size: 11, weight: .medium))
-                            .frame(maxWidth: .infinity, minHeight: 18)
-                    }
-                }
-                .accessibilityHidden(true)
-                ForEach(0..<model.weekCount(in: days), id: \.self) { row in
-                    HStack(spacing: 0) {
-                        ForEach(days.dropFirst(row * 7).prefix(7), id: \.self) { date in
-                            let selected = calendar.isDate(date, inSameDayAs: model.selection)
-                            let today = calendar.isDate(date, inSameDayAs: model.today)
-                            let inMonth = calendar.isDate(date, equalTo: model.selection, toGranularity: .month)
-                            Button {
-                                if !selected { model.select(date) }
-                            } label: {
-                                Text(String(calendar.component(.day, from: date)))
-                                    .font(.system(size: 14, weight: .semibold, design: .rounded))
-                                    .foregroundStyle(selected ? .black : today ? .mint : Color.white.opacity(inMonth ? 0.96 : 0.45))
-                                    .frame(width: 27, height: 27)
-                                    .background(selected ? Color.mint : .white.opacity(hoveredDate == date ? 0.13 : 0), in: Circle())
-                                    .overlay(Circle().strokeBorder(today && !selected ? Color.mint : .clear))
-                                    .animation(motion.press, value: selected)
-                                    .frame(maxWidth: .infinity)
-                                    .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .onHover { inside in
-                                if inside { hoveredDate = date }
-                                else if hoveredDate == date { hoveredDate = nil }
-                            }
-                            .accessibilityLabel(dateLabel(date, calendar: calendar, today: today))
-                            .accessibilityAddTraits(selected ? .isSelected : [])
-                        }
-                    }
-                }
+            let columns = model.sideBySide
+                ? AnyLayout(HStackLayout(alignment: .top, spacing: 12))
+                : AnyLayout(VStackLayout(spacing: 6))
+            columns {
+                monthGrid
+                if !model.sideBySide { Color.white.opacity(0.10).frame(height: 1) }
+                eventFooter
+                    .font(.system(size: 12))
+                    .foregroundStyle(.white.opacity(0.72))
+                    .frame(maxWidth: .infinity, minHeight: 26, alignment: .leading)
+                    .padding(model.sideBySide ? 8 : 0)
+                    .background(.white.opacity(model.sideBySide ? 0.045 : 0), in: RoundedRectangle(cornerRadius: 10))
             }
-            .id(days.first)
-            .transition(motion.pageTransition)
-            .animation(motion.page, value: days.first)
-            Color.white.opacity(0.10).frame(height: 1)
-            eventFooter
-                .font(.system(size: 12))
-                .foregroundStyle(.white.opacity(0.72))
-                .frame(maxWidth: .infinity, minHeight: 26, alignment: .leading)
             if let notice = model.notice {
                 Text(notice).font(.caption).foregroundStyle(.orange)
             }
         }
         .foregroundStyle(.white)
+    }
+
+    private var monthGrid: some View {
+        let calendar = model.calendar
+        let days = model.monthDays
+        return VStack(spacing: 1) {
+            HStack(spacing: 0) {
+                ForEach(model.options.weekdays, id: \.self) { name in
+                    Text(name)
+                        .foregroundStyle((name == "日" || name == "六") ? Color.mint.opacity(0.8) : .white.opacity(0.64))
+                        .font(.system(size: 11, weight: .medium))
+                        .frame(maxWidth: .infinity, minHeight: 18)
+                }
+            }
+            .accessibilityHidden(true)
+            ForEach(0..<model.weekCount(in: days), id: \.self) { row in
+                HStack(spacing: 0) {
+                    ForEach(days.dropFirst(row * 7).prefix(7), id: \.self) { date in
+                        let selected = calendar.isDate(date, inSameDayAs: model.selection)
+                        let today = calendar.isDate(date, inSameDayAs: model.today)
+                        let inMonth = calendar.isDate(date, equalTo: model.selection, toGranularity: .month)
+                        Button {
+                            if !selected { model.select(date) }
+                        } label: {
+                            Text(String(calendar.component(.day, from: date)))
+                                .font(.system(size: 14, weight: .semibold, design: .rounded))
+                                .foregroundStyle(selected ? .black : today ? .mint : Color.white.opacity(inMonth ? 0.96 : 0.45))
+                                .frame(width: 27, height: 27)
+                                .background(selected ? Color.mint : .white.opacity(hoveredDate == date ? 0.13 : 0), in: Circle())
+                                .overlay(Circle().strokeBorder(today && !selected ? Color.mint : .clear))
+                                .animation(motion.press, value: selected)
+                                .frame(maxWidth: .infinity)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .onHover { inside in
+                            if inside { hoveredDate = date }
+                            else if hoveredDate == date { hoveredDate = nil }
+                        }
+                        .accessibilityLabel(dateLabel(date, calendar: calendar, today: today))
+                        .accessibilityAddTraits(selected ? .isSelected : [])
+                    }
+                }
+            }
+        }
+        .id(days.first)
+        .transition(motion.pageTransition)
+        .animation(motion.page, value: days.first)
     }
 
     private func dateLabel(_ date: Date, calendar: Calendar, today: Bool) -> String {
@@ -875,14 +903,36 @@ private struct CalendarCard: View {
         return "\(prefix)\(calendar.component(.year, from: date)) 年 \(calendar.component(.month, from: date)) 月 \(calendar.component(.day, from: date)) 日，星期\(weekday)"
     }
 
+    private var selectedDate: some View {
+        ViewThatFits(in: .horizontal) {
+            Text(model.selection, format: .dateTime.month().day().weekday(.abbreviated))
+            Text(model.selection, format: .dateTime.month(.defaultDigits).day())
+        }
+        .font(.system(size: 13, weight: .semibold))
+        .lineLimit(1).minimumScaleFactor(0.85)
+        .foregroundStyle(.white)
+        .environment(\.timeZone, model.calendar.timeZone)
+    }
+
     @ViewBuilder private var eventFooter: some View {
         switch model.connection {
         case .offline:
-            HStack {
-                Text("管理日程需要完整日历访问权限")
-                Spacer()
-                NotchButton(title: "连接系统日历…") { model.connectEvents() }
-                    .help("连接后可查看和管理所选日期的日程")
+            let connect = NotchButton(title: "连接系统日历…") { model.connectEvents() }
+                .fixedSize().help("连接后可查看和管理所选日期的日程")
+            if model.sideBySide {
+                VStack(spacing: 10) {
+                    selectedDate
+                    Text("查看和管理日程需要完整日历访问权限")
+                        .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                    connect
+                }
+                .frame(maxWidth: .infinity, minHeight: 134)
+            } else {
+                HStack {
+                    Text("管理日程需要完整日历访问权限")
+                    Spacer(minLength: 0)
+                    connect
+                }
             }
         case .requesting:
             HStack {
@@ -900,10 +950,7 @@ private struct CalendarCard: View {
         case .connected:
             VStack(spacing: 6) {
                 HStack(spacing: 8) {
-                    Text(model.selection, format: .dateTime.month().day().weekday(.abbreviated))
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .environment(\.timeZone, model.calendar.timeZone)
+                    selectedDate
                     Spacer(minLength: 0)
                     if model.pageCount > 1 {
                         CardPageControls(subject: "日程", page: model.page, count: model.pageCount, turn: model.movePage)
@@ -918,6 +965,7 @@ private struct CalendarCard: View {
                             .contentShape(Capsule())
                     }
                     .buttonStyle(IslandPressStyle())
+                    .fixedSize()
                     .accessibilityLabel("在所选日期新建日程")
                     .help("在所选日期新建日程")
                 }

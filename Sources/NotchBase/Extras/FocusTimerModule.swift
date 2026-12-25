@@ -38,7 +38,7 @@ private final class ContinuousTimerClock: FocusTimerClock {
 }
 
 @MainActor
-final class FocusTimerModule: ModuleWithTemporaryWork, ConfigurableModule, ModuleActionProviding, CompactNoticeProviding, ObservableObject {
+final class FocusTimerModule: ModuleWithTemporaryWork, ConfigurableModule, AdaptiveCardModule, ModuleActionProviding, CompactNoticeProviding, ObservableObject {
     let id = "focus-timer"
     let title = "专注计时"
     let icon = "timer"
@@ -96,6 +96,7 @@ final class FocusTimerModule: ModuleWithTemporaryWork, ConfigurableModule, Modul
     @Published private var displaySeconds = 0
     @Published private(set) var phase: Phase = .focus
     @Published private(set) var state: State = .ready
+    @Published private(set) var wideCard = false
     @Published var options: Options {
         didSet {
             if oldValue.focusSeconds != options.focusSeconds { upcoming[.focus] = nil }
@@ -113,7 +114,14 @@ final class FocusTimerModule: ModuleWithTemporaryWork, ConfigurableModule, Modul
 
     func connect(to host: any ModuleHost) { self.host = host }
     func makeExpandedView() -> AnyView { AnyView(FocusTimerCard(model: self)) }
-    func makeCompactTrailingView() -> AnyView? { AnyView(FocusTimerRing(model: self, compact: true)) }
+    var indicatorWidth: CGFloat { 96 }
+    func layoutDidChange(_ allocation: ModuleAllocation) {
+        guard allocation.space.surface == .card else { return }
+        let wide = allocation.size.width >= 440
+        if wideCard != wide { wideCard = wide }
+    }
+
+    func makeCompactTrailingView() -> AnyView? { AnyView(FocusTimerIndicator(model: self)) }
     func makeSettingsView() -> AnyView { AnyView(FocusTimerSettings(model: self)) }
     func restoreDefaults() {
         upcoming.removeAll()
@@ -311,6 +319,32 @@ final class FocusTimerModule: ModuleWithTemporaryWork, ConfigurableModule, Modul
     }
 }
 
+private struct FocusTimerIndicator: View {
+    @ObservedObject var model: FocusTimerModule
+
+    var body: some View {
+        let time = model.state == .finished ? "完成"
+            : model.secondsLeft >= 3600 ? model.timeLabel : String(model.timeLabel.suffix(5))
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 6) {
+                FocusTimerRing(model: model, compact: true)
+                if model.secondsLeft < 3600 {
+                    Text(model.state == .paused ? "暂停" : model.phase.rawValue)
+                        .font(.system(size: 10, weight: .medium)).foregroundStyle(.secondary)
+                }
+                Text(time)
+            }.fixedSize()
+            Text(time).fixedSize()
+            FocusTimerRing(model: model, compact: true)
+        }
+        .font(.system(size: 12, weight: .semibold, design: .rounded)).monospacedDigit()
+        .foregroundStyle(.white)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(model.status)
+        .accessibilityValue(model.durationLabel)
+    }
+}
+
 private struct FocusTimerRing: View {
     @ObservedObject var model: FocusTimerModule
     let compact: Bool
@@ -346,21 +380,27 @@ private struct FocusTimerCard: View {
     @ObservedObject var model: FocusTimerModule
 
     var body: some View {
-        Group {
+        let digits = TimerDigits(seconds: model.secondsLeft, minimum: model.state == .ready ? 0 : 1,
+                                 running: model.state == .running, wide: model.wideCard,
+                                 tint: model.tint, adjust: model.adjustSeconds)
+        ViewThatFits(in: .horizontal) {
             if model.state == .finished {
                 completion
             } else {
                 HStack(spacing: 0) {
                     indicator.frame(width: 88, alignment: .leading)
                     Spacer(minLength: 4)
-                    TimerDigits(seconds: model.secondsLeft, minimum: model.state == .ready ? 0 : 1,
-                                running: model.state == .running, tint: model.tint, adjust: model.adjustSeconds)
+                    digits
                     Spacer(minLength: 4)
                     actions.frame(width: 83, alignment: .trailing)
                 }
+                VStack(spacing: 6) {
+                    digits
+                    HStack { indicator; Spacer(); actions }
+                }
             }
         }
-        .padding(.horizontal, 2).frame(height: 66)
+        .padding(.horizontal, 2).frame(minHeight: 66)
         .lineLimit(1).minimumScaleFactor(0.85)
         .animateChange(.feedback, for: model.state)
     }
@@ -448,6 +488,10 @@ private struct TimerDigits: View {
     let seconds: Int
     let minimum: Int
     var running = false
+    var wide = false
+    private var fieldWidth: CGFloat { wide ? 56 : 44 }
+    private var digitHeight: CGFloat { wide ? 38 : 30 }
+    private var digitFont: Font { .system(size: wide ? 31 : 25, weight: .semibold, design: .rounded) }
     let tint: Color
     let adjust: (Int) -> Void
     @State private var hovered: Int?
@@ -460,19 +504,19 @@ private struct TimerDigits: View {
             Text(":").foregroundStyle(.secondary)
             field("秒", step: 1)
         }
-        .font(.system(size: 25, weight: .semibold, design: .rounded)).monospacedDigit()
-        .fixedSize().frame(height: 66)
+        .font(digitFont).monospacedDigit()
+        .fixedSize()
     }
 
     private func field(_ unit: String, step: Int) -> some View {
         let value = step == 3600 ? seconds / step : seconds / step % 60
         let digits = Text(String(format: "%02d", value))
-            .font(.system(size: 25, weight: .semibold, design: .rounded)).monospacedDigit()
+            .font(digitFont).monospacedDigit()
         let focused = hovered == step
         return VStack(spacing: 0) {
             arrow("up", unit: unit, by: step)
             if running {
-                digits.frame(height: 30)
+                digits.frame(height: digitHeight)
             } else {
                 Menu {
                     let choices = step == 3600 ? [0, 1, 2, 3, 4, 6, 8, 12, 24, 48, 72, 99]
@@ -484,12 +528,12 @@ private struct TimerDigits: View {
                     }
                 } label: { digits }
                 .menuStyle(.borderlessButton).menuIndicator(.hidden)
-                .frame(width: 44, height: 30)
+                .frame(width: fieldWidth, height: digitHeight)
                 .help("选择\(unit)，点击或长按箭头微调")
             }
             arrow("down", unit: unit, by: -step)
         }
-        .frame(width: 44)
+        .frame(width: fieldWidth)
         .foregroundStyle(focused ? tint : .primary)
         .background(focused ? tint.opacity(0.09) : .clear, in: RoundedRectangle(cornerRadius: 10))
         .onHover { inside in hovered = inside ? step : (focused ? nil : hovered) }
@@ -504,7 +548,7 @@ private struct TimerDigits: View {
         return Button { adjust(delta) } label: {
             Image(systemName: "chevron." + direction)
                 .font(.system(size: 10, weight: .semibold))
-                .frame(width: 44, height: 18)
+                .frame(width: fieldWidth, height: wide ? 21 : 18)
                 .contentShape(Rectangle())
         }
         .buttonStyle(IslandPressStyle()).buttonRepeatBehavior(.enabled)

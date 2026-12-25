@@ -14,7 +14,7 @@
 
 **从 2.0.0 或 2.0.1 升级**　Windows 2.2.0 移除了文件中转和文字暂存。升级前，请先保存正在编辑的内容。若关闭了退出恢复，先将需要的文字和文件路径另存，再从托盘退出。已保存的[旧版记录可以从通用设置取回](#退出后保留什么)。原来的默认布局会合为一页，自定义分页和顺序继续保留。
 
-1. 从 [v2.8.0 发布页](https://github.com/xijuangu/NotchBase/releases/tag/v2.8.0) 下载 [Windows 11 x64 安装包](https://github.com/xijuangu/NotchBase/releases/download/v2.8.0/NotchBase-v2.8.0-Windows-x64-Setup.exe) 和 [SHA-256 校验文件](https://github.com/xijuangu/NotchBase/releases/download/v2.8.0/NotchBase-v2.8.0-Windows-x64-Setup.exe.sha256)。
+1. 从 [v2.8.1 发布页](https://github.com/xijuangu/NotchBase/releases/tag/v2.8.1) 下载 [Windows 11 x64 安装包](https://github.com/xijuangu/NotchBase/releases/download/v2.8.1/NotchBase-v2.8.1-Windows-x64-Setup.exe) 和 [SHA-256 校验文件](https://github.com/xijuangu/NotchBase/releases/download/v2.8.1/NotchBase-v2.8.1-Windows-x64-Setup.exe.sha256)。
 2. 核对下载内容后运行安装包。安装范围为当前账户，默认目录是 `%LOCALAPPDATA%\Programs\NotchBase`。安装包已包含运行所需的 .NET。
 3. 点「完成」打开 NotchBase，也可以从开始菜单搜索 **NotchBase**。想登录时自动打开，请在「设置 → 通用」打开「登录时启动」。
 
@@ -26,7 +26,7 @@
 让安装包和校验文件保持原名，放在同一个文件夹。在该目录打开 PowerShell，用 [Get-FileHash](https://learn.microsoft.com/zh-cn/powershell/module/microsoft.powershell.utility/get-filehash) 比较校验值。
 
 ```powershell
-$file = 'NotchBase-v2.8.0-Windows-x64-Setup.exe'
+$file = 'NotchBase-v2.8.1-Windows-x64-Setup.exe'
 $expected = ((Get-Content -LiteralPath "$file.sha256" -Raw) -split '\s+')[0]
 (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -eq $expected
 ```
@@ -99,7 +99,7 @@ $expected = ((Get-Content -LiteralPath "$file.sha256" -Raw) -split '\s+')[0]
 - **查看来源**　开启穿透时，普通点击仍交给下方窗口。提醒出现时，按你选好的顶边手势、快捷键或任务栏图标，就能直接打开来源卡片。关闭穿透后可点提醒本身，展开面板后也可以直接点标题里的提醒。
 - **读完每条消息**　短消息约 3 秒，长消息会滚动一遍。关闭 Windows 动画效果后，长消息分段显示。多条提醒按收到的顺序播放，拖动和使用菜单时暂停。若经过时的不透明度设为 0%，把指针移开就能接着读。退出应用会清空待播提醒。
 - **选择提醒**　在「设置 → 面板与交互」中开关「紧凑通知」，或在「允许提醒的模块」里单独静音。需要 Windows 通知中心保留计时结果时，另行开启「计时结束时发送系统通知」。此项默认关闭。
-- **调整宽度**　「面板宽度上限」提供标准、适中、宽敞三档。选「宽敞」后，支持自适应的卡片可以显示更多细节，普通页依然保持紧凑。
+- **调整宽度**　「面板宽度上限」提供标准、适中、宽敞三档。空间变大时，CPU 与内存和专注计时会放大读数，常用入口和多个 AI 账户可以分两列显示。空间不足时，计时操作会移到数字下方。
 
 ## 四个随附模块
 
@@ -110,7 +110,7 @@ $expected = ((Get-Content -LiteralPath "$file.sha256" -Raw) -split '\s+')[0]
 | CPU 与内存 | 查看处理器负载和内存用量，按需要调整刷新间隔和各核心显示。 |
 | 专注计时 | 选择专注或休息，直接调时、分、秒。结束时看顶部的紧凑通知。暂停或结束后点重置，回到本轮的类型和完整时长。 |
 | 常用入口 | 添加应用、文件或项目目录。可在模块设置里选择每页显示 1 至 10 项。 |
-| [AI 额度](AI-QUOTA.md) | 连接 Kimi Coding Plan、DeepSeek、Codex 或自己的接口。在常驻灵动岛查看余额或剩余比例。 |
+| [AI 额度](AI-QUOTA.md) | 连接 Kimi Coding Plan、DeepSeek、Codex 或自己的接口。在「管理账户」里选择刷新频率和常驻灵动岛的紧凑宽度。 |
 
 要在项目目录打开终端，请在文件夹入口旁点「…」，选择「在终端中打开」。「常用入口设置 → 首选终端」默认优先使用 Windows Terminal，找不到时使用 PowerShell。也可手动选用 Windows Terminal、PowerShell 或命令提示符。
 

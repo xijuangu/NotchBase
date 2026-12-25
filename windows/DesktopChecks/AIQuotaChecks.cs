@@ -122,9 +122,11 @@ internal static class AIQuotaChecks
             provider.SelectedItem = "自定义 API";
             Pump();
             Field<ComboBox>(editor, "认证方式").SelectedItem = "Bearer";
-            Field<PasswordBox>(editor, "API 密钥").Password = FixtureKey;
+            var key = Field<TextBox>(editor, "API 密钥");
+            key.Text = " " + FixtureKey + " ";
+            Require(key.Text.Trim() == FixtureKey && !key.IsUndoEnabled, "Plain text entry without key history");
             Field<TextBox>(editor, "查询地址").Text = "https://gateway.example/quota";
-            Require(Field<PasswordBox>(editor, "API 密钥").Password.Length == 0,
+            Require(Field<TextBox>(editor, "API 密钥").Text.Length == 0,
                     "Editing the target clears the previous credential");
             Field<TextBox>(editor, "结果字段").Text = "data.items.0.remaining";
             Pump();
@@ -132,9 +134,10 @@ internal static class AIQuotaChecks
             provider.SelectedItem = "Kimi Coding Plan";
             Pump();
             Field<TextBox>(editor, "低额度提醒").Text = "20";
-            Field<PasswordBox>(editor, "API 密钥").Password = FixtureKey;
+            Field<TextBox>(editor, "API 密钥").Text = FixtureKey;
             Click(editor, "保存");
             Until(() => host.Indicator?.Value == "68%", "Showing the added account requests its balances");
+            Require(host.Indicator?.Progress == 0.68, "The SDK indicator includes remaining progress");
             Require(SettingsChecks.Find<TextBlock>(card).Any(t => t.Text.StartsWith("5 小时剩余")) &&
                 SettingsChecks.Find<TextBlock>(card).Any(t => t.Text.StartsWith("月度剩余")) &&
                 !SettingsChecks.Find<TextBlock>(card).Any(t => t.Text.StartsWith("7 天剩余")),
@@ -143,13 +146,23 @@ internal static class AIQuotaChecks
             Click(editor, "添加账户");
             Field<ComboBox>(editor, "服务").SelectedItem = "DeepSeek";
             Pump();
-            Field<PasswordBox>(editor, "API 密钥").Password = FixtureKey;
+            Field<TextBox>(editor, "API 密钥").Text = FixtureKey;
             Click(editor, "保存");
             Until(() => SettingsChecks.Find<TextBlock>(card).Any(t => t.Text == "$12.08"), "All currencies are visible");
             Click(card, "紧凑指示显示 DeepSeek");
             Require(host.Indicator is { Text: "DeepSeek", Value: "¥49.56" }, "Selecting a card row switches indicators");
             Snapshot((FrameworkElement)card.Content, "ai-quota-card.png");
             Snapshot((FrameworkElement)editor.Content, "ai-quota-accounts.png");
+            var space = new ModuleSpace(ModuleSurface.Card, new Size(600, 420));
+            Require(module.IdealSize(space).Width == 600, "The quota card requests the available width");
+            foreach (int width in new[] { 600, 336 })
+            {
+                card.Width = width + 32;
+                module.LayoutDidChange(new(space, new Size(width, 240)));
+                Pump();
+                var second = Field<Button>(card, "紧凑指示显示 DeepSeek");
+                Require(Grid.GetColumn(second) == (width == 600 ? 1 : 0), "Use the actual allocation for columns");
+            }
             foreach (string name in new[] { "Kimi", "DeepSeek" })
             {
                 var row = Field<Button>(card, "紧凑指示显示 " + name);
@@ -161,6 +174,13 @@ internal static class AIQuotaChecks
                 SettingsChecks.Find<TextBlock>(editor).Count(t => t.Text == "DeepSeek" &&
                     t.Parent is StackPanel) == 1, "Thresholds include the unit and service names appear once");
             var frequency = Field<ComboBox>(editor, "自动刷新");
+            Require(frequency.Items.Contains("每 15 秒") && frequency.Items.Contains("每 1 分钟"),
+                "Fast refresh choices are visible");
+            var compactWidth = Field<ComboBox>(editor, "紧凑宽度");
+            compactWidth.SelectedItem = "精简";
+            Until(() => host.Indicator?.Width == CompactWidth.Fixed(94), "The compact setting changes the indicator");
+            compactWidth.SelectedItem = "自动";
+            Pump();
             var compact = Field<ComboBox>(editor, "紧凑指示");
             Require(Equals(compact.SelectedItem, "DeepSeek"), "The account picker follows a selection from the card");
             var original = frequency.SelectedIndex;
@@ -179,7 +199,7 @@ internal static class AIQuotaChecks
             Until(() => host.Notices.Count == 2, "A recovery posts a separate compact notice");
             Require(host.Notices.All(notice => notice.IsValid), "Compact notices conform to the SDK");
             Click(editor, "编辑 DeepSeek");
-            Require(Field<PasswordBox>(editor, "API 密钥").Password.Length == 0, "Opening settings never reveals credentials");
+            Require(Field<TextBox>(editor, "API 密钥").Text.Length == 0, "Opening settings never reveals credentials");
             Click(editor, "断开连接");
             Click(editor, "确认断开");
             Until(() => host.Indicator?.Text == "Kimi", "Disconnecting restores an available account");

@@ -23,31 +23,53 @@ internal static class AccountCard
         return brush;
     }
 
-    public static void Draw(StackPanel root, QuotaSession session, DateTimeOffset now,
+    public static void Draw(StackPanel root, QuotaSession session, DateTimeOffset now, bool wide,
         Action manage, Action refresh, Action<int> select)
     {
         root.Children.Clear();
         if (session.Entries.Count == 0)
         {
-            root.Children.Add(ModuleUI.Status("连接 Kimi、DeepSeek、Codex 或自定义 API"));
+            var prompt = ModuleUI.Status("连接 Kimi、DeepSeek、Codex 或自定义 API");
             var start = ModuleUI.ActionButton("添加账户", manage, primary: true);
-            start.HorizontalAlignment = HorizontalAlignment.Left;
-            start.Margin = new Thickness(0, 10, 0, 0);
-            root.Children.Add(start);
+            start.Margin = new Thickness(12, 0, 0, 0);
+            DockPanel.SetDock(start, Dock.Right);
+            root.Children.Add(new DockPanel { MinHeight = 44, Children = { start, prompt } });
             return;
         }
 
-        foreach (var entry in session.Entries)
-            root.Children.Add(Account(entry, entry == session.Selected, now, () => select(entry.Slot)));
+        bool precise = session.RefreshSeconds is > 0 and < 60;
+        var rows = new Grid();
+        int columns = wide && session.Entries.Count > 1 ? 2 : 1;
+        for (int i = 0; i < columns; ++i) rows.ColumnDefinitions.Add(new ColumnDefinition());
+        for (int i = 0; i < session.Entries.Count; ++i)
+        {
+            if (i % columns == 0) rows.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var entry = session.Entries[i];
+            var button = Account(entry, entry == session.Selected, now, precise, () => select(entry.Slot));
+            Grid.SetRow(button, i / columns);
+            Grid.SetColumn(button, i % columns);
+            if (columns == 2)
+            {
+                if (i % 2 == 0 && i + 1 == session.Entries.Count) Grid.SetColumnSpan(button, 2);
+                else button.Margin = i % 2 == 0 ? new Thickness(0, 0, 4, 6) : new Thickness(4, 0, 0, 6);
+            }
+            rows.Children.Add(button);
+        }
+        root.Children.Add(rows);
         var update = ModuleUI.ActionButton(session.Busy ? "刷新中…" : "刷新", refresh, primary: true);
         update.IsEnabled = !session.Busy;
         update.HorizontalAlignment = HorizontalAlignment.Right;
         var settings = ModuleUI.ActionButton("管理账户", manage);
         settings.HorizontalAlignment = HorizontalAlignment.Left;
-        root.Children.Add(new Grid { Margin = new Thickness(0, 2, 0, 0), Children = { settings, update } });
+        var frequency = Label(QuotaSession.IntervalLabel(session.RefreshSeconds), 11, Muted);
+        frequency.HorizontalAlignment = HorizontalAlignment.Right;
+        frequency.Margin = new Thickness(4, 0, 10, 0);
+        DockPanel.SetDock(settings, Dock.Left);
+        DockPanel.SetDock(update, Dock.Right);
+        root.Children.Add(new DockPanel { Margin = new Thickness(0, 2, 0, 0), Children = { settings, update, frequency } });
     }
 
-    private static Button Account(QuotaEntry entry, bool chosen, DateTimeOffset now, Action select)
+    private static Button Account(QuotaEntry entry, bool chosen, DateTimeOffset now, bool precise, Action select)
     {
         var stack = new StackPanel();
         bool expired = entry.IsExpired(now);
@@ -55,7 +77,7 @@ internal static class AccountCard
         string title = (chosen ? "✓  " : "") + entry.Name;
         if (entry.Account.Alias.Length > 0) title += "  ·  " + entry.Account.Source;
         string updated = entry.Updated is { } time
-            ? old ? "上次 " + Stamp(time, now) : Stamp(time, now) + " 更新"
+            ? old ? "上次 " + Stamp(time, now, precise) : Stamp(time, now, precise) + " 更新"
             : entry.Error == null ? "待查询" : "";
         stack.Children.Add(Line(Label(title, 13, chosen ? Accent : Brushes.White, true), Label(updated, 11, Muted)));
         if (entry.Result is { } result)
@@ -65,14 +87,19 @@ internal static class AccountCard
                 string caption = Caption(entry.Account.Provider, item);
                 if (item.ResetUnix is long seconds)
                     caption += "  ·  " + Stamp(DateTimeOffset.FromUnixTimeSeconds(seconds), now) + " 重置";
-                var amount = Label(item.Display(), 15, old ? Muted : Brushes.White, strong: true);
-                var row = Line(Label(caption, 12, Muted), amount);
+                bool low = entry.Account.Threshold is decimal limit && item.Amount <= limit &&
+                    (item.Unit == QuotaUnit.Percent || item == result.Primary);
+                var amount = Label(item.Display(), 15, old ? Muted : low ? Warning : Brushes.White, strong: true);
+                var description = Label(caption, 12, Muted);
+                description.TextWrapping = TextWrapping.Wrap;
+                var row = Line(description, amount);
                 row.Margin = new Thickness(0, 4, 0, 0);
                 stack.Children.Add(row);
                 if (!old && item.Unit == QuotaUnit.Percent)
                 {
                     var progress = ModuleUI.Progress((double)item.Amount / 100, caption);
-                    progress.Height = 3;
+                    if (low) progress.Foreground = Warning;
+                    progress.Height = 4;
                     progress.Margin = new Thickness(0, 3, 0, 1);
                     stack.Children.Add(progress);
                 }
@@ -120,10 +147,10 @@ internal static class AccountCard
         };
     }
 
-    private static string Stamp(DateTimeOffset value, DateTimeOffset now)
+    private static string Stamp(DateTimeOffset value, DateTimeOffset now, bool precise = false)
     {
         var local = value.LocalDateTime;
-        string format = local.Date == now.LocalDateTime.Date ? "HH:mm" : "M/d HH:mm";
+        string format = local.Date == now.LocalDateTime.Date ? precise ? "HH:mm:ss" : "HH:mm" : "M/d HH:mm";
         return local.ToString(format, CultureInfo.InvariantCulture);
     }
 
