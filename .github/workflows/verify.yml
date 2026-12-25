@@ -19,18 +19,49 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      macos: ${{ steps.scope.outputs.macos }}
+      windows: ${{ steps.scope.outputs.windows }}
+      guide: ${{ steps.scope.outputs.guide }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
+      - name: Select checks for the whole PR or push
+        id: scope
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          WINDOWS_ONLY: ${{ inputs.windows_only }}
+        run: python3 scripts/ci_scope.py "$BASE" >> "$GITHUB_OUTPUT"
+      - name: Check version, links and downloads
+        run: |
+          python3 scripts/check_version.py
+          python3 scripts/check_docs.py
+      - name: Verify offline guides in the Module Kit
+        if: steps.scope.outputs.kit == 'true'
+        run: |
+          python3 scripts/package_module_kit.py
+          python3 Tests/ModuleKitChecks.py
+      - name: Verify CI selection
+        if: steps.scope.outputs.ci == 'true'
+        run: python3 Tests/CIScopeChecks.py
+
   macos:
-    if: ${{ !inputs.windows_only }}
+    needs: checks
+    if: needs.checks.outputs.macos == 'true'
     runs-on: macos-15
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - name: Verify app identity and test macOS
+      - name: Test macOS
         run: |
-          python3 scripts/check_version.py
-          python3 scripts/check_docs.py
           ./scripts/test.sh
           ./scripts/test_extras.sh
           ./scripts/test_ai_quota.sh
@@ -57,13 +88,17 @@ jobs:
           path: build/v260
           persist-credentials: false
       - name: Build a module with the standalone SDK and test the installed copy
+        env:
+          RUN_GUIDE: ${{ needs.checks.outputs.guide }}
         run: |
           python3 scripts/package_module_kit.py
           python3 Tests/ModuleKitChecks.py
           kit="NotchBase-v$(cat VERSION)-ModuleKit"
           (cd build/release && shasum -a 256 -c "$kit.zip.sha256")
           unzip -q "build/release/$kit.zip" -d "$RUNNER_TEMP/Author Kit"
-          python3 Tests/ModuleGuideChecks.py "$RUNNER_TEMP/Author Kit/$kit/macOS" --trust
+          if [[ "$RUN_GUIDE" == true ]]; then
+            python3 Tests/ModuleGuideChecks.py "$RUNNER_TEMP/Author Kit/$kit/macOS" --trust
+          fi
           ./scripts/test_plugin_install.sh "$RUNNER_TEMP/Author Kit/$kit/macOS" build/v222 build/v260
           python3 Tests/AIQuotaPackageChecks.py macOS-arm64
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
@@ -103,6 +138,8 @@ jobs:
           retention-days: 7
 
   windows:
+    needs: checks
+    if: needs.checks.outputs.windows == 'true'
     runs-on: windows-2025
     timeout-minutes: 35
     env:
@@ -117,6 +154,8 @@ jobs:
         with:
           dotnet-version: '10.0.x'
       - name: Build two native module versions using the standalone SDK
+        env:
+          RUN_GUIDE: ${{ needs.checks.outputs.guide }}
         run: |
           python scripts/package_module_kit.py
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -127,8 +166,10 @@ jobs:
           $unpacked = Join-Path $env:RUNNER_TEMP 'Author Kit'
           Expand-Archive -LiteralPath "build/release/$kit.zip" -DestinationPath $unpacked
           $sdk = Join-Path $unpacked "$kit/Windows"
-          python Tests/ModuleGuideChecks.py $sdk --trust
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if ($env:RUN_GUIDE -eq 'true') {
+            python Tests/ModuleGuideChecks.py $sdk --trust
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
           $example = Join-Path $sdk 'Examples/Counter/Counter.cs'
           $output = Join-Path $PWD 'build/windows/plugins'
           Push-Location $sdk
@@ -163,10 +204,6 @@ jobs:
       - name: Run shared contracts and Windows rules
         run: |
           python Tests/Compatibility/verify.py
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          python scripts/check_version.py
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          python scripts/check_docs.py
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           dotnet run --project windows/ExampleChecks -c Release
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -277,8 +314,8 @@ jobs:
           retention-days: 7
 
   interop:
-    needs: windows
-    if: ${{ !inputs.windows_only }}
+    needs: [checks, windows]
+    if: needs.checks.outputs.macos == 'true' && needs.checks.outputs.windows == 'true'
     runs-on: macos-15
     timeout-minutes: 8
     steps:

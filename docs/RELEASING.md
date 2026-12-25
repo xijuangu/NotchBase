@@ -4,11 +4,25 @@
 
 [VERSION](../VERSION) 定义双端版本号。[Info.plist](../App/Info.plist) 同步 macOS 的版本和递增的构建号，[Directory.Build.props](../windows/Directory.Build.props) 直接读取版本文件。更新记录见 [CHANGELOG](../CHANGELOG.md)。
 
+## 按改动选择检查
+
+拉取请求和 `main` 推送先在 Linux 运行一次 `checks`，核对版本、文档链接和下载入口。按[本次完整差异](../scripts/ci_scope.py)选择后续任务。移动文件时同时检查新旧路径。
+
+| 改动 | 额外检查 |
+| --- | --- |
+| 首页、产品介绍、文档、截图 | 仅基础检查 |
+| `SDK/README.md`、`SDK/skills/` | 用 Python 生成开发包，核对离线文件、链接与 SHA-256 |
+| CI 选择规则与工作流 | 用临时 Git 仓库验证不同改动选出的任务 |
+| Mac 或 Windows 单端实现、测试 | 只运行对应的桌面任务 |
+| 共享卡片读写、跨端约定、两端都有改动、未知范围 | 运行双端任务和卡片互通检查 |
+
+推送 `release/**` 或 `v*` 版本标签、手动完整运行时保留全部桌面检查和教程编译。手动勾选 `windows_only` 时只使用 Windows 桌面。修改教程验证脚本本身也会运行双端教程。基准提交缺失时回退到完整验证。
+
 ## 双端发布检查
 
 在 Mac 上完成应用和开发包构建后，可以手动运行工作流并勾选 `windows_only`。这次只运行 Windows 桌面检查、制作并验证当前用户安装包。下载同一轮 `desktop-checks` 中的 `contracts/Counterpart.notchmodule`，按下文在本机核验导出结果。
 
-在项目根目录运行 `python3 scripts/check_version.py` 和 `python3 scripts/check_docs.py`。拉取请求、主分支、`release/` 分支和版本标签会触发工作流，[GitHub Actions](../.github/workflows/verify.yml) 在独立的 macOS 和 Windows 桌面运行检查。涉及安装、注册表和模拟系统鼠标的脚本限定在一次性的 GitHub 托管 Windows 环境中。
+[GitHub Actions](../.github/workflows/verify.yml) 在独立的 macOS 和 Windows 桌面运行以下任务。涉及安装、注册表和模拟系统鼠标的脚本限定在一次性的 GitHub 托管 Windows 环境中。
 
 | 任务 | 验证内容 | 交付或复核 |
 | --- | --- | --- |
@@ -23,7 +37,7 @@ swiftc -swift-version 6 Sources/NotchBase/Modules/SharedCard.swift Tests/Windows
 build/check-card build/desktop-checks/contracts/Counterpart.notchmodule
 ```
 
-手动运行工作流、推送发布分支或版本标签时，下载 Windows 正式版 2.0.0 和 2.0.1，核对各自的 SHA-256 后分别安装并覆盖升级。测试使用合成数据，比对原件、旧暂存列表和自定义布局。普通拉取请求覆盖新装、同版本覆盖和卸载。
+手动运行工作流、推送发布分支或版本标签时，下载 Windows 正式版 2.0.0 和 2.0.1，核对各自的 SHA-256 后分别安装并覆盖升级。测试使用合成数据，比对原件、旧暂存列表和自定义布局。选中 Windows 任务的普通拉取请求覆盖新装、同版本覆盖和卸载。
 
 在 [Windows 输入检查](../windows/InputChecks/Program.cs) 中核对首次启动的不透明度、跨进程左击、右击和拖动、顶边唤醒、快捷键、展开后滚轮翻页、收起重开、全屏恢复与旧配置下的摘要点击，以及把长路径的共享卡片和原生模块拖进设置。若进程返回 `77`，表示运行器缺少交互桌面。工作流会记录跳过的检查，请在可交互的桌面补测。发布时只取同一个标签提交的两套标准包、两份独立模块与开发包，个人版示例与桌面检查文件留在测试区。
 
@@ -56,7 +70,7 @@ archive="build/release/NotchBase-v$(cat VERSION)-ModuleKit-r2.zip"
 python3 Tests/ModuleKitChecks.py "$archive"
 ```
 
-核对 ZIP 和校验文件中的文件名一致，去掉顶层目录后与旧包逐项比较。文档修订只允许 README、Skill 和教学资料变化。两端都要从解压后的平台目录验证[通知练习](../SDK/skills/notchbase-module-dev/references/notices.md#给示例加可测试的操作)。`python3 Tests/ModuleGuideChecks.py <平台目录>` 用文档片段编译示例副本，审阅示例和片段后加 `--trust` 可验证进度更新与完成事件的通知条数和四种宽度。向同一 Release 追加新 ZIP 和同名 `.sha256`，复核公开下载后再更新官网、首页、安装指南和 `scripts/check_docs.py` 的默认开发包链接。
+核对 ZIP 和校验文件中的文件名一致，去掉顶层目录后与旧包逐项比较。文档修订只允许 README、Skill 和教学资料变化。修改了可执行片段时，可以从对应平台的解压目录验证[通知练习](../SDK/skills/notchbase-module-dev/references/notices.md#给示例加可测试的操作)。`python3 Tests/ModuleGuideChecks.py <平台目录>` 用文档片段编译示例副本，审阅示例和片段后加 `--trust` 可验证进度更新与完成事件的通知条数和四种宽度。向同一 Release 追加新 ZIP 和同名 `.sha256`，复核公开下载后再更新官网、首页、安装指南和 `scripts/check_docs.py` 的默认开发包链接。
 
 ### 紧凑通知与自适应布局
 
