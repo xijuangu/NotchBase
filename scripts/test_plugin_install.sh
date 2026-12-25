@@ -90,6 +90,14 @@ for variant in current frozen; do
     echo "PASS $variant · standalone module lifecycle"
 done
 
+./scripts/package_ai_quota.sh "$kit"
+profile="$stage/quota"
+mkdir -p "$profile/home"
+cp build/release/NotchBase-AIQuota-v1.0.0-macOS-arm64.notchplugin "$profile/AIQuota.notchplugin"
+for phase in quota-import quota-upgrade; do
+    CFFIXED_USER_HOME="$profile/home" HOME="$profile/home" "$host" "$profile" "$phase"
+done
+
 # Install the independently built examples without linking their sources into the host.
 if [[ -f "$kit/module.py" ]]; then
     profile="$stage/examples"

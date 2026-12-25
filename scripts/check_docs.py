@@ -1,4 +1,5 @@
 """Check in-repository documentation and the public download targets offline."""
+import json
 import pathlib
 import os
 import re
@@ -11,7 +12,7 @@ sys.stderr.reconfigure(encoding='utf-8')
 root = pathlib.Path(__file__).resolve().parents[1]
 version = (root / 'VERSION').read_text(encoding='utf-8').strip()
 # Development builds may need a new SDK version before public downloads exist.
-# As soon as the release heading replaces 开发中, require all six new assets.
+# As soon as the release heading replaces 开发中, require the complete release set.
 changelog = (root / 'CHANGELOG.md').read_text(encoding='utf-8')
 published = version
 if f'## [{version}] · 开发中' in changelog.splitlines():
@@ -27,6 +28,10 @@ downloads = {
     for platform in ('macOS-arm64-adhoc.zip', 'Windows-x64-Setup.exe', 'ModuleKit.zip')
     for checksum in ('', '.sha256')
 }
+if tuple(map(int, published.split('.'))) >= (2, 8, 0):
+    quota = json.loads((root / 'windows/Modules/AIQuota/module.json').read_text(encoding='utf-8'))
+    downloads.update(f"{prefix}v{published}/NotchBase-AIQuota-v{quota['version']}-{platform}.notchplugin{checksum}"
+                     for platform in ('macOS-arm64', 'Windows-x64') for checksum in ('', '.sha256'))
 palette = root / 'Examples/Palette/README.md'
 media = {prefix + 'media-tide/' + name for name in (
     'NotchBase-Tide-Palette.zip', 'Tide.png', 'Palette-SHA256SUMS.txt',

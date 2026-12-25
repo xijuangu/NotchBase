@@ -58,7 +58,9 @@ def package(root: Path, name: str) -> bytes:
             content = path.read_bytes().replace(b'\r\n', b'\n')
             content.decode('utf-8')
             if target == 'README.md':
-                content = content.replace(b'/blob/main/', f'/blob/v{(root / "VERSION").read_text().strip()}/'.encode())
+                version = (root / 'VERSION').read_text().strip()
+                for path in ('blob', 'tree'):
+                    content = content.replace(f'/{path}/main/'.encode(), f'/{path}/v{version}/'.encode())
             item = ZipInfo(f'{name}/{target}', (2026, 1, 1, 0, 0, 0))
             item.create_system = 3
             item.external_attr = (0o100755 if target.endswith('.sh') else 0o100644) << 16
