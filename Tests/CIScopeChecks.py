@@ -30,6 +30,10 @@ with tempfile.TemporaryDirectory() as repo:
         if actual != {name + "=true" for name in expected}:
             raise SystemExit(f"Expected {expected} for {event} {ref}, got {actual}")
 
+    def local_plan(*args):
+        return subprocess.check_output(
+            [sys.executable, selector.with_name("check.py"), "--plan", *args], cwd=repo, text=True)
+
     git("init", "-q")
     git("config", "commit.gpgsign", "false")
     git("config", "user.name", "CI")
@@ -42,40 +46,45 @@ with tempfile.TemporaryDirectory() as repo:
     check(start, "kit")
     mac = commit("Sources/Panel.swift", "Tests/PanelChecks.swift")
     check(skill)  # A normal push never requests a desktop, even for application code.
-    check(skill, "macos", event="pull_request")
+    check(skill, event="pull_request")
+    check(start, "kit", event="pull_request")
+    plan = local_plan("--base", skill)
+    if "build_app.sh --check" not in plan or "test.sh --core" not in plan or "dotnet" in plan:
+        raise SystemExit(plan)
     check(start, "kit")
     commit("CHANGELOG.md")
-    check(skill, "macos", event="pull_request")
+    check(skill, event="pull_request")
     win = commit("windows/Core/Countdown.cs", "Tests/Compatibility/Windows/Run.ps1")
     check(mac)
     check(mac, "windows", event="pull_request")
-    check(skill, "macos", "windows", event="pull_request")
+    check(skill, "windows", event="pull_request")
     git("mv", "windows/Core/Countdown.cs", "docs/moved.md")
     moved = commit()
     check(win, "windows", event="pull_request")
     shared = commit("windows/Core/CardFile.cs")
     check(moved)
-    check(moved, "macos", "windows", event="pull_request")
+    check(moved, "windows", event="pull_request")
     Path(repo, "VERSION").write_text("2.8.0")
     config = commit("Tests/Contracts/cards.json")
-    check(shared, "macos", "windows", event="pull_request")
+    check(shared, "windows", event="pull_request")
     commit(".github/workflows/verify.yml", "scripts/ci_scope.py", "Tests/CIScopeChecks.py", "CONTRIBUTING.md")
     check(config, "ci", event="pull_request")
     check(config, "ci")
-    check(config, "macos", "windows", "full", ref="refs/tags/v2.8.0")
-    check(config, "macos", "windows", "full", ref="refs/heads/release/candidate")
-    check(config, "macos", "windows", "full", event="workflow_dispatch")
+    tag = "refs/tags/v2.8.0"
+    check(config, "macos", "windows", "full", ref=tag)
+    check(config, "macos", "windows", "full", event="workflow_dispatch", ref=tag)
+    check(config, "windows", "full", event="workflow_dispatch", ref=tag, windows_only=True)
+    check(config, "windows", "full", ref="refs/heads/release/candidate")
+    check(config, "windows", "full", ref=tag + "-rc.1")
+    check(config, "windows", "full", ref="refs/tags/v2.7.0")
+    check(config, "windows", "full", event="workflow_dispatch")
     check(config, "windows", "full", event="workflow_dispatch", windows_only=True)
     check("0" * 40, "kit", "ci")
-    check("f" * 40, "kit", "ci", "macos", "windows", event="pull_request")
+    check("f" * 40, "kit", "ci", "windows", event="pull_request")
     before = commit("docs/notes.md")
     commit("Tests/ModuleGuideChecks.py")
     check(before, "kit")
-    check(before, "kit", "macos", "windows", event="pull_request")
-
-    def local_plan(*args):
-        return subprocess.check_output(
-            [sys.executable, selector.with_name("check.py"), "--plan", *args], cwd=repo, text=True)
+    check(before, "kit", "windows", event="pull_request")
 
     # Staged, unstaged and untracked files all count, including moves out of source directories.
     Path(repo, "docs/notes.md").write_text("revised")

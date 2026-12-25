@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       windows_only:
-        description: "Only build and verify the Windows installer"
+        description: "Windows only (Mac runs on the official version tag)"
         type: boolean
         default: false
 
@@ -56,18 +56,6 @@ jobs:
         run: python3 Tests/CIScopeChecks.py
 
   # PR checkouts are merge commits. Their first parent is the base of the reviewed change.
-  pr-macos:
-    needs: checks
-    if: github.event_name == 'pull_request' && needs.checks.outputs.macos == 'true'
-    runs-on: macos-15
-    timeout-minutes: 12
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          persist-credentials: false
-          fetch-depth: 2
-      - run: python3 scripts/check.py macos --base HEAD^1
-
   pr-windows:
     needs: checks
     if: github.event_name == 'pull_request' && needs.checks.outputs.windows == 'true'
@@ -152,16 +140,10 @@ jobs:
           ./scripts/test_panel.sh
       - name: Check visible module work, paging and panel lifecycles
         timeout-minutes: 8
-        run: |
-          cycles=5
-          if [[ "$GITHUB_REF" == refs/tags/v* || "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then cycles=100; fi
-          ./scripts/test_panel_performance.sh "$cycles" 2
+        run: ./scripts/test_panel_performance.sh 100 2
       - name: Sample native modules in the standard Mac app
         timeout-minutes: 6
-        run: |
-          seconds=2
-          if [[ "$GITHUB_REF" == refs/tags/v* || "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then seconds=5; fi
-          ./scripts/test_full_app_performance.sh build/NotchBase.app "$seconds" 1
+        run: ./scripts/test_full_app_performance.sh build/NotchBase.app 5 1
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: NotchBase-macOS

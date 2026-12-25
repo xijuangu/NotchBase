@@ -1,5 +1,6 @@
 """Select jobs for the checked-out tree relative to the previous push or PR base."""
 import os
+from pathlib import Path
 import subprocess
 import sys
 
@@ -47,15 +48,20 @@ def select(paths):
 
 def scope(base):
     event = os.environ.get("GITHUB_EVENT_NAME")
-    if event == "workflow_dispatch" or os.environ.get("GITHUB_REF", "").startswith(("refs/tags/v", "refs/heads/release/")):
-        if event == "workflow_dispatch" and os.environ.get("WINDOWS_ONLY", "").lower() == "true":
-            return {"windows", "full"}
-        return BOTH | {"full"}
+    ref = os.environ.get("GITHUB_REF", "")
+    manual = event == "workflow_dispatch"
+    if manual or (event == "push" and ref.startswith(("refs/tags/v", "refs/heads/release/"))):
+        windows_only = manual and os.environ.get("WINDOWS_ONLY", "").lower() == "true"
+        if not windows_only and ref == "refs/tags/v" + Path("VERSION").read_text().strip():
+            return BOTH | {"full"}
+        return {"windows", "full"}
     try:
         tasks = select(changed_paths(base))
     except subprocess.CalledProcessError:
         print("Base revision unavailable. Checking all targets for this event.", file=sys.stderr)
         tasks = BOTH | LIGHT
+    if event == "pull_request":
+        return tasks - {"macos"}
     return tasks & LIGHT if event == "push" else tasks
 
 
