@@ -70,8 +70,9 @@ public sealed partial class Workspace
         var previous = Settings.Plugins.GetValueOrDefault(id);
         var data = Settings.ExtensionData.GetValueOrDefault(id);
         var slot = Settings.Order.Find(m => m.Id == id);
-        if (previous == null && (next == null || package == null || slot is { Imported: false } ||
-                catalog.ContainsKey(id) || Settings.Plugins.Count >= MaxPlugins) || next != null && !next.Valid(id) ||
+        bool blocked = (slot is { Imported: false } || catalog.ContainsKey(id)) && !CanImportBundle(id);
+        if (previous == null && (next == null || package == null || blocked ||
+                Settings.Plugins.Count >= MaxPlugins) || next != null && !next.Valid(id) ||
                 package != null && package.Info != next?.Info)
             throw new InvalidDataException("模块列表已变化，请重新预览。");
         bool cleaned = true;
@@ -81,10 +82,19 @@ public sealed partial class Workspace
             {
                 if (next == null)
                 {
-                    Settings.Order.RemoveAll(item => item.Id == id);
                     Settings.ExtensionData.Remove(id);
                     Settings.Plugins.Remove(id);
-                    catalog.Remove(id);
+                    if (slot != null && packaged.TryGetValue(id, out var bundle))
+                    {
+                        slot.Imported = slot.Enabled = false;
+                        slot.Removed = true;
+                        catalog[id] = bundle;
+                    }
+                    else
+                    {
+                        Settings.Order.RemoveAll(item => item.Id == id);
+                        catalog.Remove(id);
+                    }
                     return;
                 }
 
@@ -93,6 +103,12 @@ public sealed partial class Workspace
                 if (slot == null)
                 {
                     Settings.Order.Add(new Placement { Id = id, Imported = true, Page = Math.Clamp(page, 0, Settings.Pages - 1) });
+                }
+                else if (previous == null)
+                {
+                    slot.Page = Math.Clamp(page, 0, Settings.Pages - 1);
+                    slot.Imported = true;
+                    slot.Removed = false;
                 }
                 SetEnabled(id, enabled);
                 if (stagedData?.Count == 0) Settings.ExtensionData.Remove(id);

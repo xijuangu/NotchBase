@@ -20,12 +20,14 @@ final class ModuleRegistry: ObservableObject {
     struct BundleEntry: Identifiable {
         let id: String
         let title: String
+        fileprivate let acceptsPackage: Bool
         fileprivate let make: @MainActor () -> any NotchModule
     }
+    enum IndependentPackage { case none, available, installed }
     private var catalog: [BundleEntry] = []
     private var pluginIDs: Set<String> = []
     private var removed: Set<String>
-    var removedBundles: [BundleEntry] { catalog.filter { removed.contains($0.id) } }
+    var removedBundles: [BundleEntry] { catalog.filter { removed.contains($0.id) && !pluginIDs.contains($0.id) } }
     var didChangeInstallation: (() -> Void)?
     var willEnable: ((any NotchModule) -> Void)?
     var didDisable: ((String) -> Void)?
@@ -52,9 +54,14 @@ final class ModuleRegistry: ObservableObject {
         modules.filter { enabledIDs.contains($0.id) }
     }
 
-    func bundle(_ id: String, _ title: String, make: @escaping @MainActor () -> any NotchModule) {
+    func bundle(_ id: String, _ title: String, package: IndependentPackage = .none,
+                make: @escaping @MainActor () -> any NotchModule) {
         guard !catalog.contains(where: { $0.id == id }), !modules.contains(where: { $0.id == id }) else { return }
-        catalog.append(BundleEntry(id: id, title: title, make: make))
+        catalog.append(BundleEntry(id: id, title: title, acceptsPackage: package != .none, make: make))
+        // 升级前已有独立安装时，继续交给原生模块加载器核验和恢复。
+        if package == .installed, removed.insert(id).inserted {
+            defaults.set(removed.sorted(), forKey: Key.removed)
+        }
         guard !removed.contains(id) else { return }
         let module = make()
         precondition(module.id == id && module.title == title)
@@ -62,7 +69,7 @@ final class ModuleRegistry: ObservableObject {
     }
 
     func isBundled(_ module: any NotchModule) -> Bool {
-        catalog.contains { $0.id == module.id }
+        !pluginIDs.contains(module.id) && catalog.contains { $0.id == module.id }
     }
 
     func canRemove(_ module: any NotchModule) -> Bool {
@@ -84,7 +91,13 @@ final class ModuleRegistry: ObservableObject {
     }
 
     func availableForPlugin(_ id: String) -> Bool {
-        !catalog.contains { $0.id == id } && !modules.contains { $0.id == id }
+        guard !modules.contains(where: { $0.id == id }) else { return false }
+        guard let entry = catalog.first(where: { $0.id == id }) else { return true }
+        return entry.acceptsPackage && removed.contains(id)
+    }
+
+    func installedBundleTitle(forPackage id: String) -> String? {
+        catalog.first { $0.id == id && $0.acceptsPackage && !removed.contains(id) }?.title
     }
 
     func isPlugin(_ module: any NotchModule) -> Bool {

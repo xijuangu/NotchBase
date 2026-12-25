@@ -203,6 +203,9 @@ final class PluginStore {
                 return Review(receipt: receipt, prior: prior, package: package, originalProblem: problem)
             }
         } else {
+            if let title = registry.installedBundleTitle(forPackage: info.id) {
+                throw PluginIssue("「\(title)」已随应用安装。要改用独立包，请先在「模块与页面」移除随附版。")
+            }
             guard registry.availableForPlugin(info.id) else { throw PluginIssue("已有模块使用此标识，请联系作者。") }
             guard records.count < 12 else { throw PluginIssue("最多安装 12 个原生模块，请先移除暂时不用的模块。") }
         }

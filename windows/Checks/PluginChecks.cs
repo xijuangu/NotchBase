@@ -48,6 +48,24 @@ internal static class PluginChecks
                 reopened.Info.MinimumHostVersion == "2.5.0" &&
                 reopened.Info.Capabilities == (PluginCapabilities.Actions | PluginCapabilities.FileDrop | PluginCapabilities.TextDrop),
                 "a module with actions and drops keeps its complete approval across restarts");
+            var bundled = new ModuleInfo(Id, "随附计数器", "随应用安装", "X");
+            var upgrade = new Workspace(disk.Load(), [reopened.Descriptor], [bundled]);
+            check(upgrade.Modules.Count(m => m.Id == Id) == 1 && upgrade.Find(Id) is { Imported: true, Active: true },
+                "previously approved module remains the only copy after upgrading");
+            upgrade.SavePlugin(Id, null, null, false, disk);
+            check(upgrade.Info(Id) == bundled && upgrade.Find(Id) is { Removed: true, Imported: false },
+                "removing an imported copy offers a separate explicit restore action");
+            upgrade.Restore(Id);
+            check(upgrade.Active(Id) && Rejects(() => upgrade.SavePlugin(Id, approval, declared, true, disk)),
+                "installed bundled code stays protected against a same-id package");
+            upgrade.Remove(Id);
+            upgrade.SavePlugin(Id, approval, declared, true, disk);
+            check(upgrade.Find(Id) is { Imported: true, Active: true } && upgrade.Info(Id) == approval.Descriptor,
+                "a separately reviewed package can occupy a removed bundle slot");
+            var fresh = new Workspace(new Preferences(), bundled: [bundled]);
+            var old = new Workspace(new Workspace(new Preferences()).Settings, bundled: [bundled]);
+            check(fresh.Active(Id) && old.Find(Id) is { Enabled: false, Removed: false },
+                "fresh layouts show the card and existing layouts keep their visible modules");
         }
         finally { profile.Delete(true); }
         check(legacy.Icon == "\uE8EF", "the original v2.2.2 DLL declares a custom counter glyph");

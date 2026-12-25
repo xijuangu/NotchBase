@@ -25,7 +25,8 @@ public sealed partial class Workspace
     {
         var before = Settings.Order.Find(item => item.Id == id);
         var index = before == null ? -1 : Settings.Order.IndexOf(before);
-        bool enabled = before?.Enabled ?? false, removed = before?.Removed ?? false;
+        int page = before?.Page ?? 0;
+        bool enabled = before?.Enabled ?? false, removed = before?.Removed ?? false, imported = before?.Imported ?? false;
         var descriptor = catalog.GetValueOrDefault(id);
         var card = cards.GetValueOrDefault(id);
         var json = Settings.Cards.GetValueOrDefault(id);
@@ -42,6 +43,8 @@ public sealed partial class Workspace
             {
                 before.Enabled = enabled;
                 before.Removed = removed;
+                before.Imported = imported;
+                before.Page = page;
                 if (!Settings.Order.Contains(before)) Settings.Order.Insert(index, before);
             }
             if (descriptor != null) catalog[id] = descriptor;

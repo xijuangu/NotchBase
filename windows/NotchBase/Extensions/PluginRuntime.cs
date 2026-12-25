@@ -120,7 +120,10 @@ internal sealed partial class ExtensionCatalog
         bool installed = false, restoring = false;
         if (previous == null)
         {
-            if (settings.Order.Any(m => m.Id == info.Id && !m.Imported) || workspace.Find(info.Id) != null)
+            if (workspace.HasBundle(info.Id) && !workspace.CanImportBundle(info.Id))
+                throw new InvalidDataException($"「{workspace.Info(info.Id).Title}」已随应用安装。要改用独立包，请先在「模块与页面」移除随附版。");
+            if (!workspace.CanImportBundle(info.Id) &&
+                (settings.Order.Any(m => m.Id == info.Id && !m.Imported) || workspace.Find(info.Id) != null))
                 throw new InvalidDataException("已有模块使用此标识，请联系作者。");
             if (settings.Plugins.Count >= Workspace.MaxPlugins)
                 throw new InvalidDataException("最多安装 12 个原生模块，请先移除暂时不用的模块。");
@@ -156,7 +159,9 @@ internal sealed partial class ExtensionCatalog
             review.Previous != settings.Plugins.GetValueOrDefault(review.Id) ||
             review.Previous != entries.GetValueOrDefault(review.Id)?.Plugin)
             throw new InvalidDataException("模块列表已变化，请重新预览。");
-        bool enabled = settings.Order.Find(m => m.Id == review.Id)?.Active ?? true;
+        if (review.Previous == null && workspace.HasBundle(review.Id) && !workspace.CanImportBundle(review.Id))
+            throw new InvalidDataException("模块列表已变化，请重新预览。");
+        bool enabled = workspace.CanImportBundle(review.Id) || (settings.Order.Find(m => m.Id == review.Id)?.Active ?? true);
         // Repairing the same disabled package renews trust without treating the
         // damaged copy as an earlier version.
         var fallback = enabled ? null : review.Previous?.Previous ?? review.Previous;
@@ -216,6 +221,7 @@ internal sealed partial class ExtensionCatalog
         {
             entries.Remove(id);
             descriptors.RemoveAll(d => d.Id == id);
+            if (bundles.TryGetValue(id, out var bundle)) entries.Add(id, new Entry(bundle.Type, bundle.Info.Title));
         }
         if (!cleaned) NotifyCleanup();
     }
