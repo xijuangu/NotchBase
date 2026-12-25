@@ -25,6 +25,8 @@ NotchBase 在所有屏幕间共用一组模块，同一时间显示一个面板�
 
 页面测量只考虑当前页启用的卡片。可用宽度受用户档位、屏幕、滚动条和卡片边距约束。取最宽的有效请求后统一分配宽度，再测自然高度。紧凑指示、通知和标题各自使用独立约束，开发工具与客户端共用同一套通知排版。参考[尺寸协商决策](adr/0005-module-layout.md)、[Swift 定义](../SDK/Sources/NotchBaseSDK/ModuleLayout.swift)和 [C# 定义](../windows/SDK/ModuleLayout.cs)。
 
+Windows 客户端和独立预览通过 [IndicatorLine 与 IndicatorStrip](../windows/NotchBase/Panel/IndicatorLine.cs) 测量和排列紧凑指示。模块提交完整状态。宿主在下一帧处理可见入口的变化，原位更新按钮、分隔线和外框。通知结束时读取各模块最新状态。接口与版本规则见[紧凑指示决策](adr/0006-windows-indicators.md)。
+
 ## Windows 宿主
 
 ```text

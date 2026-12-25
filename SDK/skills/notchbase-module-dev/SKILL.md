@@ -1,15 +1,17 @@
 ---
 name: notchbase-module-dev
-description: 使用 NotchBase 2.6 模块开发包创建、修改、检查和打包 macOS 或 Windows 原生模块。适用于为标准版制作可导入的 .notchplugin、验证升级和处理原生模块的展示问题。
+description: 使用 NotchBase 模块开发包创建、修改、检查和打包 macOS 或 Windows 原生模块。适用于为标准版制作可导入的 .notchplugin、验证升级和处理原生模块的展示问题。
 ---
 
 # NotchBase 原生模块
 
-找到用户给出的 Module Kit，核对根目录的 VERSION 和 README。这个技能随 2.6.0 开发包提供。若请求只涉及文字、链接或世界时钟，先说明现有共享卡片能否覆盖，尊重用户选定的交付格式。
+找到用户给出的 Module Kit，核对根目录的 VERSION 和 README。这个技能随 2.7.0 开发包提供。若请求只涉及文字、链接或世界时钟，先说明现有共享卡片能否覆盖，尊重用户选定的交付格式。
 
 在目标平台的开发包目录工作，项目用独立目录保存。在已有项目上改动时保留标识、署名和用户数据，先读模块源码和 module.json。新项目可用以下入口生成并检查。
 
 紧凑通知和自适应布局可参考平台目录的 Examples/Transfer。按实际需求在 capabilities 声明 compactNotices 或 moduleLayout，minimumHostVersion 从 2.6.0 开始。更新卡片后再发提醒，进度复用句柄，完成或失败单独发送。在主线程使用本次启用的上下文。布局只申报理想尺寸，按宿主给出的实际宽高重排。用 test 查看三档和窄屏的分配，用 dev 核对连续显示、标题、减弱动态效果以及 Mac 刘海分侧。
+
+Windows 常驻指示参考 Examples/Quota。简单文字用 SetCompactText。分别展示名称、数值、进度和图标时，通过 ICompactIndicatorHost 提交 CompactIndicator，minimumHostVersion 填 2.7.0。高频变化用 Fixed 或 Flexible 保持宽度稳定，只有实现 IModuleLayoutProvider 时才声明 moduleLayout。用 dev 对照单个和并排两侧，运行 test 核对三种位置的分配。
 
 ## Mac
 

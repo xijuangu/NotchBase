@@ -35,7 +35,9 @@ build/check-card build/desktop-checks/contracts/Counterpart.notchmodule
 
 ### 紧凑通知与自适应布局
 
-[2.6 验收记录](VALIDATION-2.6.md)列出双端实图、几何对照、压力测试和验证范围。
+[2.6 验收记录](VALIDATION-2.6.md)列出双端实图、几何对照、压力测试和验证范围。[Windows 紧凑指示与设置验收](VALIDATION-2.7.md)补充旧模块、新版独立预览、多档缩放和跨进程窗口检查。
+
+开发期间，变更记录用 `## [版本] · 开发中` 标出当前源码版本。首页和安装指南继续指向变更记录中最近一次公开发布。发布前把标题改为带版本链接和日期的正式条目，并一起更新应用、开发包和 SHA-256 的下载地址。`python3 scripts/check_docs.py` 会按相应阶段校验六个入口。
 
 独立工具从解压后的开发包编译传输助手和[合成通知模块](../Tests/AuthorTools/NoticeProbe)。Mac 用 `./scripts/test_plugin_install.sh` 运行，Windows 用下方的 `Test-Module.ps1`，然后运行桌面回归。检查三档宽度、窄屏约束、单侧文字、六条连续提醒、重启加载和停用撤回。
 
@@ -115,10 +117,10 @@ dotnet publish windows/NotchBase -c Release -r win-x64 --self-contained true -o 
 ```bash
 ./scripts/package_release.sh
 python3 Tests/ReleaseChecks.py
-(cd build/release && shasum -a 256 -c NotchBase-v2.6.0-macOS-arm64-adhoc.zip.sha256)
+(cd build/release && shasum -a 256 -c NotchBase-v2.7.0-macOS-arm64-adhoc.zip.sha256)
 ```
 
-校验命令以 2.6.0 的 Apple Silicon 构建为例，执行时按实际版本与架构替换文件名。脚本检查标准构建的签名、版本、图标、资源、许可和源码摘要，读取应用架构后生成 ZIP 与同名 `.sha256` 文件。
+校验命令以 2.7.0 的 Apple Silicon 构建为例，执行时按实际版本与架构替换文件名。脚本检查标准构建的签名、版本、图标、资源、许可和源码摘要，读取应用架构后生成 ZIP 与同名 `.sha256` 文件。
 
 - **构建输入**　[build_manifest.py](../scripts/build_manifest.py) 汇总宿主和 SDK 源码、根清单、应用元数据、权限、图标及构建脚本，摘要写入 `Contents/Resources/Source.sha256`。改动这些输入后重新构建。
 - **交付文件**　选用 `build/release/` 下的 ZIP 和校验文件。ZIP 包含标准应用、`SharedCards/` 下的三张示例卡片、`LICENSE`、`NOTICE` 和 `THIRD_PARTY_NOTICES.txt`。每次重签或重新封装后都用最终 ZIP 的 SHA-256。
@@ -146,7 +148,7 @@ xcrun notarytool store-credentials NotchBase-notary
 ```bash
 ./scripts/check_signing.sh
 ./scripts/package_release.sh --notarize
-(cd build/release && shasum -a 256 -c NotchBase-v2.6.0-macOS-arm64-notarized.zip.sha256)
+(cd build/release && shasum -a 256 -c NotchBase-v2.7.0-macOS-arm64-notarized.zip.sha256)
 ```
 
 1. 脚本核对标准构建并复制到项目内的临时目录。在副本上启用强化运行时，按 [NotchBase.entitlements](../App/NotchBase.entitlements) 声明日历能力，使用时间戳正式签名，再执行 `codesign --verify --deep --strict`。

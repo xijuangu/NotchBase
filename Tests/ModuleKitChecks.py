@@ -40,6 +40,14 @@ with ZipFile(package) as z:
     for api in ("ModuleLayout", "CompactNotice"):
         read(f"macOS/Sources/NotchBaseSDK/{api}.swift")
         read(f"Windows/SDK/{api}.cs")
+    for source in ("SDK/CompactIndicator.cs", "NotchBase/Panel/IndicatorLine.cs",
+                   "NotchBase/Extensions/IndicatorState.cs", "Examples/Quota/Module.cs"):
+        read("Windows/" + source)
+    if read("Windows/NotchBase/app.manifest") != (root / "windows/NotchBase/app.manifest").read_text():
+        raise SystemExit("The preview must use the desktop's per-monitor DPI settings")
+    quota = json.loads(read("Windows/Examples/Quota/module.json"))
+    if quota["minimumHostVersion"] != "2.7.0" or quota["capabilities"] != ["moduleLayout"]:
+        raise SystemExit("The quota indicator must declare its layout and first compatible Windows host")
     for sample in ("FocusLab", "LocalStatus", "DropCount", "Transfer"):
         manifests = []
         for os, src in (("macOS", "swift"), ("Windows", "cs")):

@@ -13,7 +13,11 @@ internal sealed partial class ExtensionCatalog
 
     private bool TryReveal(string id) => !disposed && !presenting && Reveal?.Invoke(id) == true;
 
-    public void Present(IReadOnlyCollection<string> visible, Action<string, string?>? compact = null)
+    // The first measurement (including the collapse animation) needs the latest value before
+    // presenting the new view. Visibility callbacks can then update it in place.
+    internal CompactIndicator? Indicator(string id) => entries.GetValueOrDefault(id)?.Context?.Indicator.Value;
+
+    public void Present(IReadOnlyCollection<string> visible, Action<string, CompactIndicator?>? compact = null)
     {
         if (disposed || SafeMode || presenting || entries.Count == 0) return;
         presenting = true;
@@ -31,11 +35,10 @@ internal sealed partial class ExtensionCatalog
         foreach (var entry in entries.Values) entry.Context?.Resume();
     }
 
-    private sealed partial class Context : IModulePresentation
+    private sealed partial class Context : IModulePresentation, ICompactIndicatorHost
     {
         private Func<string, bool>? reveal;
-        private Action<string, string?>? display;
-        private string? label;
+        internal IndicatorState Indicator { get; } = new();
         private bool visible;
         public bool IsVisible => Current && visible;
         public event Action<bool>? VisibilityChanged;
@@ -44,18 +47,24 @@ internal sealed partial class ExtensionCatalog
 
         public void SetCompactText(string? text)
         {
-            if (!Current) return;
-            string? value = PluginFile.CompactLabel(text);
-            if (label == value) return;
-            label = value;
-            display?.Invoke(id, label);
+            if (Current) Indicator.SetText(text);
         }
 
-        public void Present(bool shown, Action<string, string?>? compact)
+        public void SetCompactIndicator(CompactIndicator? indicator)
+        {
+            if (Current) Indicator.Set(indicator);
+        }
+
+        public void InvalidateCompactLayout()
+        {
+            if (Current) Indicator.Changed?.Invoke();
+        }
+
+        public void Present(bool shown, Action<string, CompactIndicator?>? compact)
         {
             // A new view needs the latest value even if the module stayed visible.
-            display = shown ? compact : null;
-            display?.Invoke(id, label);
+            Indicator.Changed = shown && compact != null ? () => compact(id, Indicator.Value) : null;
+            Indicator.Changed?.Invoke();
             if (shown == visible) return;
             visible = shown;
             try { VisibilityChanged?.Invoke(shown); }

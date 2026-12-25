@@ -149,13 +149,14 @@ try {
     if ($Action -eq 'check') { Write-Host 'PASS module check' }
     if ($run) {
         Write-Host 'Running trusted module code in a separate process with temporary settings and your account permissions.'
-        $arguments = @('Preview/Preview.dll', '--trust', $Action.ToLowerInvariant(), 'Module.notchplugin')
+        # Launch the app host so Windows applies the desktop's PerMonitorV2 manifest.
+        $arguments = @('--trust', $Action.ToLowerInvariant(), 'Module.notchplugin')
         # Start-Process joins ArgumentList with spaces. Preserve Unicode and spaces within an action ID.
         foreach ($name in $InvokeAction) {
             $arguments += [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($name))
         }
-        $dotnet = (Get-Command dotnet -CommandType Application | Select-Object -First 1).Source
-        $child = Start-Process -FilePath $dotnet -ArgumentList $arguments -WorkingDirectory $stage -PassThru -NoNewWindow
+        $preview = Join-Path $stage 'Preview/Preview.exe'
+        $child = Start-Process -FilePath $preview -ArgumentList $arguments -WorkingDirectory $stage -PassThru -NoNewWindow
         try {
             if ($Action -eq 'test' -and !$child.WaitForExit(30000)) { throw 'Module test timed out after 30 seconds.' }
             $child.WaitForExit()

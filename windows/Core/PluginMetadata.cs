@@ -9,6 +9,7 @@ namespace NotchBase.Core;
 internal sealed record PluginMetadata(string Id, string Title, string Summary, string Icon)
 {
     internal string TypeName { get; init; } = "";
+    internal bool NeedsIndicatorSdk { get; init; }
     private const string Invalid = "请选择只包含一个公开 NotchBase 模块的 Windows x64 或 Any CPU DLL。";
 
     public static PluginMetadata Read(byte[] dll)
@@ -61,7 +62,8 @@ internal sealed record PluginMetadata(string Id, string Title, string Summary, s
                     };
                 }
             }
-            return module ?? throw new InvalidDataException(Invalid);
+            if (module == null) throw new InvalidDataException(Invalid);
+            return module with { NeedsIndicatorSdk = ReferencesIndicator(data) };
         }
         catch (Exception e) when (e is BadImageFormatException or IOException or InvalidOperationException or
             ArgumentException or IndexOutOfRangeException or OverflowException or NotSupportedException)
@@ -83,6 +85,20 @@ internal sealed record PluginMetadata(string Id, string Title, string Summary, s
                 (method.Attributes & MethodAttributes.MemberAccessMask) != MethodAttributes.Public) return false;
             var signature = data.GetBlobReader(method.Signature);
             return signature.ReadSignatureHeader().IsInstance && signature.ReadCompressedInteger() == 0;
+        });
+
+    // Pattern-matching an optional context still references its interface in the DLL.
+    // Check the public API references without loading the module or executing an initializer.
+    private static bool ReferencesIndicator(MetadataReader data) =>
+        data.TypeReferences.Any(type => IsSdkType(data, type, "ICompactIndicatorHost") ||
+            IsSdkType(data, type, "CompactIndicator") || IsSdkType(data, type, "CompactWidth") ||
+            IsSdkType(data, type, "CompactAlignment") || IsSdkType(data, type, "IndicatorMeasurement")) ||
+        data.MemberReferences.Any(handle =>
+        {
+            var member = data.GetMemberReference(handle);
+            return IsSdkType(data, member.Parent, "ModuleSpace") &&
+                (data.StringComparer.Equals(member.Name, "get_NaturalSize") ||
+                 data.StringComparer.Equals(member.Name, "set_NaturalSize"));
         });
 
     private static bool IsSdkType(MetadataReader data, EntityHandle handle, string name)

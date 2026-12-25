@@ -24,7 +24,7 @@ public sealed class PluginFile
 {
     public const string Platform = "windows-x64";
     // The extracted Module Kit builds this reader without the repository's VERSION file.
-    public const string CurrentHostVersion = "2.6.0";
+    public const string CurrentHostVersion = "2.7.0";
     private const PluginCapabilities AddedIn260 = PluginCapabilities.CompactNotices | PluginCapabilities.ModuleLayout;
     private static readonly Version FirstVersionWithCapabilities = new(2, 5, 0);
     public const int MaxBytes = 12 * 1024 * 1024;
@@ -215,6 +215,9 @@ public sealed class PluginFile
         if (minimumHostVersion != null) capabilities ??= [];
         if (dll.Length is 0 or > MaxPayload) throw new InvalidDataException("DLL 最大为 8 MiB。");
         var module = PluginMetadata.Read(dll);
+        if (module.NeedsIndicatorSdk && (!ValidMinimum(minimumHostVersion ?? "") ||
+            Version.Parse(minimumHostVersion!) < new Version(2, 7, 0)))
+            throw new InvalidDataException("使用紧凑指示新接口时，请在 module.json 中将 minimumHostVersion 设为 2.7.0 或更高版本。");
         var bytes = JsonSerializer.SerializeToUtf8Bytes(new
         {
             format = minimumHostVersion == null ? 1 : 2, platform = Platform, id = module.Id,

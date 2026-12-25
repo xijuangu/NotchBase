@@ -20,7 +20,9 @@ internal sealed partial class IslandWindow
     private readonly DispatcherTimer samples = new(DispatcherPriority.Background);
     private readonly DispatcherTimer ticks = new(DispatcherPriority.Background);
     private readonly List<(string Id, Action<DateTimeOffset> Update)> timeLabels = [];
-    private readonly Dictionary<string, TextBlock> compactLabels = [];
+    private readonly Dictionary<string, IndicatorLine> indicators = [];
+    private Action? reflowIndicators;
+    private bool indicatorQueued;
     private List<string> visibleCards = [], measuredCards = [];
     private Action? updateTimer;
     private long displayedMinute = -1;
@@ -62,7 +64,8 @@ internal sealed partial class IslandWindow
         StopUpdates();
         sizedCards.Clear();
         timeLabels.Clear();
-        compactLabels.Clear();
+        indicators.Clear();
+        reflowIndicators = null;
         visibleCards.Clear();
         updateTimer = null;
         timerCard = null;
@@ -74,7 +77,7 @@ internal sealed partial class IslandWindow
         // Expanded cards wait for the first measured viewport.
         if (Session.Expanded && scroller != null) return;
         UpdateVisibleWork();
-        host.Extensions.Present(compactLabels.Keys, ShowCompactText);
+        host.Extensions.Present(indicators.Keys, IndicatorChanged);
     }
 
     private bool CardVisible(string id) => !Session.Expanded || visibleCards.Contains(id);
@@ -102,10 +105,16 @@ internal sealed partial class IslandWindow
         if (timeLabels.Count > 0 || updateTimer != null) UpdateClocks();
     }
 
-    private void ShowCompactText(string id, string? value)
+    private void IndicatorChanged(string id, CompactIndicator? _)
     {
-        if (compactLabels.TryGetValue(id, out var caption))
-            caption.Text = value ?? Model.Info(id).Title;
+        if (indicatorQueued || closing != null || !indicators.TryGetValue(id, out var line) || line.Measuring) return;
+        indicatorQueued = true;
+        Dispatcher.InvokeAsync(() =>
+        {
+            indicatorQueued = false;
+            if (disposed || host.Busy || closing != null || Session.Expanded || VisibleNotice != null) return;
+            reflowIndicators?.Invoke();
+        }, DispatcherPriority.Render);
     }
 
     // Measurement and settings previews can construct a card without showing
@@ -168,47 +177,64 @@ internal sealed partial class IslandWindow
 
     private double compactWidth = 150;
     private double compactHeight = 31;
-    private double CompactHeightLimit => Math.Min(31, current.Height);
+    private double CompactHeightLimit => Math.Min(IndicatorLine.Height, current.Height);
 
     private FrameworkElement Compact()
     {
         compactHeight = CompactHeightLimit;
         var (first, second) = Model.IslandContent(Clock.Status != TimerStatus.Ready);
-        var left = first == null ? null : host.LayoutProvider(first);
-        var right = second == null ? null : host.LayoutProvider(second);
         bool paired = second != null;
-        double padding = paired ? 32 : 24;
-        var available = new Size(Math.Max(0, CompactWidthLimit - padding), Math.Max(0, compactHeight - 10));
-        var natural = new Size(paired ? 88 : 126, available.Height);
-        var row = paired
-            ? ModuleCompactLayout.Indicators(left, right, available, natural, 0)
-            : ModuleCompactLayout.Resolve(left, ModuleSurface.Indicator, null, available, natural, null, 0, leftMinimum: 16);
-        row.Deliver(left, right);
-        compactWidth = Math.Min(CompactWidthLimit, row.Size.Width + padding);
-        var button = CompactButton(first, paired, row.Left!.Value);
-        if (!paired) return button;
+        var left = NativeIndicator(first);
+        var right = NativeIndicator(second);
+        var bounds = new Size(CompactWidthLimit, compactHeight);
+        var layout = IndicatorLine.Arrange(bounds, left, right, paired);
+        var button = CompactButton(first, paired, layout.Left!.Value, left);
+        var other = paired ? CompactButton(second, true, layout.Right!.Value, right) : null;
+        var strip = new IndicatorStrip(compactHeight);
+        strip.SetItems(button, other);
+        strip.Resize(layout, bounds.Width);
+        compactWidth = strip.Width;
+        if (indicators.Count > 0) reflowIndicators = Reflow;
+        return strip;
 
-        var pair = new Grid { Width = compactWidth, Height = compactHeight };
-        pair.Children.Add(Inline(button, CompactButton(second, true, row.Right!.Value)));
-        var divider = Block(Edge, .5);
-        divider.HorizontalAlignment = HorizontalAlignment.Left;
-        divider.Margin = new Thickness(button.Width - .5, 0, 0, 0);
-        divider.Width = 1;
-        divider.Height = 14;
-        divider.IsHitTestVisible = false;
-        pair.Children.Add(divider);
-        return pair;
+        IndicatorLine? NativeIndicator(string? id)
+        {
+            if (id == null || !host.Extensions.Descriptors.Any(m => m.Id == id)) return null;
+            var info = Model.Info(id);
+            return indicators[id] = new IndicatorLine(info.Title, info.Icon, new DpiScale(current.Scale, current.Scale),
+                host.LayoutProvider(id), () => host.Extensions.Indicator(id));
+        }
+
+        void Reflow()
+        {
+            var next = IndicatorLine.Arrange(bounds, left, right, paired, layout);
+            if (next == layout) return;
+            layout = next;
+            var previous = compactWidth;
+            strip.Resize(next, bounds.Width);
+            compactWidth = strip.Width;
+            if (previous == compactWidth) return;
+            var from = Surface.ActualWidth;
+            Surface.Width = compactWidth;
+            Surface.BeginAnimation(WidthProperty, Motion && from > 0 ? Ease(from, compactWidth, 160) : null);
+            // Observe owns mouse-button history, including short clicks between its samples.
+            if (Native.Cursor(out var point))
+                pointerSample = pointerSample with { OnIsland = current.Near(point, compactWidth, compactHeight) };
+            UpdateCompactOpacity(animate: false);
+        }
     }
 
-    private Button CompactButton(string? id, bool paired, Size allocation)
+    private Button CompactButton(string? id, bool paired, Size allocation, IndicatorLine? native)
     {
         var info = id == null ? null : Model.Info(id);
-        double inset = paired ? 8 : 12;
+        double inset = IndicatorLine.Inset(paired);
         var content = new Grid
         {
-            Height = allocation.Height, Margin = new Thickness(inset, 0, inset, 0), ClipToBounds = true
+            Height = Math.Max(0, compactHeight - 10), Margin = new Thickness(inset, 0, inset, 0), ClipToBounds = true
         };
-        if (id == Workspace.Timer)
+        if (native != null) content.Children.Add(native.Body);
+        else if (allocation.Width < 40) content.Children.Add(Glyph(info?.Icon ?? "\uE8A9", 13, Accent));
+        else if (id == Workspace.Timer)
         {
             var text = Caption(Clock.Status == TimerStatus.Finished ? "完成" : Countdown.Format(Clock.Seconds),
                 paired ? 11 : 12, Accent, true);
@@ -245,14 +271,10 @@ internal sealed partial class IslandWindow
         }
         else
         {
-            // A native module can supply a short value. The same button owns
-            // navigation whether it shows that value or the original title.
             var count = id == Workspace.Links && Options.Shortcuts.Count > 0
                 ? Caption(Options.Shortcuts.Count.ToString(), 11, Soft).Gap(4) : null;
-            var caption = Caption(info?.Title ?? "NotchBase", 12, Ink, true);
-            if (id != null && host.Extensions.Descriptors.Any(m => m.Id == id)) compactLabels[id] = caption;
-            var icon = Glyph(info?.Icon ?? "\uE8A9", 13, Accent);
-            content.Children.Add(allocation.Width < 40 ? icon : Line(caption, icon.Gap(0, 0, 6), count));
+            content.Children.Add(IndicatorLine.Label(allocation.Width, info?.Title ?? "NotchBase",
+                info?.Icon ?? "\uE8A9", count));
         }
         var button = Tap(content, info == null ? "展开 NotchBase" : "查看" + info.Title, () =>
         {

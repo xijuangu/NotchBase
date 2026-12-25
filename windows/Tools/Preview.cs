@@ -29,10 +29,12 @@ internal static class Preview
             {
                 string features = System.Text.Json.JsonSerializer.Serialize(implemented);
                 var minimum = implemented.Any(item => item is "compactNotices" or "moduleLayout") ? "2.6.0" : "2.5.0";
-                throw new InvalidDataException($"请在 module.json 填写 minimumHostVersion {minimum} 或更高版本，并把 capabilities 改为 {features}。");
+                string version = package.Info.MinimumHostVersion is { } declared && Version.Parse(declared) >= Version.Parse(minimum)
+                    ? "" : $"将 minimumHostVersion 设为 {minimum} 或更高版本，并";
+                throw new InvalidDataException($"请在 module.json 中{version}把 capabilities 改为 {features}。");
             }
             bool tested = false;
-            int status = Run(app, type, package.Info.Title, args.Skip(3), args[1] == "test" ? () => tested = true : null);
+            int status = Run(app, type, package.Info.Title, package.Icon, args.Skip(3), args[1] == "test" ? () => tested = true : null);
             // A module may terminate the process with code zero before these checks run.
             if (tested && status == 0)
             {
@@ -48,7 +50,7 @@ internal static class Preview
         }
     }
 
-    private static int Run(Application app, Type type, string title, IEnumerable<string> requested, Action? completeTest)
+    private static int Run(Application app, Type type, string title, string icon, IEnumerable<string> requested, Action? completeTest)
     {
         bool test = completeTest != null;
         var panel = new StackPanel { Margin = new Thickness(18) };
@@ -59,7 +61,8 @@ internal static class Preview
         panel.Children.Add(content);
         var window = new Window
         {
-            Title = title + " · 独立预览", Width = typeof(IModuleLayoutProvider).IsAssignableFrom(type) ? 700 : 434,
+            Title = title + " · 独立预览", Width = typeof(IModuleLayoutProvider).IsAssignableFrom(type) ? 700 : 490,
+            UseLayoutRounding = true, SnapsToDevicePixels = true,
             SizeToContent = SizeToContent.Height,
             MaxHeight = SystemParameters.WorkArea.Height * .9, WindowStartupLocation = WindowStartupLocation.CenterScreen,
             Background = Brushes.Black, Foreground = Brushes.White, ShowActivated = !test, ShowInTaskbar = !test,
@@ -72,7 +75,7 @@ internal static class Preview
         void Start(IEnumerable<string> actions)
         {
             var module = (INotchModule)Activator.CreateInstance(type)!;
-            active = new PreviewContext(module, title, values);
+            active = new PreviewContext(module, title, icon, values);
             module.Activate(active);
             foreach (var encoded in actions)
             {
@@ -103,6 +106,7 @@ internal static class Preview
             showCard!(true);
         };
         window.Loaded += (_, _) => showCard?.Invoke(true);
+        window.DpiChanged += (_, _) => active?.InvalidateCompactLayout();
         if (completeTest != null) window.ContentRendered += (_, _) =>
         {
             showCard!(false);
@@ -125,10 +129,7 @@ internal static class Preview
     private static Action<bool> BuildViews(StackPanel content, INotchModule module, PreviewContext context, bool test)
     {
         if (module is ICompactNoticeProvider) context.AttachNotifications(content);
-        var indicator = new DockPanel { Margin = new Thickness(0, 0, 0, 14) };
-        indicator.Children.Add(ModuleUI.Status("紧凑指示"));
-        context.Compact.HorizontalAlignment = HorizontalAlignment.Right;
-        indicator.Children.Add(context.Compact);
+        var indicator = context.IndicatorPreview(test);
         content.Children.Add(indicator);
         var body = new Border
         {
@@ -151,7 +152,7 @@ internal static class Preview
             });
         }
         content.Children.Add(context.Message);
-        var sizes = context.Layout is { } provider ? new PreviewSizes(provider, body, context) : null;
+        var sizes = context.Layout is { } provider ? new PreviewSizes(provider, body) : null;
         if (sizes != null) content.Children.Insert(0, sizes.Controls);
         void ShowCard(bool show)
         {
@@ -174,8 +175,8 @@ internal static class Preview
         view : throw new InvalidDataException("Create a fresh WPF element for each view.");
 }
 
-internal sealed class PreviewContext(INotchModule module, string title, Dictionary<string, string> values)
-    : IModuleContext, IModulePresentation, ICompactNoticeHost, IDisposable
+internal sealed class PreviewContext(INotchModule module, string title, string icon, Dictionary<string, string> values)
+    : IModuleContext, IModulePresentation, ICompactNoticeHost, ICompactIndicatorHost, IDisposable
 {
     // Inspect the exact space, side and ticket measured by the renderer, including in dev mode.
     private sealed class PreviewLayout(IModuleLayoutProvider provider, PreviewContext context) : IModuleLayoutProvider
@@ -291,8 +292,9 @@ internal sealed class PreviewContext(INotchModule module, string title, Dictiona
     private ContextMenu? menu;
     private bool handlingActions;
     private bool visible;
-    private bool Current => instance != null && Compact.Dispatcher.CheckAccess();
-    public TextBlock Compact { get; } = ModuleUI.Status(title);
+    private bool Current => instance != null && Message.Dispatcher.CheckAccess();
+    private readonly IndicatorState indicator = new();
+    private Action? refreshIndicator;
     public TextBlock Message { get; } = ModuleUI.Status("临时设置会在关闭后清除。");
     public bool IsVisible => Current && visible;
     public event Action<bool>? VisibilityChanged;
@@ -373,7 +375,80 @@ internal sealed class PreviewContext(INotchModule module, string title, Dictiona
 
     public void SetCompactText(string? text)
     {
-        if (Current) Compact.Text = PluginFile.CompactLabel(text) ?? title;
+        if (Current) indicator.SetText(text);
+    }
+
+    public void SetCompactIndicator(CompactIndicator? status)
+    {
+        if (Current) indicator.Set(status);
+    }
+
+    public void InvalidateCompactLayout()
+    {
+        if (Current) indicator.Changed?.Invoke();
+    }
+
+    private enum IndicatorPosition { Single, Left, Right }
+
+    internal FrameworkElement IndicatorPreview(bool test)
+    {
+        var side = new ComboBox { ItemsSource = new[] { "单个", "并排左侧", "并排右侧" }, SelectedIndex = 0, MinWidth = 96 };
+        var dimensions = ModuleUI.Status("");
+        var header = PanelUi.Inline(ModuleUI.Status("紧凑指示   "), side, dimensions);
+        var frame = new Border
+        {
+            Background = Brushes.Black, CornerRadius = new CornerRadius(0, 0, 15, 15),
+            Height = IndicatorLine.Height, HorizontalAlignment = HorizontalAlignment.Center
+        };
+        var backdrop = PanelUi.Block(PanelUi.Row, 9, frame);
+        backdrop.Padding = new Thickness(0, 0, 0, 9);
+        backdrop.Margin = new Thickness(0, 6, 0, 14);
+        var strip = new IndicatorStrip(IndicatorLine.Height);
+        frame.Child = strip;
+        var slot = new Border();
+        var companion = new Border { Child = IndicatorLine.Label(88, "常用入口", "\uE734") };
+        IndicatorLine? sample = null;
+        var bounds = new Size(IndicatorLine.MaxWidth, IndicatorLine.Height);
+        ModuleCompactLayout? layout = null;
+        IndicatorPosition? mode = null;
+        double Draw(IndicatorPosition position)
+        {
+            bool paired = position != IndicatorPosition.Single, right = position == IndicatorPosition.Right;
+            if (sample == null)
+            {
+                sample = new IndicatorLine(title, icon, VisualTreeHelper.GetDpi(frame), Layout, () => indicator.Value);
+                slot.Child = sample.Body;
+            }
+            if (mode != position)
+            {
+                mode = position;
+                double inset = IndicatorLine.Inset(paired);
+                slot.Padding = companion.Padding = new Thickness(inset, 0, inset, 0);
+                strip.SetItems(right ? companion : slot, right ? slot : paired ? companion : null);
+            }
+            layout = IndicatorLine.Arrange(bounds, right ? null : sample, right ? sample : null, paired, layout);
+            strip.Resize(layout, bounds.Width);
+            var size = (right ? layout.Right : layout.Left)!.Value;
+            dimensions.Text = $"   {size.Width:0.#} × {size.Height:0.#} DIP";
+            return size.Width;
+        }
+
+        bool pending = false;
+        refreshIndicator = () =>
+        {
+            if (!IsVisible) return;
+            if (test && mode == null)
+                Console.WriteLine($"PASS indicator · single {Draw(IndicatorPosition.Single)} · left {Draw(IndicatorPosition.Left)} · right {Draw(IndicatorPosition.Right)}");
+            Draw((IndicatorPosition)side.SelectedIndex);
+        };
+        indicator.Changed = () =>
+        {
+            if (pending || !IsVisible || sample?.Measuring == true) return;
+            pending = true;
+            frame.Dispatcher.InvokeAsync(() => { pending = false; refreshIndicator?.Invoke(); }, DispatcherPriority.Render);
+        };
+        side.SelectionChanged += (_, _) => InvalidateCompactLayout();
+        return PanelUi.Stack(header, backdrop);
     }
 
     public bool RequestReveal()
@@ -387,12 +462,14 @@ internal sealed class PreviewContext(INotchModule module, string title, Dictiona
         if (shown == visible) return;
         visible = shown;
         VisibilityChanged?.Invoke(shown);
+        if (shown) refreshIndicator?.Invoke();
     }
     internal void Resume() => Resumed?.Invoke();
     public void Dispose()
     {
         var previous = instance;
         instance = null;
+        indicator.Changed = refreshIndicator = null;
         layout = null;
         alarm.Stop();
         line?.Stop();
@@ -414,14 +491,12 @@ internal sealed class PreviewSizes
     private readonly ComboBox sizes = new() { ItemsSource = new[] { "标准", "适中", "宽敞" }, SelectedIndex = 0, MinWidth = 84 };
     private readonly TextBlock label = ModuleUI.Status("");
     private readonly Border body;
-    private readonly PreviewContext context;
     private readonly IModuleLayoutProvider provider;
 
-    public PreviewSizes(IModuleLayoutProvider provider, Border body, PreviewContext context)
+    public PreviewSizes(IModuleLayoutProvider provider, Border body)
     {
         this.provider = provider;
         this.body = body;
-        this.context = context;
         Controls.Children.Add(ModuleUI.Status("宽度上限   "));
         Controls.Children.Add(sizes);
         Controls.Children.Add(label);
@@ -458,10 +533,5 @@ internal sealed class PreviewSizes
                 provider.IdealSize(new(surface, new Size(120, 22), Side: side, NoticeId: Guid.NewGuid()));
         }
         Reflow(new((PanelWidth)sizes.SelectedIndex));
-        var space = new ModuleSpace(ModuleSurface.Indicator, new Size(101, 21), Side: ModuleSide.Left);
-        var size = provider.IdealSize(space);
-        var actual = new Size(Math.Min(101, size.Width ?? 56), Math.Min(21, size.Height ?? 18));
-        context.Compact.Width = actual.Width;
-        provider.LayoutDidChange(new(space, actual));
     }
 }

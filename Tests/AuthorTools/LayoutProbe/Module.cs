@@ -29,6 +29,8 @@ public sealed class LayoutProbe : IModuleLayoutProvider, ICompactNoticeProvider
     public FrameworkElement CreateView(IModuleContext context) => ModuleUI.Status("尺寸诊断");
     public ModuleSize IdealSize(ModuleSpace space)
     {
+        if (space.Surface == ModuleSurface.Indicator)
+            return new(space.Side == ModuleSide.Right ? 79 : space.Available.Width > 380 ? 113 : 61, 18);
         if (space.Surface == ModuleSurface.Card)
         {
             if (space.Page?.Width != space.Available.Width + 26)
@@ -41,6 +43,8 @@ public sealed class LayoutProbe : IModuleLayoutProvider, ICompactNoticeProvider
 
     public void LayoutDidChange(ModuleAllocation allocation)
     {
+        if (allocation.Space.Surface == ModuleSurface.Indicator)
+            Console.WriteLine($"PROBE {allocation.Space.Side} {allocation.Size.Width}x{allocation.Size.Height}");
         if (allocation.Space.Surface == ModuleSurface.Notice && allocation.Space.NoticeId == id)
             fallback = allocation.Size.Width > 0 && allocation.Size.Width < allocation.Space.Available.Width &&
                        allocation.Size.Height > 0 && allocation.Size.Height <= allocation.Space.Available.Height;

@@ -101,6 +101,43 @@ if ($?) { .\build\windows\personal\NotchBase.exe }
 - `Resumed` 用于从系统睡眠返回后校准截止时刻。到点时更新卡片，再通过 `RequestReveal()` 请求短暂展示。开启常驻灵动岛的鼠标穿透、用户正在拖动或使用菜单、前台应用处于全屏等情况下，宿主会返回 `false`。请保留完成状态，用户可在紧凑区或下次手动打开时查看。
 - [ModuleUI](../windows/SDK/ModuleUI.cs) 提供数值、进度、状态和操作按钮。可参考[轻计时](../windows/Examples/FocusLab/Module.cs)与[本地状态](../windows/Examples/LocalStatus/Module.cs)。使用这些接口时请注明需要 NotchBase 2.3.0。
 
+### 让常驻指示随内容变化
+
+只有一行状态时，继续用 `presentation.SetCompactText("Kimi 68%")`。升级到 Windows 2.7.0 后，原有模块就能按实际字体和图标排版。宿主会保留 `IdealSize` 给出的宽度，省略宽度时按内容收缩。单个入口默认整体居中，两个入口各自在自己的区域内居中。
+
+想单独显示数值、图标或进度时，在 [module.json](../windows/Examples/Quota/module.json) 中设置 `"minimumHostVersion": "2.7.0"`，从 `Activate` 得到的上下文提交完整状态。以下示例把图标、名称、数值和进度排成一组。
+
+```csharp
+if (context is ICompactIndicatorHost host)
+{
+    host.SetCompactIndicator(new CompactIndicator(
+        Text: "Kimi", Value: "68%", Progress: 0.68, Icon: "\uE9D9",
+        Alignment: CompactAlignment.Center, Width: CompactWidth.Flexible(96, 144)));
+}
+```
+
+| 希望的效果 | `Width` |
+| --- | --- |
+| 沿用尺寸回调，未指定宽度时贴合内容 | `CompactWidth.Automatic`（默认） |
+| 始终按当前内容测量 | `CompactWidth.ContentFit` |
+| 轮播多个账户时保持相同宽度 | `CompactWidth.Fixed(127)` |
+| 为频繁变动的数字留出空间，限制最长内容 | `CompactWidth.Flexible(96, 144)` |
+
+尺寸用 DIP 表示，指内容区，点击边距由宿主另加。宽度策略优先于 `IdealSize` 的宽度，实际分配受屏幕和另一侧内容约束。整体对齐可以选 `Center`、`Leading` 或 `Trailing`。宿主在窄空间先收起进度条，再缩短或隐藏名称，尽量保留图标和数值。空间只够图标时显示图标。
+
+- `Text` 和 `Value` 分别接受最多 24 个 UTF-16 代码单元的单行文字。把关键数字和单位一起放进 `Value`。省略 `Icon` 沿用模块图标，指定时使用一个符号，例如 `"\uE9D9"`。进度范围是 0 到 1。
+- 每次提交都会替换上一次完整状态。传入 `null` 或无效内容时恢复图标和标题。更新数字后由宿主合并同一帧内的变化。紧凑通知结束后，恢复最新状态。
+- 需要尺寸回调时，实现 `IModuleLayoutProvider` 并声明 `moduleLayout`。对 `ModuleSurface.Indicator`，可在 `IdealSize` 读取 `space.NaturalSize`（整组内容的自然尺寸）和 `space.Available`（可用空间），在 `LayoutDidChange` 读取 `allocation.Size`（分配结果）。只修改尺寸偏好时调用一次 `host.InvalidateCompactLayout()`。在测量回调中仅读取状态。
+- 仅通过上下文提供紧凑指示时，`capabilities` 可以是空数组。引用新接口或 `NaturalSize` 的代码都需要 2.7.0，包括仅探测该接口的代码。若要支持更早的宿主，请使用 `SetCompactText`。
+
+在开发包的 `Windows` 目录试用[额度示例](../windows/Examples/Quota/Module.cs)。选择「单个」「并排左侧」或「并排右侧」，点「切换示例」浏览百分比和金额，点「切换宽度」比较自动与固定宽度。示例数据随代码提供。
+
+```powershell
+.\Module.ps1 dev .\Examples\Quota -Trust
+.\Module.ps1 test .\Examples\Quota -Trust
+.\Module.ps1 pack .\Examples\Quota
+```
+
 ## 快捷操作和拖放
 
 先打开 [投放计数示例](../windows/Examples/DropCount/Module.cs)和配套[清单](../windows/Examples/DropCount/module.json)。它能接收文件与文字，并提供「清除结果」。在 `Windows` 目录执行以下命令可验证操作标识，再把两个本地文件拖到预览卡片上。

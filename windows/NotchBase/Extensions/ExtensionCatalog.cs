@@ -143,7 +143,7 @@ internal sealed partial class ExtensionCatalog : IDisposable
         (entry.Plugin is { } plugin ? plugin.Info.Capabilities.HasFlag(PluginCapabilities.CompactNotices) :
             typeof(ICompactNoticeProvider).IsAssignableFrom(entry.Type));
 
-    public void Configure(string id, Window? owner, FrameworkElement? header = null)
+    public void Configure(string id, Action<Window> present, FrameworkElement? header = null)
     {
         if (!HasSettings(id)) return;
         var entry = entries[id];
@@ -167,12 +167,7 @@ internal sealed partial class ExtensionCatalog : IDisposable
                     VerticalScrollBarVisibility = ScrollBarVisibility.Auto
                 }
             };
-            if (owner?.IsVisible == true)
-            {
-                dialog.Owner = owner;
-                dialog.WindowStartupLocation = WindowStartupLocation.CenterOwner;
-            }
-            dialog.ShowDialog();
+            present(dialog);
         }
         catch (Exception) { notify($"暂时无法打开「{entry.Title}」的设置，请重试。"); }
     }
