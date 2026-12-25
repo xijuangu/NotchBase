@@ -17,7 +17,9 @@
 
 ## 如何判断改动有效
 
-文档改动用 `python3 scripts/check_docs.py` 和 `python3 scripts/check_version.py` 核对。提交后运行 `python3 scripts/ci_scope.py origin/main` 可预览相对主分支的额外任务，空输出表示只需基础检查。调整任务选择时运行 `python3 Tests/CIScopeChecks.py`。详见[按改动选择检查](docs/RELEASING.md#按改动选择检查)。
+在仓库根目录运行 `python3 scripts/check.py --plan` 预览本次需要的检查，去掉 `--plan` 即可执行。默认检查工作区，包含暂存、未暂存和新增的文件。要连同分支上的提交一起检查，运行 `python3 scripts/check.py --base origin/main`。Windows 上可用 `python` 调用同一脚本。
+
+文档改动只核对版本、链接和下载入口。改动随包 Skill 时还会核对离线开发包。Mac 可直接验证 Swift 代码，也可用 .NET 10 交叉编译 Windows 应用。涉及系统交互时，在对应平台复核实际操作。详见[按改动选择检查](docs/RELEASING.md#按改动选择检查)。
 
 - 布局从首次打开、移动模块、收起和恢复配置验证。面板缩小时背景紧跟内容，指针有时间回到卡片。
 - Windows 跟踪隐藏、常驻、切换与关闭中的重开，检查不透明度和升级时旧数据保留。
