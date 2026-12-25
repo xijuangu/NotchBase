@@ -1,6 +1,6 @@
 # NotchBase
 
-日常改动先在本地用 `python3 scripts/check.py --plan` 查看范围，按[贡献指南](CONTRIBUTING.md)运行相关检查。完整桌面回归用于发布和明确要求的专项验收。按用户能独立验收的行为组织改动，沿用项目已有的模块边界与发布流程。
+日常改动先在本地用 `python3 scripts/check.py --plan` 查看范围，按[贡献指南](CONTRIBUTING.md)运行相关检查。Mac 改动在本机验证，GitHub 托管 Mac 仅用于正式版本标签。Windows 拉取请求按需运行快速检查。按用户能独立验收的行为组织改动，沿用项目已有的模块边界与发布流程。
 
 ## Agent skills
 

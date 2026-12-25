@@ -12,15 +12,16 @@
 | --- | --- |
 | 本地开发 | 按工作区改动运行基础检查、相关平台编译和规则测试。Mac 编译结果放在临时目录，开发包校验使用 `build/checks`，保留既有应用和发布文件 |
 | 推送到 `main` | 只运行 Linux 上的 `checks`，核对版本、链接、下载入口和代码空白。改动随包 Skill 或开发包说明时核对离线文件和校验值，改动 CI 时用临时 Git 仓库验证任务选择 |
-| 普通拉取请求 | 在 `checks` 基础上按需运行 `pr-macos` 和 `pr-windows`。文档和 Skill 止于 `checks`。单端改动只验证对应平台，共享格式、双端改动和未知范围验证两端 |
-| 发布分支 `release/**`、版本标签 `v*`、手动完整运行 | 执行完整的桌面、安装升级、性能采样、开发教程、打包和双端互通验证 |
-| 手动勾选 `windows_only` | 基础检查和完整的 Windows 任务 |
+| 拉取请求 | 纯 Mac、文档和 Skill 改动只运行 `checks`。涉及 Windows、共享格式或范围未知时再运行 `pr-windows`。Mac 验证结果写在 PR 中 |
+| 正式版本标签 | 推送与 `VERSION` 一致的 `v主版本.次版本.补丁版本` 标签，或在该标签上手动运行，执行双端桌面、安装升级、性能采样、开发教程、打包和互通验证 |
+| 发布分支 `release/**`、其他 `v*` 标签、普通分支手动运行 | 基础检查和完整的 Windows 任务 |
+| 手动勾选 `windows_only` | 在正式标签上单独运行 Windows 任务和基础检查 |
 
-快速检查会编译标准应用，运行核心规则，再按文件补充 SDK、示例或 AI 额度等专项检查。Mac 交叉编译可验证 Windows 代码与跨平台规则，窗口置顶、鼠标穿透、拖放和动画体验需要在对应系统的交互桌面上复核。基准提交缺失时，普通推送补齐 Linux 检查，拉取请求再加双端快速检查。
+快速检查会编译标准应用，运行核心规则，再按文件补充 SDK、示例或 AI 额度等专项检查。Mac 交叉编译可验证 Windows 代码与跨平台规则，窗口置顶、鼠标穿透、拖放和动画体验需要在对应系统的交互桌面上复核。基准提交缺失时，普通推送补齐 Linux 检查，拉取请求再加 Windows 快速检查。
 
 ## 双端发布检查
 
-在 Mac 上完成应用和开发包构建后，可以手动运行工作流并勾选 `windows_only`。这次只运行 Windows 桌面检查、制作并验证当前用户安装包。下载同一轮 `desktop-checks` 中的 `contracts/Counterpart.notchmodule`，按下文在本机核验导出结果。
+GitHub 托管 Mac 只在正式版本标签上执行。若已在本机构建 Mac 应用和开发包，可在同一标签上手动勾选 `windows_only`，单独验证 Windows 桌面和当前用户安装包。下载同一轮 `desktop-checks` 中的 `contracts/Counterpart.notchmodule`，按下文在本机核验导出结果。
 
 [GitHub Actions](../.github/workflows/verify.yml) 在独立的 macOS 和 Windows 桌面运行以下任务。涉及安装、注册表和模拟系统鼠标的脚本限定在一次性的 GitHub 托管 Windows 环境中。
 

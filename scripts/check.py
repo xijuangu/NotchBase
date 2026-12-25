@@ -50,7 +50,7 @@ def check():
         elif args.platform:
             raise SystemExit("Mac 编译需要 macOS 和 Swift 6。")
         else:
-            print("待在 Mac 或 PR 验证 macOS。")
+            print("请在 Mac 上运行 python3 scripts/check.py macos 验证此次改动。")
 
     if "windows" in tasks:
         # A local .NET SDK may be provided alongside the system installation.
