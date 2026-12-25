@@ -7,7 +7,7 @@
 ## 添加第一个账户
 
 1. 新装 Mac 版翻到第 2 页，Windows 版直接展开面板。升级用户打开「设置 → 模块与页面」，在「未启用」里打开「AI 额度」。
-2. 点「AI 额度」旁的设置按钮，添加账户。可以用「工作」「个人」等别名区分同一服务的不同账户。
+2. 在卡片上点「添加账户」。以后可以点「管理账户」继续添加或编辑。用「工作」「个人」等别名区分同一服务的不同账户。
 3. 选择服务，按下表连接。保存后回到卡片，点刷新查看结果和更新时间。最多可以添加 6 个账户，其中 Codex 使用当前登录的一个账户。
 
 | 服务 | 如何连接 | 如何读数 |
@@ -20,12 +20,13 @@
 Kimi Coding Plan 使用 `api.kimi.com` 的会员额度。[Kimi 开放平台](https://platform.kimi.com/)另有独立的余额和密钥。添加 Kimi 时请选择为 Coding Plan 创建的密钥。
 
 <p align="center">
-  <img src="validation-2.8/mac-account.png" width="376" alt="给 Kimi Coding Plan 添加账户，填写 API 密钥并可选设置提醒阈值">
+  <img src="validation-2.8/mac-account.png" align="top" width="46%" alt="Mac 上为 Kimi Coding Plan 填写 API 密钥和提醒阈值">
+  <img src="validation-2.8/windows-account.png" align="top" width="43%" alt="Windows 上为 Kimi Coding Plan 填写 API 密钥和提醒阈值">
 </p>
 
 ## 把余量放到顶部
 
-在「设置 → 面板与交互」里打开 Mac 的「紧凑提示」或 Windows 的「常驻灵动岛」，选一侧显示「AI 额度」。回到卡片点选要看的账户，或在模块设置中开启轮播。多个额度窗口同时生效时，顶部显示剩余比例最低的那个。
+在「设置 → 面板与交互」里打开 Mac 的「紧凑提示」或 Windows 的「常驻灵动岛」，选一侧显示「AI 额度」。回到卡片点选要看的账户。添加多个账户后，也可以在「管理账户 → 紧凑指示」里选「每 10 秒轮播」。多个额度窗口同时生效时，顶部显示剩余比例最低的那个。
 
 例如，5 小时还剩 72%，本月还剩 18%，顶部显示 18%。把提醒阈值设为 20%，余量降到 20% 或更低时提醒一次，回升到 20% 以上时再提醒一次。想安静地看数值，留空阈值即可。
 
@@ -42,6 +43,8 @@ Kimi Coding Plan 使用 `api.kimi.com` 的会员额度。[Kimi 开放平台](htt
 1. 用你自己的真实地址替换示例地址。密钥放进密钥栏。地址使用 HTTPS，去掉用户名、密码、查询参数和片段。
 2. 按接口要求选择无需认证、Bearer 或 X-API-Key。使用 Bearer 时只填写密钥本身。
 3. 结果字段填 `data.items.0.remaining`，其中 `0` 表示列表第一项。单位选 Token 就会看到剩余 4,000。选择百分比时，接口应返回 0 到 100 的剩余值，例如 `68` 表示剩余 68%。
+
+[查看 Windows 自定义接口填写示例](validation-2.8/windows-custom.png)
 
 **想先试试？** 在自定义接口粘贴下面的地址，选择无需认证。结果字段填 `items.0.percent`，单位选剩余百分比。保存并刷新，可看到示例数据 36%。
 
@@ -64,8 +67,8 @@ https://raw.githubusercontent.com/xijuangu/NotchBase/v2.6.0/Examples/LocalStatus
 
 ## 使用独立包
 
-NotchBase 2.8 起随附「AI 额度」。需要独立版本时，可以用[开发包构建](RELEASING.md#ai-额度)。Mac 需要 NotchBase 2.6.0 或更高版本，Windows 需要 2.7.0 或更高版本。
+NotchBase 2.8 起随附「AI 额度」。需要独立版本时，可以[下载对应系统的独立包](../README.md#下载)，也可以用[开发包构建](RELEASING.md#ai-额度)。Mac 需要 NotchBase 2.6.0 或更高版本，Windows 需要 2.7.0 或更高版本。
 
-1. 如果应用里已有随附版，先在「模块与页面」点「…」移除它。
+1. 2.8 标准版可直接使用随附版。切换安装来源前，先记下要保留的账户设置并断开连接，然后在「模块与页面」点「…」移除现有版本。
 2. 双击独立包，核对来源和校验值，选择目标页面，确认信任后点「安装并启用」。[查看完整安装流程](INSTALL-MODULES.md)
 3. 已经使用独立包的用户升级应用后继续使用独立包。想随应用一起更新时，移除独立包，在「已移除」中重新添加随附版。

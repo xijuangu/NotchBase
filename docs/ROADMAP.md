@@ -17,6 +17,8 @@ NotchBase 服务于几秒内能完成的小操作。快速查看、跨应用中�
 
 [AI 额度](AI-QUOTA.md)先在一个模块里支持四种连接方式。Mac 和 Windows 各自使用同一份源码生成随附版与独立包。后续重点核对服务的返回格式和重置时间，沿用[共同的合成样本](../Tests/Contracts/ai-quota.json)回归。
 
+[2.8 验收记录](VALIDATION-2.8.md)对照新装、升级、四种连接方式和独立模块的安装恢复。[Windows 专项验收](VALIDATION-2.7.md)记录紧凑指示对齐与设置窗口回到前台的效果。
+
 [2.6 验收记录](VALIDATION-2.6.md)对照提醒出现前后的编辑状态、Windows 鼠标穿透、两端卡片宽度与资源占用。
 
 [2.5 规格与验收任务](https://github.com/xijuangu/NotchBase/issues/11)从[独立作者演练](AUTHOR-TRIALS.md)出发，完善工具自检、项目创建、操作验证和安装前提示。Mac 让卡片按钮也能打开编辑窗口，Windows 让已启用模块提供快捷操作并接收用户明确拖入的内容。默认布局沿用原有设置。[查看两端验收记录及实测范围](VALIDATION-2.5.md)

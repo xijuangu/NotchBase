@@ -12,8 +12,8 @@
 
 | 任务 | 验证内容 | 交付或复核 |
 | --- | --- | --- |
-| `macos` | Swift 规则、七张随附卡片的组合、SDK 独立打包、原生模块安装与跨进程恢复、标准应用归档、真实窗口与隔离粘贴板 | `NotchBase-macOS` 与 `NotchBase-ModuleKit` 内的 ZIP 和校验文件 |
-| `windows` | C# 规则、SDK、WPF 桌面截图、标准安装、启动转交、覆盖升级、启动项、卸载、常驻交互、导入共享卡片和原生模块、快捷操作、跨进程文件和文字投放、个人模块示例 | `NotchBase-Windows` 内的安装包和校验文件。`desktop-checks` 保存测试截图与导出的样例。 |
+| `macos` | Swift 规则、七张随附卡片的组合、SDK 独立打包、原生模块安装与跨进程恢复、标准应用归档、真实窗口与隔离粘贴板 | `NotchBase-macOS` 与 `NotchBase-ModuleKit` 内的 ZIP、`NotchBase-AIQuota-macOS` 内的独立模块和各自的校验文件 |
+| `windows` | C# 规则、SDK、WPF 桌面截图、标准安装、启动转交、覆盖升级、启动项、卸载、常驻交互、导入共享卡片和原生模块、快捷操作、跨进程文件和文字投放、个人模块示例 | `NotchBase-Windows` 内的安装包、`NotchBase-AIQuota-Windows` 内的独立模块和各自的校验文件。`desktop-checks` 保存测试截图与导出的样例。 |
 | `interop` | 用 macOS 的读取器打开 Windows 安装、更新后导出的文件，再导出并读回。反方向由 Swift 核对[实际导出样例](../Tests/Contracts/MacExport.notchmodule)的字节，Windows 解析这份样例并逐项比对。 | 时钟、含换行和特殊字符的文字、HTTPS 链接及身份字段一致。 |
 
 本地复核互通时，将对应的 `desktop-checks` 解压到 `build/desktop-checks`，在本次发布的源码目录运行以下命令。
@@ -43,6 +43,8 @@ build/check-card build/desktop-checks/contracts/Counterpart.notchmodule
 `python3 scripts/package_module_kit.py` 按[固定清单](../scripts/package_module_kit.py)生成 `build/release/NotchBase-v<版本>-ModuleKit.zip` 和同名 `.sha256`。清单收录两端 SDK、示例、打包工具及其依赖的源码。两端在独立目录解压后编译示例，核对日志中的 ZIP 摘要。Mac 用解压后的 `macOS` 子目录作为 `./scripts/test_plugin_install.sh` 的参数。Windows 构建两个版本，再运行桌面、装卸和指针测试。
 
 运行 `python3 Tests/ModuleKitChecks.py` 核验目录、校验文件、示例身份和源码边界。对照 [2.2.2 的原始二进制](../Tests/Compatibility/README.md)，在隔离设置中从旧宿主切换到新宿主。将旧版源码放到 `build/v222` 后，Mac 可以传入第二个目录参数 `./scripts/test_plugin_install.sh SDK build/v222`，Windows 生成示例后运行 `.\Tests\Compatibility\Windows\Run.ps1 -Baseline build/v222`。工作流固定使用旧标签对应的提交。
+
+验证[独立版 AI 额度的跨版本恢复](../Tests/Compatibility/README.md#ai-额度的最早可安装版本)时，Mac 把 `build/v260` 作为第 3 个参数传给 `test_plugin_install.sh`。Windows 另将 [2.7.0 的源码](https://github.com/xijuangu/NotchBase/commit/3c56f17a84d3126ac709541a8ee2c6065862b284)放到 `build/v270`。先用开发包生成 Windows 模块，再给同一条 PowerShell 命令加上 `-QuotaBaseline build/v270`。旧宿主在第 3 页授权安装，新宿主复用同一份配置，核对审批、包摘要、所在页和添加账户入口。
 
 ### 紧凑通知与自适应布局
 
@@ -238,6 +240,7 @@ build/checks/full-app build/NotchBase.app 5 3
 | 场景 | 核对结果 |
 | --- | --- |
 | 首次启动 | Windows 一页显示 CPU 与内存、专注计时、常用入口和 AI 额度。Mac 第 1 页为 CPU 与内存、文件中转、文字暂存，第 2 页为专注计时、常用入口、AI 额度，第 3 页为日历日程。 |
+| AI 额度 | 新装时点「添加账户」。用[免密钥样例](AI-QUOTA.md#接入自己的接口)核对 36%、手动刷新和紧凑指示。断开后查看空状态。移除随附版，再导入独立包，核对只出现一张卡片。 |
 | 升级 | 保留用户的分页、顺序、开关、移除记录和模块偏好。Windows 另测当前用户覆盖安装、保留数据卸载和明确清理后重装。 |
 | 分组与预览 | 新增空页并移入模块，组内排序只影响本页。再次点同页结束预览。原先固定的面板回到原页，其余面板收起。记住的浏览页保持原样。 |
 | Mac 暂存恢复 | 文件路径与已保存文字默认随重启恢复。分别关闭恢复并重启，核对开关仍关闭。重置默认值会保存当前列表，移除后重新添加得到空列表。检查未保存草稿的退出提示。 |

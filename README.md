@@ -24,12 +24,14 @@ https://github.com/user-attachments/assets/4c5cb768-31f2-4884-9eb7-26a3e8306104
 
 ## 下载
 
-| 下载 2.6.0 标准版 | 适用设备 | 安装说明 |
+| 下载 2.8.0 标准版 | 适用设备 | 安装说明 |
 | --- | --- | --- |
-| [**macOS ZIP**](https://github.com/xijuangu/NotchBase/releases/download/v2.6.0/NotchBase-v2.6.0-macOS-arm64-adhoc.zip) · [SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.6.0/NotchBase-v2.6.0-macOS-arm64-adhoc.zip.sha256) | Apple Silicon，macOS 14 及以上 | [解压后将 NotchBase 拖入「应用程序」](docs/USAGE.md#安装与升级)。 |
-| [**Windows 安装包**](https://github.com/xijuangu/NotchBase/releases/download/v2.6.0/NotchBase-v2.6.0-Windows-x64-Setup.exe) · [SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.6.0/NotchBase-v2.6.0-Windows-x64-Setup.exe.sha256) | Windows 11 x64 | [运行安装包](docs/WINDOWS.md#安装与升级)，点「完成」打开 NotchBase。 |
+| [**macOS ZIP**](https://github.com/xijuangu/NotchBase/releases/download/v2.8.0/NotchBase-v2.8.0-macOS-arm64-adhoc.zip) · [SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.8.0/NotchBase-v2.8.0-macOS-arm64-adhoc.zip.sha256) | Apple Silicon，macOS 14 及以上 | [解压后将 NotchBase 拖入「应用程序」](docs/USAGE.md#安装与升级)。 |
+| [**Windows 安装包**](https://github.com/xijuangu/NotchBase/releases/download/v2.8.0/NotchBase-v2.8.0-Windows-x64-Setup.exe) · [SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.8.0/NotchBase-v2.8.0-Windows-x64-Setup.exe.sha256) | Windows 11 x64 | [运行安装包](docs/WINDOWS.md#安装与升级)，点「完成」打开 NotchBase。 |
 
-[**下载模块开发包**](https://github.com/xijuangu/NotchBase/releases/download/v2.6.0/NotchBase-v2.6.0-ModuleKit.zip) · [SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.6.0/NotchBase-v2.6.0-ModuleKit.zip.sha256)　日常使用和安装模块只需标准版。想自己做模块，开发包里有两端的 SDK、独立预览工具、传输助手、喝水计数、轻计时、本地状态、投放计数等示例，以及给编程助手的指引。
+[**下载模块开发包**](https://github.com/xijuangu/NotchBase/releases/download/v2.8.0/NotchBase-v2.8.0-ModuleKit.zip) · [SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.8.0/NotchBase-v2.8.0-ModuleKit.zip.sha256)　日常使用和安装模块只需标准版。想自己做模块，开发包里有两端的 SDK、独立预览工具、传输助手、喝水计数、轻计时、本地状态、投放计数等示例，以及给编程助手的指引。
+
+**[AI 额度独立包](docs/AI-QUOTA.md#使用独立包)**　[Mac 版](https://github.com/xijuangu/NotchBase/releases/download/v2.8.0/NotchBase-AIQuota-v1.0.0-macOS-arm64.notchplugin) · [SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.8.0/NotchBase-AIQuota-v1.0.0-macOS-arm64.notchplugin.sha256)　[Windows 版](https://github.com/xijuangu/NotchBase/releases/download/v2.8.0/NotchBase-AIQuota-v1.0.0-Windows-x64.notchplugin) · [SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.8.0/NotchBase-AIQuota-v1.0.0-Windows-x64.notchplugin.sha256)。2.8 已随附这个模块，升级用户在「模块与页面 → 未启用」里打开即可。
 
 **升级会保留原有配置。** 从 Windows 2.0.x 升级时，请先保存手头的内容。[旧版暂存记录可在通用设置中取回](docs/WINDOWS.md#退出后保留什么)。
 
@@ -51,10 +53,10 @@ https://github.com/user-attachments/assets/4c5cb768-31f2-4884-9eb7-26a3e8306104
 想给自己的工具加上这个体验，可以试试开发包里的[传输助手](docs/NATIVE-MODULES.md#紧凑通知)。模拟一次下载，看看进度如何更新，再把面板宽度上限从「标准」调到「宽敞」，让卡片多显示一列剩余时间。
 
 <p align="center">
-  <img src="docs/notchbase-modules.png" width="46%" align="top" alt="Mac 上的第二页，专注计时下方是示例项目、文件夹和应用入口">
-  <img src="docs/windows-modules.png" width="46%" align="top" alt="Windows 面板展开后显示 CPU 与内存、专注计时和常用入口">
+  <img src="docs/validation-2.8/mac-after.png" width="46%" align="top" alt="Mac 第 2 页显示专注计时、常用入口和 AI 额度">
+  <img src="docs/windows-modules.png" width="46%" align="top" alt="Windows 面板展开后显示 CPU 与内存、专注计时、常用入口和 AI 额度">
 </p>
-<p align="center"><sub>左侧是 Mac 的项目页示例，右侧是 Windows 首次展开的面板。</sub></p>
+<p align="center"><sub>首次安装后的布局。左侧是 Mac 的第 2 页，右侧是 Windows 的第 1 页。</sub></p>
 
 **点哪个，就看哪个。** 在 Mac 或关闭鼠标穿透的 Windows 上，点 CPU 图标看各个核心的负载，点倒计时回到计时卡片。即使模块在另一页的下方，面板也会自动翻页并滚到它的位置。你自己安装的原生模块也能放在这里。
 
@@ -64,10 +66,11 @@ https://github.com/user-attachments/assets/4c5cb768-31f2-4884-9eb7-26a3e8306104
 
 ## AI 额度
 
-**还剩多少，什么时候恢复？** 在顶部放一个账户，展开看全部。Kimi Coding Plan 和 Codex 按各自的时间窗口显示剩余比例与重置时间，DeepSeek 按币种显示余额。你也可以接入自己的 HTTPS 接口。
+**还剩多少，什么时候恢复？** 在「AI 额度」点「添加账户」。选一个放在顶部，展开看全部。Kimi Coding Plan 和 Codex 按各自的时间窗口显示剩余比例与重置时间，DeepSeek 按币种显示余额。你也可以接入自己的 HTTPS 接口。
 
 <p align="center">
-  <img src="docs/validation-2.8/mac-card.png" width="382" alt="AI 额度卡片示例，分别显示 Kimi 的 5 小时和月度额度、DeepSeek 余额、Codex 用量与自定义接口">
+  <img src="docs/validation-2.8/mac-card.png" width="46%" align="top" alt="AI 额度卡片示例，分别显示 Kimi 的 5 小时和月度额度、DeepSeek 余额、Codex 用量与自定义接口">
+  <img src="docs/validation-2.8/windows-card.png" width="46%" align="top" alt="Windows 版示例，查看 Kimi 剩余用量和 DeepSeek 的人民币、美元余额">
 </p>
 
 给工作账户设一个 20% 的提醒。余量降到 20% 时，顶部会提示一次，恢复后再提示一次。日常只想偶尔看一眼，选手动刷新即可。
@@ -144,7 +147,7 @@ https://github.com/user-attachments/assets/4c5cb768-31f2-4884-9eb7-26a3e8306104
 
 ## 自己开发模块
 
-下载[模块开发包](https://github.com/xijuangu/NotchBase/releases/download/v2.6.0/NotchBase-v2.6.0-ModuleKit.zip)，[跟着分步命令做一个喝水计数器](https://xijuangu.github.io/NotchBase/#example)，再试试[保留计数的升级练习](SDK/README.md#安装重启升级)。**只需编译自己的模块**，主程序沿用标准版。先在独立窗口试用，满意后把生成的 `.notchplugin` 和校验值发给同平台的朋友。
+下载[模块开发包](https://github.com/xijuangu/NotchBase/releases/download/v2.8.0/NotchBase-v2.8.0-ModuleKit.zip)，[跟着分步命令做一个喝水计数器](https://xijuangu.github.io/NotchBase/#example)，再试试[保留计数的升级练习](SDK/README.md#安装重启升级)。**只需编译自己的模块**，主程序沿用标准版。先在独立窗口试用，满意后把生成的 `.notchplugin` 和校验值发给同平台的朋友。
 
 想让模块处理拖入的文件或文字，可以从[投放计数](SDK/README.md#试用其他示例)开始。想做倒计时，可以参考[轻计时](docs/NATIVE-MODULES.md#按需求选示例)。想把构建进度、可用额度或服务状态放在顶部，可以先把你的工具输出成[一份本地 JSON](docs/NATIVE-MODULES.md#本地状态的数据约定)，在「本地状态」里选中它。这些示例放在开发包里，按需安装。
 
