@@ -6,7 +6,7 @@
 
 点面板右上角的齿轮打开设置。设置已被其他窗口挡住或最小化时，再点一次齿轮就能回到之前浏览的设置页。
 
-<p align="center"><img src="windows-modules.png" width="412" alt="Windows 默认面板显示 CPU 与内存、专注计时和常用入口"></p>
+<p align="center"><img src="windows-modules.png" width="412" alt="Windows 面板中的 CPU 与内存、专注计时、常用入口和 AI 额度"></p>
 
 ## 安装与升级
 
@@ -14,7 +14,7 @@
 
 **从 2.0.0 或 2.0.1 升级**　Windows 2.2.0 移除了文件中转和文字暂存。升级前，请先保存正在编辑的内容。若关闭了退出恢复，先将需要的文字和文件路径另存，再从托盘退出。已保存的[旧版记录可以从通用设置取回](#退出后保留什么)。原来的默认布局会合为一页，自定义分页和顺序继续保留。
 
-1. 从 [v2.6.0 发布页](https://github.com/xijuangu/NotchBase/releases/tag/v2.6.0) 下载 [Windows 11 x64 安装包](https://github.com/xijuangu/NotchBase/releases/download/v2.6.0/NotchBase-v2.6.0-Windows-x64-Setup.exe) 和 [SHA-256 校验文件](https://github.com/xijuangu/NotchBase/releases/download/v2.6.0/NotchBase-v2.6.0-Windows-x64-Setup.exe.sha256)。
+1. 从 [v2.8.0 发布页](https://github.com/xijuangu/NotchBase/releases/tag/v2.8.0) 下载 [Windows 11 x64 安装包](https://github.com/xijuangu/NotchBase/releases/download/v2.8.0/NotchBase-v2.8.0-Windows-x64-Setup.exe) 和 [SHA-256 校验文件](https://github.com/xijuangu/NotchBase/releases/download/v2.8.0/NotchBase-v2.8.0-Windows-x64-Setup.exe.sha256)。
 2. 核对下载内容后运行安装包。安装范围为当前账户，默认目录是 `%LOCALAPPDATA%\Programs\NotchBase`。安装包已包含运行所需的 .NET。
 3. 点「完成」打开 NotchBase，也可以从开始菜单搜索 **NotchBase**。想登录时自动打开，请在「设置 → 通用」打开「登录时启动」。
 
@@ -26,7 +26,7 @@
 让安装包和校验文件保持原名，放在同一个文件夹。在该目录打开 PowerShell，用 [Get-FileHash](https://learn.microsoft.com/zh-cn/powershell/module/microsoft.powershell.utility/get-filehash) 比较校验值。
 
 ```powershell
-$file = 'NotchBase-v2.6.0-Windows-x64-Setup.exe'
+$file = 'NotchBase-v2.8.0-Windows-x64-Setup.exe'
 $expected = ((Get-Content -LiteralPath "$file.sha256" -Raw) -split '\s+')[0]
 (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -eq $expected
 ```
@@ -101,15 +101,16 @@ $expected = ((Get-Content -LiteralPath "$file.sha256" -Raw) -split '\s+')[0]
 - **选择提醒**　在「设置 → 面板与交互」中开关「紧凑通知」，或在「允许提醒的模块」里单独静音。需要 Windows 通知中心保留计时结果时，另行开启「计时结束时发送系统通知」。此项默认关闭。
 - **调整宽度**　「面板宽度上限」提供标准、适中、宽敞三档。选「宽敞」后，支持自适应的卡片可以显示更多细节，普通页依然保持紧凑。
 
-## 三个随附模块
+## 四个随附模块
 
-第一次打开时，三个模块在同一页。
+第一次打开时，四个模块在同一页。升级后保留原来的排列，可从「模块与页面 → 未启用」打开「AI 额度」。
 
 | 模块 | 试试看 |
 | --- | --- |
 | CPU 与内存 | 查看处理器负载和内存用量，按需要调整刷新间隔和各核心显示。 |
 | 专注计时 | 选择专注或休息，直接调时、分、秒。结束时看顶部的紧凑通知。暂停或结束后点重置，回到本轮的类型和完整时长。 |
 | 常用入口 | 添加应用、文件或项目目录。可在模块设置里选择每页显示 1 至 10 项。 |
+| [AI 额度](AI-QUOTA.md) | 连接 Kimi Coding Plan、DeepSeek、Codex 或自己的接口。在常驻灵动岛查看余额或剩余比例。 |
 
 要在项目目录打开终端，请在文件夹入口旁点「…」，选择「在终端中打开」。「常用入口设置 → 首选终端」默认优先使用 Windows Terminal，找不到时使用 PowerShell。也可手动选用 Windows Terminal、PowerShell 或命令提示符。
 
@@ -124,7 +125,7 @@ $expected = ((Get-Content -LiteralPath "$file.sha256" -Raw) -split '\s+')[0]
 - **试用世界时钟**　把 `%LOCALAPPDATA%\Programs\NotchBase\SharedCards` 粘贴到资源管理器地址栏，找到 `WorldClock.notchmodule`。把它拖到「模块与页面」预览，核对内容后确认安装。
 - **分享卡片**　macOS 和 Windows 都能打开同一份 [`.notchmodule` 文件](INSTALL-MODULES.md)。在共享卡片旁点「… → 查看与导出」即可导出副本。需要自定义交互时，可[开发 Windows 模块](WINDOWS-MODULES.md)。
 
-<p align="center"><img src="windows-settings.png" width="750" alt="在设置中管理三个随附模块"></p>
+<p align="center"><img src="windows-settings.png" width="750" alt="在设置中管理随附模块"></p>
 
 ## 使用模块的快捷操作和拖放
 

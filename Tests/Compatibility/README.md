@@ -13,6 +13,13 @@
 
 Windows 桌面检查给旧包和本次构建的模块分别创建临时配置，核对同一组尺寸回调、并排指示、下载进度和通知结束后恢复的百分比。旧包保留发布时的 SDK 类型引用，校验值收录在 [verify.py](verify.py)。
 
+## AI 额度的最早可安装版本
+
+从本次发布的开发包构建[独立模块](../../docs/RELEASING.md#ai-额度)。在隔离的旧宿主里核对预览和授权，把安装记录交给带随附版的新宿主。升级后保留选定页面、独立包身份和设置入口。只出现一份模块。
+
+- Mac 把 [v2.6.0](https://github.com/xijuangu/NotchBase/tree/v2.6.0) 源码放到 `build/v260`，使用下面的 2.2.2 基线，运行 `./scripts/test_plugin_install.sh SDK build/v222 build/v260`。移动下载原件后，候选版从已安装副本恢复并提供切回随附版的入口。
+- Windows 把 [2.7.0 源码](https://github.com/xijuangu/NotchBase/tree/3c56f17a84d3126ac709541a8ee2c6065862b284)放到 `build/v270`。生成下文的示例和 AI 额度独立包后，运行 `./Tests/Compatibility/Windows/Run.ps1 -Baseline build/v222 -QuotaBaseline build/v270`，检查第 3 页的账户入口和包摘要。
+
 ## 跨版本交接
 
 在 `build/v222` 准备标签 `v2.2.2` 的源码。CI 固定到该标签解析出的提交 `d5c2cf1b025258c2e3978c44fd351029b45152b1`。两个独立进程分别编译并引用各自的 SDK 与标准宿主，共用同一份临时配置。

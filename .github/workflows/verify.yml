@@ -22,7 +22,7 @@ jobs:
   macos:
     if: ${{ !inputs.windows_only }}
     runs-on: macos-15
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -33,6 +33,7 @@ jobs:
           python3 scripts/check_docs.py
           ./scripts/test.sh
           ./scripts/test_extras.sh
+          ./scripts/test_ai_quota.sh
       - name: Verify SDK exports in the SwiftPM host
         run: |
           NOTCHBASE_BUILD=swiftpm ./scripts/build_app.sh
@@ -49,6 +50,12 @@ jobs:
           ref: d5c2cf1b025258c2e3978c44fd351029b45152b1
           path: build/v222
           persist-credentials: false
+      - name: Check out the minimum Mac host for independent AI quota
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: 014fc421429b904bfe28c7b6f46488861bb69379
+          path: build/v260
+          persist-credentials: false
       - name: Build a module with the standalone SDK and test the installed copy
         run: |
           python3 scripts/package_module_kit.py
@@ -56,7 +63,14 @@ jobs:
           kit="NotchBase-v$(cat VERSION)-ModuleKit"
           (cd build/release && shasum -a 256 -c "$kit.zip.sha256")
           unzip -q "build/release/$kit.zip" -d "$RUNNER_TEMP/Author Kit"
-          ./scripts/test_plugin_install.sh "$RUNNER_TEMP/Author Kit/$kit/macOS" build/v222
+          ./scripts/test_plugin_install.sh "$RUNNER_TEMP/Author Kit/$kit/macOS" build/v222 build/v260
+          python3 Tests/AIQuotaPackageChecks.py macOS-arm64
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: NotchBase-AIQuota-macOS
+          path: build/release/NotchBase-AIQuota-v*-macOS-arm64.notchplugin*
+          if-no-files-found: error
+          retention-days: 7
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: NotchBase-ModuleKit
@@ -89,7 +103,7 @@ jobs:
 
   windows:
     runs-on: windows-2025
-    timeout-minutes: 25
+    timeout-minutes: 35
     env:
       DOTNET_CLI_TELEMETRY_OPTOUT: 1
       DOTNET_NOLOGO: 1
@@ -121,6 +135,9 @@ jobs:
           } finally { Pop-Location }
           if ((Get-ChildItem -LiteralPath $output -Filter 'Counter-v*.notchplugin').Count -ne 2) { throw 'Missing standalone plugins' }
           ./windows/Test-Module.ps1 -Kit $sdk -Output $output
+          ./windows/Modules/AIQuota/Build.ps1 -Kit $sdk
+          python Tests/AIQuotaPackageChecks.py Windows-x64
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $tool = Join-Path $sdk 'Module.ps1'
           $starter = Join-Path $unpacked 'PS5 Starter'
           powershell.exe -NoProfile -NonInteractive -File $tool doctor
@@ -152,6 +169,8 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           dotnet run --project windows/LocalStatusChecks -c Release
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet run --project windows/QuotaChecks -c Release
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           dotnet run --project windows/Checks -c Release
       - name: Check out the frozen v2.2.2 host for upgrade tests
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -159,9 +178,15 @@ jobs:
           ref: d5c2cf1b025258c2e3978c44fd351029b45152b1
           path: build/v222
           persist-credentials: false
+      - name: Check out the minimum Windows host for independent AI quota
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: 3c56f17a84d3126ac709541a8ee2c6065862b284
+          path: build/v270
+          persist-credentials: false
       - name: Verify settings across host upgrades and older SDK limits
         timeout-minutes: 5
-        run: ./Tests/Compatibility/Windows/Run.ps1 -Baseline build/v222
+        run: ./Tests/Compatibility/Windows/Run.ps1 -Baseline build/v222 -QuotaBaseline build/v270
       - name: Publish the self-contained standard build
         run: dotnet publish windows/NotchBase -c Release -r win-x64 --self-contained true -o build/windows/publish
       - name: Exercise WPF windows and user flows
@@ -234,6 +259,12 @@ jobs:
             exit 0
           }
           exit $LASTEXITCODE
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: NotchBase-AIQuota-Windows
+          path: build/release/NotchBase-AIQuota-v*-Windows-x64.notchplugin*
+          if-no-files-found: error
+          retention-days: 7
       - name: Save only the standard installer and checksum
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:

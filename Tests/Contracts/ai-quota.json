@@ -1,0 +1,178 @@
+{
+  "cases": [
+    {
+      "id": "deepseek-multi",
+      "provider": "deepseek",
+      "body": {"is_available":true,"balance_infos":[{"currency":"CNY","total_balance":"110.00","granted_balance":"0.00","topped_up_balance":"110.00"},{"currency":"USD","total_balance":"0.015","granted_balance":"0.00","topped_up_balance":"0.015"}]},
+      "expected": [{"unit":"CNY","value":"110"},{"unit":"USD","value":"0.015"}]
+    },
+    {
+      "id": "deepseek-empty",
+      "provider": "deepseek",
+      "body": {"is_available":false,"balance_infos":[{"currency":"CNY","total_balance":"0.00","granted_balance":"0.00","topped_up_balance":"0.00"}]},
+      "expected": [{"unit":"CNY","value":"0"}]
+    },
+    {
+      "id": "deepseek-invalid",
+      "provider": "deepseek",
+      "body": {"is_available":true,"balance_infos":[{"currency":"USD","total_balance":"??"}]},
+      "expected": []
+    },
+    {
+      "id": "deepseek-denied",
+      "provider": "deepseek",
+      "body": {"error":{"message":"denied"}},
+      "expected": []
+    },
+    {
+      "id": "codex-buckets",
+      "provider": "codex",
+      "body": {"id":2,"result":{"rateLimitsByLimitId":{"other":{"primary":{"usedPercent":84,"windowDurationMins":10080,"resetsAt":1798765200}},"codex":{"primary":{"usedPercent":25,"windowDurationMins":300,"resetsAt":1798761600},"secondary":{"usedPercent":84,"windowDurationMins":10080,"resetsAt":1798765200}}},"rateLimits":{"primary":{"usedPercent":84,"windowDurationMins":10080,"resetsAt":1798765200}}}},
+      "expected": [{"unit":"percent","value":"75","minutes":300,"resetUnix":1798761600},{"unit":"percent","value":"16","minutes":10080,"resetUnix":1798765200}]
+    },
+    {
+      "id": "codex-legacy",
+      "provider": "codex",
+      "body": {"id":2,"result":{"rateLimits":{"primary":{"usedPercent":100,"windowDurationMins":300,"resetsAt":1798761600},"secondary":null}}},
+      "expected": [{"unit":"percent","value":"0","minutes":300,"resetUnix":1798761600}]
+    },
+    {
+      "id": "codex-missing",
+      "provider": "codex",
+      "body": {"id":2,"result":{"rateLimits":{"primary":null,"secondary":null}}},
+      "expected": []
+    },
+    {
+      "id": "codex-invalid",
+      "provider": "codex",
+      "body": {"id":2,"result":{"rateLimits":{"primary":{"usedPercent":115,"windowDurationMins":300,"resetsAt":1798761600}}}},
+      "expected": []
+    },
+    {
+      "id": "custom-tokens",
+      "provider": "custom",
+      "unit": "tokens",
+      "path": "data.items.0.remaining",
+      "body": {"data":{"items":[{"remaining":"4000"}]}},
+      "expected": [{"unit":"tokens","value":"4000"}]
+    },
+    {
+      "id": "custom-zero",
+      "provider": "custom",
+      "path": "remaining",
+      "unit": "CNY",
+      "body": {"remaining":0},
+      "expected": [{"unit":"CNY","value":"0"}]
+    },
+    {
+      "id": "custom-bool",
+      "provider": "custom",
+      "path": "remaining",
+      "unit": "requests",
+      "body": {"remaining":false},
+      "expected": []
+    },
+    {
+      "id": "custom-range",
+      "provider": "custom",
+      "path": "remaining",
+      "unit": "percent",
+      "body": {"remaining":102},
+      "expected": []
+    },
+    {
+      "id": "custom-missing",
+      "provider": "custom",
+      "path": "remaining",
+      "unit": "USD",
+      "body": {"remaining":null},
+      "expected": []
+    },
+    {
+      "id": "custom-decimal",
+      "provider": "custom",
+      "path": "remaining",
+      "unit": "USD",
+      "body": {"remaining":"8.56"},
+      "expected": [{"unit":"USD","value":"8.56"}]
+    },
+    {
+      "id": "kimi-separate-resets-fractional",
+      "provider": "kimi",
+      "body": {"usages":{"limit_5h":{"used_ratio":0,"reset_time":"2027-01-01T00:00:02.900Z"}},"limits":[{"window":{"duration":300,"timeUnit":"TIME_UNIT_MINUTE"},"detail":{"limit":"200","remaining":"61","resetTime":"2027-01-01T00:00:00.100Z"}}]},
+      "expected": [{"unit":"percent","value":"100","minutes":300,"resetUnix":1798761602}]
+    },
+    {
+      "id": "kimi-explicit-periods",
+      "provider": "kimi",
+      "body": {"limits":[{"window":{"duration":1,"timeUnit":"TIME_UNIT_DAY"},"detail":{"limit":"100","remaining":"2"}},{"window":{"duration":24,"timeUnit":"HOUR"},"detail":{"limit":"100","remaining":"2"}},{"window":{"duration":0,"timeUnit":"MINUTE"},"detail":{"limit":"100","remaining":"1"}},{"window":{"duration":3,"timeUnit":"HOUR"},"detail":{"limit":"100","remaining":"88"}}],"usages":{"limit_month_total":{"used_ratio":0.2}}},
+      "expected": [{"unit":"percent","value":"88","minutes":180},{"unit":"percent","value":"2","minutes":1440},{"unit":"percent","value":"80"}]
+    },
+    {
+      "id": "deepseek-one-balance-per-currency",
+      "provider": "deepseek",
+      "body": {"is_available":true,"balance_infos":[{"currency":"CNY","total_balance":"bad"},{"currency":"CNY","total_balance":"11.32"},{"currency":"CNY","total_balance":"99.21"},{"currency":"USD","total_balance":"5.16"}]},
+      "expected": [{"unit":"CNY","value":"11.32"},{"unit":"USD","value":"5.16"}]
+    },
+    {
+      "id": "kimi-plan-short-and-monthly",
+      "provider": "kimi",
+      "body": {"usage":{"limit":"2000","remaining":"0","resetTime":"2027-01-08T00:00:00Z"},"limits":[{"window":{"duration":300,"timeUnit":"TIME_UNIT_MINUTE"},"detail":{"limit":"200","remaining":"61","resetTime":"2027-01-01T00:00:00Z"}}],"usages":{"limit_5h":{"used_ratio":0,"reset_time":"2027-01-01T00:00:00Z"},"limit_month_code":{"used_ratio":0.2},"limit_month_total":{"used_ratio":0.35,"reset_time":"2027-02-01T00:00:00Z"}}},
+      "expected": [{"unit":"percent","value":"30.5","minutes":300,"resetUnix":1798761600},{"unit":"percent","value":"65","resetUnix":1801440000}]
+    },
+    {
+      "id": "kimi-code-key",
+      "provider": "kimi",
+      "body": {"usage":{"limit":"2000","used":"500","remaining":"1500","resetTime":"2027-01-01T00:00:00.123456789Z"},"limits":[{"window":{"duration":300,"timeUnit":"TIME_UNIT_MINUTE"},"detail":{"limit":"200","used":"139","remaining":"61","resetTime":"2027-01-01T00:00:00.123456789Z"}}]},
+      "expected": [{"unit":"percent","value":"30.5","minutes":300,"resetUnix":1798761600}]
+    },
+    {
+      "id": "kimi-legacy-named",
+      "provider": "kimi",
+      "body": {"usages":{"limit_7d":{"used_ratio":"0.65"}}},
+      "expected": [{"unit":"percent","value":"35","minutes":10080}]
+    },
+    {
+      "id": "kimi-current-plan-ignores-obsolete-weekly-limit",
+      "provider": "kimi",
+      "body": {"usages":{"limit_5h":{"used_ratio":0.68,"reset_time":"2027-01-01T00:00:00.123456789Z"},"limit_7d":{"used_ratio":"0.99","reset_time":"2027-01-01T00:00:00.123456789Z"},"limit_month_total":{"used_ratio":0.1,"reset_time":"2027-01-01T00:00:00.123456789Z"}}},
+      "expected": [{"unit":"percent","value":"32","minutes":300,"resetUnix":1798761600},{"unit":"percent","value":"90","resetUnix":1798761600}]
+    },
+    {
+      "id": "kimi-exhausted",
+      "provider": "kimi",
+      "body": {"limits":[{"window":{"duration":5,"time_unit":"HOUR"},"detail":{"limit":"20","remaining":"0","resetTime":"2027-01-01T00:00:00.123456789Z"}}]},
+      "expected": [{"unit":"percent","value":"0","minutes":300,"resetUnix":1798761600}]
+    },
+    {
+      "id": "kimi-unspecified-period",
+      "provider": "kimi",
+      "body": {"usage":{"limit":"20","remaining":"0","resetTime":"2027-01-01T00:00:00Z"}},
+      "expected": []
+    },
+    {
+      "id": "kimi-no-quota",
+      "provider": "kimi",
+      "body": {"usage":{"limit":"0","remaining":"0"}},
+      "expected": []
+    },
+    {
+      "id": "kimi-error",
+      "provider": "kimi",
+      "body": {"error":{"type":"invalid_auth"}},
+      "expected": []
+    },
+    {
+      "id": "kimi-current-window",
+      "provider": "kimi",
+      "body": {"usages":{"limit5h":{"usedRatio":0,"resetTime":"2027-01-01T00:00:00Z"}},"limits":[{"window":{"duration":300,"timeUnit":"TIME_UNIT_MINUTE"},"detail":{"limit":"200","used":"139","remaining":"61","resetTime":"2027-01-01T00:00:00.123456789Z"}}]},
+      "expected": [{"unit":"percent","value":"30.5","minutes":300,"resetUnix":1798761600}]
+    },
+    {
+      "id": "kimi-previous-window",
+      "provider": "kimi",
+      "body": {"usages":{"limit5h":{"usedRatio":0,"resetTime":"2027-01-01T05:00:00Z"}},"limits":[{"window":{"duration":300,"timeUnit":"TIME_UNIT_MINUTE"},"detail":{"limit":"200","used":"139","remaining":"61","resetTime":"2027-01-01T00:00:00.123456789Z"}}]},
+      "expected": [{"unit":"percent","value":"100","minutes":300,"resetUnix":1798779600}]
+    }
+  ]
+}

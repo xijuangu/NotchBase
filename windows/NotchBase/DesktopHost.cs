@@ -73,7 +73,8 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
         Extensions = new ExtensionCatalog(settings, () => disk.Save(settings),
             text => App.Current.Dispatcher.InvokeAsync(() => { if (!disposed) Notify(text); }),
             store: disk, safeMode: safeMode);
-        Workspace = new Workspace(settings, Extensions.Descriptors);
+        Extensions.Bundle<AIQuota.AIQuotaModule>();
+        Workspace = new Workspace(settings, Extensions.Descriptors, Extensions.Bundles);
         Timer = new Countdown(settings, milliseconds ?? Native.TimerTime);
         Notices = new NoticeQueue(milliseconds ?? Native.NoticeTime);
         Extensions.Notices = Notices;

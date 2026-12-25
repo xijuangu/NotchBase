@@ -6,19 +6,19 @@
 
 ## 安装与升级
 
-- **下载应用**　从 [v2.6.0 发布页](https://github.com/xijuangu/NotchBase/releases/tag/v2.6.0) 获取标准版 ZIP 和同名的 `.sha256` 文件。解压后把 `NotchBase.app` 拖到「应用程序」并打开。保留旁边的 `SharedCards` 文件夹，稍后可以[导入世界时钟](INSTALL-MODULES.md#先试一张世界时钟)。
+- **下载应用**　从 [v2.8.0 发布页](https://github.com/xijuangu/NotchBase/releases/tag/v2.8.0) 获取标准版 ZIP 和同名的 `.sha256` 文件。解压后把 `NotchBase.app` 拖到「应用程序」并打开。保留旁边的 `SharedCards` 文件夹，稍后可以[导入世界时钟](INSTALL-MODULES.md#先试一张世界时钟)。
 - **体验当前源码**　按[本机构建步骤](../README.md#安装与构建)生成 `build/NotchBase.app`，退出运行中的版本，再打开新应用。
 - **从旧版升级**　先保存正在编辑的文字和日程。退出旧应用，保留一份副本，再打开新版。在「通用 → 关于」查看版本。
 
 <details>
 <summary>系统要求、签名和下载校验</summary>
 
-v2.6.0 标准版适用于 macOS 14 及以上的 Apple Silicon Mac。文件名中的 `arm64` 表示处理器架构，`adhoc` 表示临时签名。该版本未经 Apple 公证，macOS 可能会阻止打开。也可以[在本机编译](../README.md#安装与构建)。
+v2.8.0 标准版适用于 macOS 14 及以上的 Apple Silicon Mac。文件名中的 `arm64` 表示处理器架构，`adhoc` 表示临时签名。该版本未经 Apple 公证，macOS 可能会阻止打开。也可以[在本机编译](../README.md#安装与构建)。
 
 把 ZIP 和校验文件放进同一文件夹，在该目录打开终端，运行以下命令。看到 `OK` 表示下载文件与发布者提供的校验值一致。
 
 ```bash
-shasum -a 256 -c NotchBase-v2.6.0-macOS-arm64-adhoc.zip.sha256
+shasum -a 256 -c NotchBase-v2.8.0-macOS-arm64-adhoc.zip.sha256
 ```
 
 </details>
@@ -29,15 +29,17 @@ shasum -a 256 -c NotchBase-v2.6.0-macOS-arm64-adhoc.zip.sha256
 
 ## 第一次打开
 
-首次使用时，六个模块全部开启。点面板顶部的圆点或用触控板左右轻扫翻页。内容较多时可上下滚动。
+首次使用时，七个模块全部开启。点面板顶部的圆点或用触控板左右轻扫翻页。内容较多时可上下滚动。
 
 | 第 1 页 | 第 2 页 | 第 3 页 |
 | --- | --- | --- |
-| [CPU 与内存](#cpu-与内存)、[文件中转](#文件中转)、[文字暂存](EXTRAS.md#文字暂存) | [专注计时](EXTRAS.md#专注计时)、[常用入口](EXTRAS.md#常用入口) | [日历日程](EXTRAS.md#日历日程) |
+| [CPU 与内存](#cpu-与内存)、[文件中转](#文件中转)、[文字暂存](EXTRAS.md#文字暂存) | [专注计时](EXTRAS.md#专注计时)、[常用入口](EXTRAS.md#常用入口)、[AI 额度](AI-QUOTA.md) | [日历日程](EXTRAS.md#日历日程) |
 
 <p align="center">
   <img src="notchbase-default.png" width="410" alt="Mac 的第 1 页，查看 CPU 和内存占用，拖入文件或文字">
 </p>
+
+升级后，原有布局保持不变。在「模块与页面 → 未启用」打开「AI 额度」，按[连接指南](AI-QUOTA.md)添加 Kimi Coding Plan、DeepSeek、Codex 或自己的服务。
 
 ### 紧凑提示
 

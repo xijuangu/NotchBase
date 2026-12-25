@@ -50,7 +50,8 @@ public static class ModuleUI
         {
             Content = title, Height = 30, MinWidth = 48, Padding = new Thickness(12, 0, 12, 0),
             FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = primary ? Brushes.Black : Brushes.White,
-            Background = primary ? Accent : Surface, Template = RoundedButton()
+            Background = primary ? Accent : Surface, HorizontalContentAlignment = HorizontalAlignment.Center,
+            Template = RoundedButton()
         };
         button.Click += (_, _) => action();
         AutomationProperties.SetName(button, title);
@@ -65,7 +66,7 @@ public static class ModuleUI
         border.SetValue(Border.PaddingProperty, new TemplateBindingExtension(Control.PaddingProperty));
         var content = new FrameworkElementFactory(typeof(ContentPresenter));
         content.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        content.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+        content.SetValue(FrameworkElement.HorizontalAlignmentProperty, new TemplateBindingExtension(Control.HorizontalContentAlignmentProperty));
         border.AppendChild(content);
         var result = new ControlTemplate(typeof(Button)) { VisualTree = border };
         void Tint(DependencyProperty property, bool enabled, double opacity)

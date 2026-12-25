@@ -41,9 +41,11 @@ internal static class PerformanceChecks
         using var host = new DesktopHost(new StateStore(folder), testing: true);
         host.Options.ReduceMotion = true;
         host.Start(false);
-        foreach (var builtin in Workspace.BuiltIns)
-            Require(host.ChangeModule(builtin.Id, false), "isolate native module workload");
+        // Start from the actual first-run layout, including independently packaged modules.
+        foreach (var module in host.Workspace.Modules.Where(m => m.Active))
+            Require(host.ChangeModule(module.Id, false), "isolate native module workload");
         Pump();
+        Require(!host.Workspace.Modules.Any(m => m.Active), "empty baseline before installing probes");
         var probes = new List<Probe>();
         Report(new { kind = "setup", scope = "DesktopChecks", runtime = Environment.Version.ToString(),
             processors = Environment.ProcessorCount, warmup = Warmup, cycles = Cycles, idleSeconds,

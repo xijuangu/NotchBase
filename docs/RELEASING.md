@@ -12,8 +12,8 @@
 
 | 任务 | 验证内容 | 交付或复核 |
 | --- | --- | --- |
-| `macos` | Swift 规则、六模块组合、SDK 独立打包、原生模块安装与跨进程恢复、标准应用归档、真实窗口与隔离粘贴板 | `NotchBase-macOS` 与 `NotchBase-ModuleKit` 内的 ZIP 和校验文件 |
-| `windows` | C# 规则、SDK、WPF 桌面截图、标准安装、启动转交、覆盖升级、启动项、卸载、常驻交互、导入共享卡片和原生模块、快捷操作、跨进程文件和文字投放、个人模块示例 | `NotchBase-Windows` 内的安装包和校验文件。`desktop-checks` 保存测试截图与导出的样例。 |
+| `macos` | Swift 规则、七张随附卡片的组合、SDK 独立打包、原生模块安装与跨进程恢复、标准应用归档、真实窗口与隔离粘贴板 | `NotchBase-macOS` 与 `NotchBase-ModuleKit` 内的 ZIP、`NotchBase-AIQuota-macOS` 内的独立模块和各自的校验文件 |
+| `windows` | C# 规则、SDK、WPF 桌面截图、标准安装、启动转交、覆盖升级、启动项、卸载、常驻交互、导入共享卡片和原生模块、快捷操作、跨进程文件和文字投放、个人模块示例 | `NotchBase-Windows` 内的安装包、`NotchBase-AIQuota-Windows` 内的独立模块和各自的校验文件。`desktop-checks` 保存测试截图与导出的样例。 |
 | `interop` | 用 macOS 的读取器打开 Windows 安装、更新后导出的文件，再导出并读回。反方向由 Swift 核对[实际导出样例](../Tests/Contracts/MacExport.notchmodule)的字节，Windows 解析这份样例并逐项比对。 | 时钟、含换行和特殊字符的文字、HTTPS 链接及身份字段一致。 |
 
 本地复核互通时，将对应的 `desktop-checks` 解压到 `build/desktop-checks`，在本次发布的源码目录运行以下命令。
@@ -25,7 +25,18 @@ build/check-card build/desktop-checks/contracts/Counterpart.notchmodule
 
 手动运行工作流、推送发布分支或版本标签时，下载 Windows 正式版 2.0.0 和 2.0.1，核对各自的 SHA-256 后分别安装并覆盖升级。测试使用合成数据，比对原件、旧暂存列表和自定义布局。普通拉取请求覆盖新装、同版本覆盖和卸载。
 
-在 [Windows 输入检查](../windows/InputChecks/Program.cs) 中核对首次启动的不透明度、跨进程左击、右击和拖动、顶边唤醒、快捷键、展开后滚轮翻页、收起重开、全屏恢复与旧配置下的摘要点击，以及把长路径的共享卡片和原生模块拖进设置。若进程返回 `77`，表示运行器缺少交互桌面。工作流会记录跳过的检查，请在可交互的桌面补测。发布时只取同一个标签提交的两套标准包与开发包，个人版示例与桌面检查文件留在测试区。
+在 [Windows 输入检查](../windows/InputChecks/Program.cs) 中核对首次启动的不透明度、跨进程左击、右击和拖动、顶边唤醒、快捷键、展开后滚轮翻页、收起重开、全屏恢复与旧配置下的摘要点击，以及把长路径的共享卡片和原生模块拖进设置。若进程返回 `77`，表示运行器缺少交互桌面。工作流会记录跳过的检查，请在可交互的桌面补测。发布时只取同一个标签提交的两套标准包、两份独立模块与开发包，个人版示例与桌面检查文件留在测试区。
+
+## AI 额度
+
+两端先运行离线检查。使用[共享样本](../Tests/Contracts/ai-quota.json)、隔离设置、受控服务及模拟的命令行进程。自动化只使用合成数据。查询个人账户需要持有人单独授权。
+
+| 平台 | 账户与刷新 | 从开发包独立构建 |
+| --- | --- | --- |
+| Mac | `./scripts/test_ai_quota.sh` | `./scripts/package_ai_quota.sh "/path/to/ModuleKit/macOS"` |
+| Windows | `dotnet run --project windows/QuotaChecks -c Release` | `./windows/Modules/AIQuota/Build.ps1 -Kit 'C:\ModuleKit\Windows'` |
+
+两个构建脚本省略路径时使用仓库内 SDK。发布任务使用解压的开发包。Mac 由 `test_plugin_install.sh` 构建并核对实际加载。Windows 请先完成上面的构建，再运行 `DesktopChecks`。核对新装、旧版布局、移除后经确认导入、重启只保留一个实例、移除独立版与恢复随附版。发布时取出 `NotchBase-AIQuota-macOS` 和 `NotchBase-AIQuota-Windows` 中同名的模块及校验文件。
 
 ## 模块开发包
 
@@ -33,11 +44,13 @@ build/check-card build/desktop-checks/contracts/Counterpart.notchmodule
 
 运行 `python3 Tests/ModuleKitChecks.py` 核验目录、校验文件、示例身份和源码边界。对照 [2.2.2 的原始二进制](../Tests/Compatibility/README.md)，在隔离设置中从旧宿主切换到新宿主。将旧版源码放到 `build/v222` 后，Mac 可以传入第二个目录参数 `./scripts/test_plugin_install.sh SDK build/v222`，Windows 生成示例后运行 `.\Tests\Compatibility\Windows\Run.ps1 -Baseline build/v222`。工作流固定使用旧标签对应的提交。
 
+验证[独立版 AI 额度的跨版本恢复](../Tests/Compatibility/README.md#ai-额度的最早可安装版本)时，Mac 把 `build/v260` 作为第 3 个参数传给 `test_plugin_install.sh`。Windows 另将 [2.7.0 的源码](https://github.com/xijuangu/NotchBase/commit/3c56f17a84d3126ac709541a8ee2c6065862b284)放到 `build/v270`。先用开发包生成 Windows 模块，再给同一条 PowerShell 命令加上 `-QuotaBaseline build/v270`。旧宿主在第 3 页授权安装，新宿主复用同一份配置，核对审批、包摘要、所在页和添加账户入口。
+
 ### 紧凑通知与自适应布局
 
 [2.6 验收记录](VALIDATION-2.6.md)列出双端实图、几何对照、压力测试和验证范围。[Windows 紧凑指示与设置验收](VALIDATION-2.7.md)补充旧模块、新版独立预览、多档缩放和跨进程窗口检查。
 
-开发期间，变更记录用 `## [版本] · 开发中` 标出当前源码版本。首页和安装指南继续指向变更记录中最近一次公开发布。发布前把标题改为带版本链接和日期的正式条目，并一起更新应用、开发包和 SHA-256 的下载地址。`python3 scripts/check_docs.py` 会按相应阶段校验六个入口。
+开发期间，变更记录用 `## [版本] · 开发中` 标出当前源码版本。首页和安装指南继续指向变更记录中最近一次公开发布。发布前把标题改为带版本链接和日期的正式条目，并一起更新应用、开发包和 SHA-256 的下载地址。`python3 scripts/check_docs.py` 会按相应阶段校验应用、模块和开发包的下载入口。
 
 独立工具从解压后的开发包编译传输助手和[合成通知模块](../Tests/AuthorTools/NoticeProbe)。Mac 用 `./scripts/test_plugin_install.sh` 运行，Windows 用下方的 `Test-Module.ps1`，然后运行桌面回归。检查三档宽度、窄屏约束、单侧文字、六条连续提醒、重启加载和停用撤回。
 
@@ -58,6 +71,8 @@ $counter = Join-Path $kit 'Examples/Counter/Counter.cs'
 & (Join-Path $kit 'Build-Plugin.ps1') -Source $counter -Author NotchBase -Version 1.0.0 -Output (Join-Path $out 'Counter-v1.notchplugin')
 & (Join-Path $kit 'Build-Plugin.ps1') -Source $counter -Author NotchBase -Version 1.1.0 -Output (Join-Path $out 'Counter-v2.notchplugin')
 .\windows\Test-Module.ps1 -Kit $kit -Output $out
+.\windows\Modules\AIQuota\Build.ps1 -Kit $kit
+python Tests/AIQuotaPackageChecks.py Windows-x64
 & $tool doctor
 & $tool test (Join-Path $kit 'Examples/DropCount') -Trust -InvokeAction clear,clear
 foreach ($sample in 'FocusLab', 'LocalStatus', 'DropCount') {
@@ -70,6 +85,7 @@ foreach ($sample in 'FocusLab', 'LocalStatus', 'DropCount') {
 }
 dotnet run --project windows/ExampleChecks -c Release
 dotnet run --project windows/LocalStatusChecks -c Release
+dotnet run --project windows/QuotaChecks -c Release
 dotnet run --project windows/Checks -c Release
 dotnet run --project windows/SdkChecks -c Release
 dotnet run --project windows/DesktopChecks -c Release
@@ -88,8 +104,10 @@ dotnet publish windows/NotchBase -c Release -r win-x64 --self-contained true -o 
 ```bash
 ./scripts/test.sh
 ./scripts/test_extras.sh
+./scripts/test_ai_quota.sh
 ./scripts/build_app.sh
 ./scripts/test_plugin_install.sh
+python3 Tests/AIQuotaPackageChecks.py macOS-arm64
 ./scripts/test_file_drop.sh
 ./scripts/test_panel.sh
 ./scripts/test_panel_performance.sh
@@ -101,7 +119,8 @@ dotnet publish windows/NotchBase -c Release -r win-x64 --self-contained true -o 
 | `test.sh` | 分页、手势、选屏、模块生命周期、投放、暂存恢复、共享卡片和 Swift 自动注册。日历和常用入口的终端测试使用系统服务替身。 |
 | `test_sdk.sh` | 已包含在 `test.sh` 中。独立编译 SDK、字符统计、随手计数和调用方。 |
 | `test_plugin_install.sh` | 校验标准版导出的 SDK 符号，分进程验证安装、更新、启用、安全模式、移除及重启。 |
-| `test_extras.sh` | 六张随附卡片的组合测试，覆盖注册、移除、重启、重新添加、快捷操作、投放和停用清理。 |
+| `test_ai_quota.sh` | 核对四种连接方式、断开、账户轮播、提醒和到期处理。加 `--render` 在本机图形会话用合成数据渲染卡片与设置。 |
+| `test_extras.sh` | 七张随附卡片的组合测试，覆盖注册、移除、重启、重新添加、快捷操作、投放和停用清理。 |
 | `build_app.sh` | 生成标准版 `build/NotchBase.app`。完整 Xcode 优先使用 SwiftPM，命令行工具使用 `swiftc`。用 `NOTCHBASE_BUILD=swiftpm` 或 `NOTCHBASE_BUILD=swiftc` 指定构建方式，实际结果见 `build/build-method`。 |
 | `test_file_drop.sh` | 用独立拖动粘贴板和模拟拖动信息验证窗口层级、延迟松手、移动请求、自投、重复回调、类型变化和文本大小限制。 |
 | `test_panel.sh` | 验证日历切日与编辑窗口、常用入口分页、页面分组与预览、图钉、面板缩放与收起保护、换屏、拖出穿透和快速开合。 |
@@ -117,14 +136,14 @@ dotnet publish windows/NotchBase -c Release -r win-x64 --self-contained true -o 
 ```bash
 ./scripts/package_release.sh
 python3 Tests/ReleaseChecks.py
-(cd build/release && shasum -a 256 -c NotchBase-v2.7.0-macOS-arm64-adhoc.zip.sha256)
+(cd build/release && shasum -a 256 -c NotchBase-v2.8.0-macOS-arm64-adhoc.zip.sha256)
 ```
 
-校验命令以 2.7.0 的 Apple Silicon 构建为例，执行时按实际版本与架构替换文件名。脚本检查标准构建的签名、版本、图标、资源、许可和源码摘要，读取应用架构后生成 ZIP 与同名 `.sha256` 文件。
+校验命令以 2.8.0 的 Apple Silicon 构建为例，执行时按实际版本与架构替换文件名。脚本检查标准构建的签名、版本、图标、资源、许可和源码摘要，读取应用架构后生成 ZIP 与同名 `.sha256` 文件。
 
 - **构建输入**　[build_manifest.py](../scripts/build_manifest.py) 汇总宿主和 SDK 源码、根清单、应用元数据、权限、图标及构建脚本，摘要写入 `Contents/Resources/Source.sha256`。改动这些输入后重新构建。
 - **交付文件**　选用 `build/release/` 下的 ZIP 和校验文件。ZIP 包含标准应用、`SharedCards/` 下的三张示例卡片、`LICENSE`、`NOTICE` 和 `THIRD_PARTY_NOTICES.txt`。每次重签或重新封装后都用最终 ZIP 的 SHA-256。
-- **临时签名检查**　[ReleaseChecks.py](../Tests/ReleaseChecks.py) 逐项比对归档清单和内容，检查签名、六张随附卡片、共享卡片导入、日历权限和个人构建隔离。它在临时副本上验证强化运行时与权限回读。正式签名包由下节的公证脚本验证。
+- **临时签名检查**　[ReleaseChecks.py](../Tests/ReleaseChecks.py) 逐项比对归档清单和内容，检查签名、七张随附卡片、共享卡片导入、日历权限和个人构建隔离。它在临时副本上验证强化运行时与权限回读。正式签名包由下节的公证脚本验证。
 
 ## Developer ID 签名与 Apple 公证
 
@@ -148,7 +167,7 @@ xcrun notarytool store-credentials NotchBase-notary
 ```bash
 ./scripts/check_signing.sh
 ./scripts/package_release.sh --notarize
-(cd build/release && shasum -a 256 -c NotchBase-v2.7.0-macOS-arm64-notarized.zip.sha256)
+(cd build/release && shasum -a 256 -c NotchBase-v2.8.0-macOS-arm64-notarized.zip.sha256)
 ```
 
 1. 脚本核对标准构建并复制到项目内的临时目录。在副本上启用强化运行时，按 [NotchBase.entitlements](../App/NotchBase.entitlements) 声明日历能力，使用时间戳正式签名，再执行 `codesign --verify --deep --strict`。
@@ -196,7 +215,7 @@ build/checks/full-app build/NotchBase.app 5 3
 
 同次测试中，投放目标选择 10,000 次用时 11.631 ms，2,000 个合成文件地址去重为 1,000 条并清空用时 6.312 ms。两项均在内存中执行，预热一次后取 7 轮中位数。
 
-回归检查关注三个结果。隐藏和停用时采样发布为零，可见时持续更新，收起后采样任务停止。评估六张卡片的整体资源占用、暂存写盘、长期能耗、动画帧率和访达拖动延迟时，请在目标设备上运行完整应用并单独记录。
+回归检查关注三个结果。隐藏和停用时采样发布为零，可见时持续更新，收起后采样任务停止。评估七张卡片的整体资源占用、暂存写盘、长期能耗、动画帧率和访达拖动延迟时，请在目标设备上运行完整应用并单独记录。
 
 ## 人工验收与发布
 
@@ -213,14 +232,15 @@ build/checks/full-app build/NotchBase.app 5 3
    - 录制全局快捷键，试用第二个应用已占用的组合，原组合应仍可用。重启复查后清除。验证穿透时计时完成和模块请求不会打断拖动。
 4. 启动短计时，锁屏或睡眠后恢复，核对完成提醒和重置。用常用入口打开项目目录，验证 Windows Terminal 和 PowerShell 的工作目录。
 5. 把共享卡片拖到设置列表，取消后再次导入，换页并导出，再用 Mac 打开。用同前缀的长路径文件核对导入的是所选卡片。若有外接屏，在 100% 和 150% 缩放间换屏。
-6. 从两个旧版本分别升级，在通用设置打开旧版暂存文件夹，核对原文和文件路径。新用户只看到三张随附卡片，旧布局中被移除的常用入口应继续保持移除。
+6. 从两个旧版本分别升级，在通用设置打开旧版暂存文件夹，核对原文和文件路径。新用户看到四张随附卡片，旧布局中被移除的常用入口应继续保持移除。
 7. 在副屏设置窗口预览长页，再点原按钮结束。关闭穿透后检查短按与稍长按倒计时都打开计时页，同一屏幕退出全屏后常驻岛重新出现。将常用入口每页项数从 1 调到 10，逐一检查末页翻页按钮的位置。
 
 ### 页面、模块和升级
 
 | 场景 | 核对结果 |
 | --- | --- |
-| 首次启动 | Windows 一页显示 CPU 与内存、专注计时、常用入口。Mac 第 1 页为 CPU 与内存、文件中转、文字暂存，第 2 页为专注计时、常用入口，第 3 页为日历日程。 |
+| 首次启动 | Windows 一页显示 CPU 与内存、专注计时、常用入口和 AI 额度。Mac 第 1 页为 CPU 与内存、文件中转、文字暂存，第 2 页为专注计时、常用入口、AI 额度，第 3 页为日历日程。 |
+| AI 额度 | 新装时点「添加账户」。用[免密钥样例](AI-QUOTA.md#接入自己的接口)核对 36%、手动刷新和紧凑指示。断开后查看空状态。移除随附版，再导入独立包，核对只出现一张卡片。 |
 | 升级 | 保留用户的分页、顺序、开关、移除记录和模块偏好。Windows 另测当前用户覆盖安装、保留数据卸载和明确清理后重装。 |
 | 分组与预览 | 新增空页并移入模块，组内排序只影响本页。再次点同页结束预览。原先固定的面板回到原页，其余面板收起。记住的浏览页保持原样。 |
 | Mac 暂存恢复 | 文件路径与已保存文字默认随重启恢复。分别关闭恢复并重启，核对开关仍关闭。重置默认值会保存当前列表，移除后重新添加得到空列表。检查未保存草稿的退出提示。 |

@@ -20,6 +20,13 @@ internal static class SettingsChecks
         var window = host.VisibleSettings ?? throw new InvalidOperationException("No settings window");
         try
         {
+            // The host registers packaged SDK modules in addition to the core-only profile below.
+            Settle(window);
+            var fresh = (FrameworkElement)window.Content;
+            Require(Control<CheckBox>(fresh, "Enable-dev.notchbase.ai-quota").IsChecked == true &&
+                Find<TextBlock>(fresh).Any(text => text.Text == "已启用 · 4"),
+                "The first-launch settings include AI quota once and enabled");
+            Program.Snapshot(fresh, "settings-default.png");
             var area = SystemParameters.WorkArea;
             window.Width = window.MinWidth;
             window.Top = area.Top + 20;

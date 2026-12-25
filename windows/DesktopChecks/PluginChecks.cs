@@ -29,6 +29,7 @@ internal static class PluginChecks
     internal static void Run(string folder)
     {
         Directory.CreateDirectory(folder);
+        QuotaPackage(Path.Combine(folder, "quota"));
         var first = Path.GetFullPath("Tests/Compatibility/Counter-222-Windows.notchplugin");
         string WithRequirements(string source, params string[] capabilities)
         {
@@ -268,6 +269,47 @@ internal static class PluginChecks
         Require(Control<CheckBox>(window, "TrustPlugin") == null && Control<Button>(window, "ConfirmPlugin") == null,
             "installed package is informational");
         Click(Control<Button>(window, "DismissPlugin")!);
+    }
+
+    private static void QuotaPackage(string folder)
+    {
+        const string id = "dev.notchbase.ai-quota";
+        var manifest = JsonNode.Parse(File.ReadAllText("windows/Modules/AIQuota/module.json"))!;
+        var version = manifest["version"]!.GetValue<string>();
+        string package = Path.GetFullPath($"build/release/NotchBase-AIQuota-v{version}-Windows-x64.notchplugin");
+        var disk = new StateStore(folder);
+        using (var app = new DesktopHost(disk, testing: true))
+        {
+            app.Start(false);
+            var space = app.Workspace;
+            Require(space.Active(id) && !app.IsPlugin(id) && app.HasCustomSettings(id), "quota ships enabled");
+            bool blocked = false;
+            try { _ = app.Extensions.Preview(space, package); }
+            catch (InvalidDataException error) { blocked = error.Message.Contains("随附版"); }
+            Require(blocked, "installed quota cannot be silently replaced");
+            space.Resize(2);
+            space.Change(id, null, disk);
+            app.Extensions.Sync(space);
+            app.OpenSettings();
+            Pump();
+            Review(() => app.ImportModule(package), window =>
+            {
+                Require(!window.Trusted && !app.IsPlugin(id), "independent module still requires approval");
+                Control<ComboBox>(window, "ImportPage")!.SelectedIndex = 1;
+                Approve(window, "安装并启用");
+            });
+            Require(app.IsPlugin(id) && space.Find(id) is { Active: true, Imported: true, Page: 1 } &&
+                app.HasCustomSettings(id), "approved quota opens on the selected page");
+        }
+        using var next = new DesktopHost(new StateStore(folder), testing: true);
+        next.Start(false);
+        Require(next.IsPlugin(id) && next.Workspace.Modules.Count(p => p.Id == id) == 1 &&
+            next.HasCustomSettings(id), "no duplicate after restart");
+        next.Extensions.Change(next.Workspace, id, null);
+        Require(!next.IsPlugin(id) && next.Workspace.Find(id) is { Removed: true }, "offer bundled restore");
+        next.Workspace.Restore(id);
+        next.Extensions.Sync(next.Workspace);
+        Require(next.Workspace.Active(id) && next.HasCustomSettings(id), "restored bundled quota");
     }
 
     private static void Approve(PluginReviewWindow window, string action)

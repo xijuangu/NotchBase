@@ -2,7 +2,7 @@
 
 [首页](../README.md) · [只想安装别人发来的文件](INSTALL-MODULES.md) · [Swift SDK](MODULES.md) · [Windows SDK](WINDOWS-MODULES.md)
 
-**编译一次自己的模块，双击就能在标准版里试用。** 下载 [NotchBase 2.6.0 模块开发包](https://github.com/xijuangu/NotchBase/releases/download/v2.6.0/NotchBase-v2.6.0-ModuleKit.zip)（[SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.6.0/NotchBase-v2.6.0-ModuleKit.zip.sha256)），解压后选择 `macOS` 或 `Windows` 目录。内含项目模板、独立预览、SDK 源码和示例。使用者收到单个 `.notchplugin` 文件，就能直接导入已安装的 NotchBase。
+**编译一次自己的模块，双击就能在标准版里试用。** 下载 [NotchBase 2.8.0 模块开发包](https://github.com/xijuangu/NotchBase/releases/download/v2.8.0/NotchBase-v2.8.0-ModuleKit.zip)（[SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.8.0/NotchBase-v2.8.0-ModuleKit.zip.sha256)），解压后选择 `macOS` 或 `Windows` 目录。内含项目模板、独立预览、SDK 源码和示例。使用者收到单个 `.notchplugin` 文件，就能直接导入已安装的 NotchBase。
 
 要试用源码中的新接口，可在仓库根目录运行 `python3 scripts/package_module_kit.py`，再从 `build/release` 解压与源码同版本的开发包。安装新模块时请核对它要求的最低应用版本。
 
@@ -39,6 +39,7 @@
 | 暂停、继续、更新紧凑状态与到点提示 | [轻计时](../SDK/Examples/FocusLab/Module.swift) | [轻计时](../windows/Examples/FocusLab/Module.cs) |
 | 选择本地文件、显示进度与部分故障 | [本地状态](../SDK/Examples/LocalStatus/Module.swift) | [本地状态](../windows/Examples/LocalStatus/Module.cs) |
 | 轮播名称、百分比、进度和金额 | — | [额度示例](../windows/Examples/Quota/Module.cs) |
+| 接入实际服务、按可见性刷新及发送提醒 | [AI 额度 · Swift](../Sources/NotchBase/AIQuota) | [AI 额度 · C#](../windows/NotchBase/AIQuota) |
 
 在平台目录运行上表的 `check`、`dev`、`test` 和 `pack`，把项目目录换成 `Examples/DropCount`、`Examples/FocusLab` 或 `Examples/LocalStatus` 即可。用户可在面板的交互设置中选择要常驻的模块。提醒由宿主决定何时展开，模块应在用户下次点开时仍能显示完成状态。轻计时保留所选时长，每次启用时等待用户手动开始。
 
@@ -150,7 +151,7 @@ Swift 遵循 `ModuleLayoutProviding`，C# 实现 `IModuleLayoutProvider`。作�
 | 显示位置 | 可用空间与建议 |
 | --- | --- |
 | 卡片 | 读取 `available` 和 `page`。传输助手申请 560 × 128。标准宽度下把进度放到文件名下面，空间充足时加上速度和剩余时间。 |
-| 紧凑指示 | 按分配宽度选择图标、百分比或进度条。Windows 2.7.0 支持[按内容测量、固定宽度和分组对齐](WINDOWS-MODULES.md#让常驻指示随内容变化)。 |
+| 紧凑指示 | 按分配宽度选择图标、百分比或进度条。Windows 从 2.7.0 起支持[按内容测量、固定宽度和分组对齐](WINDOWS-MODULES.md#让常驻指示随内容变化)。 |
 | 通知和标题 | 按 `side`、`isSplit` 和本条通知的 `noticeID` 申报各段尺寸。连续区域由左右两段共享。标题先为页码和操作按钮留出空间。 |
 
 用户选择的上限是标准（Mac 约 354、Windows 约 356）、适中（480）或宽敞（600）。同一页共用一个宽度，最终尺寸还受显示器和滚动条影响。省略的维度按内容计算，宽高应为有限正数。测量时只读取状态，收到新分配且尺寸变化后再更新视图。用开发工具的 `dev` 试切档位，`test` 会演练三档以及可用宽度为 420 的情况。
@@ -166,7 +167,7 @@ Swift 遵循 `ModuleLayoutProviding`，C# 实现 `IModuleLayoutProvider`。作�
 
 使用 2.5 的卡片操作入口或 Windows 拖放与快捷操作接口时，选择格式 2。两端的操作示例见 [Mac 编辑器](MODULES.md#接口和生命周期)与 [Windows 卡片投放](WINDOWS-MODULES.md#快捷操作和拖放)。
 
-2.7.0 可直接导入 2.2.2 开发包生成的计数器，已安装的旧包也可以沿用。使用 `ModuleUI` 或 `IModulePresentation` 的新模块请注明需要 2.3.0。Windows 的 `ICompactIndicatorHost` 与 `ModuleSpace.NaturalSize` 要求格式 2 和最低版本 2.7.0。升级前后测试见[兼容样本](../Tests/Compatibility/README.md)。
+2.8.0 可直接导入 2.2.2 开发包生成的计数器，已安装的旧包也可以沿用。使用 `ModuleUI` 或 `IModulePresentation` 的新模块请注明需要 2.3.0。Windows 的 `ICompactIndicatorHost` 与 `ModuleSpace.NaturalSize` 要求格式 2 和最低版本 2.7.0。升级前后测试见[兼容样本](../Tests/Compatibility/README.md)。
 
 两端共享安装交互、清单字段和版本规则。原生界面分别用 SwiftUI 或 WPF 实现，发布时分别生成 Mac 和 Windows 文件。用匹配目标应用的 SDK 构建，每次更换 SDK 或宿主版本都要检查加载和具体功能。[Swift 库演进说明](https://www.swift.org/blog/library-evolution/)介绍了二进制兼容性的条件。
 

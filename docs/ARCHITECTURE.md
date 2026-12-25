@@ -76,15 +76,17 @@ main.swift → AppDelegate → AppEnvironment
 
 ## 模块注册与移除
 
-启动时先由 [BuiltInModules](../Sources/NotchBase/BuiltIn/BuiltInModules.swift) 和 [ExtraModules](../Sources/NotchBase/Extras/ExtraModules.swift) 登记六张随附卡片，再加载个人版扩展和由 `--example-module` 指定的开发样例，最后恢复已导入的共享卡片和原生模块。
+启动时先由 [BuiltInModules](../Sources/NotchBase/BuiltIn/BuiltInModules.swift) 和 [ExtraModules](../Sources/NotchBase/Extras/ExtraModules.swift) 登记七张随附卡片，再加载个人版扩展和由 `--example-module` 指定的开发样例，最后恢复已导入的共享卡片和原生模块。
 
-[InitialLayout](../Sources/NotchBase/App/InitialLayout.swift) 检查模块开关、排序、移除记录和分页偏好。已有任一键时沿用原布局，即使该键的值是空列表或 `false`。这些键都缺失时，通过常规偏好写入初始布局，开启六张卡片。
+[InitialLayout](../Sources/NotchBase/App/InitialLayout.swift) 检查模块开关、排序、移除记录和分页偏好。已有任一键时沿用原布局，即使该键的值是空列表或 `false`。这些键都缺失时，通过常规偏好写入初始布局，开启七张卡片。
 
 | 初始页码 | 卡片顺序 |
 | --- | --- |
 | 1 | CPU 与内存、文件中转、文字暂存 |
-| 2 | 专注计时、常用入口 |
+| 2 | 专注计时、常用入口、AI 额度 |
 | 3 | 日历日程 |
+
+「AI 额度」使用公开 SDK。在 Mac 通过 `ExtraModules` 登记，在 Windows 通过 `ExtensionCatalog.Bundle` 登记。两端区分随附来源和已授权独立包，导入时都需要用户确认。详见[独立包的来源选择](adr/0007-bundled-native-packages.md)和[各服务的数据依据](AI-QUOTA-SOURCES.md)。
 
 注册表读取每张卡片的开关，缺失时使用模块声明的 `isEnabledByDefault`。
 

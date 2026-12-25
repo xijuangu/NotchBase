@@ -100,10 +100,11 @@ if ($?) { .\build\windows\personal\NotchBase.exe }
 - `SetCompactText` 传入最多 24 个 UTF-16 代码单元的单行文本。传入 `null` 回到标题。内容改变时才提交。
 - `Resumed` 用于从系统睡眠返回后校准截止时刻。到点时更新卡片，再通过 `RequestReveal()` 请求短暂展示。开启常驻灵动岛的鼠标穿透、用户正在拖动或使用菜单、前台应用处于全屏等情况下，宿主会返回 `false`。请保留完成状态，用户可在紧凑区或下次手动打开时查看。
 - [ModuleUI](../windows/SDK/ModuleUI.cs) 提供数值、进度、状态和操作按钮。可参考[轻计时](../windows/Examples/FocusLab/Module.cs)与[本地状态](../windows/Examples/LocalStatus/Module.cs)。使用这些接口时请注明需要 NotchBase 2.3.0。
+- `ModuleUI.ActionButton` 默认居中。2.8 起可以设置 `HorizontalContentAlignment = HorizontalAlignment.Stretch`，在按钮里放整行状态，让各行数值靠右对齐。可参考 [AI 额度](../windows/NotchBase/AIQuota/AccountCard.cs)。
 
 ### 让常驻指示随内容变化
 
-只有一行状态时，继续用 `presentation.SetCompactText("Kimi 68%")`。升级到 Windows 2.7.0 后，原有模块就能按实际字体和图标排版。宿主会保留 `IdealSize` 给出的宽度，省略宽度时按内容收缩。单个入口默认整体居中，两个入口各自在自己的区域内居中。
+只有一行状态时，继续用 `presentation.SetCompactText("Kimi 68%")`。使用 Windows 版 2.7.0 或更高版本时，原有模块就能按实际字体和图标排版。宿主会保留 `IdealSize` 给出的宽度，省略宽度时按内容收缩。单个入口默认整体居中，两个入口各自在自己的区域内居中。
 
 想单独显示数值、图标或进度时，在 [module.json](../windows/Examples/Quota/module.json) 中设置 `"minimumHostVersion": "2.7.0"`，从 `Activate` 得到的上下文提交完整状态。以下示例把图标、名称、数值和进度排成一组。
 
@@ -130,7 +131,7 @@ if (context is ICompactIndicatorHost host)
 - 需要尺寸回调时，实现 `IModuleLayoutProvider` 并声明 `moduleLayout`。对 `ModuleSurface.Indicator`，可在 `IdealSize` 读取 `space.NaturalSize`（整组内容的自然尺寸）和 `space.Available`（可用空间），在 `LayoutDidChange` 读取 `allocation.Size`（分配结果）。只修改尺寸偏好时调用一次 `host.InvalidateCompactLayout()`。在测量回调中仅读取状态。
 - 仅通过上下文提供紧凑指示时，`capabilities` 可以是空数组。引用新接口或 `NaturalSize` 的代码都需要 2.7.0，包括仅探测该接口的代码。若要支持更早的宿主，请使用 `SetCompactText`。
 
-在开发包的 `Windows` 目录试用[额度示例](../windows/Examples/Quota/Module.cs)。选择「单个」「并排左侧」或「并排右侧」，点「切换示例」浏览百分比和金额，点「切换宽度」比较自动与固定宽度。示例数据随代码提供。
+在开发包的 `Windows` 目录试用[额度示例](../windows/Examples/Quota/Module.cs)。选择「单个」「并排左侧」或「并排右侧」，点「切换示例」浏览百分比和金额，点「切换宽度」比较自动与固定宽度。示例数据随代码提供。连接真实账户时，使用标准版随附的[AI 额度](AI-QUOTA.md)。[完整模块源码](../windows/NotchBase/AIQuota)和[独立构建脚本](../windows/Modules/AIQuota/Build.ps1)可供参考。
 
 ```powershell
 .\Module.ps1 dev .\Examples\Quota -Trust

@@ -1,6 +1,9 @@
 import Foundation
 import MachO
 import SwiftUI
+#if WITH_NOTICES
+import NotchBaseSDK
+#endif
 
 /// 模拟偏好域，每个进程只读写测试目录中的 plist。安装记录和模块副本走正式路径。
 private final class IsolatedDefaults: UserDefaults {
@@ -31,13 +34,22 @@ enum PluginInstallChecks {
         let saved = root.appendingPathComponent("prefs.plist")
         let archive = root.appendingPathComponent("plugins")
         let defaults = IsolatedDefaults()
-        if !["first", "examples-first", "baseline"].contains(phase) {
+        if !["first", "examples-first", "baseline", "quota-import"].contains(phase) {
             let payload = try Data(contentsOf: saved)
             defaults.values = try PropertyListSerialization.propertyList(from: payload, format: nil) as! [String: Any]
         }
         let registry = ModuleRegistry(defaults: defaults)
         let layout = PageLayout(defaults: defaults)
         let library = ModuleLibrary(registry: registry, defaults: defaults, pluginDirectory: archive, safeMode: phase == "safe")
+        #if WITH_NOTICES
+        let quota = "dev.notchbase.ai-quota"
+        #if !QUOTA_BASELINE
+        if phase == "quota-upgrade" {
+            precondition(library.plugins.installed(quota) != nil)
+            registry.bundle(quota, "AI 额度", package: .installed) { fatalError("duplicate bundled module") }
+        }
+        #endif
+        #endif
         library.restore()
 
         func install(_ file: String, _ page: Int = 0) async throws {
@@ -68,6 +80,24 @@ enum PluginInstallChecks {
         }
 
         switch phase {
+        #if WITH_NOTICES
+        case "quota-import", "quota-upgrade":
+            if phase == "quota-import" {
+                layout.setPageCount(2)
+                try await install("AIQuota", 1)
+            }
+            precondition(registry.modules.count == 1 && registry.enabledModules.count == 1)
+            let module = registry.modules[0]
+            precondition(module.id == quota && registry.isPlugin(module) && module.title == "AI 额度")
+            precondition(layout.pageIndex(forModuleID: quota) == 1 && registry.removedBundles.isEmpty)
+            precondition(module is any CompactNoticeProviding && module is any ModuleLayoutProviding)
+            _ = module.makeExpandedView()
+            _ = (module as! any ConfigurableModule).makeSettingsView()
+            if phase == "quota-upgrade" {
+                library.removePlugin(module, from: layout)
+                precondition(registry.modules.isEmpty && registry.removedBundles.first?.id == quota)
+            }
+        #endif
         case "examples-first", "examples-update", "examples-reopen":
             try await InstalledExampleChecks.run(phase: phase, registry: registry, layout: layout, install: install)
         case "baseline":

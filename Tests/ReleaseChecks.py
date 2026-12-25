@@ -67,7 +67,7 @@ with zipfile.ZipFile(zip_path) as archive:
     require(binary == (app / "Contents/MacOS/NotchBase").read_bytes(), "压缩包二进制不匹配")
     require(all(s in binary for s in [b"SystemMonitorModule", b"FileShelfModule", b"ModuleRuntime"]),
             "缺少基础模块或宿主")
-    for module in ("QuickAccess", "TextShelf", "FocusTimer", "Calendar"):
+    for module in ("QuickAccess", "TextShelf", "FocusTimer", "Calendar", "AIQuota"):
         require((module + "Module").encode() in binary, "缺少可选模块 " + module)
     require(all(token in binary for token in [b"SharedCardModule", b"ModuleLibrary", b"NotchBasePluginCreateV1"]),
             "缺少共享卡片或原生模块导入")

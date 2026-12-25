@@ -199,7 +199,7 @@ internal sealed partial class IslandWindow
 
         IndicatorLine? NativeIndicator(string? id)
         {
-            if (id == null || !host.Extensions.Descriptors.Any(m => m.Id == id)) return null;
+            if (id == null || !host.Extensions.Contains(id)) return null;
             var info = Model.Info(id);
             return indicators[id] = new IndicatorLine(info.Title, info.Icon, new DpiScale(current.Scale, current.Scale),
                 host.LayoutProvider(id), () => host.Extensions.Indicator(id));

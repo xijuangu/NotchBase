@@ -19,9 +19,12 @@ internal sealed partial class ExtensionCatalog : IDisposable
     private readonly Action<string> notify;
     private readonly List<ModuleInfo> descriptors = [];
     private readonly Dictionary<string, Entry> entries = [];
+    private readonly Dictionary<string, (Type Type, ModuleInfo Info)> bundles = [];
     private bool disposed;
 
     public IReadOnlyList<ModuleInfo> Descriptors => descriptors;
+    public bool Contains(string id) => entries.ContainsKey(id);
+    public IEnumerable<ModuleInfo> Bundles => bundles.Values.Select(item => item.Info);
     public NoticeQueue? Notices { private get; set; }
 
     public ExtensionCatalog(Preferences settings, Action commit, Action<string> notify,
@@ -36,6 +39,17 @@ internal sealed partial class ExtensionCatalog : IDisposable
         if (!safeMode) RegisterCompiledModules();
 #endif
         RegisterPlugins();
+    }
+
+    // The application chooses which SDK modules it ships. Previously approved
+    // imports keep their loader, trust proof and activation state on upgrade.
+    public void Bundle<T>() where T : INotchModule, new()
+    {
+        var type = typeof(T);
+        var info = type.GetCustomAttribute<NotchModuleAttribute>() ?? throw new InvalidOperationException();
+        if (entries.TryGetValue(info.Id, out var existing) && existing.Plugin == null) return;
+        bundles.Add(info.Id, (type, new(info.Id, info.Title, info.Summary, PluginFile.DisplayIcon(info.Icon))));
+        entries.TryAdd(info.Id, new Entry(type, info.Title));
     }
 
 #if NOTCHBASE_PERSONAL

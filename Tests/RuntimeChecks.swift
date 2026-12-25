@@ -229,6 +229,25 @@ struct RuntimeChecks {
         modules.setEnabled(false, for: fresh)
         precondition(modules.remove(fresh) && !reg.remove(a))
         precondition(store.stringArray(forKey: "modules.removed") == ["text"])
+        precondition(!modules.availableForPlugin("text"))
+        // 随附与独立两种发行方式共用标识。只有用户移除随附版后才能导入。
+        modules.bundle("quota", "quota", package: .available) { Card("quota") }
+        let bundled = modules.modules[0]
+        precondition(!modules.registerPlugin(Card("quota")))
+        precondition(modules.remove(bundled) && modules.availableForPlugin("quota"))
+        let imported = Card("quota")
+        precondition(modules.registerPlugin(imported))
+        precondition(modules.isPlugin(imported) && !modules.canRemove(imported))
+        precondition(!modules.restore("quota") && modules.removedBundles.map(\.id) == ["text"])
+        precondition(modules.detach(imported) && modules.restore("quota"))
+        modules.shutdown()
+        // 在旧版先安装独立包的用户，升级时只恢复原有安装。
+        let upgrade = ModuleRegistry(defaults: store)
+        upgrade.bundle("quota", "quota", package: .installed) { fatalError("已有独立安装") }
+        precondition(upgrade.registerPlugin(imported) && upgrade.modules.count == 1)
+        precondition(upgrade.detach(imported) && upgrade.removedBundles.last?.id == "quota")
+        upgrade.shutdown()
+        print("双渠道模块通过 · 冲突、移除、独立安装、恢复和升级")
         print("模块移除通过 · 冷启动跳过构造、旧宿主和菜单失效、关窗、重装接回动作、保护扩展")
         print("宿主检查通过 · 旧配置、扩展排序、文本路由、重复标识、临时展示、编辑授权与退出清理")
     }

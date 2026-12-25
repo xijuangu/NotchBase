@@ -244,17 +244,31 @@ public sealed partial class Workspace
     public IReadOnlyDictionary<string, SharedCard> Cards => cards;
     private readonly Dictionary<string, SharedCard> cards = [];
     private readonly Dictionary<string, ModuleInfo> catalog = [];
+    // Only modules explicitly distributed both ways can yield a removed slot to an import.
+    private readonly Dictionary<string, ModuleInfo> packaged = [];
 
-    public Workspace(Preferences settings, IEnumerable<ModuleInfo>? extensions = null)
+    public Workspace(Preferences settings, IEnumerable<ModuleInfo>? extensions = null,
+        IEnumerable<ModuleInfo>? bundled = null)
     {
         settings.Normalize();
         Settings = settings;
+        bool fresh = settings.Order.Count == 0;
         foreach (var module in BuiltIns) Register(module);
         foreach (var module in extensions ?? [])
         {
             if (!CardFile.ValidId(module.Id) || module.Id.StartsWith("shared.", StringComparison.Ordinal) ||
                 !catalog.TryAdd(module.Id, module)) throw new InvalidDataException("无法添加此模块。请检查模块标识是否有效且唯一。");
             Place(module.Id);
+        }
+        foreach (var module in bundled ?? [])
+        {
+            packaged.Add(module.Id, module);
+            if (settings.Plugins.ContainsKey(module.Id) && catalog.ContainsKey(module.Id)) continue;
+            bool missing = !settings.Order.Exists(p => p.Id == module.Id);
+            Register(module);
+            var slot = Find(module.Id)!;
+            if (missing && !fresh || slot.Imported) slot.Enabled = false;
+            slot.Imported = false;
         }
         foreach (var (id, json) in settings.Cards)
         {
@@ -278,6 +292,8 @@ public sealed partial class Workspace
     }
 
     public ModuleInfo Info(string id) => catalog[id];
+    public bool HasBundle(string id) => packaged.ContainsKey(id);
+    public bool CanImportBundle(string id) => HasBundle(id) && Find(id) is { Removed: true, Imported: false };
     public Placement? Find(string id) => Settings.Order.Find(m => m.Id == id && catalog.ContainsKey(id));
     public bool Active(string id) => Find(id)?.Active == true;
     public IEnumerable<Placement> OnPage(int page) => Settings.Order.Where(m => m.Active && m.Page == page && catalog.ContainsKey(m.Id));
