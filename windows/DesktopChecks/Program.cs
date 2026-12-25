@@ -30,6 +30,7 @@ internal static class Program
             ModuleActionChecks.Run(Path.Combine(folder, "module-actions"));
             DropChecks.Run();
             PluginChecks.Run(Path.Combine(folder, "plugins"));
+            AIQuotaChecks.Run();
             // Each example owns an isolated host. Report all of their failures on the same desktop run.
             bool examplesPassed = true;
             foreach (var (name, run) in new (string, Action<string>)[]
@@ -81,7 +82,8 @@ internal static class Program
             Pump();
             Require(host.Panel.IsVisible && host.Panel.Session.Page == 0, "first page");
             Require(host.Options.Pages == 1 && host.Workspace.OnPage(0).Select(p => p.Id)
-                .SequenceEqual([Workspace.Monitor, Workspace.Timer, Workspace.Links]), "three modules on the first page");
+                .SequenceEqual([Workspace.Monitor, Workspace.Timer, Workspace.Links, "dev.notchbase.ai-quota"]),
+                "four modules on the first page");
             Require(!host.Panel.Surface.AllowDrop && OverlayChecks.FindButton(host.Panel.Surface, "开始") != null,
                 "compact product has no drop target and the timer is ready");
             WaitForSample();

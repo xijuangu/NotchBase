@@ -1,0 +1,10 @@
+{
+  "id": "dev.notchbase.ai-quota",
+  "title": "AI 额度",
+  "summary": "查看账户余额、剩余用量和重置时间",
+  "author": "NotchBase",
+  "version": "1.0.0",
+  "type": "NotchBase.AIQuota.AIQuotaModule",
+  "minimumHostVersion": "2.7.0",
+  "capabilities": ["compactNotices"]
+}

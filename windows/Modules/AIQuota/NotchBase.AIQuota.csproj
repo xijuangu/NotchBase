@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Version>1.0.0</Version>
+    <DebugType>none</DebugType>
+    <ModuleKit Condition="'$(ModuleKit)' == ''">$(MSBuildThisFileDirectory)../..</ModuleKit>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../NotchBase/AIQuota/*.cs" LinkBase="Module" />
+    <ProjectReference Include="$(ModuleKit)/SDK/NotchBase.SDK.csproj" />
+  </ItemGroup>
+</Project>

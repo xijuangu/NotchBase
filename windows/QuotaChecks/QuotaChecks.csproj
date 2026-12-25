@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../NotchBase/AIQuota/Quota*.cs" />
+    <None Include="../../Tests/Contracts/ai-quota.json" Link="ai-quota.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>
