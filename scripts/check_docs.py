@@ -31,7 +31,9 @@ downloads = {
 }
 if tuple(map(int, published.split('.'))) >= (2, 8, 0):
     quota = json.loads((root / 'windows/Modules/AIQuota/module.json').read_text(encoding='utf-8'))
-    downloads.update(f"{prefix}v{published}/NotchBase-AIQuota-v{quota['version']}-{platform}.notchplugin{checksum}"
+    # The 2.8.0 release keeps the original standalone download while the module evolves.
+    module_version = '1.0.0' if published == '2.8.0' else quota['version']
+    downloads.update(f"{prefix}v{published}/NotchBase-AIQuota-v{module_version}-{platform}.notchplugin{checksum}"
                      for platform in ('macOS-arm64', 'Windows-x64') for checksum in ('', '.sha256'))
 palette = root / 'Examples/Palette/README.md'
 media = {prefix + 'media-tide/' + name for name in (

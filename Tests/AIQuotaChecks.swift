@@ -28,6 +28,7 @@ struct AIQuotaChecks {
         try await privateAccounts()
         try await manualQueries()
         try await visibleOnly()
+        try await fastRefresh()
         try await thresholds()
         try await compactSelection()
         try await expiredWindow()
@@ -80,7 +81,7 @@ struct AIQuotaChecks {
             model.activationDidChange(isActive: true)
             model.panelVisibilityDidChange(isVisible: true)
             try await service.waitForTwoRequests()
-            if manual { model.setRefreshMinutes(0) } else { model.panelVisibilityDidChange(isVisible: false) }
+            if manual { model.setRefreshSeconds(0) } else { model.panelVisibilityDidChange(isVisible: false) }
             await service.finish()
             try await eventually("running queries completed") { model.accounts.prefix(2).allSatisfy { !model.status($0).loading } }
             let count = await service.requests
@@ -104,7 +105,7 @@ struct AIQuotaChecks {
             (200, Data(#"{"usages":{"limit_5h":{"used_ratio":0.4,"reset_time":"2026-12-31T23:05:00Z"}}}"#.utf8))
         }
         let model = AIQuotaModule(defaults: defaults, vault: MemoryVault(), client: client, clock: clock)
-        model.setRefreshMinutes(0)
+        model.setRefreshSeconds(0)
         model.activationDidChange(isActive: true)
         model.panelVisibilityDidChange(isVisible: true)
         let account = AIQuotaAccount(provider: .kimi)
@@ -167,7 +168,7 @@ struct AIQuotaChecks {
         let account = model.accounts[0]
         let wrong = await vault.get(model.accounts[1].id)!
         await vault.put(account.id, data: wrong)
-        model.setRefreshMinutes(0)
+        model.setRefreshSeconds(0)
         model.activationDidChange(isActive: true)
         model.refresh(account)
         try await eventually("wrong account credential rejected") { model.status(account).issue == .invalidKey }
@@ -275,11 +276,53 @@ struct AIQuotaChecks {
         try await eventually("all synthetic accounts") { model.accounts.allSatisfy { model.status($0).result != nil } }
         try capture(model.makeExpandedView(), "card", width: 354, dark: true)
         try capture(model.makeExpandedView(), "narrow", width: 296, dark: true)
+        let wide = CGSize(width: 600, height: 360)
+        model.layoutDidChange(.init(space: .init(surface: .card, available: wide), size: wide))
+        try capture(model.makeExpandedView(), "wide", width: 600, dark: true)
         try capture(model.makeSettingsView(), "settings", width: 384)
         try capture(AnyView(AIQuotaAccountEditor(model: model, account: account) {}), "custom", width: 396)
         try capture(model.makeCompactTrailingView()!, "indicator", width: 96, dark: true)
         model.activationDidChange(isActive: false)
         print("Synthetic AI quota previews saved to build/qa")
+    }
+
+    @MainActor
+    final class FixtureEditor: NSTextView {
+        // The synthetic edit never reads or modifies the system clipboard.
+        override func pasteAsPlainText(_ sender: Any?) {
+            insertText(AIQuotaChecks.sampleKey, replacementRange: selectedRange())
+        }
+    }
+
+    @MainActor
+    static func editCommands(_ editor: AnyView) {
+        let view = NSHostingView(rootView: editor.frame(width: 396))
+        let window = NSWindow(contentRect: .init(origin: .zero, size: view.fittingSize),
+                              styleMask: .titled, backing: .buffered, defer: false)
+        window.contentView = view
+        defer { window.contentView = nil }
+        view.layoutSubtreeIfNeeded()
+        func inputs(_ view: NSView) -> [NSTextField] {
+            if let field = view as? NSTextField { return [field] }
+            return view.subviews.flatMap { inputs($0) }
+        }
+        func command(_ key: String) -> Bool {
+            window.performKeyEquivalent(with: NSEvent.keyEvent(with: .keyDown, location: .zero,
+                modifierFlags: .command, timestamp: 0, windowNumber: window.windowNumber, context: nil,
+                characters: key, charactersIgnoringModifiers: key, isARepeat: false, keyCode: key == "a" ? 0 : 9)!)
+        }
+        let field = inputs(view).first { $0.placeholderString == "Kimi Code 密钥" }!
+        precondition(!(field is NSSecureTextField))
+        field.selectText(nil)
+        let current = window.firstResponder as! NSTextView
+        current.string = "abc"
+        current.setSelectedRange(.init(location: 3, length: 0))
+        precondition(command("a") && current.selectedRange().length == 3)
+        let stub = FixtureEditor(frame: NSRect(x: 0, y: 0, width: 160, height: 24))
+        stub.isFieldEditor = true
+        view.addSubview(stub)
+        precondition(window.makeFirstResponder(stub) && window.firstResponder === stub)
+        precondition(command("v") && stub.string == sampleKey)
     }
 
     @MainActor
@@ -293,6 +336,7 @@ struct AIQuotaChecks {
         module.activationDidChange(isActive: true)
         module.availableModuleActions.first?.action()
         guard let editor = host.editor else { print("FAIL missing editor"); exit(1) }
+        editCommands(editor)
         let editorSize = NSHostingView(rootView: editor).fittingSize
         precondition(editorSize.width >= 360 && editorSize.height >= 180 && editorSize.height <= 600)
         let account = AIQuotaAccount(provider: .custom, name: "工作", address: "https://example.test")
@@ -336,7 +380,7 @@ struct AIQuotaChecks {
         let clock = Clock(), vault = MemoryVault()
         let offline = AIQuotaClient(http: { _ in throw AIQuotaIssue.network }, codex: try fakeCodex(reply: Data()))
         let module = AIQuotaModule(defaults: defaults, vault: vault, client: offline, clock: clock)
-        module.setRefreshMinutes(0)
+        module.setRefreshSeconds(0)
         let first = AIQuotaAccount(provider: .codex)
         try await module.save(first, key: "")
         do {
@@ -421,7 +465,7 @@ struct AIQuotaChecks {
             precondition(host.notices.count == expectedNoticeCount)
         }
         precondition(host.notices[1].left?.icon == .check && host.notices[2].left?.icon == .warning)
-        module.setRefreshMinutes(0)
+        module.setRefreshSeconds(0)
         precondition(clock.wake == nil)
         try await module.disconnect(account)
     }
@@ -477,6 +521,51 @@ struct AIQuotaChecks {
     }
 
     @MainActor
+    static func fastRefresh() async throws {
+        let name = "notchbase.ai-quota.checks." + UUID().uuidString
+        let defaults = UserDefaults(suiteName: name)!
+        defer { defaults.removePersistentDomain(forName: name) }
+        let key = "modules.options.dev.notchbase.ai-quota"
+        let legacy = Data(#"{"accounts":[],"refreshMinutes":5,"rotates":false,"levels":[]}"#.utf8)
+        defaults.set(legacy, forKey: key)
+        let clock = Clock()
+        let client = AIQuotaClient { _ in (429, Data()) }
+        let model = AIQuotaModule(defaults: defaults, vault: MemoryVault(), client: client, clock: clock)
+        precondition(model.refreshSeconds == 300)
+        precondition(model.indicatorWidth == .automatic)
+        model.indicatorWidth = .compact
+        for interval in [0, 30, 60, 120, 180, 300, 600, 900, 1800, 3600, 15] {
+            model.setRefreshSeconds(interval)
+            let restored = AIQuotaModule(defaults: defaults)
+            precondition(restored.refreshSeconds == interval && restored.indicatorWidth == .compact)
+        }
+        model.setRefreshSeconds(-1)
+        precondition(model.refreshSeconds == 15)
+        let account = AIQuotaAccount(provider: .custom, address: "https://example.test", authentication: .none)
+        try await model.save(account, key: "")
+        model.activationDidChange(isActive: true)
+        model.panelVisibilityDidChange(isVisible: true)
+        try await eventually("rate limit") { model.status(account).issue == .rateLimited }
+        precondition(clock.wake == clock.now.addingTimeInterval(300))
+        model.activationDidChange(isActive: false)
+        let success = AIQuotaClient { _ in (200, Data(#"{"data":{"remaining":22}}"#.utf8)) }
+        let restored = AIQuotaModule(defaults: defaults, vault: MemoryVault(), client: success, clock: clock)
+        restored.activationDidChange(isActive: true)
+        restored.panelVisibilityDidChange(isVisible: true)
+        try await eventually("quick initial") { restored.status(account).updated == clock.now }
+        precondition(clock.wake == clock.now.addingTimeInterval(15))
+        clock.advance(14)
+        precondition(!restored.status(account).loading)
+        clock.advance(1)
+        try await eventually("15 second refresh") { restored.status(account).updated == clock.now }
+        restored.setRefreshSeconds(30)
+        precondition(clock.wake == clock.now.addingTimeInterval(30))
+        restored.panelVisibilityDidChange(isVisible: false)
+        precondition(clock.wake == nil)
+        restored.activationDidChange(isActive: false)
+    }
+
+    @MainActor
     static func eventually(_ expectation: String, _ condition: () -> Bool) async throws {
         let deadline = ContinuousClock.now + .seconds(3)
         while !condition() {
@@ -511,7 +600,7 @@ struct AIQuotaChecks {
         let vault = MemoryVault(), service = Service([40, -1, 0])
         let client = AIQuotaClient { try await service.read($0) }
         let module = AIQuotaModule(defaults: defaults, vault: vault, client: client)
-        module.setRefreshMinutes(0)
+        module.setRefreshSeconds(0)
         module.activationDidChange(isActive: true)
         module.panelVisibilityDidChange(isVisible: true)
         let account = AIQuotaAccount(provider: .custom, name: "个人", address: "https://example.test")
@@ -532,7 +621,7 @@ struct AIQuotaChecks {
         module.activationDidChange(isActive: false)
         precondition(module.status(account).result == nil)
         let fresh = AIQuotaModule(defaults: defaults, vault: vault, client: client)
-        precondition(fresh.refreshMinutes == 0 && fresh.status(account).result == nil)
+        precondition(fresh.refreshSeconds == 0 && fresh.status(account).result == nil)
     }
 
     actor MemoryVault: AIQuotaVault {
@@ -596,13 +685,13 @@ struct AIQuotaChecks {
         _ = module.makeSettingsView()
         precondition(module.makeCompactTrailingView() != nil)
         precondition(module.availableModuleActions.first?.title == "添加账户")
-        precondition(module.refreshMinutes == 15 && module.selectedAccount == nil)
+        precondition(module.refreshSeconds == 900 && module.selectedAccount == nil)
         module.activationDidChange(isActive: false)
         precondition(defaults.persistentDomain(forName: name)?.isEmpty ?? true)
-        let stored = Data(#"{"accounts":[],"refreshMinutes":1,"rotates":false,"levels":[]}"#.utf8)
+        let stored = Data(#"{"accounts":[],"refreshMinutes":-1,"rotates":false,"levels":[]}"#.utf8)
         defaults.set(stored, forKey: "modules.options.dev.notchbase.ai-quota")
         let restored = AIQuotaModule(defaults: defaults)
-        precondition(restored.refreshMinutes == 15)
+        precondition(restored.refreshSeconds == 900)
     }
 
     final class OfflineGateway: URLProtocol {

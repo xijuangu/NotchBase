@@ -82,13 +82,18 @@ internal sealed class AccountEditor(QuotaSession session, Action changed)
             root.Children.Add(add);
         }
         root.Children.Add(new Border { Background = Subtle, Height = 1, Margin = new Thickness(0, 12, 0, 14) });
-        var intervals = QuotaSession.RefreshMinutes;
-        var frequency = Choices("自动刷新", intervals.Select(value => value == 0 ? "手动" : $"每 {value} 分钟").ToArray(),
-            Array.IndexOf(intervals, session.Minutes));
+        var intervals = QuotaSession.Intervals;
+        var frequency = Choices("自动刷新", intervals.Select(QuotaSession.IntervalLabel).ToArray(),
+            Array.IndexOf(intervals, session.RefreshSeconds));
         root.Children.Add(Row("自动刷新", frequency));
-        SaveChoice(frequency, () => Array.IndexOf(intervals, session.Minutes),
+        SaveChoice(frequency, () => Array.IndexOf(intervals, session.RefreshSeconds),
             index => session.Configure(intervals[index], session.Rotate),
             "自动刷新设置未保存，请重试");
+        var width = Choices("紧凑宽度", ["自动", "精简", "宽敞"], (int)session.Width);
+        root.Children.Add(Row("紧凑宽度", width));
+        SaveChoice(width, () => (int)session.Width,
+            index => session.Configure(session.RefreshSeconds, session.Rotate, (QuotaWidth)index),
+            "紧凑宽度未保存，请重试");
         if (session.Entries.Count > 1)
         {
             var accounts = session.Entries.ToList();
@@ -97,10 +102,10 @@ internal sealed class AccountEditor(QuotaSession session, Action changed)
             var selected = Choices("紧凑指示", names, Current());
             root.Children.Add(Row("紧凑指示", selected));
             SaveChoice(selected, Current, index => index == names.Length - 1
-                ? session.Configure(session.Minutes, true) : session.Select(accounts[index].Slot),
+                ? session.Configure(session.RefreshSeconds, true) : session.Select(accounts[index].Slot),
                 "紧凑指示设置未保存，请重试");
         }
-        root.Children.Add(Hint("自动刷新在模块可见时进行。设置低额度提醒的账户也会在后台检查。"));
+        root.Children.Add(Hint("模块可见时自动查询。开启提醒的账户在后台也会刷新，遇到限流会降低频率。选择手动后只在刷新时检查。"));
         root.Children.Add(error);
     }
 
@@ -140,26 +145,27 @@ internal sealed class AccountEditor(QuotaSession session, Action changed)
         root.Children.Add(Row("低额度提醒", threshold, "选填"));
         root.Children.Add(thresholdCaption);
         root.Children.Add(error);
-        var password = Named(new PasswordBox
-        {
-            MaxLength = 1024, Height = 30, Padding = new Thickness(6, 2, 6, 2),
-            VerticalContentAlignment = VerticalAlignment.Center
-        }, "API 密钥");
+        // Validate the full pasted key on save instead of silently truncating it.
+        var key = Input("API 密钥", "", 0);
+        key.IsUndoEnabled = false;
+        key.SpellCheck.IsEnabled = false;
+        key.Unloaded += (_, _) => key.Clear();
+        key.ToolTip = "可直接粘贴，输入时可见。已保存的密钥不会回填。";
         var address = Input("查询地址", original.Url, 512);
         var field = Input("结果字段", original.Field, 128);
         var unit = Choices("单位", Units, (int)original.Unit);
         var auth = Choices("认证方式", ["无需认证", "Bearer", "X-API-Key"], (int)original.Auth);
-        var passwordRow = Row("API 密钥", password);
+        var keyRow = Row("API 密钥", key);
         var keyNote = Hint("");
         QuotaProvider Provider() => (QuotaProvider)service.SelectedIndex;
         void AuthChanged()
         {
             // A typed secret belongs to the target the user saw when entering it.
-            password.Clear();
+            key.Clear();
             var provider = Provider();
             bool needsKey = provider is QuotaProvider.Kimi or QuotaProvider.DeepSeek ||
                 provider == QuotaProvider.Custom && auth.SelectedIndex > 0;
-            passwordRow.Visibility = keyNote.Visibility = needsKey ? Visibility.Visible : Visibility.Collapsed;
+            keyRow.Visibility = keyNote.Visibility = needsKey ? Visibility.Visible : Visibility.Collapsed;
             bool reuse = entry != null && provider == original.Provider && original.Cipher != null &&
                 (provider != QuotaProvider.Custom || address.Text.Trim() == original.Url && (int)original.Auth == auth.SelectedIndex);
             keyNote.Text = reuse ? "留空沿用已保存的密钥" : provider switch
@@ -186,7 +192,7 @@ internal sealed class AccountEditor(QuotaSession session, Action changed)
         var codexHint = Hint("使用本机 Codex CLI 已登录的 ChatGPT 账户查询剩余额度和重置时间。");
         details.Children.Add(custom);
         details.Children.Add(codexHint);
-        details.Children.Add(passwordRow);
+        details.Children.Add(keyRow);
         details.Children.Add(keyNote);
         void Details()
         {
@@ -201,7 +207,7 @@ internal sealed class AccountEditor(QuotaSession session, Action changed)
             threshold.Clear();
             Details();
         };
-        unit.SelectionChanged += (_, _) => UnitChanged();
+        unit.SelectionChanged += (_, _) => { threshold.Clear(); UnitChanged(); };
         auth.SelectionChanged += (_, _) => AuthChanged();
         address.TextChanged += (_, _) => AuthChanged();
         Details();
@@ -221,16 +227,16 @@ internal sealed class AccountEditor(QuotaSession session, Action changed)
             if (Provider() == QuotaProvider.Custom)
                 account = account with { Url = address.Text.Trim(), Field = field.Text.Trim(),
                     Auth = (QuotaAuth)auth.SelectedIndex, Unit = (QuotaUnit)unit.SelectedIndex };
-            var problem = session.Save(entry?.Slot, account, password.Password);
+            var problem = session.Save(entry?.Slot, account, key.Text.Trim());
             if (problem != null) { Fail(problem); return; }
-            password.Clear();
+            key.Clear();
             Accounts();
             changed();
         }
 
         var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
         if (entry != null || session.Entries.Count > 0)
-            actions.Children.Add(Button("取消", () => { password.Clear(); Accounts(); }));
+            actions.Children.Add(Button("取消", () => { key.Clear(); Accounts(); }));
         actions.Children.Add(Button("保存", Save, primary: true));
         var disconnect = new StackPanel();
         if (entry != null)
@@ -241,7 +247,7 @@ internal sealed class AccountEditor(QuotaSession session, Action changed)
                 var confirm = Button("确认断开", () =>
                 {
                     if (!session.Disconnect(entry.Slot)) { Fail("断开失败，请重试"); return; }
-                    password.Clear();
+                    key.Clear();
                     Accounts();
                     changed();
                 });
