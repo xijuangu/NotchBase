@@ -1,6 +1,10 @@
 #!/bin/bash
 # 所有检查使用隔离偏好域。图形会话测试单独运行。
 set -euo pipefail
+if [[ $# -gt 1 || ( $# == 1 && "${1:-}" != "--core" ) ]]; then
+    echo "用法 ./scripts/test.sh [--core]" >&2
+    exit 2
+fi
 cd "$(dirname "$0")/.."
 mkdir -p build/checks
 stage="$(mktemp -d "$PWD/build/checks/run.XXXXXX")"
@@ -30,7 +34,7 @@ run_check RuntimeChecks "${base[@]}" "${settings[@]}" \
     Sources/NotchBase/{Core/FileTransfer,Modules/ModuleRuntime}.swift
 run_check ModuleChecks "${base[@]}" "${builtins[@]}"
 run_check BuiltInChecks "${base[@]}" "${builtins[@]}"
-./scripts/test_sdk.sh
+if [[ "${1:-}" != "--core" ]]; then ./scripts/test_sdk.sh; fi
 run_check SharedCardChecks Sources/NotchBase/Modules/SharedCard.swift
 run_check SharedLibraryChecks "${base[@]}" Sources/NotchBase/Core/IslandMotion.swift \
     Sources/NotchBase/Modules/{SharedCard,SharedCardModule,ModuleLibrary,PluginPackage,PluginStore,NativePluginLoader}.swift

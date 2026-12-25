@@ -78,6 +78,7 @@ def main():
     sys.stdout.reconfigure(encoding='utf-8')
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument('--revision', type=int, help='同一版本的文档修订号，从 2 开始。省略时生成常规开发包。')
+    cli.add_argument('--check', action='store_true', help='将验证用的开发包写到 build/checks')
     args = cli.parse_args()
     version = (ROOT / 'VERSION').read_text(encoding='utf-8').strip()
     if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', version):
@@ -88,7 +89,7 @@ def main():
             cli.error('修订号从 2 开始')
         name += f'-r{args.revision}'
     data = package(ROOT, name)
-    out = ROOT / 'build' / 'release'
+    out = ROOT / 'build' / ('checks' if args.check else 'release')
     out.mkdir(exist_ok=True, parents=True)
     target = out / f'{name}.zip'
     sidecar = target.with_suffix('.zip.sha256')

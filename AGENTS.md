@@ -1,6 +1,6 @@
 # NotchBase
 
-从 [贡献指南](CONTRIBUTING.md) 选择验证命令。按用户能独立验收的行为组织改动，沿用项目已有的模块边界与发布流程。
+日常改动先在本地用 `python3 scripts/check.py --plan` 查看范围，按[贡献指南](CONTRIBUTING.md)运行相关检查。完整桌面回归用于发布和明确要求的专项验收。按用户能独立验收的行为组织改动，沿用项目已有的模块边界与发布流程。
 
 ## Agent skills
 

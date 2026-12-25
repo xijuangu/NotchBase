@@ -41,29 +41,66 @@ with tempfile.TemporaryDirectory() as repo:
     check(docs, "kit", event="pull_request")
     check(start, "kit")
     mac = commit("Sources/Panel.swift", "Tests/PanelChecks.swift")
-    check(skill, "macos")
-    check(start, "macos")  # Desktop tasks already check the archive.
+    check(skill)  # A normal push never requests a desktop, even for application code.
+    check(skill, "macos", event="pull_request")
+    check(start, "kit")
     commit("CHANGELOG.md")
     check(skill, "macos", event="pull_request")
     win = commit("windows/Core/Countdown.cs", "Tests/Compatibility/Windows/Run.ps1")
-    check(mac, "windows")
-    check(skill, "macos", "windows")
+    check(mac)
+    check(mac, "windows", event="pull_request")
+    check(skill, "macos", "windows", event="pull_request")
     git("mv", "windows/Core/Countdown.cs", "docs/moved.md")
     moved = commit()
-    check(win, "windows")
+    check(win, "windows", event="pull_request")
     shared = commit("windows/Core/CardFile.cs")
-    check(moved, "macos", "windows")
-    config = commit("Tests/Contracts/cards.json", "VERSION")
-    check(shared, "macos", "windows")
+    check(moved)
+    check(moved, "macos", "windows", event="pull_request")
+    Path(repo, "VERSION").write_text("2.8.0")
+    config = commit("Tests/Contracts/cards.json")
+    check(shared, "macos", "windows", event="pull_request")
     commit(".github/workflows/verify.yml", "scripts/ci_scope.py", "Tests/CIScopeChecks.py", "CONTRIBUTING.md")
     check(config, "ci", event="pull_request")
-    check(config, "macos", "windows", "guide", ref="refs/tags/v2.8.0")
-    check(config, "macos", "windows", "guide", ref="refs/heads/release/candidate")
-    check(config, "macos", "windows", "guide", event="workflow_dispatch")
-    check(config, "windows", "guide", event="workflow_dispatch", windows_only=True)
-    check("0" * 40, "macos", "windows", "guide")
-    check("f" * 40, "macos", "windows", "guide")
+    check(config, "ci")
+    check(config, "macos", "windows", "full", ref="refs/tags/v2.8.0")
+    check(config, "macos", "windows", "full", ref="refs/heads/release/candidate")
+    check(config, "macos", "windows", "full", event="workflow_dispatch")
+    check(config, "windows", "full", event="workflow_dispatch", windows_only=True)
+    check("0" * 40, "kit", "ci")
+    check("f" * 40, "kit", "ci", "macos", "windows", event="pull_request")
     before = commit("docs/notes.md")
     commit("Tests/ModuleGuideChecks.py")
-    check(before, "macos", "windows", "guide")
+    check(before, "kit")
+    check(before, "kit", "macos", "windows", event="pull_request")
+
+    def local_plan(*args):
+        return subprocess.check_output(
+            [sys.executable, selector.with_name("check.py"), "--plan", *args], cwd=repo, text=True)
+
+    # Staged, unstaged and untracked files all count, including moves out of source directories.
+    Path(repo, "docs/notes.md").write_text("revised")
+    basic = local_plan()
+    if "check_docs.py" not in basic or "dotnet" in basic or "build_app" in basic:
+        raise SystemExit(basic)
+    Path(repo, "windows/new.cs").touch()
+    if "windows/NotchBase" not in local_plan():
+        raise SystemExit("new Windows file not detected")
+    git("add", "windows/new.cs")
+    Path(repo, "Sources/Panel.swift").write_text("changed")
+    plan = local_plan()
+    if "windows/Checks" not in plan or "build_app.sh --check" not in plan:
+        raise SystemExit(plan)
+    if any(step in plan for step in ("publish", "Installer/", "Performance", "InputChecks", "package_release")):
+        raise SystemExit("unexpected release work in the quick checks")
+
+    # Editing a Skill next to application code should only add the offline kit.
+    Path(repo, "SDK/skills/one/SKILL.md").write_text("updated")
+    plan = local_plan()
+    if "package_module_kit.py --check" not in plan or "test_sdk.sh" in plan:
+        raise SystemExit(plan)
+    commit("Tests/Contracts/ai-quota.json", "SDK/Sources/Module.swift", "windows/SDK/Module.cs")
+    plan = local_plan("--base", "HEAD^1")
+    for step in ("test_sdk.sh", "windows/SdkChecks", "test_ai_quota.sh", "windows/QuotaChecks"):
+        if step not in plan:
+            raise SystemExit(plan)
     print("PASS CI scope")

@@ -1,0 +1,88 @@
+"""Run fast, non-interactive checks from the repository root."""
+import argparse
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+
+from ci_scope import BOTH, changed_paths, jobs, select
+
+
+def run(*cmd):
+    print("+", *cmd, flush=True)
+    if not args.plan:
+        subprocess.run(cmd, check=True)
+
+
+def check():
+    paths = changed_paths(args.base, local=True)
+    tasks = {args.platform} if args.platform else select(paths)
+
+    # A mixed change may include SDK documentation alongside unrelated application code.
+    sources = {path for path in paths if jobs(path) & BOTH}
+
+    def touches(*prefixes):
+        return any(path.startswith(prefixes) for path in sources)
+
+    if not args.platform:
+        run("git", "diff", "--check", args.base, "--", ".", ":(exclude)*.md")
+        run(sys.executable, "scripts/check_version.py")
+        run(sys.executable, "scripts/check_docs.py")
+        if "ci" in tasks:
+            run(sys.executable, "Tests/CIScopeChecks.py")
+        if "kit" in tasks:
+            version = Path("VERSION").read_text().strip()
+            run(sys.executable, "scripts/package_module_kit.py", "--check")
+            run(sys.executable, "Tests/ModuleKitChecks.py", f"build/checks/NotchBase-v{version}-ModuleKit.zip")
+
+    if "macos" in tasks:
+        if args.plan or sys.platform == "darwin":
+            run("./scripts/build_app.sh", "--check")
+            run("./scripts/test.sh", "--core")
+            if touches("SDK/", "Examples/SelectionCard/", "Tests/SDK", "Tests/NativePlugin", "Tests/Transfer",
+                       "Tests/ModuleLayout", "scripts/test_sdk", "Sources/NotchBase/Modules/"):
+                run("./scripts/test_sdk.sh")
+            if touches("Sources/NotchBase/Extras/", "Tests/Extra", "scripts/test_extras"):
+                run("./scripts/test_extras.sh")
+            if touches("Sources/NotchBase/AIQuota/", "Tests/AIQuota", "Tests/Contracts/ai-quota", "scripts/test_ai_quota"):
+                run("./scripts/test_ai_quota.sh")
+        elif args.platform:
+            raise SystemExit("Mac 编译需要 macOS 和 Swift 6。")
+        else:
+            print("待在 Mac 或 PR 验证 macOS。")
+
+    if "windows" in tasks:
+        # A local .NET SDK may be provided alongside the system installation.
+        if not shutil.which("dotnet") and Path(".deps/dotnet/dotnet").is_file():
+            os.environ["PATH"] = str(Path(".deps/dotnet").resolve()) + os.pathsep + os.environ["PATH"]
+            if Path(".deps/nuget").is_dir():
+                os.environ.setdefault("NUGET_PACKAGES", str(Path(".deps/nuget").resolve()))
+        run("dotnet", "build", "windows/NotchBase", "-c", "Release")
+        run("dotnet", "run", "--project", "windows/Checks", "-c", "Release")
+        if touches("windows/NotchBase/AIQuota/", "windows/QuotaChecks/", "windows/Modules/AIQuota/", "Tests/Contracts/ai-quota"):
+            run("dotnet", "run", "--project", "windows/QuotaChecks", "-c", "Release")
+        if touches("windows/Examples/", "windows/ExampleChecks/", "windows/LocalStatusChecks/", "Examples/LocalStatus/", "Tests/Contracts/local-status"):
+            for project in ("ExampleChecks", "LocalStatusChecks"):
+                run("dotnet", "run", "--project", "windows/" + project, "-c", "Release")
+        if touches("windows/SDK/", "windows/SdkChecks/", "windows/NotchBase/Extensions/"):
+            if sys.platform == "win32":
+                run("dotnet", "run", "--project", "windows/SdkChecks", "-c", "Release")
+            else:
+                run("dotnet", "build", "windows/SdkChecks", "-c", "Release")
+        if sys.platform != "win32":
+            print("跨平台编译，WPF 交互需在 Windows 上验证。")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("platform", nargs="?", choices=("macos", "windows"), help="only run the selected platform")
+    parser.add_argument("--base", default="HEAD", help="compare the working tree to this Git revision")
+    parser.add_argument("--plan", action="store_true", help="only show commands")
+    args = parser.parse_args()
+    try:
+        check()
+    except subprocess.CalledProcessError as error:
+        raise SystemExit(error.stderr.decode(errors="replace") if error.stderr else error.returncode)
+    except FileNotFoundError as error:
+        raise SystemExit(f"未找到 {error.filename}，请在项目根目录核对工具链。")

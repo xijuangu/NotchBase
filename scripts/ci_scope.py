@@ -4,14 +4,14 @@ import subprocess
 import sys
 
 BOTH = {"macos", "windows"}
-FULL = BOTH | {"guide"}
+LIGHT = {"ci", "kit"}
 
 
 def jobs(path):
-    if path in (".github/workflows/verify.yml", "scripts/ci_scope.py", "Tests/CIScopeChecks.py"):
+    if path in (".github/workflows/verify.yml", "scripts/ci_scope.py", "scripts/check.py", "Tests/CIScopeChecks.py"):
         return {"ci"}
-    if path == "Tests/ModuleGuideChecks.py":
-        return FULL
+    if path in ("Tests/ModuleGuideChecks.py", "scripts/package_module_kit.py"):
+        return BOTH | {"kit"}
     if path.startswith("SDK/skills/") or path in ("SDK/README.md", "Tests/ModuleKitChecks.py"):
         return {"kit"}
     if (path.endswith(".md") or path.startswith(("docs/", "Tests/Compatibility/Screens/"))
@@ -31,26 +31,32 @@ def jobs(path):
     return BOTH
 
 
+def changed_paths(base, *, local=False):
+    # Keep both sides of moves. Local checks also pick up uncommitted and new files.
+    revision = [base] if local else [base, "HEAD"]
+    changed = subprocess.check_output(
+        ["git", "diff", "--name-only", "--no-renames", "-z", *revision, "--"], stderr=subprocess.PIPE)
+    if local:
+        changed += subprocess.check_output(["git", "ls-files", "--others", "--exclude-standard", "-z"])
+    return set(os.fsdecode(changed).split("\0")) - {""}
+
+
+def select(paths):
+    return set().union(*(jobs(path) for path in paths))
+
+
 def scope(base):
-    if os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch":
-        if os.environ.get("WINDOWS_ONLY", "").lower() == "true":
-            return {"windows", "guide"}
-        return FULL
-    if os.environ.get("GITHUB_REF", "").startswith(("refs/tags/v", "refs/heads/release/")):
-        return FULL
+    event = os.environ.get("GITHUB_EVENT_NAME")
+    if event == "workflow_dispatch" or os.environ.get("GITHUB_REF", "").startswith(("refs/tags/v", "refs/heads/release/")):
+        if event == "workflow_dispatch" and os.environ.get("WINDOWS_ONLY", "").lower() == "true":
+            return {"windows", "full"}
+        return BOTH | {"full"}
     try:
-        changed = subprocess.check_output(
-            ["git", "diff", "--name-only", "--no-renames", "-z", base, "HEAD", "--"], stderr=subprocess.PIPE)
+        tasks = select(changed_paths(base))
     except subprocess.CalledProcessError:
-        print("Base revision unavailable. Running both platforms.", file=sys.stderr)
-        return FULL
-    tasks = set()
-    for path in os.fsdecode(changed).split("\0"):
-        if path:
-            tasks.update(jobs(path))
-    if tasks & BOTH:
-        tasks.discard("kit")  # Each desktop builds and verifies its own archive.
-    return tasks
+        print("Base revision unavailable. Checking all targets for this event.", file=sys.stderr)
+        tasks = BOTH | LIGHT
+    return tasks & LIGHT if event == "push" else tasks
 
 
 if __name__ == "__main__":

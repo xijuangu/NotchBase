@@ -22,11 +22,15 @@ DEPS_URL="https://github.com/mrkai77/DynamicNotchKit.git"
 
 OUT_DIR="$ROOT/build"
 LOCAL_BUILD=0
+CHECK_ONLY=0
 if [[ "$#" -eq 1 && "$1" == "--local" ]]; then
     LOCAL_BUILD=1
     OUT_DIR="$OUT_DIR/local"
+elif [[ "$#" -eq 1 && "$1" == "--check" ]]; then
+    CHECK_ONLY=1
+    NOTCHBASE_BUILD=swiftc
 elif [[ "$#" -ne 0 ]]; then
-    echo "用法：./scripts/build_app.sh [--local]" >&2
+    echo "用法 ./scripts/build_app.sh [--local | --check]" >&2
     exit 2
 fi
 mkdir -p "$OUT_DIR"
@@ -36,6 +40,12 @@ STAGING="$(mktemp -d "$OUT_DIR/.notchbase.XXXXXX")"
 trap 'rm -rf "$STAGING"' EXIT
 APP="$STAGING/$APP_NAME.app"
 WORK_DIR="$OUT_DIR/work"
+optimization=-O
+if [[ "$CHECK_ONLY" == 1 ]]; then
+    # 快速验证只在临时目录编译，保留日常构建和窗口测试用的库。
+    WORK_DIR="$STAGING/work"
+    optimization=-Onone
+fi
 
 # Xcode 工具链优先：Command Line Tools 的 SwiftPM 可能不可用。
 if [ -z "${DEVELOPER_DIR:-}" ] && [ -d "/Applications/Xcode.app/Contents/Developer" ]; then
@@ -154,7 +164,7 @@ build_with_swiftc() {
     mkdir -p "$WORK_DIR"
 
     collect_sources "$STAGING/dependency/Sources/$DEPS_NAME"
-    swiftc -wmo -O -swift-version 6 -target "$TARGET" \
+    swiftc -wmo "$optimization" -swift-version 6 -target "$TARGET" \
         -module-name "$DEPS_NAME" \
         -emit-module -emit-module-path "$WORK_DIR/$DEPS_NAME.swiftmodule" \
         -emit-object -o "$WORK_DIR/$DEPS_NAME.o" \
@@ -162,7 +172,7 @@ build_with_swiftc() {
     libtool -static -o "$WORK_DIR/lib$DEPS_NAME.a" "$WORK_DIR/$DEPS_NAME.o"
 
     # CLI 构建也链接独立 SDK，确保外部卡片和宿主使用同一份协议。
-    swiftc -swift-version 6 -target "$TARGET" -O -wmo -parse-as-library \
+    swiftc -swift-version 6 -target "$TARGET" "$optimization" -wmo -parse-as-library \
         -module-name NotchBaseSDK -emit-module -emit-module-path "$WORK_DIR/NotchBaseSDK.swiftmodule" \
         -emit-object -o "$WORK_DIR/NotchBaseSDK.o" "$ROOT"/SDK/Sources/NotchBaseSDK/*.swift
     collect_sources "$ROOT/Sources/$APP_NAME"
@@ -172,7 +182,7 @@ build_with_swiftc() {
             SOURCES+=("$file")
         done < "$STAGING/local-sources"
     fi
-    swiftc -O -swift-version 6 -target "$TARGET" \
+    swiftc "$optimization" -swift-version 6 -target "$TARGET" \
         -I "$WORK_DIR" -L "$WORK_DIR" -l"$DEPS_NAME" "$WORK_DIR/NotchBaseSDK.o" \
         -Xlinker -exported_symbol -Xlinker '_$s12NotchBaseSDK*' \
         "${SOURCES[@]}" \
@@ -211,6 +221,10 @@ esac
 if [[ "$SOURCE_DIGEST" != "$(python3 scripts/build_manifest.py)" ]]; then
     echo "构建中途源码发生了变化，请重试" >&2
     exit 1
+fi
+if [[ "$CHECK_ONLY" == 1 ]]; then
+    echo "标准版编译和链接通过"
+    exit 0
 fi
 printf '%s\n' "$SOURCE_DIGEST" > "$APP/Contents/Resources/Source.sha256"
 # 归档、直接拷贝应用时始终保留许可。
