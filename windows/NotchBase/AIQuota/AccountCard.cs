@@ -71,7 +71,7 @@ internal static class AccountCard
                 stack.Children.Add(row);
                 if (!old && item.Unit == QuotaUnit.Percent)
                 {
-                    var progress = ModuleUI.Progress((double)item.Amount / 100, caption + " 剩余");
+                    var progress = ModuleUI.Progress((double)item.Amount / 100, caption);
                     progress.Height = 3;
                     progress.Margin = new Thickness(0, 3, 0, 1);
                     stack.Children.Add(progress);
@@ -104,11 +104,11 @@ internal static class AccountCard
         {
             return item.Minutes switch
             {
-                null when provider == QuotaProvider.Kimi => "月度",
+                null when provider == QuotaProvider.Kimi => "月度剩余",
                 null => "剩余",
-                int t when t % 1440 == 0 => $"{t / 1440} 天",
-                int t when t % 60 == 0 => $"{t / 60} 小时",
-                int t => $"{t} 分钟"
+                int t when t % 1440 == 0 => $"{t / 1440} 天剩余",
+                int t when t % 60 == 0 => $"{t / 60} 小时剩余",
+                int t => $"{t} 分钟剩余"
             };
         }
         return item.Unit switch

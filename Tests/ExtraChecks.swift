@@ -32,22 +32,22 @@ enum ExtraChecks {
         let first = make()
         let pages = PageLayout(defaults: store)
         let expected = [["system-monitor", "file-shelf", "text-shelf"],
-                        ["focus-timer", "quick-access"], ["calendar"]]
+                        ["focus-timer", "quick-access", "dev.notchbase.ai-quota"], ["calendar"]]
         precondition(pages.modulesByPage(in: first).map { $0.map(\.id) } == expected)
         precondition(pages.currentPage == 0 && !pages.rememberPage)
         precondition((first.modules[1] as! FileShelfModule).options.restoreOnLaunch)
         precondition((first.modules[2] as! TextShelfModule).options.restoreOnLaunch)
-        precondition((first.modules[5] as! CalendarModule).connection == .offline)
+        precondition((first.modules[6] as! CalendarModule).connection == .offline)
         let quick = first.modules[4]
         pages.moveWithinPage(quick, by: -1, in: first)
         pages.setPageIndex(1, forModuleID: "text-shelf")
         pages.setPageCount(2)
         first.setEnabled(false, for: first.modules[0])
-        precondition(first.remove(first.modules[5]))
+        precondition(first.remove(first.modules[6]))
         first.shutdown()
         let again = make()
         let groups = PageLayout(defaults: store).modulesByPage(in: again)
-        precondition(groups.map { $0.map(\.id) } == [["file-shelf"], ["text-shelf", "quick-access", "focus-timer"]])
+        precondition(groups.map { $0.map(\.id) } == [["file-shelf"], ["text-shelf", "quick-access", "focus-timer", "dev.notchbase.ai-quota"]])
         precondition(again.removedBundles.map(\.id) == ["calendar"])
         again.shutdown()
         store.removePersistentDomain(forName: name)
@@ -63,7 +63,7 @@ enum ExtraChecks {
         store.set(legacy, forKey: "modules.options.project-terminal")
         let registry = make()
         precondition(registry.removedBundles.isEmpty && !registry.restore("music"))
-        let extras = ["quick-access", "text-shelf", "focus-timer", "calendar"]
+        let extras = ["quick-access", "text-shelf", "focus-timer", "calendar", "dev.notchbase.ai-quota"]
         let layout = PageLayout(defaults: store)
         precondition(registry.enabledModules.map(\.id) == ["system-monitor", "file-shelf"])
         precondition(Array(registry.modules.dropFirst().map(\.id).dropFirst()) == extras)
@@ -83,7 +83,7 @@ enum ExtraChecks {
             _ = (module as! any ConfigurableModule).makeSettingsView()
             registry.setEnabled(true, for: module)
         }
-        precondition(runtime.groups.count == 6)
+        precondition(runtime.groups.count == 7)
         precondition(FileTransfer.receiver(in: registry, layout: layout)?.id == "file-shelf")
         guard let shelf = FileTransfer.textReceiver(in: registry, layout: layout) as? TextShelfModule else { fatalError("缺少工作模块") }
         precondition(shelf.receiveText("    let number = 2"))
@@ -124,9 +124,9 @@ enum ExtraChecks {
         precondition(reinstalled.options.restoreOnLaunch && reinstalled.entries.isEmpty)
         empty.shutdown()
         let restored = make()
-        precondition(restored.enabledIDs.count == 6 && restored.removedBundles.isEmpty)
+        precondition(restored.enabledIDs.count == 7 && restored.removedBundles.isEmpty)
         restored.shutdown()
         precondition(store.data(forKey: "modules.options.project-terminal") == legacy)
-        print("模块集成通过 · 首次六张三页、自定义布局保留、日历离线、暂存恢复、移除与重装、排序、路由和旧版升级")
+        print("模块集成通过 · 首次七张三页、自定义布局保留、日历离线、暂存恢复、移除与重装、排序、路由和旧版升级")
     }
 }

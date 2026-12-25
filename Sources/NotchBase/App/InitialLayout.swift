@@ -12,7 +12,7 @@ enum InitialLayout {
 
         let pages = [
             ["system-monitor", "file-shelf", "text-shelf"],
-            ["focus-timer", "quick-access"],
+            ["focus-timer", "quick-access", ExtraModules.quotaID],
             ["calendar"]
         ]
         let order = pages.flatMap { $0 }

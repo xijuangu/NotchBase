@@ -388,7 +388,7 @@ internal static partial class Program
     {
         var host = new Host();
         var reset = host.Now.AddMinutes(2);
-        string answer = $$$$"""{"usages":{"limit_5h":{"used_ratio":0.1},"limit_7d":{"used_ratio":0.8,"reset_time":"{{{{reset:O}}}}"}}}""";
+        string answer = $$$$"""{"usages":{"limit_5h":{"used_ratio":0.1},"limit_month_total":{"used_ratio":0.8,"reset_time":"{{{{reset:O}}}}"}}}""";
         using var session = host.Connect(new Gateway(_ => Json(answer)));
         session.Save(null, new(QuotaProvider.Kimi), SampleKey);
         await session.TickAsync(true);

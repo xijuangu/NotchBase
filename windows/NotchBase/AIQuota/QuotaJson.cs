@@ -33,13 +33,14 @@ internal static class QuotaJson
         var shortWindow = Ratio("limit_5h", "limit5h", 300);
         var week = Ratio("limit_7d", "limit7d", 10080);
         var monthly = Ratio("limit_month_total", "limitMonthTotal", null);
-        // Older Coding Plan keys expose counts in limits[].detail and usage.
+        // Monthly plans also include an unlabelled top-level usage. Only named windows have a known period.
         if (body.Field("limits") is { ValueKind: JsonValueKind.Array } limits)
         {
             foreach (var entry in limits.EnumerateArray())
             {
                 var window = entry.Field("window");
                 var unit = window.Field("timeUnit").ToString();
+                if (unit.Length == 0) unit = window.Field("time_unit").ToString();
                 var duration = window.Field("duration").Number();
                 if (duration is not (> 0 and <= 10080)) continue;
                 decimal? minutes = unit switch
@@ -53,7 +54,6 @@ internal static class QuotaJson
                 if (minutes == 10080) week = Reconcile(week, Count(entry.Field("detail"), 10080));
             }
         }
-        week = Reconcile(week, Count(body.Field("usage"), 10080));
         List<QuotaValue> values = [];
         if (shortWindow != null) values.Add(shortWindow);
         if (week != null) values.Add(week);

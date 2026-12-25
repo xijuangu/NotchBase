@@ -4,7 +4,7 @@
 
 **Kimi Coding Plan 和 Codex 看各时间段还剩多少，DeepSeek 看账户余额。** 例如 5 小时额度还剩 70%，表示该时段可用的份额。可以发送多少次请求，还取决于服务的计费规则和每次请求的用量。
 
-以下记录 2026 年 12 月 25 日查阅的接口、公开源码和对接取舍。核对依据为服务商文档、公开响应样例和[双端测试样本](../Tests/Contracts/ai-quota.json)。本次调研未使用个人密钥或账户发起查询。
+以下记录 2026 年 12 月 25 日查阅的接口、公开源码和对接取舍。核对依据为服务商文档、公开响应样例和[双端测试样本](../Tests/Contracts/ai-quota.json)。回归测试和界面示例均使用合成数据。
 
 ## Kimi Coding Plan
 
@@ -28,14 +28,14 @@ Accept: application/json
 | --- | --- | --- |
 | `usages.limit_5h` | 滚动 5 小时限额 | 单独显示剩余百分比和重置时间 |
 | `usages.limit_month_total` | 会员月度共享额度 | 单独显示，按返回时间重置 |
-| `usages.limit_7d` | 部分历史响应中的周限额 | 有周额度数据时显示 |
+| `usages.limit_7d` | 部分历史响应中的周限额 | 仅在接口明确标注 7 天周期时显示 |
 | `usages.limit_month_code` | 月度共享额度中用于编程的份额 | 计入[月度明细](https://github.com/MoonshotAI/kimi-code/blob/1b73a9375bbed05b94b26ba5257190504c17ecea/apps/kimi-code/src/utils/usage/usage-format.ts#L55-L79)，与总额合并看待 |
 
 每个窗口里的 `used_ratio` 表示已用比例，支持数字或数字字符串。取值从 0 到 1，例如 0.3 表示剩余 70%。`reset_time` 为可选的 ISO 8601 时间字符串，允许带小数秒。仅有重置时间时，余量仍然未知。
 
 ### 兼容计数格式
 
-[早期接入示例](https://github.com/LaneSun/kimi-code-usage/blob/main/README.md#L62-L67)将顶层 `usage` 对应到周额度。`limits[]` 按 `window.duration` 和 `window.timeUnit` 区分时段，例如 300 个 `TIME_UNIT_MINUTE` 对应 5 小时。计数读自 `usage` 或 `limits[].detail`，重置时间为 `resetTime`。当 `limit` 大于零，剩余百分比为 `remaining / limit × 100`。缺少 `remaining` 时用 `limit - used` 求剩余量。计数只用于算比例，单位由 Kimi 定义。
+月度套餐仍可返回顶层 `usage` 计数，它缺少周期标记，解析时跳过。`limits[]` 按 `window.duration` 和 `window.timeUnit` 区分时段，例如 300 个 `TIME_UNIT_MINUTE` 对应 5 小时。计数读自 `limits[].detail`，重置时间为 `resetTime`。当 `limit` 大于零，剩余百分比为 `remaining / limit × 100`。缺少 `remaining` 时用 `limit - used` 求剩余量。计数只用于算比例，单位由 Kimi 定义。
 
 [公开问题报告](https://github.com/MoonshotAI/kimi-code/issues/3908)记录了两套字段同时出现的情况。某个 5 小时窗口的已用比例为 0，计数却显示已用 88、剩余 12。参考[同周期校验](https://github.com/steipete/CodexBar/blob/4fe80b9893462a85ea3a472f76afdcba2d913a27/Sources/CodexBarCore/Providers/Kimi/KimiUsageSnapshot.swift#L29-L52)，仅在窗口长度相同、两边重置时间相差至多 2 秒时，才用有效计数修正这个零值。跨周期时保留当前比例。两秒容差是本地兼容策略。
 

@@ -97,10 +97,16 @@
       "expected": [{"unit":"USD","value":"8.56"}]
     },
     {
+      "id": "kimi-plan-short-and-monthly",
+      "provider": "kimi",
+      "body": {"usage":{"limit":"2000","remaining":"0","resetTime":"2027-01-08T00:00:00Z"},"limits":[{"window":{"duration":300,"timeUnit":"TIME_UNIT_MINUTE"},"detail":{"limit":"200","remaining":"61","resetTime":"2027-01-01T00:00:00Z"}}],"usages":{"limit_5h":{"used_ratio":0,"reset_time":"2027-01-01T00:00:00Z"},"limit_month_code":{"used_ratio":0.2},"limit_month_total":{"used_ratio":0.35,"reset_time":"2027-02-01T00:00:00Z"}}},
+      "expected": [{"unit":"percent","value":"30.5","minutes":300,"resetUnix":1798761600},{"unit":"percent","value":"65","resetUnix":1801440000}]
+    },
+    {
       "id": "kimi-code-key",
       "provider": "kimi",
       "body": {"usage":{"limit":"2000","used":"500","remaining":"1500","resetTime":"2027-01-01T00:00:00.123456789Z"},"limits":[{"window":{"duration":300,"timeUnit":"TIME_UNIT_MINUTE"},"detail":{"limit":"200","used":"139","remaining":"61","resetTime":"2027-01-01T00:00:00.123456789Z"}}]},
-      "expected": [{"unit":"percent","value":"30.5","minutes":300,"resetUnix":1798761600},{"unit":"percent","value":"75","minutes":10080,"resetUnix":1798761600}]
+      "expected": [{"unit":"percent","value":"30.5","minutes":300,"resetUnix":1798761600}]
     },
     {
       "id": "kimi-ratios",
@@ -111,8 +117,14 @@
     {
       "id": "kimi-exhausted",
       "provider": "kimi",
-      "body": {"usage":{"limit":"20","remaining":"0","resetTime":"2027-01-01T00:00:00.123456789Z"}},
-      "expected": [{"unit":"percent","value":"0","minutes":10080,"resetUnix":1798761600}]
+      "body": {"limits":[{"window":{"duration":5,"time_unit":"HOUR"},"detail":{"limit":"20","remaining":"0","resetTime":"2027-01-01T00:00:00.123456789Z"}}]},
+      "expected": [{"unit":"percent","value":"0","minutes":300,"resetUnix":1798761600}]
+    },
+    {
+      "id": "kimi-unspecified-period",
+      "provider": "kimi",
+      "body": {"usage":{"limit":"20","remaining":"0","resetTime":"2027-01-01T00:00:00Z"}},
+      "expected": []
     },
     {
       "id": "kimi-no-quota",

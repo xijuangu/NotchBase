@@ -53,7 +53,7 @@ internal static class AIQuotaChecks
             string body = request.RequestUri?.Host switch
             {
                 "api.kimi.com" when Low => """{"usages":{"limit_5h":{"used_ratio":0.92}}}""",
-                "api.kimi.com" => """{"usages":{"limit_5h":{"used_ratio":0.32,"reset_time":"2027-01-01T10:00:00Z"},"limit_7d":{"used_ratio":0.25,"reset_time":"2027-01-03T10:00:00Z"}}}""",
+                "api.kimi.com" => """{"usages":{"limit_5h":{"used_ratio":0.32,"reset_time":"2027-01-01T10:00:00Z"},"limit_month_total":{"used_ratio":0.25,"reset_time":"2027-01-03T10:00:00Z"}}}""",
                 "api.deepseek.com" => """{"is_available":true,"balance_infos":[{"currency":"CNY","total_balance":"49.56"},{"currency":"USD","total_balance":"12.08"}]}""",
                 _ => throw new InvalidOperationException("Tests accept only configured providers")
             };
@@ -133,6 +133,10 @@ internal static class AIQuotaChecks
             Field<PasswordBox>(editor, "API 密钥").Password = FixtureKey;
             Click(editor, "保存");
             Until(() => host.Indicator?.Value == "68%", "Showing the added account requests its balances");
+            Require(SettingsChecks.Find<TextBlock>(card).Any(t => t.Text.StartsWith("5 小时剩余")) &&
+                SettingsChecks.Find<TextBlock>(card).Any(t => t.Text.StartsWith("月度剩余")) &&
+                !SettingsChecks.Find<TextBlock>(card).Any(t => t.Text.StartsWith("7 天剩余")),
+                "Window percentages explicitly describe remaining quota");
             Require(host.Values.Values.All(value => !value.Contains(FixtureKey)), "Preferences contain no plaintext key");
             Click(editor, "添加账户");
             Field<ComboBox>(editor, "服务").SelectedItem = "DeepSeek";
