@@ -28,7 +28,7 @@ struct FileShelfView: View {
                 .overlay(RoundedRectangle(cornerRadius: 10)
                     .strokeBorder(.mint.opacity(0.32), style: StrokeStyle(dash: [5, 4])))
             } else {
-                CardPageRows(slots: min(model.files.count, model.pageSize)) {
+                CardPageRows(slots: min(model.files.count, model.pageSize), allowsColumns: true) {
                     ForEach(model.visibleFiles, id: \.path) { url in
                         // 先移除旧行的原生拖动区域，再淡入新项，避免拖到上一组的文件。
                         fileRow(url).transition(.asymmetric(insertion: .opacity, removal: .identity))
@@ -123,12 +123,17 @@ struct FileShelfView: View {
             } else {
                 IconButton(systemName: "plus", accessibilityLabel: "添加文件", action: model.chooseFiles)
                 if model.files.count > 1 {
-                    Label("拖出全部 \(model.files.count) 项", systemImage: "arrow.up.forward.square")
-                        .padding(.horizontal, 7).frame(height: 24)
-                        .foregroundStyle(.mint)
-                        .background(.mint.opacity(0.1), in: RoundedRectangle(cornerRadius: 6))
-                        .overlay(dragHandle(model.files))
-                        .help("按住此处拖出列表中的全部文件")
+                    ViewThatFits(in: .horizontal) {
+                        Label("拖出全部 \(model.files.count) 项", systemImage: "arrow.up.forward.square")
+                        Text("拖出 \(model.files.count) 项")
+                        Image(systemName: "arrow.up.forward.square")
+                    }
+                    .padding(.horizontal, 7).frame(height: 24)
+                    .foregroundStyle(.mint)
+                    .background(.mint.opacity(0.1), in: RoundedRectangle(cornerRadius: 6))
+                    .overlay(dragHandle(model.files))
+                    .accessibilityLabel("拖出全部 \(model.files.count) 项")
+                    .help("按住此处拖出列表中的全部文件")
                 } else {
                     Text("按住文件名拖到目标位置").foregroundStyle(.secondary)
                 }
@@ -139,7 +144,7 @@ struct FileShelfView: View {
                 }
                 if model.files.count > 1 {
                     Button("清空列表", action: model.requestClear)
-                        .foregroundStyle(.secondary).help("清空中转列表，保留原文件")
+                        .fixedSize().foregroundStyle(.secondary).help("清空中转列表，保留原文件")
                 }
             }
         }

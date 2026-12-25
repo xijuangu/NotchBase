@@ -10,7 +10,7 @@ using NotchBase.SDK;
 namespace NotchBase.AIQuota;
 
 [NotchModule("dev.notchbase.ai-quota", "AI 额度", Icon = "\uE9D9", Summary = "查看账户余额、剩余用量和重置时间")]
-public sealed class AIQuotaModule : IConfigurableModule, ICompactNoticeProvider
+public sealed class AIQuotaModule : IConfigurableModule, ICompactNoticeProvider, IModuleLayoutProvider
 {
     private readonly Func<QuotaClient> create;
     private readonly Func<DateTimeOffset> clock;
@@ -18,6 +18,19 @@ public sealed class AIQuotaModule : IConfigurableModule, ICompactNoticeProvider
     private IModuleContext? host;
     private DispatcherTimer? timer;
     private event Action? changed;
+    private bool twoColumns;
+
+    public ModuleSize IdealSize(ModuleSpace space) => space.Surface == ModuleSurface.Card
+        ? new(Width: space.Available.Width) : default;
+
+    public void LayoutDidChange(ModuleAllocation allocation)
+    {
+        if (allocation.Space.Surface != ModuleSurface.Card) return;
+        bool wide = allocation.Size.Width >= 540;
+        if (wide == twoColumns) return;
+        twoColumns = wide;
+        changed?.Invoke();
+    }
 
     public AIQuotaModule() : this(() => new QuotaClient(), () => DateTimeOffset.UtcNow) { }
 
@@ -51,6 +64,7 @@ public sealed class AIQuotaModule : IConfigurableModule, ICompactNoticeProvider
         timer?.Stop();
         timer = null;
         changed = null;
+        twoColumns = false;
         if (session != null)
         {
             session.Alert -= Post;
@@ -115,9 +129,23 @@ public sealed class AIQuotaModule : IConfigurableModule, ICompactNoticeProvider
     {
         if (host is ICompactIndicatorHost indicator)
         {
+            var now = clock();
             var entry = session?.Selected;
+            var label = entry?.Compact(now);
+            // Leave room for an exact token count or a fractional balance even in compact mode.
+            bool valueOnly = session?.Width == QuotaWidth.Compact && label?.Length > 10;
+            var width = session?.Width switch
+            {
+                QuotaWidth.Compact when valueOnly => CompactWidth.Flexible(94, 176),
+                QuotaWidth.Compact => CompactWidth.Fixed(94),
+                QuotaWidth.Wide => CompactWidth.Fixed(176),
+                _ => CompactWidth.Flexible(92, 176)
+            };
+            double? progress = session?.Width != QuotaWidth.Compact && entry is { Error: null } &&
+                !entry.IsExpired(now) && entry.Result?.Primary is { Unit: QuotaUnit.Percent } value
+                ? (double)value.Amount / 100 : null;
             indicator.SetCompactIndicator(entry == null ? null :
-                new CompactIndicator(entry.Name, entry.Compact(clock()), Width: CompactWidth.ContentFit));
+                new CompactIndicator(valueOnly ? null : entry.Name, label, Progress: progress, Width: width));
         }
         changed?.Invoke();
     }
@@ -129,7 +157,7 @@ public sealed class AIQuotaModule : IConfigurableModule, ICompactNoticeProvider
         void Render()
         {
             if (owner != session) return;
-            AccountCard.Draw(root, owner, clock(), () => Manage(context), () => Schedule(manual: true),
+            AccountCard.Draw(root, owner, clock(), twoColumns, () => Manage(context), () => Schedule(manual: true),
                 slot => { if (owner.Select(slot)) Schedule(); });
         }
         Render();

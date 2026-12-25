@@ -58,7 +58,7 @@ internal static class TransferChecks
         }
         panel.Navigate(-1);
         Pump();
-        Require(surface.Width == 412, "a normal page in wide mode keeps its standard dimensions");
+        Require(Math.Abs(Card("CPU 与内存").ActualWidth - 626) < 1.5, "the built-in monitor uses the wide page budget");
         panel.Navigate(1);
         Pump();
         app.Options.IslandModules = [id, Workspace.Timer];

@@ -93,7 +93,7 @@ private final class MacQuickAccessWorkspace: QuickAccessWorkspace {
 }
 
 @MainActor
-final class QuickAccessModule: ConfigurableModule, ModuleActionProviding, HostedModule, ObservableObject {
+final class QuickAccessModule: ConfigurableModule, AdaptiveCardModule, ModuleActionProviding, HostedModule, ObservableObject {
     let id = "quick-access"
     let title = "常用入口"
     let icon = "star.square"
@@ -188,6 +188,9 @@ final class QuickAccessModule: ConfigurableModule, ModuleActionProviding, Hosted
     }
 
     func connect(to host: any ModuleHost) { self.host = host }
+    func makeCompactLeadingView() -> AnyView? {
+        AnyView(CompactSummary(model: self, title: "入口") { "\($0.entries.count) 项" })
+    }
     func makeExpandedView() -> AnyView { AnyView(QuickAccessCard(model: self)) }
     func makeSettingsView() -> AnyView { AnyView(QuickAccessSettings(model: self)) }
     func restoreDefaults() { options = store.initial }
@@ -359,7 +362,7 @@ private struct QuickAccessCard: View {
                 .padding(.horizontal, 12).frame(minHeight: 58)
                 .background(.mint.opacity(0.045), in: RoundedRectangle(cornerRadius: 10))
             } else {
-                CardPageRows(slots: min(model.entries.count, model.pageSize)) {
+                CardPageRows(slots: min(model.entries.count, model.pageSize), allowsColumns: true) {
                     ForEach(model.visible) { entry in
                         row(entry).transition(.asymmetric(insertion: .opacity, removal: .identity))
                     }

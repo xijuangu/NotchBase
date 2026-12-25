@@ -3,8 +3,28 @@ import SwiftUI
 import NotchBaseSDK
 #endif
 
+enum QuotaInterval {
+    static let seconds = [0, 15, 30, 60, 120, 180, 300, 600, 900, 1800, 3600]
+
+    static func label(_ seconds: Int) -> String {
+        if seconds == 0 { return "手动" }
+        return seconds < 60 ? "每 \(seconds) 秒" : "每 \(seconds / 60) 分钟"
+    }
+}
+
+enum QuotaWidth: String, CaseIterable {
+    case automatic, compact, wide
+
+    var title: String {
+        switch self {
+        case .automatic: "自动"
+        case .compact: "精简"
+        case .wide: "宽敞"
+        }
+    }
+}
+
 private struct AIQuotaPreferences: Codable, Equatable {
-    static let frequencies = [0, 5, 15, 30, 60]
     struct Level: Codable, Equatable {
         var unit: AIQuotaUnit
         var low: Bool
@@ -12,12 +32,24 @@ private struct AIQuotaPreferences: Codable, Equatable {
     var accounts: [AIQuotaAccount] = []
     var selectedID: UUID?
     var refreshMinutes = 15
+    // 旧配置仍按分钟读取。秒级档在旧版本中回退到手动。
+    var subminuteSeconds: Int?
+    var indicatorWidth: String?
+    var refreshSeconds: Int {
+        get { subminuteSeconds ?? refreshMinutes * 60 }
+        set {
+            refreshMinutes = newValue / 60
+            subminuteSeconds = (1..<60).contains(newValue) ? newValue : nil
+        }
+    }
     var rotates = false
     var levels: [UUID: Level] = [:]
 
     var validated: Self {
         var result = self
-        if !Self.frequencies.contains(refreshMinutes) { result.refreshMinutes = 15 }
+        if !(0...60).contains(refreshMinutes) || !QuotaInterval.seconds.contains(refreshSeconds) {
+            result.refreshSeconds = 900
+        }
         var seen = Set<UUID>(), hasCodex = false
         result.accounts = Array(accounts.filter { account in
             guard seen.insert(account.id).inserted else { return false }
@@ -85,6 +117,7 @@ final class AIQuotaModule: ObservableObject, ConfigurableModule, CompactNoticePr
     private var visible = false
     private var rotateAt: Date?
     @Published private var rotatingID: UUID?
+    @Published private(set) var twoColumns = false
 
     init(defaults: UserDefaults = .standard, enabledByDefault: Bool = true,
          vault: any AIQuotaVault = AIQuotaKeychain(), client: AIQuotaClient = AIQuotaClient(),
@@ -100,7 +133,14 @@ final class AIQuotaModule: ObservableObject, ConfigurableModule, CompactNoticePr
     deinit { running.values.forEach { $0.cancel() } }
 
     var accounts: [AIQuotaAccount] { options.accounts }
-    var refreshMinutes: Int { options.refreshMinutes }
+    var refreshSeconds: Int { options.refreshSeconds }
+    var indicatorWidth: QuotaWidth {
+        get { options.indicatorWidth.flatMap(QuotaWidth.init(rawValue:)) ?? .automatic }
+        set {
+            options.indicatorWidth = newValue == .automatic ? nil : newValue.rawValue
+            store.save(options)
+        }
+    }
     var rotates: Bool { options.rotates && accounts.count > 1 }
     var selectedAccount: AIQuotaAccount? {
         accounts.first { $0.id == (rotatingID ?? options.selectedID) } ?? accounts.first
@@ -215,9 +255,9 @@ final class AIQuotaModule: ObservableObject, ConfigurableModule, CompactNoticePr
         reschedule()
     }
 
-    func setRefreshMinutes(_ minutes: Int) {
-        guard AIQuotaPreferences.frequencies.contains(minutes) else { return }
-        options.refreshMinutes = minutes
+    func setRefreshSeconds(_ seconds: Int) {
+        guard QuotaInterval.seconds.contains(seconds), seconds != refreshSeconds else { return }
+        options.refreshSeconds = seconds
         store.save(options)
         reschedule()
     }
@@ -240,7 +280,7 @@ final class AIQuotaModule: ObservableObject, ConfigurableModule, CompactNoticePr
         for account in accounts {
             let state = status(account)
             guard !state.loading else { continue }
-            if refreshMinutes == 0 {
+            if refreshSeconds == 0 {
                 // Refresh the visible status at expiry without starting a service request.
                 if visible, state.issue == nil, let reset = state.result?.nextReset {
                     if reset > now { wake = min(wake ?? reset, reset) }
@@ -249,7 +289,9 @@ final class AIQuotaModule: ObservableObject, ConfigurableModule, CompactNoticePr
                 continue
             }
             guard visible || account.threshold != nil else { continue }
-            var next = state.attempted?.addingTimeInterval(Double(refreshMinutes) * 60) ?? now
+            // 失败时降低自动重试频率，手动刷新仍可立即执行。
+            let minimum = state.issue == .rateLimited ? 300 : (state.issue == nil ? 0 : 60)
+            var next = state.attempted?.addingTimeInterval(Double(max(refreshSeconds, minimum))) ?? now
             if state.issue == nil, let reset = state.result?.nextReset { next = min(next, reset) }
             if next <= now { refresh(account, manual: false) }
             else { wake = min(wake ?? next, next) }
@@ -277,8 +319,8 @@ final class AIQuotaModule: ObservableObject, ConfigurableModule, CompactNoticePr
         let state = status(account)
         guard let updated = state.updated else { return false }
         if state.issue != nil || (state.result?.nextReset ?? .distantFuture) <= clock.now { return true }
-        let lifetime = refreshMinutes == 0 ? 3600 : refreshMinutes * 60
-        return clock.now.timeIntervalSince(updated) >= Double(lifetime)
+        let lifetime = refreshSeconds == 0 ? 3600 : refreshSeconds
+        return !state.loading && clock.now.timeIntervalSince(updated) >= Double(lifetime)
     }
 
     func refresh(_ account: AIQuotaAccount, manual: Bool = true) {
@@ -299,7 +341,7 @@ final class AIQuotaModule: ObservableObject, ConfigurableModule, CompactNoticePr
         while active && running.count < 2 && !pending.isEmpty {
             let (id, manual) = pending.removeFirst()
             guard let account = accounts.first(where: { $0.id == id }) else { continue }
-            guard manual || (refreshMinutes > 0 && (visible || account.threshold != nil)) else {
+            guard manual || (refreshSeconds > 0 && (visible || account.threshold != nil)) else {
                 statuses[id]?.loading = false
                 continue
             }
@@ -357,9 +399,23 @@ final class AIQuotaModule: ObservableObject, ConfigurableModule, CompactNoticePr
     var now: Date { clock.now }
 
     func idealSize(in space: ModuleSpace) -> ModuleSize {
-        space.surface == .indicator ? ModuleSize(width: 96) : ModuleSize()
+        switch space.surface {
+        case .card: return ModuleSize(width: space.available.width)
+        case .indicator:
+            let width: CGFloat = switch indicatorWidth {
+            case .automatic: space.isSplit ? 96 : 112
+            case .compact: 76
+            case .wide: 144
+            }
+            return ModuleSize(width: width, height: 18)
+        case .title, .notice: return ModuleSize()
+        }
     }
-    func layoutDidChange(_ allocation: ModuleAllocation) {}
+    func layoutDidChange(_ allocation: ModuleAllocation) {
+        guard allocation.space.surface == .card else { return }
+        let wide = allocation.size.width >= 540
+        if twoColumns != wide { twoColumns = wide }
+    }
     func makeCompactTrailingView() -> AnyView? { AnyView(AIQuotaIndicator(model: self)) }
     func makeExpandedView() -> AnyView { AnyView(AIQuotaCard(model: self)) }
     func makeSettingsView() -> AnyView { AnyView(AIQuotaSettings(model: self)) }

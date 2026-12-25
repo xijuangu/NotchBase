@@ -3,7 +3,7 @@ import SwiftUI
 
 /// 文件中转通过本机路径引用原件。恢复列表时沿用投放顺序。
 @MainActor
-final class FileShelfModule: ModuleWithTemporaryWork, FileDropReceiving, ConfigurableModule, ModuleActionProviding, HostedModule, ShelfRestoring, ObservableObject {
+final class FileShelfModule: ModuleWithTemporaryWork, FileDropReceiving, ConfigurableModule, AdaptiveCardModule, ModuleActionProviding, HostedModule, ShelfRestoring, ObservableObject {
     let id = "file-shelf"
     let title = "文件中转"
     let icon = "tray.and.arrow.down"
@@ -110,6 +110,9 @@ final class FileShelfModule: ModuleWithTemporaryWork, FileDropReceiving, Configu
     }
 
     func connect(to host: any ModuleHost) { self.host = host }
+    func makeCompactLeadingView() -> AnyView? {
+        AnyView(CompactSummary(model: self, title: "文件") { "\($0.files.count) 项" })
+    }
     func makeExpandedView() -> AnyView { AnyView(FileShelfView(model: self)) }
     func makeSettingsView() -> AnyView { AnyView(FileShelfSettings(model: self)) }
     func restoreDefaults() { options = store.initial }

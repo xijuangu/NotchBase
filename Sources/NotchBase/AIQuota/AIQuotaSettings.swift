@@ -46,10 +46,15 @@ struct AIQuotaSettings: View {
                 .background(.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 10))
             }
             Divider()
-            Picker("刷新频率", selection: Binding(get: { model.refreshMinutes }, set: { model.setRefreshMinutes($0) })) {
-                Text("手动").tag(0)
-                ForEach([5, 15, 30, 60], id: \.self) { Text("每 \($0) 分钟").tag($0) }
+            Picker("刷新频率", selection: Binding(get: { model.refreshSeconds }, set: { model.setRefreshSeconds($0) })) {
+                ForEach(QuotaInterval.seconds, id: \.self) { Text(QuotaInterval.label($0)).tag($0) }
             }
+            Text(model.refreshSeconds == 0 ? "仅在手动刷新时查询和检查提醒。"
+                 : "模块可见时自动查询。开启提醒的账户在后台也会刷新，遇到限流会降低频率。")
+                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Picker("紧凑宽度", selection: $model.indicatorWidth) {
+                ForEach(QuotaWidth.allCases, id: \.self) { Text($0.title).tag($0) }
+            }.pickerStyle(.segmented)
             if model.accounts.count > 1 {
                 Picker("紧凑指示", selection: Binding<UUID?>(
                     get: { model.rotates ? nil : model.selectedAccount?.id },
@@ -155,7 +160,12 @@ struct AIQuotaAccountEditor: View {
                 }
             }
             if account.auth != .none {
-                row("API 密钥") { SecureField(placeholder, text: $key) }
+                row("API 密钥") {
+                    TextField(placeholder, text: $key)
+                        .autocorrectionDisabled()
+                        .privacySensitive()
+                        .help("可直接粘贴，输入时可见。已保存的密钥不会回填。")
+                }
             }
             HStack {
                 description.foregroundStyle(.secondary)
@@ -174,13 +184,14 @@ struct AIQuotaAccountEditor: View {
                     Text(limitUnit).foregroundStyle(.secondary)
                 }
             }
-            Text(model.refreshMinutes == 0
+            Text(model.refreshSeconds == 0
                  ? "手动刷新时检查额度，降至阈值和恢复时各提醒一次。"
                  : "设置后，面板收起时也会定期检查，降至阈值和恢复时各提醒一次。")
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             if !feedback.isEmpty { Text(feedback).font(.callout).foregroundStyle(.red) }
         }
         .textFieldStyle(.roundedBorder)
+        .background(AccountEditCommands())
     }
 
     private var description: Text {
@@ -242,6 +253,30 @@ struct AIQuotaAccountEditor: View {
                 key = ""
                 finish()
             } catch { feedback = (error as? AIQuotaIssue ?? .keychain).rawValue }
+        }
+    }
+}
+
+/// 设置中的 sheet 没有编辑菜单。只把本表单所在窗口的编辑命令转给正在输入的文本框。
+private struct AccountEditCommands: NSViewRepresentable {
+    func makeNSView(context: Context) -> Commands { Commands() }
+    func updateNSView(_ view: Commands, context: Context) {}
+
+    final class Commands: NSView {
+        override func performKeyEquivalent(with event: NSEvent) -> Bool {
+            guard let window, window.attachedSheet == nil,
+                  let editor = window.firstResponder as? NSTextView, editor.isFieldEditor,
+                  event.modifierFlags.intersection([.command, .option, .shift, .control]) == .command
+            else { return false }
+            switch event.charactersIgnoringModifiers {
+            case "a": editor.selectAll(nil)
+            case "c": editor.copy(nil)
+            case "x": editor.cut(nil)
+            case "v": editor.pasteAsPlainText(nil)
+            case "z": editor.undoManager?.undo()
+            default: return false
+            }
+            return true
         }
     }
 }

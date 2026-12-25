@@ -9,17 +9,21 @@ import SwiftUI
 /// - 内存：`host_statistics64` 的页计数，已用 = 匿名页 + 联动页 + 压缩页，
 ///   口径接近“活动监视器 › 内存 › 已用内存”。
 @MainActor
-final class SystemMonitorModule: ConfigurableModule, ModuleActionProviding, ObservableObject {
+final class SystemMonitorModule: ConfigurableModule, AdaptiveCardModule, ModuleActionProviding, ObservableObject {
     let id = "system-monitor"
     let title = "CPU 与内存"
     let icon = "cpu"
     let summary = "查看各核心负载与内存构成"
 
     struct Options: Codable, Equatable {
+        enum Indicator: String, Codable, CaseIterable {
+            case automatic = "自动", cpu = "仅 CPU", memory = "仅内存", bars = "双柱图"
+        }
         enum Interval: Int, Codable, CaseIterable {
             case fast = 500, normal = 1000, relaxed = 2000, slow = 5000
         }
         var interval = Interval.normal
+        var indicator: Indicator?
         var showsCores = true
         var showsMemoryBreakdown = true
     }
@@ -72,7 +76,14 @@ final class SystemMonitorModule: ConfigurableModule, ModuleActionProviding, Obse
         AnyView(SystemMonitorView(model: self))
     }
 
-    /// 紧凑态左侧的指示：两根小柱子，左边是 CPU，右边是内存。
+    var indicatorWidth: CGFloat {
+        switch options.indicator ?? .automatic {
+        case .automatic: 96
+        case .cpu, .memory: 54
+        case .bars: 22
+        }
+    }
+
     func makeCompactLeadingView() -> AnyView? {
         AnyView(CompactMeter(model: self))
     }
@@ -137,6 +148,18 @@ private struct SystemMonitorSettings: View {
             }
             Divider()
             PreferenceRow {
+                Text("紧凑提示")
+                Spacer()
+                Picker("紧凑提示", selection: Binding(
+                    get: { model.options.indicator ?? .automatic },
+                    set: { model.options.indicator = $0 == .automatic ? nil : $0 }
+                )) {
+                    ForEach(SystemMonitorModule.Options.Indicator.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }
+                .labelsHidden().frame(width: 108)
+            }
+            Divider()
+            PreferenceRow {
                 PreferenceToggle("显示各核心负载", isOn: $model.options.showsCores)
             }
             Divider()
@@ -170,12 +193,20 @@ private struct SystemMonitorView: View {
                         .animateChange(.sample, for: model.cpuUsage)
                 }
             }
-            HStack(spacing: 12) {
-                metric("内存", value: model.memoryLabel)
-                memoryBar
-                Text(used + " / " + Self.gb(model.memoryTotal) + " GB")
-                    .font(.system(size: 12, weight: .medium, design: .rounded))
-                    .monospacedDigit().foregroundStyle(.white.opacity(0.8)).fixedSize()
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) {
+                    metric("内存", value: model.memoryLabel)
+                    memoryBar.frame(minWidth: 68)
+                    capacity
+                }
+                VStack(spacing: 5) {
+                    HStack {
+                        metric("内存", value: model.memoryLabel)
+                        Spacer(minLength: 0)
+                        capacity
+                    }
+                    memoryBar
+                }
             }
             .accessibilityElement(children: .combine)
             if model.options.showsMemoryBreakdown {
@@ -194,6 +225,12 @@ private struct SystemMonitorView: View {
     }
 
     private var used: String { model.sample.memory.map { Self.gb($0.used) } ?? "—" }
+
+    private var capacity: some View {
+        Text(used + " / " + Self.gb(model.memoryTotal) + " GB")
+            .font(.system(size: 12, weight: .medium, design: .rounded))
+            .monospacedDigit().foregroundStyle(.white.opacity(0.8)).fixedSize()
+    }
 
     private func metric(_ title: String, value: String) -> some View {
         HStack(spacing: 4) {
@@ -267,24 +304,44 @@ private struct CompactMeter: View {
     @ObservedObject var model: SystemMonitorModule
 
     var body: some View {
-        HStack(alignment: .bottom, spacing: 2) {
-            bar(model.cpuUsage)
-            bar(model.memoryFraction)
+        let mode = model.options.indicator ?? .automatic
+        ViewThatFits(in: .horizontal) {
+            if mode != .bars {
+                HStack(spacing: 6) {
+                    if mode != .memory { reading("cpu", model.cpuLabel, model.cpuUsage, .mint) }
+                    if mode != .cpu { reading("memorychip", model.memoryLabel, model.memoryFraction, .cyan) }
+                }
+                .fixedSize()
+            }
+            HStack(alignment: .bottom, spacing: 3) {
+                bar(model.cpuUsage, .mint)
+                bar(model.memoryFraction, .cyan)
+            }
         }
-        .frame(width: 10, height: 12)
+        .help("CPU \(model.cpuLabel) · 内存 \(model.memoryLabel)")
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("CPU 与内存")
         .accessibilityValue("CPU \(model.cpuLabel)，内存 \(model.memoryLabel)")
     }
 
-    private func bar(_ fraction: Double) -> some View {
+    private func reading(_ icon: String, _ label: String, _ fraction: Double, _ color: Color) -> some View {
+        HStack(spacing: 3) {
+            Image(systemName: icon).font(.system(size: 11, weight: .medium))
+                .frame(width: 13).foregroundStyle(fraction > 0.85 ? .orange : color)
+            Text(label).font(.system(size: 11, weight: .semibold, design: .rounded))
+                .monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
+                .frame(width: 29, alignment: .trailing).foregroundStyle(.white)
+        }
+    }
+
+    private func bar(_ fraction: Double, _ color: Color) -> some View {
         ZStack(alignment: .bottom) {
             Capsule().fill(.white.opacity(0.25))
             Capsule()
-                .fill(fraction > 0.85 ? Color.orange : Color.white.opacity(0.9))
-                .frame(height: max(1.5, 12 * min(max(fraction, 0), 1)))
+                .fill(fraction > 0.85 ? .orange : color)
+                .frame(height: max(1.5, 14 * min(max(fraction, 0), 1)))
         }
-        .frame(width: 4, height: 12)
+        .frame(width: 5, height: 14)
         .animateChange(.sample, for: fraction)
     }
 }

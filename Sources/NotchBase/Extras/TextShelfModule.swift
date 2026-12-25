@@ -3,7 +3,7 @@ import SwiftUI
 
 /// 临时文字仅由用户投放或编辑产生。偏好与内容分开，剪贴板仅在执行复制时写入。
 @MainActor
-final class TextShelfModule: ModuleWithTemporaryWork, ShelfRestoring, PageExitObserving, TextDropReceiving, ConfigurableModule, HostedModule, ModuleActionProviding, ObservableObject {
+final class TextShelfModule: ModuleWithTemporaryWork, ShelfRestoring, PageExitObserving, TextDropReceiving, ConfigurableModule, AdaptiveCardModule, HostedModule, ModuleActionProviding, ObservableObject {
     let id = "text-shelf"
     let title = "文字暂存"
     let icon = "text.quote"
@@ -47,7 +47,8 @@ final class TextShelfModule: ModuleWithTemporaryWork, ShelfRestoring, PageExitOb
         init(id: UUID, text: String) {
             self.id = id
             self.text = text
-            preview = String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(96))
+            let start = text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(96)
+            preview = start.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
             characterCount = text.count
         }
     }
@@ -103,6 +104,9 @@ final class TextShelfModule: ModuleWithTemporaryWork, ShelfRestoring, PageExitOb
     }
 
     func connect(to host: any ModuleHost) { self.host = host }
+    func makeCompactLeadingView() -> AnyView? {
+        AnyView(CompactSummary(model: self, title: "文字") { "\($0.entries.count) 段" })
+    }
     func makeExpandedView() -> AnyView { AnyView(TextShelfCard(model: self)) }
     func makeSettingsView() -> AnyView { AnyView(TextShelfSettings(model: self)) }
     func restoreDefaults() { options = store.initial }
@@ -370,10 +374,13 @@ private struct TextShelfCard: View {
                     if model.options.showsPreview {
                         Text(verbatim: entry.preview).font(.system(size: 11, design: .monospaced))
                             .lineLimit(1).privacySensitive()
+                        Spacer(minLength: 0)
+                        Text("\(entry.characterCount) 字符").font(.system(size: 10))
+                            .monospacedDigit().foregroundStyle(.secondary).fixedSize()
                     } else {
                         Text("\(name) · \(entry.characterCount) 字符").font(.system(size: 11)).foregroundStyle(.secondary)
+                        Spacer(minLength: 0)
                     }
-                    Spacer(minLength: 0)
                     Image(systemName: copied ? "checkmark" : "doc.on.doc")
                         .font(.system(size: 12, weight: .medium)).frame(width: 24, height: 24)
                         .foregroundStyle(copied ? Color.mint : .white.opacity(0.75))
