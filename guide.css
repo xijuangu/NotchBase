@@ -15,11 +15,11 @@
 .section-head .eyebrow, .install .eyebrow { gap: 10px; }
 .section-head, .install-inner { margin-bottom: clamp(34px, 3.3vw, 52px); }
 :is(.guide,.install,.workshop) :is(h3,h4,h5) { margin: 0; letter-spacing: -.025em; }
-:is(.guide,.install,.workshop) p:not(.eyebrow), .install-steps, .everyday dd, .tour-step span span {
+:is(.guide,.install,.workshop) p:not(.eyebrow), .install-steps, .everyday-body dd, .tour-step span span {
   line-height: 1.78;
   text-wrap: pretty;
 }
-.guide p:not(.eyebrow), .install p:not(.eyebrow), .install-steps, .everyday dd, .tour-step span span { color: var(--muted); }
+.guide p:not(.eyebrow), .install p:not(.eyebrow), .install-steps, .everyday-body dd, .tour-step span span { color: var(--muted); }
 .install strong { color: var(--ink); }
 .manual { color: var(--accent); }
 :is(.guide,.install,.workshop) a.text-link { min-height: 44px; }
@@ -191,6 +191,21 @@
 .everyday-body dt { color: var(--ink); font-size: 18px; font-weight: 680; }
 .everyday-body dt span { margin-left: 5px; font-size: 13px; color: var(--accent); }
 .everyday-body dd { margin: 8px 0 0; }
+.quota-guide {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 4% 7%;
+  align-items: center;
+  padding-block: 6px 36px;
+}
+.quota-guide figure { margin: 0; }
+.quota-guide img { width: 100%; height: auto; border-radius: 16px; }
+.quota-guide figcaption { margin-top: 12px; font-size: 14px; line-height: 1.7; color: var(--muted); }
+.quota-guide figcaption a, .everyday-body dd a, .download-intro p a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 720px) {
+  .quota-guide { grid-template-columns: 1fr; gap: 26px; }
+  .quota-guide figure { max-width: 440px; justify-self: center; }
+}
 
 /* Downloadable shared card */
 .install { background: var(--wash); }
