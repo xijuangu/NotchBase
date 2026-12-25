@@ -104,7 +104,9 @@ public sealed partial class Workspace
                 {
                     Settings.Order.Add(new Placement { Id = id, Imported = true, Page = Math.Clamp(page, 0, Settings.Pages - 1) });
                 }
-                else if (previous == null)
+                // A removed bundled module uses the page chosen at import.
+                // An imported slot with a damaged receipt keeps its original placement.
+                else if (previous == null && !slot.Imported)
                 {
                     slot.Page = Math.Clamp(page, 0, Settings.Pages - 1);
                     slot.Imported = true;

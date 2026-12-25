@@ -59,9 +59,16 @@ internal static class PluginChecks
             check(upgrade.Active(Id) && Rejects(() => upgrade.SavePlugin(Id, approval, declared, true, disk)),
                 "installed bundled code stays protected against a same-id package");
             upgrade.Remove(Id);
-            upgrade.SavePlugin(Id, approval, declared, true, disk);
-            check(upgrade.Find(Id) is { Imported: true, Active: true } && upgrade.Info(Id) == approval.Descriptor,
-                "a separately reviewed package can occupy a removed bundle slot");
+            upgrade.Resize(3);
+            upgrade.SavePlugin(Id, approval, declared, true, disk, page: 2);
+            check(upgrade.Find(Id) is { Imported: true, Active: true, Page: 2 } && upgrade.Info(Id) == approval.Descriptor,
+                "a separately reviewed package uses the chosen page when replacing a removed bundle");
+            var orphaned = disk.Load();
+            orphaned.Plugins.Remove(Id);
+            var repaired = new Workspace(orphaned);
+            repaired.SavePlugin(Id, approval, declared, true, disk, page: 0);
+            check(repaired.Find(Id) is { Imported: true, Active: true, Page: 2 },
+                "repair preserves a previous import's page even without standalone build fixtures");
             var fresh = new Workspace(new Preferences(), bundled: [bundled]);
             var old = new Workspace(new Workspace(new Preferences()).Settings, bundled: [bundled]);
             check(fresh.Active(Id) && old.Find(Id) is { Enabled: false, Removed: false },
