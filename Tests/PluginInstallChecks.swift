@@ -43,10 +43,12 @@ enum PluginInstallChecks {
         let library = ModuleLibrary(registry: registry, defaults: defaults, pluginDirectory: archive, safeMode: phase == "safe")
         #if WITH_NOTICES
         let quota = "dev.notchbase.ai-quota"
+        #if !QUOTA_BASELINE
         if phase == "quota-upgrade" {
             precondition(library.plugins.installed(quota) != nil)
             registry.bundle(quota, "AI 额度", package: .installed) { fatalError("duplicate bundled module") }
         }
+        #endif
         #endif
         library.restore()
 

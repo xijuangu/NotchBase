@@ -39,7 +39,9 @@ internal static class HostProbe
             var disk = new StateStore(args[2]);
             using var host = new DesktopHost(disk, testing: true);
             host.Start(false);
-            if (baseline) Prepare(host, disk, args[3], args[4]);
+            if (args[0] is "quota-install" or "quota-upgrade")
+                VerifyQuota(host, disk, args[3], args[0] == "quota-install");
+            else if (baseline) Prepare(host, disk, args[3], args[4]);
             else VerifyUpgrade(host, disk);
             Require(disk.RecoveryNotices.Count == 0, "both hosts read the profile without repairs");
             return 0;
@@ -50,6 +52,31 @@ internal static class HostProbe
             return 1;
         }
         finally { app.Shutdown(); }
+    }
+
+    private static void VerifyQuota(DesktopHost host, StateStore disk, string package, bool install)
+    {
+        const string id = "dev.notchbase.ai-quota";
+        if (install)
+        {
+            host.Options.ReduceMotion = true;
+            host.Panel.Session.Resize(3);
+            Require(host.Commit(), "prepare three pages for the independent module");
+            var error = Import(host, package);
+            Require(error == null, "approval on the minimum supported host " + error);
+        }
+        var saved = disk.Load();
+        Require(host.IsPlugin(id) && host.HasCustomSettings(id) &&
+            saved.Plugins[id].Info.PackageHash == PluginFile.Read(package).Info.PackageHash &&
+            saved.Order.Single(p => p.Id == id) is { Page: 2, Enabled: true, Imported: true, Removed: false },
+            "one approved copy of AI quota remains on page three");
+        host.Panel.Open(2);
+        Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+        host.Panel.Surface.UpdateLayout();
+        Require(Find<Button>(host.Panel.Surface).Count(b => AutomationProperties.GetName(b) == "添加账户") == 1,
+            "independent AI quota offers its offline account editor");
+        Console.WriteLine(install ? "PASS independent AI quota on the 2.7.0 host" :
+            "PASS independent AI quota retained across the upgrade to the bundled host");
     }
 
     private static void Prepare(DesktopHost host, StateStore disk, string counter, string timer)

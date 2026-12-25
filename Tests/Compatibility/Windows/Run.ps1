@@ -1,6 +1,6 @@
 # Run after building FocusLab from the candidate Module Kit. The baseline is a v2.2.2 checkout.
 [CmdletBinding()]
-param([Parameter(Mandatory)] [string] $Baseline)
+param([Parameter(Mandatory)] [string] $Baseline, [string] $QuotaBaseline)
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -18,14 +18,31 @@ $work = Join-Path $repo ('build/windows/compat-' + [IO.Path]::GetRandomFileName(
 $profileDir = Join-Path $work 'profile'
 $null = New-Item -ItemType Directory -Path $work
 try {
-    foreach ($stage in 'baseline', 'candidate') {
-        $source = if ($stage -eq 'baseline') { $Baseline } else { $repo }
+    $sources = [ordered]@{ baseline = $Baseline; candidate = $repo }
+    if ($QuotaBaseline) {
+        $sources['quota-install'] = (Resolve-Path -LiteralPath $QuotaBaseline).Path
+        if ((Get-Content -Raw -LiteralPath (Join-Path $sources['quota-install'] 'VERSION')).Trim() -ne '2.7.0') {
+            throw 'Supply the unmodified 2.7.0 checkout as -QuotaBaseline.'
+        }
+    }
+    foreach ($stage in $sources.Keys) {
+        $source = $sources[$stage]
         $version = (Get-Content -Raw -LiteralPath (Join-Path $source 'VERSION')).Trim()
         $output = Join-Path $work $stage
         & dotnet build $project -c Release --artifacts-path $output "-p:HostRoot=$source" -p:NotchBasePersonal=false --disable-build-servers --nologo --verbosity quiet
         if ($LASTEXITCODE) { throw "Could not build $stage desktop probe." }
         $runner = Join-Path $output 'bin/HostProbe/release_win-x64/NotchBase.DesktopChecks.exe'
-        & $runner $stage $version $profileDir $counter $timer
+        if ($stage -eq 'quota-install') {
+            $module = Get-Content -LiteralPath (Join-Path $repo 'windows/Modules/AIQuota/module.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+            $quota = Get-Item -LiteralPath (Join-Path $repo "build/release/NotchBase-AIQuota-v$($module.version)-Windows-x64.notchplugin")
+            $quotaProfile = Join-Path $work 'quota-profile'
+            & $runner $stage $version $quotaProfile $quota.FullName
+            if ($LASTEXITCODE) { throw 'Failed 2.7.0 independent module check.' }
+            $current = (Get-Content -Raw -LiteralPath (Join-Path $repo 'VERSION')).Trim()
+            & (Join-Path $work 'candidate/bin/HostProbe/release_win-x64/NotchBase.DesktopChecks.exe') 'quota-upgrade' $current $quotaProfile $quota.FullName
+        } else {
+            & $runner $stage $version $profileDir $counter $timer
+        }
         if ($LASTEXITCODE) { throw "Failed $stage desktop compatibility checks." }
     }
 }

@@ -50,6 +50,12 @@ jobs:
           ref: d5c2cf1b025258c2e3978c44fd351029b45152b1
           path: build/v222
           persist-credentials: false
+      - name: Check out the minimum Mac host for independent AI quota
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: 014fc421429b904bfe28c7b6f46488861bb69379
+          path: build/v260
+          persist-credentials: false
       - name: Build a module with the standalone SDK and test the installed copy
         run: |
           python3 scripts/package_module_kit.py
@@ -57,7 +63,7 @@ jobs:
           kit="NotchBase-v$(cat VERSION)-ModuleKit"
           (cd build/release && shasum -a 256 -c "$kit.zip.sha256")
           unzip -q "build/release/$kit.zip" -d "$RUNNER_TEMP/Author Kit"
-          ./scripts/test_plugin_install.sh "$RUNNER_TEMP/Author Kit/$kit/macOS" build/v222
+          ./scripts/test_plugin_install.sh "$RUNNER_TEMP/Author Kit/$kit/macOS" build/v222 build/v260
           python3 Tests/AIQuotaPackageChecks.py macOS-arm64
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
@@ -172,9 +178,15 @@ jobs:
           ref: d5c2cf1b025258c2e3978c44fd351029b45152b1
           path: build/v222
           persist-credentials: false
+      - name: Check out the minimum Windows host for independent AI quota
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: 3c56f17a84d3126ac709541a8ee2c6065862b284
+          path: build/v270
+          persist-credentials: false
       - name: Verify settings across host upgrades and older SDK limits
         timeout-minutes: 5
-        run: ./Tests/Compatibility/Windows/Run.ps1 -Baseline build/v222
+        run: ./Tests/Compatibility/Windows/Run.ps1 -Baseline build/v222 -QuotaBaseline build/v270
       - name: Publish the self-contained standard build
         run: dotnet publish windows/NotchBase -c Release -r win-x64 --self-contained true -o build/windows/publish
       - name: Exercise WPF windows and user flows

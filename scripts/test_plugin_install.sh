@@ -2,12 +2,17 @@
 # 从独立开发包打包示例，在独立进程内验证安装、加载、升级与恢复。
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
-if [[ "$#" -gt 2 ]]; then echo "用法：$0 [macOS SDK 目录] [2.2.2 源码目录]" >&2; exit 2; fi
+if [[ "$#" -gt 3 ]]; then echo "用法：$0 [macOS SDK 目录] [2.2.2 源码目录] [2.6.0 源码目录]" >&2; exit 2; fi
 kit="$(cd "${1:-$root/SDK}" && pwd)"
 baseline=""
 if [[ -n "${2:-}" ]]; then
     baseline="$(cd "$2" && pwd)"
     [[ "$(cat "$baseline/VERSION")" == 2.2.2 && -f "$kit/module.py" ]] || exit 2
+fi
+quotaBaseline=""
+if [[ -n "${3:-}" ]]; then
+    quotaBaseline="$(cd "$3" && pwd)"
+    [[ "$(cat "$quotaBaseline/VERSION")" == 2.6.0 ]] || exit 2
 fi
 cd "$root"
 [[ "$(uname -m)" == arm64 ]] || { echo "请在 Apple 芯片 Mac 上运行原生模块测试。" >&2; exit 1; }
@@ -36,6 +41,7 @@ build_host() (
     if [[ -f Sources/NotchBase/Modules/NoticeQueue.swift ]]; then
         notices=(-D WITH_NOTICES Sources/NotchBase/Modules/NoticeQueue.swift)
     fi
+    if [[ "$source" == "$quotaBaseline" ]]; then notices+=(-D QUOTA_BASELINE); fi
     swiftc "${target[@]}" -module-name NotchBaseSDK -emit-module \
         -emit-module-path "$out/NotchBaseSDK.swiftmodule" -emit-object -o "$out/NotchBaseSDK.o" \
         SDK/Sources/NotchBaseSDK/*.swift
@@ -93,9 +99,14 @@ done
 profile="$stage/quota"
 mkdir -p "$profile/home"
 ./scripts/package_ai_quota.sh "$kit" "$profile/AIQuota.notchplugin"
-for phase in quota-import quota-upgrade; do
-    CFFIXED_USER_HOME="$profile/home" HOME="$profile/home" "$host" "$profile" "$phase"
-done
+quotaHost="$host"
+if [[ -n "$quotaBaseline" ]]; then
+    build_host "$quotaBaseline" "$stage/quota-baseline"
+    quotaHost="$stage/quota-baseline/$domain"
+fi
+CFFIXED_USER_HOME="$profile/home" HOME="$profile/home" "$quotaHost" "$profile" quota-import
+mv "$profile/AIQuota.notchplugin" "$stage/original.notchplugin"
+CFFIXED_USER_HOME="$profile/home" HOME="$profile/home" "$host" "$profile" quota-upgrade
 
 # Install the independently built examples without linking their sources into the host.
 if [[ -f "$kit/module.py" ]]; then
