@@ -63,6 +63,7 @@ jobs:
           kit="NotchBase-v$(cat VERSION)-ModuleKit"
           (cd build/release && shasum -a 256 -c "$kit.zip.sha256")
           unzip -q "build/release/$kit.zip" -d "$RUNNER_TEMP/Author Kit"
+          python3 Tests/ModuleGuideChecks.py "$RUNNER_TEMP/Author Kit/$kit/macOS" --trust
           ./scripts/test_plugin_install.sh "$RUNNER_TEMP/Author Kit/$kit/macOS" build/v222 build/v260
           python3 Tests/AIQuotaPackageChecks.py macOS-arm64
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
@@ -126,6 +127,8 @@ jobs:
           $unpacked = Join-Path $env:RUNNER_TEMP 'Author Kit'
           Expand-Archive -LiteralPath "build/release/$kit.zip" -DestinationPath $unpacked
           $sdk = Join-Path $unpacked "$kit/Windows"
+          python Tests/ModuleGuideChecks.py $sdk --trust
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $example = Join-Path $sdk 'Examples/Counter/Counter.cs'
           $output = Join-Path $PWD 'build/windows/plugins'
           Push-Location $sdk

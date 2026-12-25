@@ -4,6 +4,17 @@
 
 标准版随附的「AI 额度」也可以从同一份源码独立打包。参考 [Mac 版](https://github.com/xijuangu/NotchBase/tree/main/Sources/NotchBase/AIQuota)、[Windows 版](https://github.com/xijuangu/NotchBase/tree/main/windows/NotchBase/AIQuota)与[连接说明](https://github.com/xijuangu/NotchBase/blob/main/docs/AI-QUOTA.md)。开发包的「额度示例」使用合成数据，适合离线试排版。
 
+## 从这里找答案
+
+| 需求 | 解压后直接阅读 |
+| --- | --- |
+| 让 AI 帮忙，或把现有模块改好 | [通用提示词与练习](#让编程助手帮忙) · [模块开发 Skill](skills/notchbase-module-dev/SKILL.md) |
+| 选接口、填清单、做独立设置、拖放和快捷操作 | [接口、版本与数据](skills/notchbase-module-dev/references/authoring.md) |
+| 提醒一次，更新下载进度，完成或失败再通知 | [紧凑通知与命令行练习](skills/notchbase-module-dev/references/notices.md) |
+| 调整卡片宽高、让内容随空间变化、在顶部长期显示状态 | [尺寸协商与紧凑指示](skills/notchbase-module-dev/references/layout.md) |
+
+以上指南与示例都在包内。首次安装编译工具或补齐依赖时可能需要联网。想先看看两种能力怎样配合，可以直接[试用传输助手](#试用传输助手)。
+
 ## 做第一个模块
 
 在解压后的开发包根目录打开终端，按所用平台运行下列命令。先阅读生成的源码。确认可以运行后，再执行带信任参数的步骤。
@@ -70,7 +81,7 @@ Windows 的 `check` 还会读取程序集元数据，将标识、标题、简介
 | `compactNotices` | `CompactNoticeProviding` | `ICompactNoticeProvider` |
 | `moduleLayout` | `ModuleLayoutProviding` | `IModuleLayoutProvider` |
 
-最后两项需要把 `minimumHostVersion` 设为 `2.6.0` 或更高。快捷操作和拖放可以从 `2.5.0` 开始。原来的六字段项目继续使用格式 1。
+最后两项需要把 `minimumHostVersion` 设为 `2.6.0` 或更高。快捷操作和拖放可以从 `2.5.0` 开始。Windows 引用结构化指示或 `NaturalSize` 时最低为 `2.7.0`。原来的六字段项目继续使用格式 1。可对照[完整项目清单](skills/notchbase-module-dev/references/authoring.md#项目与版本)。
 
 ### 试用传输助手
 
@@ -85,7 +96,9 @@ Windows 的 `check` 还会读取程序集元数据，将标识、标题、简介
 2. 在「宽度上限」依次选择「标准」「适中」「宽敞」。观察进度条位置、下载速度和剩余时间。将示例申请的宽度从 560 改到 480，重开预览核对。
 3. 用 `test` 替换 `dev` 检查尺寸和启停。改用 `pack` 并去掉 `--trust` 或 `-Trust`，双击输出的 `.notchplugin` 安装。导入窗口会列出「紧凑通知」与「自适应布局」。
 
-在 UI 线程从 Mac 的 `connect(to:)` 或 Windows 的 `Activate` 获取发送入口。更新进度时复用句柄，结束或失败另发一条。用户静音或提醒已经播完时，继续更新模块自己的卡片。[查看两端代码与字段说明](https://github.com/xijuangu/NotchBase/blob/main/docs/NATIVE-MODULES.md#紧凑通知)
+**先看状态，再看事件。** 卡片和紧凑指示始终反映任务的最新状态。紧凑通知临时借用顶部，进度更新复用同一个句柄，完成或失败再单独发一条。面板已展开时，提醒显示在标题。用户静音后，卡片仍然可用。
+
+原版按钮要在 `dev` 中点。想让 `test` 也能触发下载，给示例副本[加上演练操作](skills/notchbase-module-dev/references/notices.md#给示例加可测试的操作)。分别验证进度占一条、加上完成共两条，以及[三档宽度与 420 窄屏的分配结果](skills/notchbase-module-dev/references/layout.md#卡片怎样变宽或变高)。
 
 ### 在 Mac 的卡片上输入文字
 
@@ -157,8 +170,20 @@ Mac 可查阅 `macOS/Sources/NotchBaseSDK/` 的 Swift 接口和视图组件，Wi
 
 ### 让编程助手帮忙
 
-把解压目录交给助手，指定平台，再复制这段提示词。
+用能读写文件的编程助手打开解压目录。复制下面这段，替换平台、用途和希望验证的动作。安装过技能的助手也可以直接调用 `$notchbase-module-dev`。把提示词交给普通编程助手时，保留文件路径即可。
+
+```text
+请读当前 NotchBase 开发包的 VERSION、README.md 和 skills/notchbase-module-dev/SKILL.md，在独立目录为【Apple 芯片 Mac / Windows 11 x64，选一个】制作【我的模块】。用户可以【进行什么操作】，卡片显示【结果】，重启后保留【哪些数据】。先查 references/authoring.md、对应平台的公开接口和最接近的示例。按需声明能力和最低版本。先做 doctor 和 check，说明数据用途和权限。我确认运行后再做 test 和 dev。交付源码、.notchplugin、SHA-256 和安装步骤，分别列出自动检查、实际试用与待验项。
+```
+
+**需要提醒或自适应时，追加这一段。** 例子用模拟数据，换成实际项目时保留想要的规则。
+
+```text
+请同时读技能目录的 references/notices.md、references/layout.md 和平台目录的 Examples/Transfer。用按钮模拟导出从 68% 到 90% 再到成功或失败。卡片与紧凑指示显示最新进度，开始时发一条紧凑通知，更新原句柄，结束另发一条。静音、过期或停用后妥善收尾。理想卡片 560 × 128，依实际宽度排版，小于 440 时进度换行，达到 530 再显示剩余时间。检查三档和 420 窄屏、单侧文字、标题和通知结束后的恢复。给出能实际触发通知的操作或预览步骤。
+```
+
+**练习升级后保留数据**
 
 > 请阅读这个 NotchBase Module Kit 的 VERSION、README.md 和 skills/notchbase-module-dev/SKILL.md。仅用开发包，在独立目录为当前平台制作喝水计数模块。点三次后重启仍显示 3 杯，停用再启用保持计数。再升级到支持撤销的版本，保留页码和计数，加一杯再撤销应回到 3 杯。先展示源码与数据用途，运行前核对信任范围。交付源码、两个版本的安装文件与 SHA-256，分别列出已验证结果和需要我试用的步骤。
 
-[开发指南](https://github.com/xijuangu/NotchBase/blob/main/docs/NATIVE-MODULES.md) · [安装与移除](https://github.com/xijuangu/NotchBase/blob/main/docs/INSTALL-MODULES.md) · [MIT 许可](https://github.com/xijuangu/NotchBase/blob/main/LICENSE)
+[离线开发指南](skills/notchbase-module-dev/references/authoring.md) · [安装与移除](https://github.com/xijuangu/NotchBase/blob/main/docs/INSTALL-MODULES.md) · [MIT 许可](https://github.com/xijuangu/NotchBase/blob/main/LICENSE)

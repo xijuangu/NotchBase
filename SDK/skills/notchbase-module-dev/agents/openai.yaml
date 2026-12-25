@@ -1,3 +1,4 @@
 interface:
   display_name: "NotchBase 模块开发"
-  short_description: "用独立开发包创建、预览、测试和打包 Mac 与 Windows 原生模块"
+  short_description: "开发和验证双端原生模块，接入紧凑通知、常驻指示与自适应布局"
+  default_prompt: "用 $notchbase-module-dev 帮我做一张能显示任务进度、完成时提醒并随宽度重排的 NotchBase 卡片。"

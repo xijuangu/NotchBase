@@ -1,13 +1,22 @@
 """Inspect the archive as delivered. Never import the packager or project code."""
+import argparse
 import hashlib
 import json
 from pathlib import Path
+import posixpath
+import re
+from urllib.parse import unquote
 from zipfile import ZipFile
 
 root = Path(__file__).resolve().parents[1]
 version = (root / "VERSION").read_text().strip()
 name = f"NotchBase-v{version}-ModuleKit"
-package = root / "build" / "release" / (name + ".zip")
+cli = argparse.ArgumentParser()
+cli.add_argument("archive", nargs="?", type=Path, default=root / "build" / "release" / (name + ".zip"))
+package = cli.parse_args().archive
+if not re.fullmatch(re.escape(name) + r"(?:-r(?:[2-9]|[1-9][0-9]+))?\.zip", package.name):
+    raise SystemExit("Check the Module Kit version and revision")
+name = package.stem
 sha = hashlib.sha256(package.read_bytes()).hexdigest()
 if package.with_suffix(".zip.sha256").read_text().strip() != f"{sha}  {package.name}":
     raise SystemExit("Module Kit checksum mismatch")
@@ -29,6 +38,27 @@ with ZipFile(package) as z:
 
     if read("VERSION").strip() != version or not read("LICENSE").startswith("MIT License"):
         raise SystemExit("Kit version or license mismatch")
+    # Both entry points must work with just the unzipped kit, even offline.
+    skill = "skills/notchbase-module-dev/"
+    links = {}
+    for path in paths:
+        if not path.endswith(".md"):
+            continue
+        source = path[len(name) + 1:]
+        links[source] = set()
+        body = re.sub(r"^```.*?^```", "", read(source), flags=re.M | re.S)
+        for link in re.findall(r"\]\(([^)\s]+)\)", body):
+            if link.startswith("https://"):
+                continue
+            filename = unquote(link).split("#", 1)[0]
+            target = posixpath.normpath(posixpath.join(posixpath.dirname(source), filename)) if filename else source
+            read(target)
+            links[source].add(target)
+    for guide in ("authoring", "notices", "layout"):
+        ref = f"{skill}references/{guide}.md"
+        for entry in ("README.md", skill + "SKILL.md"):
+            if ref not in links[entry]:
+                raise SystemExit(f"{entry} must link to the offline {guide} guide")
     for item in ("macOS/module.py", "Windows/Module.ps1", "macOS/Tools/Preview.swift", "Windows/Tools/Preview.cs",
                  "Windows/NotchBase/Platform/ModuleDrop.cs", "Windows/Core/DropText.cs", "Windows/Core/PageMeasurement.cs",
                  "skills/notchbase-module-dev/SKILL.md", "skills/notchbase-module-dev/agents/openai.yaml"):
