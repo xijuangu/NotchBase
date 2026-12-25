@@ -80,6 +80,7 @@ internal sealed class QuotaSession : IDisposable
     public IReadOnlyList<QuotaEntry> Entries => entries;
     public event Action<QuotaEntry, bool>? Alert;
     public event Action? Updated;
+    public event Action? OptionsChanged;
     public int Minutes => options.Minutes;
     public bool Rotate => options.Rotate;
     public QuotaEntry? Selected => entries.Find(entry => entry.Slot == selected) ?? entries.FirstOrDefault();
@@ -92,6 +93,7 @@ internal sealed class QuotaSession : IDisposable
         options = changed;
         selected = slot;
         rotation = CanRotate ? clock().AddSeconds(10) : null;
+        OptionsChanged?.Invoke();
         return true;
     }
 
@@ -102,6 +104,7 @@ internal sealed class QuotaSession : IDisposable
         if (!write("options", JsonSerializer.Serialize(changed))) return false;
         options = changed;
         rotation = CanRotate ? clock().AddSeconds(10) : null;
+        OptionsChanged?.Invoke();
         return true;
     }
 
@@ -110,8 +113,8 @@ internal sealed class QuotaSession : IDisposable
         if (Minutes == 0 || !visible && !entry.Account.Threshold.HasValue) return null;
         if (entry.Attempted is not { } attempted) return clock();
         var next = attempted.AddMinutes(Minutes);
-        if (entry.Error == null && entry.NextReset is long reset &&
-            reset > attempted.ToUnixTimeSeconds() && reset < next.ToUnixTimeSeconds())
+        var future = entry.Result?.Values.Where(row => row.ResetUnix > attempted.ToUnixTimeSeconds()).Min(row => row.ResetUnix);
+        if (entry.Error == null && future is long reset && reset < next.ToUnixTimeSeconds())
             next = DateTimeOffset.FromUnixTimeSeconds(reset);
         return next;
     }
@@ -160,17 +163,21 @@ internal sealed class QuotaSession : IDisposable
         if (account.Authentication != QuotaAuth.None)
         {
             string target = Target(index, account);
-            if (string.IsNullOrEmpty(key) && previous != null && Target(index, previous.Account) == target)
-                cipher = previous.Account.Cipher;
-            else if (key != null && QuotaAccount.ValidKey(key))
+            try
             {
+                if (string.IsNullOrEmpty(key) && previous?.Account.Cipher is { } saved &&
+                    Target(index, previous.Account) == target)
+                {
+                    cipher = saved;
+                    key = vault.Open(saved, target);
+                }
+                if (key == null || !QuotaAccount.ValidKey(key)) return "请为当前服务输入 API Key";
                 if (account.Url.Contains(key, StringComparison.Ordinal) || account.Field.Contains(key, StringComparison.Ordinal) ||
                     account.Alias.Contains(key, StringComparison.Ordinal))
                     return "请只在密钥栏输入 API Key";
-                try { cipher = vault.Seal(key, target); }
-                catch (CryptographicException) { return "Windows 暂时无法保护密钥"; }
+                cipher ??= vault.Seal(key, target);
             }
-            if (cipher == null) return "请为当前服务输入 API Key";
+            catch (CryptographicException) { return "请重新输入 API Key 后保存"; }
         }
         var updated = account with { Cipher = cipher, Low = null };
         if (previous != null && (previous.Account with { Alias = updated.Alias, Low = null }) == updated)

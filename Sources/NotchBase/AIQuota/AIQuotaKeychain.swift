@@ -7,6 +7,16 @@ protocol AIQuotaVault: Sendable {
     func remove(_ id: UUID) async throws
 }
 
+extension AIQuotaVault {
+    func key(for account: AIQuotaAccount) async throws -> String {
+        guard account.auth != .none else { return "" }
+        guard let data = try await get(account.id),
+              let secret = try? JSONDecoder().decode(AIQuotaCredential.self, from: data),
+              secret.matches(account) else { throw AIQuotaIssue.invalidKey }
+        return secret.key
+    }
+}
+
 /// 凭据与原始服务绑定。即使用户的偏好文件被替换，凭据也只对保存时的目标有效。
 struct AIQuotaCredential: Codable {
     let id: UUID

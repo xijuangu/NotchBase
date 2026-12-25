@@ -127,10 +127,16 @@
       "expected": [{"unit":"percent","value":"30.5","minutes":300,"resetUnix":1798761600}]
     },
     {
-      "id": "kimi-ratios",
+      "id": "kimi-legacy-named",
       "provider": "kimi",
-      "body": {"usages":{"limit_5h":{"used_ratio":0.68,"reset_time":"2027-01-01T00:00:00.123456789Z"},"limit_7d":{"used_ratio":"0.25","reset_time":"2027-01-01T00:00:00.123456789Z"},"limit_month_total":{"used_ratio":0.1,"reset_time":"2027-01-01T00:00:00.123456789Z"}}},
-      "expected": [{"unit":"percent","value":"32","minutes":300,"resetUnix":1798761600},{"unit":"percent","value":"75","minutes":10080,"resetUnix":1798761600},{"unit":"percent","value":"90","resetUnix":1798761600}]
+      "body": {"usages":{"limit_7d":{"used_ratio":"0.65"}}},
+      "expected": [{"unit":"percent","value":"35","minutes":10080}]
+    },
+    {
+      "id": "kimi-current-plan-ignores-obsolete-weekly-limit",
+      "provider": "kimi",
+      "body": {"usages":{"limit_5h":{"used_ratio":0.68,"reset_time":"2027-01-01T00:00:00.123456789Z"},"limit_7d":{"used_ratio":"0.99","reset_time":"2027-01-01T00:00:00.123456789Z"},"limit_month_total":{"used_ratio":0.1,"reset_time":"2027-01-01T00:00:00.123456789Z"}}},
+      "expected": [{"unit":"percent","value":"32","minutes":300,"resetUnix":1798761600},{"unit":"percent","value":"90","resetUnix":1798761600}]
     },
     {
       "id": "kimi-exhausted",

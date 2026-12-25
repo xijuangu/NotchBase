@@ -67,7 +67,11 @@ internal static class QuotaJson
             periods[minutes] = ratio;
         }
         ApplyRatio(300, Ratio("limit_5h", "limit5h"));
-        ApplyRatio(10080, Ratio("limit_7d", "limit7d"));
+        // Monthly plans can include obsolete weekly fields as well.
+        bool IsWindow(string name) => usages.Field(name).ValueKind == JsonValueKind.Object;
+        if (IsWindow("limit_month_total") || IsWindow("limitMonthTotal") ||
+            IsWindow("limit_month_code") || IsWindow("limitMonthCode")) periods.Remove(10080);
+        else ApplyRatio(10080, Ratio("limit_7d", "limit7d"));
         List<QuotaValue> values = [];
         foreach (var (minutes, period) in periods) values.Add(period.ToValue(minutes));
         if (Ratio("limit_month_total", "limitMonthTotal") is { } monthly) values.Add(monthly.ToValue(null));

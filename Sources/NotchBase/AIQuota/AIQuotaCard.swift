@@ -3,17 +3,6 @@ import SwiftUI
 import NotchBaseSDK
 #endif
 
-private extension AIQuotaAccount {
-    var shortTitle: String {
-        if !name.isEmpty { return name }
-        switch provider {
-        case .kimi: return "Kimi"
-        case .custom: return "API"
-        default: return provider.title
-        }
-    }
-}
-
 struct AIQuotaIndicator: View {
     @ObservedObject var model: AIQuotaModule
     var body: some View {

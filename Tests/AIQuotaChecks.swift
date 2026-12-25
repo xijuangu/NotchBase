@@ -131,6 +131,11 @@ struct AIQuotaChecks {
             try await model.save(.init(provider: .kimi, name: "deepseek"), key: sampleKey)
             preconditionFailure("duplicate account label accepted")
         } catch { precondition(model.accounts.count == 3) }
+        try await model.save(.init(provider: .kimi), key: sampleKey)
+        do {
+            try await model.save(.init(provider: .deepseek, name: "Kimi"), key: sampleKey)
+            preconditionFailure("two accounts would show the same compact title")
+        } catch { precondition(model.accounts.count == 4) }
     }
 
     static func codexWithoutLimits() async throws {
@@ -551,6 +556,13 @@ struct AIQuotaChecks {
         precondition(stored.range(of: Data(sampleKey.utf8)) == nil)
         let other = AIQuotaModule(defaults: defaults, vault: vault)
         precondition(other.accounts == [account] && other.selectedAccount == account)
+        var pasted = account
+        pasted.path = sampleKey
+        do {
+            try await other.save(pasted, key: "")
+            preconditionFailure("the existing key would be copied to a public field")
+        } catch AIQuotaIssue.privateKey {}
+        precondition(other.accounts == [account])
         precondition(other.availableModuleActions.map(\.title) == ["管理账户", "刷新额度"])
         let narrow = NSHostingView(rootView: other.makeExpandedView().frame(width: 300)).fittingSize
         precondition(narrow.width == 300 && narrow.height >= 70)

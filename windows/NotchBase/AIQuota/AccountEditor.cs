@@ -77,15 +77,17 @@ internal sealed class AccountEditor(QuotaSession session, Action changed)
         var frequency = Choices("自动刷新", intervals.Select(value => value == 0 ? "手动" : $"每 {value} 分钟").ToArray(),
             Array.IndexOf(intervals, session.Minutes));
         root.Children.Add(Row("自动刷新", frequency));
-        SaveChoice(frequency, index => session.Configure(intervals[index], session.Rotate),
+        SaveChoice(frequency, () => Array.IndexOf(intervals, session.Minutes),
+            index => session.Configure(intervals[index], session.Rotate),
             "自动刷新设置未保存，请重试");
         if (session.Entries.Count > 1)
         {
             var accounts = session.Entries.ToList();
             var names = accounts.Select(item => item.Name).Append("每 10 秒轮播").ToArray();
-            var selected = Choices("紧凑指示", names, session.Rotate ? names.Length - 1 : accounts.IndexOf(session.Selected!));
+            int Current() => session.Rotate ? names.Length - 1 : accounts.IndexOf(session.Selected!);
+            var selected = Choices("紧凑指示", names, Current());
             root.Children.Add(Row("紧凑指示", selected));
-            SaveChoice(selected, index => index == names.Length - 1
+            SaveChoice(selected, Current, index => index == names.Length - 1
                 ? session.Configure(session.Minutes, true) : session.Select(accounts[index].Slot),
                 "紧凑指示设置未保存，请重试");
         }
@@ -93,20 +95,21 @@ internal sealed class AccountEditor(QuotaSession session, Action changed)
         root.Children.Add(error);
     }
 
-    private void SaveChoice(ComboBox box, Func<int, bool> save, string message)
+    private void SaveChoice(ComboBox box, Func<int> current, Func<int, bool> save, string message)
     {
-        int saved = box.SelectedIndex;
+        void Sync() => box.SelectedIndex = current();
+        box.Loaded += (_, _) => { session.OptionsChanged += Sync; Sync(); };
+        box.Unloaded += (_, _) => session.OptionsChanged -= Sync;
         box.SelectionChanged += (_, _) =>
         {
             int index = box.SelectedIndex;
-            if (index == saved || index < 0) return;
+            if (index == current() || index < 0) return;
             if (!save(index))
             {
-                box.SelectedIndex = saved;
+                Sync();
                 Fail(message);
                 return;
             }
-            saved = index;
             error.Visibility = Visibility.Collapsed;
             changed();
         };

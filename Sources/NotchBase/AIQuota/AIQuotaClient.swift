@@ -31,6 +31,14 @@ struct AIQuotaAccount: Codable, Equatable, Identifiable, Sendable {
     var threshold: Decimal?
 
     var title: String { name.isEmpty ? provider.title : name }
+    var shortTitle: String {
+        if !name.isEmpty { return name }
+        switch provider {
+        case .kimi: return "Kimi"
+        case .custom: return "API"
+        default: return provider.title
+        }
+    }
 
     var auth: AIQuotaAuth {
         switch provider {
@@ -264,7 +272,10 @@ struct AIQuotaClient: Sendable {
             guard periods.count <= 16 else { throw AIQuotaIssue.unavailable }
         }
         periods[300] = ratio("limit_5h", "limit5h", minutes: 300, fallback: periods[300])
-        periods[10_080] = ratio("limit_7d", "limit7d", minutes: 10_080, fallback: periods[10_080])
+        // Monthly Coding Plans supersede legacy weekly fields even in a mixed response.
+        let monthly = ["limit_month_total", "limitMonthTotal", "limit_month_code", "limitMonthCode"]
+            .contains { windows?[$0] is Object }
+        periods[10_080] = monthly ? nil : ratio("limit_7d", "limit7d", minutes: 10_080, fallback: periods[10_080])
         var values = periods.keys.sorted().compactMap { periods[$0] }
         if let month = ratio("limit_month_total", "limitMonthTotal", minutes: nil) { values.append(month) }
         guard !values.isEmpty else { throw AIQuotaIssue.unavailable }

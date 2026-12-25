@@ -243,6 +243,8 @@ internal static partial class Program
             Check(session.Save(null, account with { Field = SampleKey }, SampleKey) != null &&
                   host.Data.Count == 0, "A credential pasted into the result field must not be stored in preferences");
             Check(session.Save(null, account, SampleKey) == null, "A user can add an account");
+            Check(session.Save(0, account with { Field = SampleKey }, null) != null,
+                  "Reusing an existing credential cannot persist it as a plaintext field");
             Check(host.Data.Values.All(value => !value.Contains(SampleKey)), "Settings contain no plaintext key");
             Check(session.Save(0, account with { Url = "https://elsewhere.example/quota" }, null) != null &&
                   session.Save(0, account with { Auth = QuotaAuth.ApiKey }, null) != null,
@@ -426,6 +428,10 @@ internal static partial class Program
         await session.TickAsync(true);
         Check(session.Selected?.IsExpired(host.Now) == true && session.Next == reset.AddMinutes(15),
               "A service waiting to roll over cannot cause a polling loop or display stale progress as current");
+        var later = reset.AddMinutes(2);
+        answer = $$$$"""{"usages":{"limit_5h":{"used_ratio":0.2,"reset_time":"{{{{reset:O}}}}"},"limit_month_total":{"used_ratio":0.4,"reset_time":"{{{{later:O}}}}"}}}""";
+        await session.TickAsync(true, manual: true);
+        Check(session.Next == later, "A stale result still schedules the next distinct future window");
     }
 
     private static async Task AccountLimits()

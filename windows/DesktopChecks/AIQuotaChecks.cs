@@ -152,12 +152,13 @@ internal static class AIQuotaChecks
             Snapshot((FrameworkElement)editor.Content, "ai-quota-accounts.png");
             var frequency = Field<ComboBox>(editor, "自动刷新");
             var compact = Field<ComboBox>(editor, "紧凑指示");
-            var original = (frequency.SelectedIndex, compact.SelectedIndex);
+            Require(Equals(compact.SelectedItem, "DeepSeek"), "The account picker follows a selection from the card");
+            var original = frequency.SelectedIndex;
             host.RefuseWrites = true;
             frequency.SelectedIndex = 0;
             compact.SelectedIndex = compact.Items.Count - 1;
             Pump();
-            Require((frequency.SelectedIndex, compact.SelectedIndex) == original,
+            Require(frequency.SelectedIndex == original && Equals(compact.SelectedItem, "DeepSeek"),
                 "Failed settings writes restore both saved choices");
             host.RefuseWrites = false;
             service.Low = true;

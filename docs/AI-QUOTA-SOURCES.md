@@ -28,7 +28,7 @@ Accept: application/json
 | --- | --- | --- |
 | `usages.limit_5h` | 滚动 5 小时限额 | 单独显示剩余百分比和重置时间 |
 | `usages.limit_month_total` | 会员月度共享额度 | 单独显示，按返回时间重置 |
-| `usages.limit_7d` | 部分历史响应中的周限额 | 仅在接口明确标注 7 天周期时显示 |
+| `usages.limit_7d` | 部分历史响应中的周限额 | 仅兼容明确返回该周期的旧套餐。月度套餐跳过此字段 |
 | `usages.limit_month_code` | 月度共享额度中用于编程的份额 | 计入[月度明细](https://github.com/MoonshotAI/kimi-code/blob/1b73a9375bbed05b94b26ba5257190504c17ecea/apps/kimi-code/src/utils/usage/usage-format.ts#L55-L79)，与总额合并看待 |
 
 每个窗口里的 `used_ratio` 表示已用比例，支持数字或数字字符串。取值从 0 到 1，例如 0.3 表示剩余 70%。`reset_time` 为可选的 ISO 8601 时间字符串，允许带小数秒。仅有重置时间时，余量仍然未知。

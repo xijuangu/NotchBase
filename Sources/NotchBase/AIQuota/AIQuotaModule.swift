@@ -132,9 +132,12 @@ final class AIQuotaModule: ObservableObject, ConfigurableModule, CompactNoticePr
             throw AIQuotaIssue.duplicateCodex
         }
         func taken(_ title: String) -> Bool {
-            accounts.contains { $0.id != account.id && $0.title.caseInsensitiveCompare(title) == .orderedSame }
+            accounts.contains { other in
+                other.id != account.id && (other.title.caseInsensitiveCompare(title) == .orderedSame ||
+                    other.shortTitle.caseInsensitiveCompare(title) == .orderedSame)
+            }
         }
-        if taken(account.title) {
+        if taken(account.title) || taken(account.shortTitle) {
             guard account.name.isEmpty else { throw AIQuotaIssue.duplicateName }
             let base = account.provider == .kimi ? "Kimi" : account.provider.title
             var suffix = 2
@@ -142,13 +145,13 @@ final class AIQuotaModule: ObservableObject, ConfigurableModule, CompactNoticePr
             account.name = "\(base) \(suffix)"
         }
         if account.auth != .none {
-            if key.isEmpty, let index {
-                guard AIQuotaCredential(accounts[index], key: "").matches(account) else { throw AIQuotaIssue.invalidKey }
-            } else {
-                try account.validateKey(key)
-                guard ![account.name, account.address, account.path].contains(where: { $0.contains(key) }) else {
-                    throw AIQuotaIssue.privateKey
-                }
+            let reuse = key.isEmpty && index != nil
+            let credential = reuse ? try await vault.key(for: account) : key
+            try account.validateKey(credential)
+            guard ![account.name, account.address, account.path].contains(where: { $0.contains(credential) }) else {
+                throw AIQuotaIssue.privateKey
+            }
+            if !reuse {
                 let data = try JSONEncoder().encode(AIQuotaCredential(account, key: key))
                 try await vault.put(account.id, data: data)
             }
@@ -303,13 +306,7 @@ final class AIQuotaModule: ObservableObject, ConfigurableModule, CompactNoticePr
             running[id] = Task { [weak self, client, vault] in
                 let result: Result<AIQuotaResult, AIQuotaIssue>
                 do {
-                    var key = ""
-                    if account.auth != .none {
-                        guard let data = try await vault.get(id),
-                              let secret = try? JSONDecoder().decode(AIQuotaCredential.self, from: data),
-                              secret.matches(account) else { throw AIQuotaIssue.invalidKey }
-                        key = secret.key
-                    }
+                    let key = try await vault.key(for: account)
                     try Task.checkCancellation()
                     result = .success(try await client.read(account, key: key))
                 } catch { result = .failure((error as? AIQuotaIssue) ?? .network) }
