@@ -12,7 +12,7 @@
 
 | 任务 | 验证内容 | 交付或复核 |
 | --- | --- | --- |
-| `macos` | Swift 规则、六模块组合、SDK 独立打包、原生模块安装与跨进程恢复、标准应用归档、真实窗口与隔离粘贴板 | `NotchBase-macOS` 与 `NotchBase-ModuleKit` 内的 ZIP 和校验文件 |
+| `macos` | Swift 规则、七张随附卡片的组合、SDK 独立打包、原生模块安装与跨进程恢复、标准应用归档、真实窗口与隔离粘贴板 | `NotchBase-macOS` 与 `NotchBase-ModuleKit` 内的 ZIP 和校验文件 |
 | `windows` | C# 规则、SDK、WPF 桌面截图、标准安装、启动转交、覆盖升级、启动项、卸载、常驻交互、导入共享卡片和原生模块、快捷操作、跨进程文件和文字投放、个人模块示例 | `NotchBase-Windows` 内的安装包和校验文件。`desktop-checks` 保存测试截图与导出的样例。 |
 | `interop` | 用 macOS 的读取器打开 Windows 安装、更新后导出的文件，再导出并读回。反方向由 Swift 核对[实际导出样例](../Tests/Contracts/MacExport.notchmodule)的字节，Windows 解析这份样例并逐项比对。 | 时钟、含换行和特殊字符的文字、HTTPS 链接及身份字段一致。 |
 
@@ -69,6 +69,8 @@ $counter = Join-Path $kit 'Examples/Counter/Counter.cs'
 & (Join-Path $kit 'Build-Plugin.ps1') -Source $counter -Author NotchBase -Version 1.0.0 -Output (Join-Path $out 'Counter-v1.notchplugin')
 & (Join-Path $kit 'Build-Plugin.ps1') -Source $counter -Author NotchBase -Version 1.1.0 -Output (Join-Path $out 'Counter-v2.notchplugin')
 .\windows\Test-Module.ps1 -Kit $kit -Output $out
+.\windows\Modules\AIQuota\Build.ps1 -Kit $kit
+python Tests/AIQuotaPackageChecks.py Windows-x64
 & $tool doctor
 & $tool test (Join-Path $kit 'Examples/DropCount') -Trust -InvokeAction clear,clear
 foreach ($sample in 'FocusLab', 'LocalStatus', 'DropCount') {
@@ -81,6 +83,7 @@ foreach ($sample in 'FocusLab', 'LocalStatus', 'DropCount') {
 }
 dotnet run --project windows/ExampleChecks -c Release
 dotnet run --project windows/LocalStatusChecks -c Release
+dotnet run --project windows/QuotaChecks -c Release
 dotnet run --project windows/Checks -c Release
 dotnet run --project windows/SdkChecks -c Release
 dotnet run --project windows/DesktopChecks -c Release
@@ -99,8 +102,10 @@ dotnet publish windows/NotchBase -c Release -r win-x64 --self-contained true -o 
 ```bash
 ./scripts/test.sh
 ./scripts/test_extras.sh
+./scripts/test_ai_quota.sh
 ./scripts/build_app.sh
 ./scripts/test_plugin_install.sh
+python3 Tests/AIQuotaPackageChecks.py macOS-arm64
 ./scripts/test_file_drop.sh
 ./scripts/test_panel.sh
 ./scripts/test_panel_performance.sh
@@ -112,6 +117,7 @@ dotnet publish windows/NotchBase -c Release -r win-x64 --self-contained true -o 
 | `test.sh` | 分页、手势、选屏、模块生命周期、投放、暂存恢复、共享卡片和 Swift 自动注册。日历和常用入口的终端测试使用系统服务替身。 |
 | `test_sdk.sh` | 已包含在 `test.sh` 中。独立编译 SDK、字符统计、随手计数和调用方。 |
 | `test_plugin_install.sh` | 校验标准版导出的 SDK 符号，分进程验证安装、更新、启用、安全模式、移除及重启。 |
+| `test_ai_quota.sh` | 核对四种连接方式、断开、账户轮播、提醒和到期处理。加 `--render` 在本机图形会话用合成数据渲染卡片与设置。 |
 | `test_extras.sh` | 七张随附卡片的组合测试，覆盖注册、移除、重启、重新添加、快捷操作、投放和停用清理。 |
 | `build_app.sh` | 生成标准版 `build/NotchBase.app`。完整 Xcode 优先使用 SwiftPM，命令行工具使用 `swiftc`。用 `NOTCHBASE_BUILD=swiftpm` 或 `NOTCHBASE_BUILD=swiftc` 指定构建方式，实际结果见 `build/build-method`。 |
 | `test_file_drop.sh` | 用独立拖动粘贴板和模拟拖动信息验证窗口层级、延迟松手、移动请求、自投、重复回调、类型变化和文本大小限制。 |
@@ -224,14 +230,14 @@ build/checks/full-app build/NotchBase.app 5 3
    - 录制全局快捷键，试用第二个应用已占用的组合，原组合应仍可用。重启复查后清除。验证穿透时计时完成和模块请求不会打断拖动。
 4. 启动短计时，锁屏或睡眠后恢复，核对完成提醒和重置。用常用入口打开项目目录，验证 Windows Terminal 和 PowerShell 的工作目录。
 5. 把共享卡片拖到设置列表，取消后再次导入，换页并导出，再用 Mac 打开。用同前缀的长路径文件核对导入的是所选卡片。若有外接屏，在 100% 和 150% 缩放间换屏。
-6. 从两个旧版本分别升级，在通用设置打开旧版暂存文件夹，核对原文和文件路径。新用户只看到三张随附卡片，旧布局中被移除的常用入口应继续保持移除。
+6. 从两个旧版本分别升级，在通用设置打开旧版暂存文件夹，核对原文和文件路径。新用户看到四张随附卡片，旧布局中被移除的常用入口应继续保持移除。
 7. 在副屏设置窗口预览长页，再点原按钮结束。关闭穿透后检查短按与稍长按倒计时都打开计时页，同一屏幕退出全屏后常驻岛重新出现。将常用入口每页项数从 1 调到 10，逐一检查末页翻页按钮的位置。
 
 ### 页面、模块和升级
 
 | 场景 | 核对结果 |
 | --- | --- |
-| 首次启动 | Windows 一页显示 CPU 与内存、专注计时、常用入口。Mac 第 1 页为 CPU 与内存、文件中转、文字暂存，第 2 页为专注计时、常用入口，第 3 页为日历日程。 |
+| 首次启动 | Windows 一页显示 CPU 与内存、专注计时、常用入口和 AI 额度。Mac 第 1 页为 CPU 与内存、文件中转、文字暂存，第 2 页为专注计时、常用入口、AI 额度，第 3 页为日历日程。 |
 | 升级 | 保留用户的分页、顺序、开关、移除记录和模块偏好。Windows 另测当前用户覆盖安装、保留数据卸载和明确清理后重装。 |
 | 分组与预览 | 新增空页并移入模块，组内排序只影响本页。再次点同页结束预览。原先固定的面板回到原页，其余面板收起。记住的浏览页保持原样。 |
 | Mac 暂存恢复 | 文件路径与已保存文字默认随重启恢复。分别关闭恢复并重启，核对开关仍关闭。重置默认值会保存当前列表，移除后重新添加得到空列表。检查未保存草稿的退出提示。 |

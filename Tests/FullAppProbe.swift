@@ -10,8 +10,10 @@ private struct Scenario {
     var native: NativeWorkload? = nil
 }
 
+private let bundled = ["system-monitor", "file-shelf", "text-shelf", "focus-timer", "quick-access",
+                       "dev.notchbase.ai-quota", "calendar"]
 private let emptyPreferences: [String: Any] = [
-    "modules.removed": ["system-monitor", "file-shelf", "text-shelf", "focus-timer", "quick-access", "calendar"],
+    "modules.removed": bundled,
     "settings.hoverMode": "off"
 ]
 
@@ -196,8 +198,8 @@ private func run(_ scenario: Scenario, original: URL, seconds: TimeInterval, rep
         let match = profile.allSatisfy { key, expected in
             (configured[key] as? NSObject)?.isEqual(expected) == true
         }
-        let count = (values["modules.order"] as? [String])?.count ?? 0
-        return match && count == (scenario.native?.count ?? (scenario.name == "empty" ? 0 : 6))
+        let order = values["modules.order"] as? [String] ?? []
+        return match && order == (scenario.native?.ids ?? (scenario.name == "empty" ? [] : bundled))
     }) else { throw Failure.preferences(scenario.name) }
     let panel = panelHeight(process.processIdentifier)
     guard (scenario.mode == nil && panel == 0) || (scenario.mode != nil && panel > 0) else {

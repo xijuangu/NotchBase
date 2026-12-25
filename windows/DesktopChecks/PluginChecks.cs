@@ -274,7 +274,9 @@ internal static class PluginChecks
     private static void QuotaPackage(string folder)
     {
         const string id = "dev.notchbase.ai-quota";
-        string package = Path.GetFullPath("build/release/NotchBase-AIQuota-v1.0.0-Windows-x64.notchplugin");
+        var manifest = JsonNode.Parse(File.ReadAllText("windows/Modules/AIQuota/module.json"))!;
+        var version = manifest["version"]!.GetValue<string>();
+        string package = Path.GetFullPath($"build/release/NotchBase-AIQuota-v{version}-Windows-x64.notchplugin");
         var disk = new StateStore(folder);
         using (var app = new DesktopHost(disk, testing: true))
         {
