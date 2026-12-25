@@ -100,6 +100,7 @@ if ($?) { .\build\windows\personal\NotchBase.exe }
 - `SetCompactText` 传入最多 24 个 UTF-16 代码单元的单行文本。传入 `null` 回到标题。内容改变时才提交。
 - `Resumed` 用于从系统睡眠返回后校准截止时刻。到点时更新卡片，再通过 `RequestReveal()` 请求短暂展示。开启常驻灵动岛的鼠标穿透、用户正在拖动或使用菜单、前台应用处于全屏等情况下，宿主会返回 `false`。请保留完成状态，用户可在紧凑区或下次手动打开时查看。
 - [ModuleUI](../windows/SDK/ModuleUI.cs) 提供数值、进度、状态和操作按钮。可参考[轻计时](../windows/Examples/FocusLab/Module.cs)与[本地状态](../windows/Examples/LocalStatus/Module.cs)。使用这些接口时请注明需要 NotchBase 2.3.0。
+- `ModuleUI.ActionButton` 默认居中。2.8 起可以设置 `HorizontalContentAlignment = HorizontalAlignment.Stretch`，在按钮里放整行状态，让各行数值靠右对齐。可参考 [AI 额度](../windows/NotchBase/AIQuota/AccountCard.cs)。
 
 ### 让常驻指示随内容变化
 

@@ -150,6 +150,16 @@ internal static class AIQuotaChecks
             Require(host.Indicator is { Text: "DeepSeek", Value: "¥49.56" }, "Selecting a card row switches indicators");
             Snapshot((FrameworkElement)card.Content, "ai-quota-card.png");
             Snapshot((FrameworkElement)editor.Content, "ai-quota-accounts.png");
+            foreach (string name in new[] { "Kimi", "DeepSeek" })
+            {
+                var row = Field<Button>(card, "紧凑指示显示 " + name);
+                var body = (FrameworkElement)row.Content;
+                Require(body.ActualWidth >= row.ActualWidth - row.Padding.Left - row.Padding.Right - 2,
+                    "Account content fills its own row and aligns values across accounts");
+            }
+            Require(SettingsChecks.Find<TextBlock>(editor).Any(t => t.Text.Contains("剩余 ≤ 20%")) &&
+                SettingsChecks.Find<TextBlock>(editor).Count(t => t.Text == "DeepSeek" &&
+                    t.Parent is StackPanel) == 1, "Thresholds include the unit and service names appear once");
             var frequency = Field<ComboBox>(editor, "自动刷新");
             var compact = Field<ComboBox>(editor, "紧凑指示");
             Require(Equals(compact.SelectedItem, "DeepSeek"), "The account picker follows a selection from the card");

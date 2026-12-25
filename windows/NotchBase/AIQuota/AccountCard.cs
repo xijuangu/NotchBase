@@ -89,6 +89,7 @@ internal static class AccountCard
         }
         var button = ModuleUI.ActionButton("紧凑指示显示 " + entry.Name, select);
         button.Height = double.NaN;
+        button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
         button.Background = chosen ? Active : Surface;
         button.Padding = new Thickness(10, 8, 10, 8);
         button.Margin = new Thickness(0, 0, 0, 6);

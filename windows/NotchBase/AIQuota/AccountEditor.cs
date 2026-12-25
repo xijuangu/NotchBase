@@ -53,16 +53,25 @@ internal sealed class AccountEditor(QuotaSession session, Action changed)
         Begin("已连接账户");
         foreach (var entry in session.Entries)
         {
-            var label = new StackPanel();
+            var label = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            string name = entry.Account.Alias.Length > 0 ? entry.Name : entry.Account.Source;
             label.Children.Add(new TextBlock
             {
-                Text = entry.Name, FontWeight = FontWeights.SemiBold, Foreground = Ink, FontSize = 14,
+                Text = name, FontWeight = FontWeights.SemiBold, Foreground = Ink, FontSize = 14,
                 TextTrimming = TextTrimming.CharacterEllipsis
             });
-            var detail = entry.Account.Source;
+            var detail = name == entry.Account.Source ? "" : entry.Account.Source;
             if (entry.Account.Threshold is decimal threshold)
-                detail += "  ·  " + ThresholdUnit(entry.Account.Provider, entry.Account.Unit) + " ≤ " + threshold;
-            label.Children.Add(Hint(detail));
+            {
+                if (detail.Length > 0) detail += "  ·  ";
+                detail += entry.Account.Provider switch
+                {
+                    QuotaProvider.DeepSeek => $"余额 ≤ {threshold}",
+                    QuotaProvider.Custom => "剩余 ≤ " + new QuotaValue(threshold, entry.Account.Unit).Display(),
+                    _ => $"剩余 ≤ {threshold}%"
+                };
+            }
+            if (detail.Length > 0) label.Children.Add(Hint(detail));
             root.Children.Add(Line(label, Button("编辑", () => Edit(entry), name: "编辑 " + entry.Name)));
         }
         if (session.Entries.Count < 6)

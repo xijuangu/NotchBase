@@ -3,6 +3,8 @@ using System.Diagnostics;
 using System.IO;
 using System.Security.Cryptography;
 using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Automation;
 using static NotchBase.InputChecks.Program;
 
 namespace NotchBase.InputChecks;
@@ -42,8 +44,7 @@ internal static class PluginChecks
                     Require(SpinWait.SpinUntil(() => File.Exists(archive), 5000), "trusted native package installed");
                     Click(process, "查看模块");
                     Thread.Sleep(550);
-                    Click(process, "加一次");
-                    Require(SpinWait.SpinUntil(() => SavedCount(settings) == "1", 5000), "installed SDK module responds in standard app");
+                    Increment(process, "1", "installed SDK module responds in standard app");
                     pointer.Move(fixture.Position);
                 });
             }
@@ -57,8 +58,7 @@ internal static class PluginChecks
                 Require(SpinWait.SpinUntil(() => IslandChecks.Hit(new(pointer.Top.X, pointer.Top.Y + 95), process), 3500),
                     "top edge reopens the installed module");
                 Thread.Sleep(450);
-                Click(process, "加一次");
-                Require(SpinWait.SpinUntil(() => SavedCount(settings) == "2", 5000), "plugin and data survive process restart");
+                Increment(process, "2", "plugin and data survive process restart");
             });
             Launch(counter, process =>
             {
@@ -103,6 +103,29 @@ internal static class PluginChecks
                 if (!app.HasExited) app.Kill();
                 Require(app.WaitForExit(5000), "test instance stopped");
             }
+        }
+
+        void Increment(int process, string expected, string check)
+        {
+            // A window hit alone can also be a different card in the same scroll viewport.
+            const string name = "加一次";
+            var point = FindControl(process, name, requireEnabled: true);
+            pointer.Move(point);
+            var target = Task.Run(() =>
+            {
+                var current = AutomationElement.FromPoint(new System.Windows.Point(point.X, point.Y));
+                for (int i = 0; current != null && i < 6; ++i)
+                {
+                    if (current.Current.ProcessId != process) return "another window";
+                    if (current.Current.ControlType == ControlType.Button)
+                        return current.Current.Name == name ? name : "different button";
+                    current = TreeWalker.ControlViewWalker.GetParent(current);
+                }
+                return "outside button";
+            }).GetAwaiter().GetResult();
+            Require(target == name, $"counter pointer target {point} ({target})");
+            pointer.Click(point);
+            Require(SpinWait.SpinUntil(() => SavedCount(settings) == expected, 5000), check);
         }
 
         void Click(int process, string name)
