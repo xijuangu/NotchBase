@@ -106,7 +106,8 @@ public sealed class AIQuotaModule : IConfigurableModule, ICompactNoticeProvider
             timer = new DispatcherTimer(DispatcherPriority.Background);
             timer.Tick += (_, _) => { timer?.Stop(); Resume(); };
         }
-        timer.Interval = TimeSpan.FromMilliseconds(Math.Max(50, (next - clock()).TotalMilliseconds));
+        // DispatcherTimer uses signed 32-bit milliseconds. A monthly reset can be further away.
+        timer.Interval = TimeSpan.FromMilliseconds(Math.Clamp((next - clock()).TotalMilliseconds, 50, int.MaxValue));
         timer.Start();
     }
 

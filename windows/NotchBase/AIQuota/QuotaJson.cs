@@ -17,22 +17,25 @@ internal static class QuotaJson
         _ => null
     };
 
+    private sealed record Window(decimal Percent, DateTimeOffset? End)
+    {
+        public QuotaValue ToValue(int? minutes) => new(Percent, QuotaUnit.Percent, minutes, End?.ToUnixTimeSeconds());
+    }
+
     public static QuotaResult ReadKimi(JsonElement body)
     {
         if (body.Field("error").ValueKind == JsonValueKind.Object) return QuotaResult.Unavailable;
         var usages = body.Field("usages");
-        QuotaValue? Ratio(string name, string alternate, int? minutes)
+        Window? Ratio(string name, string alternate)
         {
             var detail = usages.Field(name);
             if (detail.ValueKind != JsonValueKind.Object) detail = usages.Field(alternate);
             var ratio = detail.Field("used_ratio").Number() ?? detail.Field("usedRatio").Number();
             return ratio is >= 0 and <= 1
-                ? new(100m * (1m - ratio.Value), QuotaUnit.Percent, minutes, Reset(detail)) : null;
+                ? new(100m * (1m - ratio.Value), Reset(detail)) : null;
         }
 
-        var shortWindow = Ratio("limit_5h", "limit5h", 300);
-        var week = Ratio("limit_7d", "limit7d", 10080);
-        var monthly = Ratio("limit_month_total", "limitMonthTotal", null);
+        var periods = new SortedDictionary<int, Window>();
         // Monthly plans also include an unlabelled top-level usage. Only named windows have a known period.
         if (body.Field("limits") is { ValueKind: JsonValueKind.Array } limits)
         {
@@ -42,7 +45,7 @@ internal static class QuotaJson
                 var unit = window.Field("timeUnit").ToString();
                 if (unit.Length == 0) unit = window.Field("time_unit").ToString();
                 var duration = window.Field("duration").Number();
-                if (duration is not (> 0 and <= 10080)) continue;
+                if (duration is not (> 0 and <= 527040)) continue;
                 decimal? minutes = unit switch
                 {
                     "TIME_UNIT_MINUTE" or "MINUTE" => duration,
@@ -50,24 +53,28 @@ internal static class QuotaJson
                     "TIME_UNIT_DAY" or "DAY" => duration * 1440,
                     _ => null
                 };
-                if (minutes == 300) shortWindow = Reconcile(shortWindow, Count(entry.Field("detail"), 300));
-                if (minutes == 10080) week = Reconcile(week, Count(entry.Field("detail"), 10080));
+                if (minutes is not (>= 1 and <= 527040) || minutes != decimal.Truncate(minutes.Value)) continue;
+                if (Count(entry.Field("detail")) is { } count) periods.TryAdd((int)minutes, count);
+                if (periods.Count > 16) return QuotaResult.Unavailable;
             }
         }
+        void ApplyRatio(int minutes, Window? ratio)
+        {
+            if (ratio == null) return;
+            // Compare before rounding to seconds. Only the same period can correct a placeholder zero.
+            if (ratio.Percent == 100 && ratio.End is { } current && periods.TryGetValue(minutes, out var count) &&
+                count.End is { } previous && Math.Abs((current - previous).TotalSeconds) <= 2) return;
+            periods[minutes] = ratio;
+        }
+        ApplyRatio(300, Ratio("limit_5h", "limit5h"));
+        ApplyRatio(10080, Ratio("limit_7d", "limit7d"));
         List<QuotaValue> values = [];
-        if (shortWindow != null) values.Add(shortWindow);
-        if (week != null) values.Add(week);
-        if (monthly != null) values.Add(monthly);
+        foreach (var (minutes, period) in periods) values.Add(period.ToValue(minutes));
+        if (Ratio("limit_month_total", "limitMonthTotal") is { } monthly) values.Add(monthly.ToValue(null));
         return values.Count == 0 ? QuotaResult.Unavailable : new([.. values]);
     }
 
-    // A zero used ratio can be a placeholder. A count from the previous reset
-    // must never overwrite a newer window.
-    private static QuotaValue? Reconcile(QuotaValue? ratio, QuotaValue? count) =>
-        ratio is { Amount: 100m, ResetUnix: long current } && count is { ResetUnix: long previous } &&
-        Math.Abs(current - previous) <= 2 ? count : ratio ?? count;
-
-    private static QuotaValue? Count(JsonElement detail, int minutes)
+    private static Window? Count(JsonElement detail)
     {
         var limit = detail.Field("limit").Number();
         if (limit is not > 0) return null;
@@ -75,15 +82,15 @@ internal static class QuotaJson
         if (remaining == null && detail.Field("used").Number() is { } used && used >= 0 && used <= limit)
             remaining = limit - used;
         if (remaining is not >= 0 || remaining > limit) return null;
-        return new(remaining.Value / limit.Value * 100m, QuotaUnit.Percent, minutes, Reset(detail));
+        return new(remaining.Value / limit.Value * 100m, Reset(detail));
     }
 
-    private static long? Reset(JsonElement item)
+    private static DateTimeOffset? Reset(JsonElement item)
     {
         var raw = item.Field("reset_time");
         if (raw.ValueKind != JsonValueKind.String) raw = item.Field("resetTime");
         return raw.ValueKind == JsonValueKind.String &&
             DateTimeOffset.TryParse(raw.GetString(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var reset)
-                ? reset.ToUnixTimeSeconds() : null;
+                ? reset : null;
     }
 }

@@ -130,6 +130,7 @@ enum AIQuotaIssue: String, Error {
     case invalidThreshold = "请输入非负数，百分比最高为 100"
     case expired = "额度窗口已到期，请稍后刷新"
     case capacity = "最多添加 6 个账户"
+    case duplicateName = "请换一个账户名称"
     case duplicateCodex = "已连接本机的 Codex 账户"
     case keychain = "无法访问钥匙串，请检查访问权限后重试"
     case saving = "正在更新账户，请稍后再试"
@@ -144,6 +145,7 @@ enum AIQuotaIssue: String, Error {
     case invalidKey = "请填写有效的 API 密钥"
     case unavailable = "服务暂未提供可用额度"
     case missingCLI = "请安装 Codex 并登录 ChatGPT"
+    case missingWindows = "请在 Codex 里用 /status 检查当前账户的用量窗口"
     case codex = "请检查 Codex 版本和 ChatGPT 登录状态"
     case timeout = "查询超时，请稍后再试"
     case oversized = "返回内容过大，请检查查询地址"
@@ -248,21 +250,23 @@ struct AIQuotaClient: Sendable {
             return .init(amount: remaining / limit * 100, unit: .percent, minutes: minutes, reset: reset(item))
         }
         // 只认带周期的窗口。月度套餐也会返回无周期标记的顶层 usage。
-        var short: AIQuotaValue?
-        var week: AIQuotaValue?
-        let month = ratio("limit_month_total", "limitMonthTotal", minutes: nil)
+        var periods: [Int: AIQuotaValue] = [:]
         let factors: [String: Decimal] = ["MINUTE": 1, "HOUR": 60, "DAY": 1_440]
-        for item in (root["limits"] as? [Object] ?? []) {
-            guard let window = item["window"] as? Object, let duration = number(window["duration"]),
-                  duration > 0, duration <= 10_080,
+        for entry in root["limits"] as? [Any] ?? [] {
+            guard let item = entry as? Object, let window = item["window"] as? Object,
+                  let duration = number(window["duration"]), duration > 0, duration <= 527_040,
                   let unit = (window["timeUnit"] ?? window["time_unit"]) as? String else { continue }
             guard let factor = factors[String(unit.trimmingPrefix("TIME_UNIT_"))] else { continue }
-            if duration * factor == 300 { short = short ?? count(item["detail"] as? Object, minutes: 300) }
-            if duration * factor == 10_080 { week = week ?? count(item["detail"] as? Object, minutes: 10_080) }
+            let minutes = NSDecimalNumber(decimal: duration * factor).intValue
+            guard (1...527_040).contains(minutes), Decimal(minutes) == duration * factor,
+                  periods[minutes] == nil else { continue }
+            periods[minutes] = count(item["detail"] as? Object, minutes: minutes)
+            guard periods.count <= 16 else { throw AIQuotaIssue.unavailable }
         }
-        short = ratio("limit_5h", "limit5h", minutes: 300, fallback: short)
-        week = ratio("limit_7d", "limit7d", minutes: 10_080, fallback: week)
-        let values = [short, week, month].compactMap { $0 }
+        periods[300] = ratio("limit_5h", "limit5h", minutes: 300, fallback: periods[300])
+        periods[10_080] = ratio("limit_7d", "limit7d", minutes: 10_080, fallback: periods[10_080])
+        var values = periods.keys.sorted().compactMap { periods[$0] }
+        if let month = ratio("limit_month_total", "limitMonthTotal", minutes: nil) { values.append(month) }
         guard !values.isEmpty else { throw AIQuotaIssue.unavailable }
         return .init(values: values)
     }

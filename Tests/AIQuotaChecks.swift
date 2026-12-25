@@ -35,21 +35,108 @@ struct AIQuotaChecks {
         try await invalidEditorInput()
         try await mixedResponses()
         try await stoppedQueries()
+        try await manualWindowEnd()
+        try await pausedQueue()
+        try await distinctNames()
+        try await codexWithoutLimits()
         print("AI quota checks passed")
     }
 
     actor DelayedService {
         var waiting: [CheckedContinuation<(Int, Data), Never>] = []
-        func query() async -> (Int, Data) { await withCheckedContinuation { waiting.append($0) } }
+        var requests = 0
+        func query() async -> (Int, Data) {
+            requests += 1
+            return await withCheckedContinuation { waiting.append($0) }
+        }
         func finish() {
             for continuation in waiting { continuation.resume(returning: (200, Data(#"{"data":{"remaining":0}}"#.utf8))) }
             waiting.removeAll()
         }
         func waitForTwoRequests() async throws {
-            let deadline = ContinuousClock.now + .seconds(2)
-            while waiting.count < 2 && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(5)) }
+            try await waitForRequestCount(2)
             precondition(waiting.count == 2)
         }
+        func waitForRequestCount(_ count: Int) async throws {
+            let deadline = ContinuousClock.now + .seconds(2)
+            while requests < count && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(5)) }
+            precondition(requests == count)
+        }
+    }
+
+    @MainActor
+    static func pausedQueue() async throws {
+        for manual in [false, true] {
+            let name = "notchbase.ai-quota.checks." + UUID().uuidString
+            let defaults = UserDefaults(suiteName: name)!
+            defer { defaults.removePersistentDomain(forName: name) }
+            let service = DelayedService()
+            let client = AIQuotaClient { _ in await service.query() }
+            let model = AIQuotaModule(defaults: defaults, vault: MemoryVault(), client: client, clock: Clock())
+            for i in 1...3 {
+                try await model.save(.init(provider: .custom, name: "账户 \(i)", address: "https://example.test/\(i)"),
+                                     key: sampleKey)
+            }
+            model.activationDidChange(isActive: true)
+            model.panelVisibilityDidChange(isVisible: true)
+            try await service.waitForTwoRequests()
+            if manual { model.setRefreshMinutes(0) } else { model.panelVisibilityDidChange(isVisible: false) }
+            await service.finish()
+            try await eventually("running queries completed") { model.accounts.prefix(2).allSatisfy { !model.status($0).loading } }
+            let count = await service.requests
+            let waiting = model.accounts[2]
+            precondition(count == 2 && !model.status(waiting).loading && model.status(waiting).result == nil)
+            if manual { model.refresh(waiting) } else { model.panelVisibilityDidChange(isVisible: true) }
+            try await service.waitForRequestCount(3)
+            await service.finish()
+            try await eventually("resumed pending query") { model.status(waiting).result != nil }
+            model.activationDidChange(isActive: false)
+        }
+    }
+
+    @MainActor
+    static func manualWindowEnd() async throws {
+        let name = "notchbase.ai-quota.checks." + UUID().uuidString
+        let defaults = UserDefaults(suiteName: name)!
+        defer { defaults.removePersistentDomain(forName: name) }
+        let clock = Clock()
+        let client = AIQuotaClient { _ in
+            (200, Data(#"{"usages":{"limit_5h":{"used_ratio":0.4,"reset_time":"2026-12-31T23:05:00Z"}}}"#.utf8))
+        }
+        let model = AIQuotaModule(defaults: defaults, vault: MemoryVault(), client: client, clock: clock)
+        model.setRefreshMinutes(0)
+        model.activationDidChange(isActive: true)
+        model.panelVisibilityDidChange(isVisible: true)
+        let account = AIQuotaAccount(provider: .kimi)
+        try await model.save(account, key: sampleKey)
+        model.refreshAll()
+        try await eventually("one manual read") { model.status(account).result != nil }
+        let stamp = model.status(account).attempted
+        precondition(clock.wake == clock.now.addingTimeInterval(300))
+        clock.advance(300)
+        precondition(model.isStale(account) && clock.wake == nil)
+        precondition(model.status(account).attempted == stamp && !model.status(account).loading)
+        model.activationDidChange(isActive: false)
+    }
+
+    @MainActor
+    static func distinctNames() async throws {
+        let name = "notchbase.ai-quota.checks." + UUID().uuidString
+        let defaults = UserDefaults(suiteName: name)!
+        defer { defaults.removePersistentDomain(forName: name) }
+        let model = AIQuotaModule(defaults: defaults, vault: MemoryVault())
+        for _ in 1...3 { try await model.save(.init(provider: .deepseek), key: sampleKey) }
+        precondition(model.accounts.map(\.title) == ["DeepSeek", "DeepSeek 2", "DeepSeek 3"])
+        do {
+            try await model.save(.init(provider: .kimi, name: "deepseek"), key: sampleKey)
+            preconditionFailure("duplicate account label accepted")
+        } catch { precondition(model.accounts.count == 3) }
+    }
+
+    static func codexWithoutLimits() async throws {
+        let client = try fakeCodex(reply: Data(#"{"id":2,"result":{"rateLimits":{}}}"#.utf8))
+        do { _ = try await client.read(); preconditionFailure("missing windows") }
+        catch let error as AIQuotaIssue { precondition(error.rawValue.contains("/status")) }
     }
 
     @MainActor

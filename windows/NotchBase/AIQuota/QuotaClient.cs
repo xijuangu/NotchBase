@@ -201,7 +201,8 @@ internal sealed class QuotaClient(HttpMessageHandler? handler = null, Func<Proce
                 !item.TryGetProperty("total_balance", out var total) || total.ValueKind != JsonValueKind.String ||
                 !decimal.TryParse(total.GetString(), NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
                     CultureInfo.InvariantCulture, out var amount)) continue;
-            values.Add(new(amount, currency.GetString() == "CNY" ? QuotaUnit.CNY : QuotaUnit.USD));
+            var unit = currency.GetString() == "CNY" ? QuotaUnit.CNY : QuotaUnit.USD;
+            if (!values.Exists(row => row.Unit == unit)) values.Add(new(amount, unit));
         }
         return values.Count == 0 ? QuotaResult.Unavailable : new([.. values], ServiceAvailable: state.GetBoolean());
     }

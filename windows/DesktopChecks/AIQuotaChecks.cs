@@ -19,9 +19,11 @@ internal static class AIQuotaChecks
     private sealed class Host : IModuleContext, IModulePresentation, ICompactIndicatorHost, ICompactNoticeHost
     {
         public Dictionary<string, string> Values { get; } = [];
+        public bool RefuseWrites;
         public string? Read(string key) => Values.GetValueOrDefault(key);
         public bool Write(string key, string? value)
         {
+            if (RefuseWrites) return false;
             if (value == null) Values.Remove(key);
             else Values[key] = value;
             return true;
@@ -148,6 +150,16 @@ internal static class AIQuotaChecks
             Require(host.Indicator is { Text: "DeepSeek", Value: "¥49.56" }, "Selecting a card row switches indicators");
             Snapshot((FrameworkElement)card.Content, "ai-quota-card.png");
             Snapshot((FrameworkElement)editor.Content, "ai-quota-accounts.png");
+            var frequency = Field<ComboBox>(editor, "自动刷新");
+            var compact = Field<ComboBox>(editor, "紧凑指示");
+            var original = (frequency.SelectedIndex, compact.SelectedIndex);
+            host.RefuseWrites = true;
+            frequency.SelectedIndex = 0;
+            compact.SelectedIndex = compact.Items.Count - 1;
+            Pump();
+            Require((frequency.SelectedIndex, compact.SelectedIndex) == original,
+                "Failed settings writes restore both saved choices");
+            host.RefuseWrites = false;
             service.Low = true;
             Click(card, "刷新");
             Until(() => host.Notices.Count == 1, "A low balance posts a compact notice");

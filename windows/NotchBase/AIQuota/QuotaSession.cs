@@ -23,8 +23,8 @@ internal sealed class QuotaEntry(int slot, QuotaAccount account)
     public string? Error { get; set; }
     public DateTimeOffset? Attempted { get; set; }
     public DateTimeOffset? Updated { get; set; }
-    public bool IsExpired(DateTimeOffset now) =>
-        Result?.Values.Any(value => value.ResetUnix <= now.ToUnixTimeSeconds()) == true;
+    public long? NextReset => Result?.Values.Min(value => value.ResetUnix);
+    public bool IsExpired(DateTimeOffset now) => NextReset <= now.ToUnixTimeSeconds();
 
     public string Compact(DateTimeOffset now) =>
         Error != null || IsExpired(now) ? "待刷新" : Result?.Primary?.Display() ?? "待查询";
@@ -33,6 +33,7 @@ internal sealed class QuotaEntry(int slot, QuotaAccount account)
 internal sealed class QuotaSession : IDisposable
 {
     private const int Maximum = 6;
+    internal static readonly int[] RefreshMinutes = [0, 5, 15, 30, 60];
     private readonly Func<string, string?, bool> write;
     private readonly IQuotaVault vault;
     private readonly Lazy<QuotaClient> client;
@@ -58,7 +59,7 @@ internal sealed class QuotaSession : IDisposable
         {
             try
             {
-                if (JsonSerializer.Deserialize<Options>(saved) is { Minutes: 0 or 5 or 15 or 30 or 60 } value)
+                if (JsonSerializer.Deserialize<Options>(saved) is { } value && RefreshMinutes.Contains(value.Minutes))
                     options = value;
             }
             catch (JsonException) { }
@@ -96,7 +97,7 @@ internal sealed class QuotaSession : IDisposable
 
     public bool Configure(int minutes, bool rotate)
     {
-        if (minutes is not (0 or 5 or 15 or 30 or 60)) return false;
+        if (!RefreshMinutes.Contains(minutes)) return false;
         var changed = options with { Minutes = minutes, Rotate = rotate };
         if (!write("options", JsonSerializer.Serialize(changed))) return false;
         options = changed;
@@ -109,10 +110,9 @@ internal sealed class QuotaSession : IDisposable
         if (Minutes == 0 || !visible && !entry.Account.Threshold.HasValue) return null;
         if (entry.Attempted is not { } attempted) return clock();
         var next = attempted.AddMinutes(Minutes);
-        if (entry.Result != null && entry.Error == null)
-            foreach (var value in entry.Result.Values)
-                if (value.ResetUnix is long reset && reset > attempted.ToUnixTimeSeconds() && reset < next.ToUnixTimeSeconds())
-                    next = DateTimeOffset.FromUnixTimeSeconds(reset);
+        if (entry.Error == null && entry.NextReset is long reset &&
+            reset > attempted.ToUnixTimeSeconds() && reset < next.ToUnixTimeSeconds())
+            next = DateTimeOffset.FromUnixTimeSeconds(reset);
         return next;
     }
 
@@ -123,6 +123,13 @@ internal sealed class QuotaSession : IDisposable
         {
             if (disposed || entries.Count == 0) return null;
             DateTimeOffset? next = Busy ? null : entries.Select(Due).Min();
+            // A manual card still has a display deadline. Due() keeps network reads opt-in.
+            if (visible && Minutes == 0 && !Busy)
+            {
+                long now = clock().ToUnixTimeSeconds();
+                var reset = entries.Where(row => row.Error == null && row.NextReset > now).Min(row => row.NextReset);
+                if (reset.HasValue) next = DateTimeOffset.FromUnixTimeSeconds(reset.Value);
+            }
             if (CanRotate && (next == null || rotation < next)) return rotation;
             return next;
         }
@@ -157,7 +164,8 @@ internal sealed class QuotaSession : IDisposable
                 cipher = previous.Account.Cipher;
             else if (key != null && QuotaAccount.ValidKey(key))
             {
-                if (account.Url.Contains(key, StringComparison.Ordinal) || account.Alias.Contains(key, StringComparison.Ordinal))
+                if (account.Url.Contains(key, StringComparison.Ordinal) || account.Field.Contains(key, StringComparison.Ordinal) ||
+                    account.Alias.Contains(key, StringComparison.Ordinal))
                     return "请只在密钥栏输入 API Key";
                 try { cipher = vault.Seal(key, target); }
                 catch (CryptographicException) { return "Windows 暂时无法保护密钥"; }
@@ -181,7 +189,21 @@ internal sealed class QuotaSession : IDisposable
     public bool Disconnect(int slot)
     {
         var entry = entries.Find(item => item.Slot == slot);
-        if (entry == null || !write($"account-{slot}", null)) return false;
+        if (entry == null) return false;
+        var remaining = entries.FirstOrDefault(item => item != entry)?.Slot ?? 0;
+        var changed = options with
+        {
+            Selected = options.Selected == slot ? remaining : options.Selected,
+            Rotate = options.Rotate && entries.Count > 2
+        };
+        if (changed != options && !write("options", JsonSerializer.Serialize(changed))) return false;
+        if (!write($"account-{slot}", null))
+        {
+            if (changed != options) write("options", JsonSerializer.Serialize(options));
+            return false;
+        }
+        options = changed;
+        if (selected == slot || !options.Rotate) selected = changed.Selected;
         entries.Remove(entry);
         if (reading == entry) active?.Cancel();
         return true;

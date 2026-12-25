@@ -34,6 +34,7 @@ internal static partial class Program
         await CancelLateResults();
         await CompactSelection();
         await ResetDeadline();
+        await ManualWindowEnd();
         await AccountLimits();
         await CompactLabels();
         Console.WriteLine("AI quota checks passed");
@@ -186,6 +187,8 @@ internal static partial class Program
             var result = await service.ReadAsync(new(QuotaProvider.Codex), null, default);
             Check(result.Error is { Length: > 0 } message && !message.Contains(SampleKey) && result.Values.Length == 0,
                   "CLI login, missing limits, malformed and oversized output produce safe errors");
+            if (reply.Contains("\"result\""))
+                Check(result.Error?.Contains("/status") == true, "An empty Codex reply suggests an account check");
         }
         using var unavailable = new QuotaClient(new Gateway(_ => throw new Exception()), () => null);
         var missing = await unavailable.ReadAsync(new(QuotaProvider.Codex), null, default);
@@ -237,6 +240,8 @@ internal static partial class Program
         });
         using (var session = host.Connect(transport))
         {
+            Check(session.Save(null, account with { Field = SampleKey }, SampleKey) != null &&
+                  host.Data.Count == 0, "A credential pasted into the result field must not be stored in preferences");
             Check(session.Save(null, account, SampleKey) == null, "A user can add an account");
             Check(host.Data.Values.All(value => !value.Contains(SampleKey)), "Settings contain no plaintext key");
             Check(session.Save(0, account with { Url = "https://elsewhere.example/quota" }, null) != null &&
@@ -382,6 +387,29 @@ internal static partial class Program
         using var reopened = host.Connect(new Gateway(_ => throw new Exception("Unexpected read")));
         Check(reopened.Selected?.Slot == 1 && reopened.Rotate,
               "The last explicit choice survives rotation and restart");
+        Check(reopened.Disconnect(1) && reopened.Selected?.Slot == 0 && !reopened.Rotate,
+              "Removing a selected account falls back to one stable remaining account");
+        Check(reopened.Save(null, new(QuotaProvider.Custom, "https://example.test", "c"), null) == null,
+              "A new account can reuse the disconnected account's slot");
+        using var again = host.Connect(new Gateway(_ => throw new Exception("Unexpected read")));
+        Check(again.Selected?.Slot == 0 && !again.Rotate, "A reused slot does not inherit selection on restart");
+    }
+
+    private static async Task ManualWindowEnd()
+    {
+        var host = new Host();
+        var reset = host.Now.AddMinutes(2);
+        int calls = 0;
+        string body = $$$$"""{"usages":{"limit_5h":{"used_ratio":0.3,"reset_time":"{{{{reset:O}}}}"}}}""";
+        using var session = host.Connect(new Gateway(_ => { calls++; return Json(body); }));
+        session.Configure(0, false);
+        session.Save(null, new(QuotaProvider.Kimi), SampleKey);
+        await session.TickAsync(true, manual: true);
+        Check(session.Next == reset && calls == 1, "Wake the manual indicator at reset time without polling");
+        host.Now = reset;
+        await session.TickAsync(true);
+        Check(session.Next == null && calls == 1 && session.Selected?.Compact(host.Now) == "待刷新",
+              "The stale indicator drops its old value without reading the account");
     }
 
     private static async Task ResetDeadline()

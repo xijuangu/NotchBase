@@ -122,9 +122,10 @@ internal static class QuotaCodex
 
     private static QuotaResult Windows(JsonElement result)
     {
+        const string missing = "请在 Codex 里用 /status 检查当前账户的用量窗口";
         var bucket = result.Field("rateLimitsByLimitId").Field("codex");
         if (bucket.ValueKind != JsonValueKind.Object) bucket = result.Field("rateLimits");
-        if (bucket.ValueKind != JsonValueKind.Object) return QuotaResult.Unavailable;
+        if (bucket.ValueKind != JsonValueKind.Object) return QuotaResult.Failed(missing);
         List<QuotaValue> values = [];
         foreach (var name in new[] { "primary", "secondary" })
         {
@@ -137,6 +138,6 @@ internal static class QuotaCodex
                 date.TryGetInt64(out var seconds) && seconds is > 0 and <= 253402300799 ? seconds : null;
             values.Add(new(100m - used, QuotaUnit.Percent, minutes, reset));
         }
-        return values.Count == 0 ? QuotaResult.Unavailable : new([.. values]);
+        return values.Count == 0 ? QuotaResult.Failed(missing) : new([.. values]);
     }
 }

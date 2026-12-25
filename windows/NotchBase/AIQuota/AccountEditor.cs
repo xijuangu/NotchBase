@@ -18,7 +18,6 @@ internal sealed class AccountEditor(QuotaSession session, Action changed)
         FontSize = 12, Margin = new Thickness(0, 8, 0, 0), Visibility = Visibility.Collapsed
     };
 
-    private static readonly int[] RefreshMinutes = [0, 5, 15, 30, 60];
     private static readonly string[] Units = ["人民币 (CNY)", "美元 (USD)", "剩余百分比", "次数", "Token"];
     private static readonly Brush Ink = new SolidColorBrush(Color.FromRgb(19, 60, 57));
     private static readonly Brush Teal = new SolidColorBrush(Color.FromRgb(0, 113, 104));
@@ -74,31 +73,43 @@ internal sealed class AccountEditor(QuotaSession session, Action changed)
             root.Children.Add(add);
         }
         root.Children.Add(new Border { Background = Subtle, Height = 1, Margin = new Thickness(0, 12, 0, 14) });
-        var frequency = Choices("自动刷新", RefreshMinutes.Select(value => value == 0 ? "手动" : $"每 {value} 分钟").ToArray(),
-            Array.IndexOf(RefreshMinutes, session.Minutes));
+        var intervals = QuotaSession.RefreshMinutes;
+        var frequency = Choices("自动刷新", intervals.Select(value => value == 0 ? "手动" : $"每 {value} 分钟").ToArray(),
+            Array.IndexOf(intervals, session.Minutes));
         root.Children.Add(Row("自动刷新", frequency));
-        frequency.SelectionChanged += (_, _) =>
-        {
-            if (!session.Configure(RefreshMinutes[frequency.SelectedIndex], session.Rotate))
-                Fail("自动刷新设置未保存，请重试");
-            else changed();
-        };
+        SaveChoice(frequency, index => session.Configure(intervals[index], session.Rotate),
+            "自动刷新设置未保存，请重试");
         if (session.Entries.Count > 1)
         {
             var accounts = session.Entries.ToList();
             var names = accounts.Select(item => item.Name).Append("每 10 秒轮播").ToArray();
             var selected = Choices("紧凑指示", names, session.Rotate ? names.Length - 1 : accounts.IndexOf(session.Selected!));
             root.Children.Add(Row("紧凑指示", selected));
-            selected.SelectionChanged += (_, _) =>
-            {
-                bool ok = selected.SelectedIndex == names.Length - 1
-                    ? session.Configure(session.Minutes, true) : session.Select(accounts[selected.SelectedIndex].Slot);
-                if (!ok) Fail("紧凑指示设置未保存，请重试");
-                else changed();
-            };
+            SaveChoice(selected, index => index == names.Length - 1
+                ? session.Configure(session.Minutes, true) : session.Select(accounts[index].Slot),
+                "紧凑指示设置未保存，请重试");
         }
         root.Children.Add(Hint("自动刷新在模块可见时进行。设置低额度提醒的账户也会在后台检查。"));
         root.Children.Add(error);
+    }
+
+    private void SaveChoice(ComboBox box, Func<int, bool> save, string message)
+    {
+        int saved = box.SelectedIndex;
+        box.SelectionChanged += (_, _) =>
+        {
+            int index = box.SelectedIndex;
+            if (index == saved || index < 0) return;
+            if (!save(index))
+            {
+                box.SelectedIndex = saved;
+                Fail(message);
+                return;
+            }
+            saved = index;
+            error.Visibility = Visibility.Collapsed;
+            changed();
+        };
     }
 
     private void Edit(QuotaEntry? entry)

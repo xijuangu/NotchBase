@@ -76,7 +76,7 @@ final class AIQuotaModule: ObservableObject, ConfigurableModule, CompactNoticePr
     private let vault: any AIQuotaVault
     private let client: AIQuotaClient
     private let clock: any AIQuotaClock
-    private var pending = [UUID]()
+    private var pending: [(id: UUID, manual: Bool)] = []
     private var running = [UUID: Task<Void, Never>]()
     @Published private var statuses = [UUID: AIQuotaStatus]()
     private var updating = false
@@ -120,15 +120,26 @@ final class AIQuotaModule: ObservableObject, ConfigurableModule, CompactNoticePr
         reschedule()
     }
 
-    func save(_ account: AIQuotaAccount, key: String) async throws {
+    func save(_ proposed: AIQuotaAccount, key: String) async throws {
         guard !updating else { throw AIQuotaIssue.saving }
         updating = true
         defer { updating = false }
+        var account = proposed
         try account.validate()
         let index = accounts.firstIndex { $0.id == account.id }
         guard index != nil || accounts.count < 6 else { throw AIQuotaIssue.capacity }
         if account.provider == .codex && accounts.contains(where: { $0.provider == .codex && $0.id != account.id }) {
             throw AIQuotaIssue.duplicateCodex
+        }
+        func taken(_ title: String) -> Bool {
+            accounts.contains { $0.id != account.id && $0.title.caseInsensitiveCompare(title) == .orderedSame }
+        }
+        if taken(account.title) {
+            guard account.name.isEmpty else { throw AIQuotaIssue.duplicateName }
+            let base = account.provider == .kimi ? "Kimi" : account.provider.title
+            var suffix = 2
+            while taken("\(base) \(suffix)") { suffix += 1 }
+            account.name = "\(base) \(suffix)"
         }
         if account.auth != .none {
             if key.isEmpty, let index {
@@ -223,12 +234,21 @@ final class AIQuotaModule: ObservableObject, ConfigurableModule, CompactNoticePr
             rotateAt = nil
         }
         var wake = rotateAt
-        for account in accounts where refreshMinutes > 0 && (visible || account.threshold != nil) {
+        for account in accounts {
             let state = status(account)
             guard !state.loading else { continue }
+            if refreshMinutes == 0 {
+                // Refresh the visible status at expiry without starting a service request.
+                if visible, state.issue == nil, let reset = state.result?.nextReset {
+                    if reset > now { wake = min(wake ?? reset, reset) }
+                    else { statuses[account.id]?.issue = .expired }
+                }
+                continue
+            }
+            guard visible || account.threshold != nil else { continue }
             var next = state.attempted?.addingTimeInterval(Double(refreshMinutes) * 60) ?? now
             if state.issue == nil, let reset = state.result?.nextReset { next = min(next, reset) }
-            if next <= now { refresh(account) }
+            if next <= now { refresh(account, manual: false) }
             else { wake = min(wake ?? next, next) }
         }
         if let wake { clock.schedule(at: wake) { [weak self] in self?.reschedule() } }
@@ -258,24 +278,28 @@ final class AIQuotaModule: ObservableObject, ConfigurableModule, CompactNoticePr
         return clock.now.timeIntervalSince(updated) >= Double(lifetime)
     }
 
-    func refresh(_ account: AIQuotaAccount) {
+    func refresh(_ account: AIQuotaAccount, manual: Bool = true) {
         guard active, accounts.contains(account), !status(account).loading else { return }
         statuses[account.id, default: AIQuotaStatus()].loading = true
-        pending.append(account.id)
+        pending.append((account.id, manual))
         startPending()
     }
 
     private func clear(_ id: UUID) {
         running.removeValue(forKey: id)?.cancel()
-        pending.removeAll { $0 == id }
+        pending.removeAll { $0.id == id }
         statuses[id] = nil
         startPending()
     }
 
     private func startPending() {
         while active && running.count < 2 && !pending.isEmpty {
-            let id = pending.removeFirst()
+            let (id, manual) = pending.removeFirst()
             guard let account = accounts.first(where: { $0.id == id }) else { continue }
+            guard manual || (refreshMinutes > 0 && (visible || account.threshold != nil)) else {
+                statuses[id]?.loading = false
+                continue
+            }
             running[id] = Task { [weak self, client, vault] in
                 let result: Result<AIQuotaResult, AIQuotaIssue>
                 do {

@@ -97,6 +97,24 @@
       "expected": [{"unit":"USD","value":"8.56"}]
     },
     {
+      "id": "kimi-separate-resets-fractional",
+      "provider": "kimi",
+      "body": {"usages":{"limit_5h":{"used_ratio":0,"reset_time":"2027-01-01T00:00:02.900Z"}},"limits":[{"window":{"duration":300,"timeUnit":"TIME_UNIT_MINUTE"},"detail":{"limit":"200","remaining":"61","resetTime":"2027-01-01T00:00:00.100Z"}}]},
+      "expected": [{"unit":"percent","value":"100","minutes":300,"resetUnix":1798761602}]
+    },
+    {
+      "id": "kimi-explicit-periods",
+      "provider": "kimi",
+      "body": {"limits":[{"window":{"duration":1,"timeUnit":"TIME_UNIT_DAY"},"detail":{"limit":"100","remaining":"2"}},{"window":{"duration":24,"timeUnit":"HOUR"},"detail":{"limit":"100","remaining":"2"}},{"window":{"duration":0,"timeUnit":"MINUTE"},"detail":{"limit":"100","remaining":"1"}},{"window":{"duration":3,"timeUnit":"HOUR"},"detail":{"limit":"100","remaining":"88"}}],"usages":{"limit_month_total":{"used_ratio":0.2}}},
+      "expected": [{"unit":"percent","value":"88","minutes":180},{"unit":"percent","value":"2","minutes":1440},{"unit":"percent","value":"80"}]
+    },
+    {
+      "id": "deepseek-one-balance-per-currency",
+      "provider": "deepseek",
+      "body": {"is_available":true,"balance_infos":[{"currency":"CNY","total_balance":"bad"},{"currency":"CNY","total_balance":"11.32"},{"currency":"CNY","total_balance":"99.21"},{"currency":"USD","total_balance":"5.16"}]},
+      "expected": [{"unit":"CNY","value":"11.32"},{"unit":"USD","value":"5.16"}]
+    },
+    {
       "id": "kimi-plan-short-and-monthly",
       "provider": "kimi",
       "body": {"usage":{"limit":"2000","remaining":"0","resetTime":"2027-01-08T00:00:00Z"},"limits":[{"window":{"duration":300,"timeUnit":"TIME_UNIT_MINUTE"},"detail":{"limit":"200","remaining":"61","resetTime":"2027-01-01T00:00:00Z"}}],"usages":{"limit_5h":{"used_ratio":0,"reset_time":"2027-01-01T00:00:00Z"},"limit_month_code":{"used_ratio":0.2},"limit_month_total":{"used_ratio":0.35,"reset_time":"2027-02-01T00:00:00Z"}}},

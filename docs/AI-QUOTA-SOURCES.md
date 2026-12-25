@@ -35,7 +35,7 @@ Accept: application/json
 
 ### 兼容计数格式
 
-月度套餐仍可返回顶层 `usage` 计数，它缺少周期标记，解析时跳过。`limits[]` 按 `window.duration` 和 `window.timeUnit` 区分时段，例如 300 个 `TIME_UNIT_MINUTE` 对应 5 小时。计数读自 `limits[].detail`，重置时间为 `resetTime`。当 `limit` 大于零，剩余百分比为 `remaining / limit × 100`。缺少 `remaining` 时用 `limit - used` 求剩余量。计数只用于算比例，单位由 Kimi 定义。
+月度套餐仍可返回顶层 `usage` 计数，它缺少周期标记，解析时跳过。`limits[]` 按 `window.duration` 和 `window.timeUnit` 区分时段，例如 300 个 `TIME_UNIT_MINUTE` 对应 5 小时。相同时长只显示一次，按时长从短到长排列。计数读自 `limits[].detail`，重置时间为 `resetTime`。当 `limit` 大于零，剩余百分比为 `remaining / limit × 100`。缺少 `remaining` 时用 `limit - used` 求剩余量。计数只用于算比例，单位由 Kimi 定义。
 
 [公开问题报告](https://github.com/MoonshotAI/kimi-code/issues/3908)记录了两套字段同时出现的情况。某个 5 小时窗口的已用比例为 0，计数却显示已用 88、剩余 12。参考[同周期校验](https://github.com/steipete/CodexBar/blob/4fe80b9893462a85ea3a472f76afdcba2d913a27/Sources/CodexBarCore/Providers/Kimi/KimiUsageSnapshot.swift#L29-L52)，仅在窗口长度相同、两边重置时间相差至多 2 秒时，才用有效计数修正这个零值。跨周期时保留当前比例。两秒容差是本地兼容策略。
 

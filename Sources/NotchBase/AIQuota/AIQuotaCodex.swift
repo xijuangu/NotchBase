@@ -104,7 +104,7 @@ struct AIQuotaCodex: Sendable {
     private static func decode(_ result: Object) throws -> AIQuotaResult {
         let buckets = result["rateLimitsByLimitId"] as? Object
         guard let bucket = (buckets?["codex"] as? Object) ?? (result["rateLimits"] as? Object) else {
-            throw AIQuotaIssue.unavailable
+            throw AIQuotaIssue.missingWindows
         }
         func positiveInteger(_ value: Any?) -> Int? {
             guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(),
@@ -120,7 +120,7 @@ struct AIQuotaCodex: Sendable {
             return .init(amount: 100 - used, unit: .percent,
                          minutes: positiveInteger(window["windowDurationMins"]), reset: reset)
         }
-        guard !values.isEmpty else { throw AIQuotaIssue.unavailable }
+        guard !values.isEmpty else { throw AIQuotaIssue.missingWindows }
         return .init(values: values)
     }
 }
