@@ -69,7 +69,9 @@ internal sealed partial class IslandWindow
         int pageCount = (items.Count + per - 1) / per;
         shortcutPage = Math.Clamp(shortcutPage, 0, pageCount - 1);
         int first = shortcutPage * per;
-        var rows = Stack();
+        var rows = new Grid();
+        rows.ColumnDefinitions.Add(new ColumnDefinition());
+        rows.ColumnDefinitions.Add(new ColumnDefinition());
         // Round the same row boxes and margins at every DPI, including the last page.
         // A single MinHeight rounds the sum differently from a stack of actual rows.
         int slots = Math.Min(items.Count, per);
@@ -79,9 +81,30 @@ internal sealed partial class IslandWindow
             var row = i >= items.Count ? new Border { IsHitTestVisible = false } :
                 ShortcutRow(items[i], i);
             row.Height = rowHeight;
-            if (i != first) row.Margin = new Thickness(0, 5, 0, 0);
             rows.Children.Add(row);
         }
+        // Keep the current page, controls and placeholder slots while the available width changes.
+        void ArrangeRows(int columns)
+        {
+            rows.RowDefinitions.Clear();
+            for (int i = 0; i < slots; i++)
+            {
+                if (i % columns == 0) rows.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                var item = (FrameworkElement)rows.Children[i];
+                int line = i / columns, column = i % columns;
+                bool single = columns == 1 || i == slots - 1 && column == 0;
+                Grid.SetRow(item, line);
+                Grid.SetColumn(item, column);
+                Grid.SetColumnSpan(item, single ? 2 : 1);
+                item.Margin = new Thickness(column == 0 ? 0 : 3, line == 0 ? 0 : 5, !single && column == 0 ? 3 : 0, 0);
+            }
+        }
+        ArrangeRows(1);
+        rows.SizeChanged += (_, e) =>
+        {
+            if (e.WidthChanged && (e.PreviousSize.Width >= 510) != (e.NewSize.Width >= 510))
+                ArrangeRows(e.NewSize.Width >= 510 ? 2 : 1);
+        };
         var left = Inline(Tool("\uE710", "添加入口", AddShortcut, false, 25),
             Caption($"{items.Count} 项", 11, Muted, true).Gap(6));
         var right = Inline();

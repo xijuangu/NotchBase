@@ -3,6 +3,7 @@ import SwiftUI
 struct ModuleSettingsButton: View {
     let module: any NotchModule
     var notices: Binding<Bool>?
+    var onDismiss: (() -> Void)?
     @State private var isPresented = false
 
     var body: some View {
@@ -16,7 +17,7 @@ struct ModuleSettingsButton: View {
         .buttonStyle(.borderless)
         .help(module.title + "设置")
         .accessibilityLabel(module.title + "设置")
-        .sheet(isPresented: $isPresented) {
+        .sheet(isPresented: $isPresented, onDismiss: onDismiss) {
             ModuleSettingsSheet(module: module, notices: notices)
         }
     }

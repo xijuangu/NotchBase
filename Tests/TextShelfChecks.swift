@@ -81,6 +81,8 @@ struct TextShelfChecks {
         precondition(shelf.receiveText(boundary) && shelf.entries[0].preview.count <= 96)
         precondition(!shelf.receiveText(boundary + "a") && shelf.entries.count == 1)
         precondition(shelf.receiveText(snippet))
+        precondition(shelf.entries[0].preview == "if let x = value { print(x) }")
+        precondition(shelf.entries[0].characterCount == snippet.count)
         let original = shelf.entries[0].id
         precondition(shelf.receiveText("é") && shelf.receiveText("e\u{301}"))
         precondition(shelf.entries.count == 4 && shelf.pageCount == 2)
