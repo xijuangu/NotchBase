@@ -29,7 +29,7 @@ https://github.com/user-attachments/assets/4c5cb768-31f2-4884-9eb7-26a3e8306104
 | [**macOS ZIP**](https://github.com/xijuangu/NotchBase/releases/download/v2.8.0/NotchBase-v2.8.0-macOS-arm64-adhoc.zip) · [SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.8.0/NotchBase-v2.8.0-macOS-arm64-adhoc.zip.sha256) | Apple Silicon，macOS 14 及以上 | [解压后将 NotchBase 拖入「应用程序」](docs/USAGE.md#安装与升级)。 |
 | [**Windows 安装包**](https://github.com/xijuangu/NotchBase/releases/download/v2.8.0/NotchBase-v2.8.0-Windows-x64-Setup.exe) · [SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.8.0/NotchBase-v2.8.0-Windows-x64-Setup.exe.sha256) | Windows 11 x64 | [运行安装包](docs/WINDOWS.md#安装与升级)，点「完成」打开 NotchBase。 |
 
-[**下载模块开发包**](https://github.com/xijuangu/NotchBase/releases/download/v2.8.0/NotchBase-v2.8.0-ModuleKit.zip) · [SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.8.0/NotchBase-v2.8.0-ModuleKit.zip.sha256)　日常使用和安装模块只需标准版。想自己做模块，开发包里有两端的 SDK、独立预览工具、传输助手、喝水计数、轻计时、本地状态、投放计数等示例，以及给编程助手的指引。
+[**下载模块开发包 · 2.8.0 文档修订版**](https://github.com/xijuangu/NotchBase/releases/download/v2.8.0/NotchBase-v2.8.0-ModuleKit-r2.zip) · [SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.8.0/NotchBase-v2.8.0-ModuleKit-r2.zip.sha256)　日常使用和安装模块只需标准版。开发包包含双端 SDK、预览工具、示例和 AI 助手指引。此次修订补齐了离线教程，原有工程可直接沿用。
 
 **[AI 额度独立包](docs/AI-QUOTA.md#使用独立包)**　[Mac 版](https://github.com/xijuangu/NotchBase/releases/download/v2.8.0/NotchBase-AIQuota-v1.0.0-macOS-arm64.notchplugin) · [SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.8.0/NotchBase-AIQuota-v1.0.0-macOS-arm64.notchplugin.sha256)　[Windows 版](https://github.com/xijuangu/NotchBase/releases/download/v2.8.0/NotchBase-AIQuota-v1.0.0-Windows-x64.notchplugin) · [SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.8.0/NotchBase-AIQuota-v1.0.0-Windows-x64.notchplugin.sha256)。2.8 已随附这个模块，升级用户在「模块与页面 → 未启用」里打开即可。
 
@@ -137,17 +137,25 @@ https://github.com/user-attachments/assets/4c5cb768-31f2-4884-9eb7-26a3e8306104
 
 ## 让 AI 写一个模块
 
-解压[模块开发包](#下载)，把目录交给能读写文件、运行构建命令的 AI 助手。复制下面这段话，把方括号里的平台和需求换成自己的。
+[在官网定制提示词](https://xijuangu.github.io/NotchBase/#module-ai)，或复制下面的例子。先解压[模块开发包](#下载)，用能读写文件、运行构建命令的 AI 助手打开这个目录。把平台和需求换成自己的，告诉它**平时看什么、什么时候提醒、空间变小时保留什么**。
 
 ```text
-请阅读 NotchBase Module Kit 中的 README.md 和 skills/notchbase-module-dev/SKILL.md，用这个开发包为【Windows 11 x64】独立制作【喝水计数器，点击加一，重启后保留进度，在顶部显示杯数】。先检查开发环境，在新目录创建项目，说明数据用途和权限。核对源码后试用预览，测试一次实际操作。交付源码、.notchplugin、SHA-256 和安装步骤，列出实际验证过的操作。
+请读开发包的 VERSION、README.md 和 skills/notchbase-module-dev/SKILL.md，为【Windows 11 x64】独立制作【喝水计数器，点击加一，重启后保留杯数】。
+平时在顶部显示杯数。首次达到每日目标时发一条紧凑通知，静音时卡片仍显示已达标。
+理想内容宽度 480，窄时保留杯数、目标和加一按钮，宽时多显示一条进度条。
+参考技能目录中的 references/authoring.md、notices.md、layout.md 和平台的 Examples/Transfer，核对公开 API、能力声明和最低版本。
+先编译检查并说明数据用途，等我同意再运行预览和测试。验证跨过目标只提醒一次、宽度变化和重启恢复。交付源码、.notchplugin、SHA-256、安装说明，标出实际结果与待验项。
 ```
 
-用 Mac 时，平台填「macOS 14 或更高版本，Apple 芯片」。如果只需要时钟、文字或链接，可以让 AI 参照[共享卡片格式](docs/INSTALL-MODULES.md#自己写一张卡片)直接生成 `.notchmodule`。收到文件后，先检查内容和来源，再决定是否安装。
+用 Mac 时，平台填「macOS 14 或更高版本，Apple 芯片」。想把一个想法做成两端版本时，分别构建和测试。更多[提示词和可运行练习](SDK/README.md#让编程助手帮忙)。如果只需要时钟、文字或链接，可以让 AI 参照[共享卡片格式](docs/INSTALL-MODULES.md#自己写一张卡片)直接生成 `.notchmodule`。收到文件后，先检查内容和来源，再决定是否安装。
 
 ## 自己开发模块
 
-下载[模块开发包](https://github.com/xijuangu/NotchBase/releases/download/v2.8.0/NotchBase-v2.8.0-ModuleKit.zip)，[跟着分步命令做一个喝水计数器](https://xijuangu.github.io/NotchBase/#example)，再试试[保留计数的升级练习](SDK/README.md#安装重启升级)。**只需编译自己的模块**，主程序沿用标准版。先在独立窗口试用，满意后把生成的 `.notchplugin` 和校验值发给同平台的朋友。
+下载[模块开发包](https://github.com/xijuangu/NotchBase/releases/download/v2.8.0/NotchBase-v2.8.0-ModuleKit-r2.zip)，[跟着分步命令做一个喝水计数器](https://xijuangu.github.io/NotchBase/#example)，再试试[保留计数的升级练习](SDK/README.md#安装重启升级)。**只需编译自己的模块**，主程序沿用标准版。先在独立窗口试用，满意后把生成的 `.notchplugin` 和校验值发给同平台的朋友。
+
+**做一张会报进度、能自动重排的卡片。** 打开[传输助手](SDK/README.md#试用传输助手)，从 68% 推进到 90%，再点完成。平时显示进度，完成时单独提醒。把「面板宽度上限」从标准调到宽敞，卡片会多显示下载速度和剩余时间。
+
+[选接口与填清单](SDK/skills/notchbase-module-dev/references/authoring.md) · [发送、更新与取消通知](SDK/skills/notchbase-module-dev/references/notices.md) · [控制卡片和紧凑内容的尺寸](SDK/skills/notchbase-module-dev/references/layout.md)
 
 想让模块处理拖入的文件或文字，可以从[投放计数](SDK/README.md#试用其他示例)开始。想做倒计时，可以参考[轻计时](docs/NATIVE-MODULES.md#按需求选示例)。想把构建进度、可用额度或服务状态放在顶部，可以先把你的工具输出成[一份本地 JSON](docs/NATIVE-MODULES.md#本地状态的数据约定)，在「本地状态」里选中它。这些示例放在开发包里，按需安装。
 

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """使用固定文件清单构建可独立使用的双平台 SDK。"""
+import argparse
 import hashlib
 from io import BytesIO
 from pathlib import Path
@@ -17,7 +18,8 @@ SOURCES = {
     'macOS/Tools/CompactNoticeView.swift': 'Sources/NotchBase/UI/CompactNoticeView.swift',
     **{f'Data/{name}.json': f'Examples/LocalStatus/{name}.json' for name in ('Build', 'Quota', 'Services')},
     **{f'skills/notchbase-module-dev/{name}': f'SDK/skills/notchbase-module-dev/{name}'
-       for name in ('SKILL.md', 'agents/openai.yaml')},
+       for name in ('SKILL.md', 'agents/openai.yaml', 'references/authoring.md',
+                    'references/notices.md', 'references/layout.md')},
     **{f'macOS/{name}': f'SDK/{name}' for name in (
         'Examples/Counter.swift', 'build_plugin.sh', 'Package.swift',
         'module.py', 'Tools/Preview.swift', 'Examples/Hydration.swift',
@@ -74,10 +76,17 @@ def package(root: Path, name: str) -> bytes:
 
 def main():
     sys.stdout.reconfigure(encoding='utf-8')
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument('--revision', type=int, help='同一版本的文档修订号，从 2 开始。省略时生成常规开发包。')
+    args = cli.parse_args()
     version = (ROOT / 'VERSION').read_text(encoding='utf-8').strip()
     if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', version):
         raise ValueError('请确认 VERSION')
     name = f'NotchBase-v{version}-ModuleKit'
+    if args.revision is not None:
+        if args.revision < 2:
+            cli.error('修订号从 2 开始')
+        name += f'-r{args.revision}'
     data = package(ROOT, name)
     out = ROOT / 'build' / 'release'
     out.mkdir(exist_ok=True, parents=True)

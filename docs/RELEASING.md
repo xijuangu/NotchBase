@@ -46,6 +46,18 @@ build/check-card build/desktop-checks/contracts/Counterpart.notchmodule
 
 验证[独立版 AI 额度的跨版本恢复](../Tests/Compatibility/README.md#ai-额度的最早可安装版本)时，Mac 把 `build/v260` 作为第 3 个参数传给 `test_plugin_install.sh`。Windows 另将 [2.7.0 的源码](https://github.com/xijuangu/NotchBase/commit/3c56f17a84d3126ac709541a8ee2c6065862b284)放到 `build/v270`。先用开发包生成 Windows 模块，再给同一条 PowerShell 命令加上 `-QuotaBaseline build/v270`。旧宿主在第 3 页授权安装，新宿主复用同一份配置，核对审批、包摘要、所在页和添加账户入口。
 
+### 单独修订已发布的开发指南
+
+同一客户端版本只补文档时，保留原标签、原开发包与校验文件。例如更新 2.8.0 的离线说明后，从包含修订的提交生成带修订号的 ZIP。`VERSION` 继续表示配套客户端版本。
+
+```sh
+python3 scripts/package_module_kit.py --revision 2
+archive="build/release/NotchBase-v$(cat VERSION)-ModuleKit-r2.zip"
+python3 Tests/ModuleKitChecks.py "$archive"
+```
+
+核对 ZIP 和校验文件中的文件名一致，去掉顶层目录后与旧包逐项比较。文档修订只允许 README、Skill 和教学资料变化。两端都要从解压后的平台目录验证[通知练习](../SDK/skills/notchbase-module-dev/references/notices.md#给示例加可测试的操作)。`python3 Tests/ModuleGuideChecks.py <平台目录>` 用文档片段编译示例副本，审阅示例和片段后加 `--trust` 可验证进度更新与完成事件的通知条数和四种宽度。向同一 Release 追加新 ZIP 和同名 `.sha256`，复核公开下载后再更新官网、首页、安装指南和 `scripts/check_docs.py` 的默认开发包链接。
+
 ### 紧凑通知与自适应布局
 
 [2.6 验收记录](VALIDATION-2.6.md)列出双端实图、几何对照、压力测试和验证范围。[Windows 紧凑指示与设置验收](VALIDATION-2.7.md)补充旧模块、新版独立预览、多档缩放和跨进程窗口检查。

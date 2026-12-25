@@ -2,7 +2,9 @@
 
 [首页](../README.md) · [只想安装别人发来的文件](INSTALL-MODULES.md) · [Swift SDK](MODULES.md) · [Windows SDK](WINDOWS-MODULES.md)
 
-**编译一次自己的模块，双击就能在标准版里试用。** 下载 [NotchBase 2.8.0 模块开发包](https://github.com/xijuangu/NotchBase/releases/download/v2.8.0/NotchBase-v2.8.0-ModuleKit.zip)（[SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.8.0/NotchBase-v2.8.0-ModuleKit.zip.sha256)），解压后选择 `macOS` 或 `Windows` 目录。内含项目模板、独立预览、SDK 源码和示例。使用者收到单个 `.notchplugin` 文件，就能直接导入已安装的 NotchBase。
+**编译一次自己的模块，双击就能在标准版里试用。** 下载 [NotchBase 2.8.0 模块开发包 · 文档修订版](https://github.com/xijuangu/NotchBase/releases/download/v2.8.0/NotchBase-v2.8.0-ModuleKit-r2.zip)（[SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.8.0/NotchBase-v2.8.0-ModuleKit-r2.zip.sha256)），解压后选择 `macOS` 或 `Windows` 目录。内含项目模板、独立预览、SDK 源码和示例。使用者收到单个 `.notchplugin` 文件，就能直接导入已安装的 NotchBase。
+
+**跟着开发包做**　[通用提示词](../SDK/README.md#让编程助手帮忙) · [接口与清单](../SDK/skills/notchbase-module-dev/references/authoring.md) · [通知练习](../SDK/skills/notchbase-module-dev/references/notices.md) · [尺寸与指示](../SDK/skills/notchbase-module-dev/references/layout.md)。解压后在 `skills/notchbase-module-dev/references/` 就能离线阅读后三份指南。
 
 要试用源码中的新接口，可在仓库根目录运行 `python3 scripts/package_module_kit.py`，再从 `build/release` 解压与源码同版本的开发包。安装新模块时请核对它要求的最低应用版本。
 
@@ -38,10 +40,11 @@
 | 保存杯数、设定目标和撤销 | [喝水计数](../SDK/Examples/Hydration.swift) | [喝水计数](../windows/Examples/Hydration/Hydration.cs) |
 | 暂停、继续、更新紧凑状态与到点提示 | [轻计时](../SDK/Examples/FocusLab/Module.swift) | [轻计时](../windows/Examples/FocusLab/Module.cs) |
 | 选择本地文件、显示进度与部分故障 | [本地状态](../SDK/Examples/LocalStatus/Module.swift) | [本地状态](../windows/Examples/LocalStatus/Module.cs) |
+| 发送进度与结果提醒、调整卡片和指示宽度 | [传输助手](../SDK/Examples/Transfer/Module.swift) | [传输助手](../windows/Examples/Transfer/Module.cs) |
 | 轮播名称、百分比、进度和金额 | — | [额度示例](../windows/Examples/Quota/Module.cs) |
 | 接入实际服务、按可见性刷新及发送提醒 | [AI 额度 · Swift](../Sources/NotchBase/AIQuota) | [AI 额度 · C#](../windows/NotchBase/AIQuota) |
 
-在平台目录运行上表的 `check`、`dev`、`test` 和 `pack`，把项目目录换成 `Examples/DropCount`、`Examples/FocusLab` 或 `Examples/LocalStatus` 即可。用户可在面板的交互设置中选择要常驻的模块。提醒由宿主决定何时展开，模块应在用户下次点开时仍能显示完成状态。轻计时保留所选时长，每次启用时等待用户手动开始。
+在平台目录运行上表的 `check`、`dev`、`test` 和 `pack`，把项目目录换成 `Examples/Transfer`、`Examples/DropCount`、`Examples/FocusLab` 或 `Examples/LocalStatus`。用户选择平时常驻的模块。传输助手通过紧凑通知报告进度，轻计时演示请求短暂展开面板。两种场景都要在卡片上保留结果。
 
 ### 本地状态的数据约定
 
@@ -110,6 +113,8 @@ Get-FileHash .\Counter.notchplugin -Algorithm SHA256
 
 ## 紧凑通知
 
+紧凑通知临时替换收起时的整个紧凑区，平时隐藏也可出现。展开或钉住时显示在标题位置。用户主动打开后定位到发出通知的模块。Windows 开启穿透时沿用顶边、快捷键或托盘唤醒。播完后恢复两侧最新的紧凑指示。
+
 在开发包里打开 `Examples/Transfer`。按「模拟下载」，接着按「推进至 90%」和「完成下载」。卡片先更新进度，通知在原位显示新数值，完成结果排在下一条。整个过程只使用示例数据。可直接阅读 [Swift 源码](../SDK/Examples/Transfer/Module.swift)或 [C# 源码](../windows/Examples/Transfer/Module.cs)。
 
 清单中使用 `"minimumHostVersion": "2.6.0"`。通知对应 `compactNotices`，自适应布局对应 `moduleLayout`。只填写实现了的功能。以下片段应在 UI 线程、模块启用后执行。
@@ -140,21 +145,25 @@ ticket?.Update(NoticeSide.Right, "100%", 1);
 notices?.Post(new CompactNotice(Right: new(Text: "下载完成")));
 ```
 
-两段都可以组合图标、文字、数值和进度。单段通知在有刘海的屏幕上保留指定方向，其他屏幕会收成一行。图标可选下载、完成、警告、计时和提示。用 `text` 放完整文案，用 `value` 放最多 12 个字符的数字与单位，如 `12 秒`。进度是 0 到 1 之间的有限值。底座负责读屏名称、滚动与减弱动态效果。
+两段都可以组合图标、文字、数值和进度。单段通知在有刘海的屏幕上保留指定方向，其他屏幕会收成一行。图标可选下载、完成、警告、计时和提示。用 `text` 放完整文案，用 `value` 放至少含一位数字、最多 12 个文本元素的单行数值与单位，如 `12 秒`。进度是 0 到 1 之间的有限值。底座负责读屏名称、滚动与减弱动态效果。
 
 每次发送代表一件独立的事。保留返回的句柄，任务进展时更新同一段。排队位置和已读时间会保留。取消用 `cancel()` 或 `Cancel()`。静音、停用和无效输入会让发送返回空值。已播完、已撤回、指定侧为空或更新值无效时，更新返回 `false`。请继续更新卡片，等任务完成或失败时再发一条结果。
 
+普通按钮用 `dev` 点击。想在 `test` 运行期间真正触发通知，给示例副本[加上演练操作](../SDK/skills/notchbase-module-dev/references/notices.md#给示例加可测试的操作)，核对进度和结果共两条。详细字段、侧别、内容校验与静音处理见[通知指南](../SDK/skills/notchbase-module-dev/references/notices.md)。
+
 ## 自适应布局
 
-Swift 遵循 `ModuleLayoutProviding`，C# 实现 `IModuleLayoutProvider`。作者先在 `idealSize(in:)` 或 `IdealSize` 读取可用尺寸，返回理想宽高。然后在 `layoutDidChange` 或 `LayoutDidChange` 按实际分配重排自己的内容。单位为 macOS 点或 Windows DIP。
+在清单声明 `moduleLayout`，最低宿主为 2.6.0。Swift 遵循 `ModuleLayoutProviding`，C# 实现 `IModuleLayoutProvider`。作者先在 `idealSize(in:)` 或 `IdealSize` 读取可用尺寸，返回理想宽高。然后在 `layoutDidChange` 或 `LayoutDidChange` 按实际分配重排自己的内容。单位为 macOS 点或 Windows DIP。
 
 | 显示位置 | 可用空间与建议 |
 | --- | --- |
-| 卡片 | 读取 `available` 和 `page`。传输助手申请 560 × 128。标准宽度下把进度放到文件名下面，空间充足时加上速度和剩余时间。 |
+| 卡片 | 读取 `available` 和可选的 `page` 页面尺寸。传输助手申请 560 × 128。标准宽度下把进度放到文件名下面，空间充足时加上速度和剩余时间。 |
 | 紧凑指示 | 按分配宽度选择图标、百分比或进度条。Windows 从 2.7.0 起支持[按内容测量、固定宽度和分组对齐](WINDOWS-MODULES.md#让常驻指示随内容变化)。 |
 | 通知和标题 | 按 `side`、`isSplit` 和本条通知的 `noticeID` 申报各段尺寸。连续区域由左右两段共享。标题先为页码和操作按钮留出空间。 |
 
-用户选择的上限是标准（Mac 约 354、Windows 约 356）、适中（480）或宽敞（600）。同一页共用一个宽度，最终尺寸还受显示器和滚动条影响。省略的维度按内容计算，宽高应为有限正数。测量时只读取状态，收到新分配且尺寸变化后再更新视图。用开发工具的 `dev` 试切档位，`test` 会演练三档以及可用宽度为 420 的情况。
+用户选择的上限是标准（Mac 约 354、Windows 约 356）、适中（480）或宽敞（600）。同一页共用一个宽度，最终尺寸还受显示器和滚动条影响。理想高度作为最小内容高度的请求，实际内容可以更高。省略的维度采用默认测量，宽高应为有限正数。测量时只读取状态，收到新分配且尺寸变化后再更新视图。用开发工具的 `dev` 试切档位，`test` 会演练三档以及可用宽度为 420 的情况。
+
+传输助手实际拿到的宽度依次是 Mac `354 / 480 / 560 / 420`，Windows `356 / 480 / 560 / 420`。查看[两端的尺寸回调及断点示例](../SDK/skills/notchbase-module-dev/references/layout.md#写进自己的入口类)。
 
 ## 安装、调试与发布
 

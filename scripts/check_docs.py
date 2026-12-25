@@ -23,9 +23,10 @@ if f'## [{version}] · 开发中' in changelog.splitlines():
         raise SystemExit('请在更新记录中保留当前公开版的发布链接')
     published = release[1]
 prefix = 'https://github.com/xijuangu/NotchBase/releases/download/'
+kit = 'ModuleKit-r2.zip' if published == '2.8.0' else 'ModuleKit.zip'
 downloads = {
     f'{prefix}v{published}/NotchBase-v{published}-{platform}{checksum}'
-    for platform in ('macOS-arm64-adhoc.zip', 'Windows-x64-Setup.exe', 'ModuleKit.zip')
+    for platform in ('macOS-arm64-adhoc.zip', 'Windows-x64-Setup.exe', kit)
     for checksum in ('', '.sha256')
 }
 if tuple(map(int, published.split('.'))) >= (2, 8, 0):
@@ -37,7 +38,7 @@ media = {prefix + 'media-tide/' + name for name in (
     'NotchBase-Tide-Palette.zip', 'Tide.png', 'Palette-SHA256SUMS.txt',
 )}
 sources = sorted([*root.glob('*.md'), *(root / 'docs').rglob('*.md'), root / 'SDK/README.md',
-                  *(root / 'SDK/skills').rglob('SKILL.md'), root / 'Tests/Compatibility/README.md', palette])
+                  *(root / 'SDK/skills').rglob('*.md'), root / 'Tests/Compatibility/README.md', palette])
 pages = {}
 anchors = {}
 errors = []

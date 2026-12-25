@@ -98,9 +98,17 @@ if ($?) { .\build\windows\personal\NotchBase.exe }
 初次读取 `IsVisible`，后续监听 `VisibilityChanged`。展开卡片或紧凑指示可见时刷新，收起、切页或完全滚出视区时暂停界面任务。停用时解除事件并放开上下文。
 
 - `SetCompactText` 传入最多 24 个 UTF-16 代码单元的单行文本。传入 `null` 回到标题。内容改变时才提交。
-- `Resumed` 用于从系统睡眠返回后校准截止时刻。到点时更新卡片，再通过 `RequestReveal()` 请求短暂展示。开启常驻灵动岛的鼠标穿透、用户正在拖动或使用菜单、前台应用处于全屏等情况下，宿主会返回 `false`。请保留完成状态，用户可在紧凑区或下次手动打开时查看。
+- `Resumed` 用于从系统睡眠返回后校准截止时刻。到点时更新卡片，用紧凑通知提醒。需要展示整张卡片时，可以像轻计时示例一样通过 `RequestReveal()` 请求短暂展开。开启常驻灵动岛的鼠标穿透、用户正在拖动或使用菜单、前台应用处于全屏等情况下，宿主会返回 `false`。请保留完成状态，用户可在紧凑区或下次手动打开时查看。
 - [ModuleUI](../windows/SDK/ModuleUI.cs) 提供数值、进度、状态和操作按钮。可参考[轻计时](../windows/Examples/FocusLab/Module.cs)与[本地状态](../windows/Examples/LocalStatus/Module.cs)。使用这些接口时请注明需要 NotchBase 2.3.0。
 - `ModuleUI.ActionButton` 默认居中。2.8 起可以设置 `HorizontalContentAlignment = HorizontalAlignment.Stretch`，在按钮里放整行状态，让各行数值靠右对齐。可参考 [AI 额度](../windows/NotchBase/AIQuota/AccountCard.cs)。
+
+### 发送提醒和调整卡片尺寸
+
+紧凑通知和自适应布局都从 2.6.0 开始，可分别启用。[传输助手](../windows/Examples/Transfer/Module.cs)使用这两项和 `SetCompactText`。平时的紧凑指示由用户选择，事件提醒能临时出现，面板展开时使用标题位置。
+
+- **任务进度**　声明 `compactNotices`，实现 `ICompactNoticeProvider`，在 `Activate` 中取得 `context as ICompactNoticeHost`。通过 [Post](../windows/SDK/CompactNotice.cs) 创建通知，用 `ticket?.Update(NoticeSide.Right, value: "90%", progress: .9)` 更新已有右段。完成或失败另发一条。`Deactivate` 释放引用。`IModuleContext.Notify` 用于普通反馈。
+- **卡片宽高**　声明 `moduleLayout`，实现 [IModuleLayoutProvider](../windows/SDK/ModuleLayout.cs)。`IdealSize` 按 `ModuleSurface` 返回理想尺寸，`LayoutDidChange` 按 `allocation.Size` 重排。`ModuleSide` 表示布局侧别，`NoticeSide` 用于更新通知。
+- **验收**　试试[按操作 ID 触发通知](../SDK/skills/notchbase-module-dev/references/notices.md#给示例加可测试的操作)和[四种宽度的预期结果](../SDK/skills/notchbase-module-dev/references/layout.md#卡片怎样变宽或变高)。开启鼠标穿透后，普通点击仍交给下方窗口，用户通过已配置的唤醒方式查看来源。
 
 ### 让常驻指示随内容变化
 
