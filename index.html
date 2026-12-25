@@ -22,9 +22,9 @@
   <link rel="preload" href="assets/manrope.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/han.woff2?v=260" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="site.css?v=260">
-  <link rel="stylesheet" href="guide.css?v=280">
+  <link rel="stylesheet" href="guide.css?v=kit-r2">
   <script src="site.js?v=palette" defer></script>
-  <script src="guide.js?v=palette" defer></script>
+  <script src="guide.js?v=kit-r2" defer></script>
 </head>
 <body id="top">
 <a class="skip" href="#main">跳到主要内容</a>
@@ -393,7 +393,8 @@
             <a class="text-link" href="https://github.com/xijuangu/NotchBase/releases/download/media-tide/Tide.png">下载演示图片 <svg class="icon" aria-hidden="true"><use href="#icon-down"></use></svg></a>
           </div>
           <div class="palette-links">
-            <a class="text-link" href="#ai">用 AI 从零开发 <svg class="icon" aria-hidden="true"><use href="#icon-chevron"></use></svg></a>
+            <a class="text-link" href="#module-ai">定制模块提示词 <svg class="icon" aria-hidden="true"><use href="#icon-chevron"></use></svg></a>
+            <a class="text-link" href="#ai">让 AI 做取色板 <svg class="icon" aria-hidden="true"><use href="#icon-chevron"></use></svg></a>
             <a class="text-link" href="#remix">改两行，打包安装 <svg class="icon" aria-hidden="true"><use href="#icon-chevron"></use></svg></a>
           </div>
         </div>
@@ -432,20 +433,55 @@
         <button type="button" data-platform="windows" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#icon-win"></use></svg>Windows</button>
       </div>
         </div>
+        <details class="fold prompt" id="module-ai">
+          <summary>让 AI 做你自己的模块<span class="fold-meta">定制提示词</span><svg class="icon" aria-hidden="true"><use href="#icon-chevron"></use></svg></summary>
+          <div class="prompt-inner">
+            <div>
+              <p><a href="https://github.com/xijuangu/NotchBase/releases/download/v2.8.0/NotchBase-v2.8.0-ModuleKit-r2.zip">下载模块开发包</a>，解压后用 AI 编程助手打开文件夹。选好平台，写下你要做的事，再复制提示词。</p>
+              <div class="brief-inputs" hidden>
+                <label for="idea">你想做什么？</label>
+                <textarea id="idea" rows="3" maxlength="500" autocomplete="off" spellcheck="false" placeholder="例如，每喝一杯水点一下，重启后保留今天的杯数。">做一张导出卡片。用按钮模拟进度从 68% 到 90%，再选择成功或失败。退出后重置。</textarea>
+                <fieldset>
+                  <legend>希望它怎么显示？</legend>
+                  <label><input id="keep-status" type="checkbox" checked><span>常驻指示<small>收起时也能看最新状态</small></span></label>
+                  <label><input id="send-notice" type="checkbox" checked><span>紧凑通知<small>重要事件临时出现在顶部</small></span></label>
+                  <label><input id="fit-card" type="checkbox" checked aria-controls="ideal-size"><span>自适应布局<small>按可用空间增减细节</small></span></label>
+                </fieldset>
+                <div id="ideal-size">
+                  <span>理想宽高</span>
+                  <input type="number" inputmode="numeric" id="ideal-width" aria-label="理想内容宽度" min="1" step="1" value="560" placeholder="自动">
+                  <span aria-hidden="true">×</span>
+                  <input type="number" inputmode="numeric" id="ideal-height" aria-label="理想内容高度" min="1" step="1" value="128" placeholder="自动">
+                  <span data-os="mac" lang="en">pt</span><span data-os="windows" lang="en">DIP</span>
+                </div>
+                <p class="brief-help">提示词只在本页生成。<a href="#transfer">看通知和宽度示例</a></p>
+              </div>
+              <noscript><p>打开开发包内的 README.md，复制「让编程助手帮忙」中的通用提示词。</p></noscript>
+            </div>
+            <div class="prompt-sample brief-sample" hidden>
+              <div class="brief-head">
+                <h4>给编程助手</h4>
+                <button type="button" class="pill copy-prompt" data-copy="module-prompt" data-label="模块提示词"><svg class="icon" aria-hidden="true"><use href="#icon-copy"></use></svg><span>复制提示词</span></button>
+              </div>
+              <p translate="no" id="module-prompt"></p>
+              <p id="brief-error" role="status"></p>
+            </div>
+          </div>
+        </details>
         <details class="fold prompt" id="ai">
           <summary>让 AI 从零做一块取色板<span class="fold-meta">复制提示词</span><svg class="icon" aria-hidden="true"><use href="#icon-chevron"></use></svg></summary>
           <div class="prompt-inner">
             <div>
-              <p><a href="https://github.com/xijuangu/NotchBase/releases/download/v2.8.0/NotchBase-v2.8.0-ModuleKit.zip">下载模块开发包</a>，解压后用你常用的 AI 编程助手打开。另存一份<a href="https://github.com/xijuangu/NotchBase/releases/download/media-tide/Tide.png">演示图片</a>到这个目录。</p>
-              <p>选好平台，复制提示词。它会跟随上方的色数和格式变化。也可以把取色换成你想做的事。</p>
+              <p><a href="https://github.com/xijuangu/NotchBase/releases/download/v2.8.0/NotchBase-v2.8.0-ModuleKit-r2.zip">下载模块开发包</a>，解压后用你常用的 AI 编程助手打开。另存一份<a href="https://github.com/xijuangu/NotchBase/releases/download/media-tide/Tide.png">演示图片</a>到这个目录。</p>
+              <p>提示词会跟随上方的平台、色数和格式变化。想让取色板在处理完成时提醒，或有自己的想法，可以<a href="#module-ai">定制模块提示词</a>。</p>
             </div>
             <div class="prompt-sample">
               <div data-os="mac">
-                <p translate="no" id="prompt-mac">请先读 README.md、VERSION 和 skills/notchbase-module-dev/SKILL.md。只用当前开发包，用 Swift 和 SwiftUI 为 Apple 芯片 Mac 从零开发独立的「取色板」原生模块。参考 macOS/Examples/DropCount 声明 fileDrop。请加一个「选择图片」按钮，方便在独立预览中试用。拖入一张 PNG 或 JPEG，在本机提取<span data-prompt-count>最多五种主色</span>，从暗到亮排列。点色块复制<span data-prompt-format> HEX 色值，例如 #F38050</span>，并显示反馈。请保留色数和格式两个可编辑选项。先给我看源码和数据用途，确认后再运行。用 Tide.png 验证取色、复制、异常图片和停用，交付源码、安装步骤、.notchplugin 和 SHA-256。</p>
+                <p translate="no" id="prompt-mac">请先读 README.md、VERSION 和 skills/notchbase-module-dev/SKILL.md。只用当前开发包，用 Swift 和 SwiftUI 为 Apple 芯片 Mac 从零开发独立的「取色板」原生模块。读技能目录的 references/authoring.md，参考 macOS/Examples/DropCount 实现 FileDropReceiving，在清单声明 fileDrop。请加一个「选择图片」按钮，方便在独立预览中试用。拖入一张 PNG 或 JPEG，在本机提取<span data-prompt-count>最多五种主色</span>，从暗到亮排列。点色块复制<span data-prompt-format> HEX 色值，例如 #F38050</span>，并显示反馈。色数和格式可以调整。先用 doctor 和 check 检查，说明数据用途，等我确认再运行预览和测试。用 Tide.png 验证取色和复制，再检查异常图片、窄卡片和停用。交付源码、安装步骤、.notchplugin、SHA-256 和实际验证结果。</p>
                 <button type="button" class="pill copy-prompt" data-copy="prompt-mac" data-label="取色板提示词"><svg class="icon" aria-hidden="true"><use href="#icon-copy"></use></svg>复制 Mac 提示词</button>
               </div>
               <div data-os="windows">
-                <p translate="no" id="prompt-windows">请先读 README.md、VERSION 和 skills/notchbase-module-dev/SKILL.md。只用当前开发包，用 C# 和 WPF 为 Windows 11 x64 从零开发独立的「取色板」原生模块。参考 Windows/Examples/DropCount 声明 fileDrop。拖入一张 PNG 或 JPEG，在本机提取<span data-prompt-count>最多五种主色</span>，从暗到亮排列。点色块复制<span data-prompt-format> HEX 色值，例如 #F38050</span>，并显示反馈。请保留色数和格式两个可编辑选项。先给我看源码和数据用途，确认后再运行。用 Tide.png 验证取色、复制、异常图片和停用，交付源码、安装步骤、.notchplugin 和 SHA-256。</p>
+                <p translate="no" id="prompt-windows">请先读 README.md、VERSION 和 skills/notchbase-module-dev/SKILL.md。只用当前开发包，用 C# 和 WPF 为 Windows 11 x64 从零开发独立的「取色板」原生模块。读技能目录的 references/authoring.md，参考 Windows/Examples/DropCount 实现 IFileDropReceiver，在清单声明 fileDrop。拖入一张 PNG 或 JPEG，在本机提取<span data-prompt-count>最多五种主色</span>，从暗到亮排列。点色块复制<span data-prompt-format> HEX 色值，例如 #F38050</span>，并显示反馈。色数和格式可以调整。先用 doctor 和 check 检查，说明数据用途，等我确认再运行预览和测试。用 Tide.png 验证取色和复制，再检查异常图片、窄卡片和停用。交付源码、安装步骤、.notchplugin、SHA-256 和实际验证结果。</p>
                 <button type="button" class="pill copy-prompt" data-copy="prompt-windows" data-label="取色板提示词"><svg class="icon" aria-hidden="true"><use href="#icon-copy"></use></svg>复制 Windows 提示词</button>
               </div>
             </div>
@@ -601,9 +637,46 @@ python3 module.py pack ../Water</code></pre>
             <a class="text-link" href="https://github.com/xijuangu/NotchBase/blob/main/SDK/README.md#从自己的卡片开始">从空白卡片创建项目 <svg class="icon" aria-hidden="true"><use href="#icon-out"></use></svg></a>
           </div>
         </details>
-        <p class="transfer-example">想让自己的模块在屏幕顶部报告进度？打开开发包里的<a class="manual" href="https://github.com/xijuangu/NotchBase/blob/main/SDK/README.md#试用传输助手">传输助手示例</a>，模拟一次下载。安装后在「面板与交互」把「面板宽度上限」调到「宽敞」，看看卡片怎样多显示一列剩余时间。</p>
+        <details class="fold" id="transfer">
+          <summary>看通知和卡片怎样随空间变化<span class="fold-meta">传输助手演示</span><svg class="icon" aria-hidden="true"><use href="#icon-chevron"></use></svg></summary>
+          <div class="prompt-inner transfer-inner">
+            <div>
+              <p>对照同一时刻的紧凑条和展开卡片。收起时通知借用顶部整行，展开时通知出现在面板标题。播完后恢复最新状态。</p>
+              <p>这张卡片申请 560 × 128 的内容空间。试试「标准」「适中」「宽敞」三档，再用「窄屏」模拟只有 420 可用的情况。</p>
+              <div class="transfer-controls" hidden>
+                <div class="switch" role="group" aria-label="选择卡片宽度上限">
+                  <button type="button" data-tier="standard" aria-pressed="true">标准</button>
+                  <button type="button" data-tier="medium" aria-pressed="false">适中</button>
+                  <button type="button" data-tier="wide" aria-pressed="false">宽敞</button>
+                  <button type="button" data-tier="narrow" aria-pressed="false">窄屏</button>
+                </div>
+                <div class="switch" role="group" aria-label="查看任务的不同时刻">
+                  <button type="button" data-phase="start" aria-pressed="true">开始</button>
+                  <button type="button" data-phase="update" aria-pressed="false">更新进度</button>
+                  <button type="button" data-phase="end" aria-pressed="false">完成</button>
+                  <button type="button" data-phase="restore" aria-pressed="false">播完</button>
+                </div>
+              </div>
+              <p><a href="https://github.com/xijuangu/NotchBase/blob/main/SDK/README.md#试用传输助手">运行示例</a> · <a href="https://github.com/xijuangu/NotchBase/blob/main/SDK/skills/notchbase-module-dev/references/notices.md">通知指南</a> · <a href="https://github.com/xijuangu/NotchBase/blob/main/SDK/skills/notchbase-module-dev/references/layout.md">尺寸指南</a></p>
+            </div>
+            <div class="transfer-preview" hidden>
+              <div class="demo-scene" aria-hidden="true">
+                <div class="demo-strip"><span></span><i></i><span></span></div>
+                <div class="demo-card">
+                  <strong>传输助手</strong>
+                  <div class="demo-row"><span>演示片段.mov</span><div class="demo-track"></div><span class="demo-speed"></span><span class="demo-time"></span><b></b></div>
+                </div>
+              </div>
+              <div class="demo-result" role="status" aria-atomic="true">
+                <strong></strong><p></p>
+              </div>
+            </div>
+          </div>
+        </details>
+        <p class="transfer-example">打开开发包的 <code>README.md</code>，从空白卡片开始，或把 <a class="manual" href="https://github.com/xijuangu/NotchBase/blob/main/SDK/skills/notchbase-module-dev/SKILL.md">模块开发 Skill</a> 交给编程助手。接口清单、紧凑通知和尺寸指南都能离线阅读。</p>
         <div class="sdk-links">
-          <a class="text-link" href="https://github.com/xijuangu/NotchBase/releases/download/v2.8.0/NotchBase-v2.8.0-ModuleKit.zip">下载模块开发包 <svg class="icon" aria-hidden="true"><use href="#icon-down"></use></svg></a>
+          <a class="text-link" href="https://github.com/xijuangu/NotchBase/releases/download/v2.8.0/NotchBase-v2.8.0-ModuleKit-r2.zip">下载模块开发包 <svg class="icon" aria-hidden="true"><use href="#icon-down"></use></svg></a>
+          <a class="text-link" href="https://github.com/xijuangu/NotchBase/releases/download/v2.8.0/NotchBase-v2.8.0-ModuleKit-r2.zip.sha256">SHA-256</a>
           <a class="text-link" href="https://github.com/xijuangu/NotchBase/blob/main/SDK/README.md">开发指南 <svg class="icon" aria-hidden="true"><use href="#icon-out"></use></svg></a>
         </div>
       </div>

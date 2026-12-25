@@ -8,6 +8,8 @@ function setupGuide() {
   const system = navigator.userAgentData?.platform || navigator.platform || '';
   const initial = ['mac', 'windows'].includes(requested)
     ? requested : /^Win/i.test(system) ? 'windows' : 'mac';
+  const updateBrief = setupBrief();
+  const updateTransfer = setupTransfer();
 
   function showPlatform(os) {
     for (const button of choices) {
@@ -19,6 +21,8 @@ function setupGuide() {
     for (const row of document.querySelectorAll('[data-mac-extra]')) {
       row.hidden = os !== 'mac';
     }
+    updateBrief(os);
+    updateTransfer(os);
   }
   showPlatform(initial);
   for (const group of document.querySelectorAll('.platforms-choice')) group.hidden = false;
@@ -69,6 +73,125 @@ function setupGuide() {
   }
   window.addEventListener('hashchange', () => openExample(location.hash));
   openExample(location.hash);
+}
+
+// Keep the whole brief on this page. The copy button reads the visible text.
+function setupBrief() {
+  const fields = document.querySelector('.brief-inputs');
+  const sample = document.querySelector('.brief-sample');
+  const idea = fields.querySelector('#idea');
+  const indicator = fields.querySelector('#keep-status');
+  const notices = fields.querySelector('#send-notice');
+  const layout = fields.querySelector('#fit-card');
+  const size = fields.querySelector('#ideal-size');
+  const dimensions = [...size.querySelectorAll('input')];
+  const prompt = sample.querySelector('#module-prompt');
+  const copy = sample.querySelector('button');
+  const error = sample.querySelector('#brief-error');
+  let mac;
+
+  function render() {
+    size.hidden = !layout.checked;
+    const invalid = layout.checked && dimensions.some(input =>
+      !input.validity.valid || (input.value && !Number.isSafeInteger(input.valueAsNumber)));
+    error.textContent = !idea.value.trim() ? '先写下你想做的事。' :
+      invalid ? '宽高请填正整数。留空的尺寸跟随内容。' : '';
+    copy.disabled = !!error.textContent;
+    copy.querySelector('span').textContent = mac ? '复制 Mac 提示词' : '复制 Windows 提示词';
+    if (copy.disabled) {
+      prompt.textContent = '';
+      return;
+    }
+
+    const platform = mac ? 'Apple 芯片 Mac（SwiftUI）' : 'Windows 11 x64（C# 和 WPF）';
+    const refs = ['authoring.md'];
+    if (notices.checked) refs.push('notices.md');
+    if (layout.checked || indicator.checked) refs.push('layout.md');
+    const minimum = !mac && indicator.checked ? '2.7.0' :
+      layout.checked || notices.checked ? '2.6.0' : '2.5.0';
+    const parts = [
+      '请用当前 NotchBase 开发包，在独立目录为 ' + platform + '制作可导入的原生模块。' + idea.value.trim(),
+      '先读 VERSION、README.md 和 skills/notchbase-module-dev/SKILL.md，再读技能目录 references/ 下的 ' + refs.join('、') + '。核对平台公开 API' +
+        (refs.length > 1 ? ' 和 Examples/Transfer' : '') + '。'
+    ];
+    if (indicator.checked) {
+      parts.push(mac
+        ? '提供 SwiftUI 紧凑指示，平时显示最新状态。空间紧张时优先保留关键信息，兼顾刘海分侧。'
+        : '用 ICompactIndicatorHost 设置 CompactIndicator，参考 Examples/Quota。让关键数字稳定显示，试单个和并排布局。');
+    }
+    if (notices.checked) {
+      parts.push('声明 compactNotices，实现 ' + (mac ? 'CompactNoticeProviding' : 'ICompactNoticeProvider') +
+        '。先更新卡片，重要事件再发紧凑通知。同一任务进度更新原句柄，完成或失败另发一次。静音和过期时保留卡片结果，停用时清理。验证单侧文字、展开时的标题和结束后恢复。');
+    }
+    if (layout.checked) {
+      const [width, height] = dimensions.map(input => input.value ? String(input.valueAsNumber) : '自动');
+      const surfaces = ['卡片'];
+      if (indicator.checked) surfaces.push('指示');
+      if (notices.checked) surfaces.push('通知', '标题');
+      parts.push('声明 moduleLayout，实现 ' + (mac ? 'ModuleLayoutProviding' : 'IModuleLayoutProvider') +
+        '。理想内容宽 ' + width + '、高 ' + height + '（' + (mac ? 'pt' : 'DIP') +
+        '）。' + (surfaces.length > 1 ? '分别处理' + surfaces.join('、') + '的尺寸。' : '') +
+        '按实际分配重排。窄时保留核心操作和关键数值，宽时补充细节。验证三档及 420 窄屏。');
+    }
+    parts.push('按实际接口填写 module.json，minimumHostVersion 至少 ' + minimum +
+      '。先运行 doctor 和 check，说明数据与权限。经我同意再运行 test 和 dev，实际触发一次关键操作。交付源码、.notchplugin、SHA-256 和安装说明，分列已验证与待验项。');
+    prompt.textContent = parts.join('\n\n');
+  }
+
+  fields.addEventListener('input', render);
+  fields.hidden = sample.hidden = false;
+  return os => { mac = os === 'mac'; render(); };
+}
+
+// Compare stills of Examples/Transfer. No task or notification runs in the background.
+function setupTransfer() {
+  const scene = document.querySelector('.transfer-preview');
+  const controls = document.querySelector('.transfer-controls');
+  const strip = scene.querySelector('.demo-strip');
+  const card = scene.querySelector('.demo-card');
+  const result = scene.querySelector('.demo-result');
+  const steps = {
+    start: [68, '↓ 下载中', '68%', '下载开始，发出一条包含文字和进度的紧凑通知。'],
+    update: [90, '↓ 下载中', '90%', '进度更新到 90%，沿用原来的通知和剩余展示时间。'],
+    end: [100, '✓ 下载完成', '182 MB', '完成是独立事件。新提醒排在已有消息之后。'],
+    restore: [100, '100%', '12:40', '播完后，顶部恢复用户选定的两个指示。这里是下载进度和倒计时。']
+  };
+  let tier = 'standard', phase = 'start', mac;
+  function render() {
+    const width = { standard: mac ? 354 : 356, medium: 480, wide: 560, narrow: 420 }[tier];
+    const [percent, left, right, message] = steps[phase];
+    for (const button of controls.querySelectorAll('button')) {
+      const on = button.dataset.tier === tier || button.dataset.phase === phase;
+      button.setAttribute('aria-pressed', String(on));
+    }
+    strip.classList.toggle('split', mac);
+    strip.firstElementChild.textContent = left;
+    strip.lastElementChild.textContent = right;
+    card.style.setProperty('--share', 100 * width / 560 + '%');
+    card.style.setProperty('--complete', percent + '%');
+    card.classList.toggle('wrap-progress', width < 440);
+    card.querySelector('b').textContent = percent + '%';
+    const speed = card.querySelector('.demo-speed');
+    const remaining = card.querySelector('.demo-time');
+    speed.hidden = width < 440;
+    remaining.hidden = width < 530;
+    speed.textContent = percent === 100 ? '已完成' : '2.4 MB/s';
+    remaining.textContent = percent === 100 ? '—' : '剩余 ' + Math.ceil(182 * (100-percent) / 240) + ' 秒';
+    const detail = width < 440 ? '进度换行' : width < 530 ? '显示速度' : '显示速度和剩余时间';
+    result.querySelector('strong').textContent = (tier === 'narrow' ? '模拟窄屏' : '示例内容宽度') +
+      ' ' + width + (mac ? ' pt' : ' DIP') + ' · ' + detail;
+    result.querySelector('p').textContent = message +
+      (mac && phase === 'start' ? '有刘海的 Mac 分两侧显示，无刘海屏幕连成一行。' : '');
+  }
+  for (const button of controls.querySelectorAll('button')) {
+    button.addEventListener('click', () => {
+      tier = button.dataset.tier || tier;
+      phase = button.dataset.phase || phase;
+      render();
+    });
+  }
+  scene.hidden = controls.hidden = false;
+  return os => { mac = os === 'mac'; render(); };
 }
 
 function setupClock() {
