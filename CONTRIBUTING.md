@@ -17,6 +17,8 @@
 
 ## 如何判断改动有效
 
+文档改动用 `python3 scripts/check_docs.py` 和 `python3 scripts/check_version.py` 核对。提交后运行 `python3 scripts/ci_scope.py origin/main` 可预览相对主分支的额外任务，空输出表示只需基础检查。调整任务选择时运行 `python3 Tests/CIScopeChecks.py`。详见[按改动选择检查](docs/RELEASING.md#按改动选择检查)。
+
 - 布局从首次打开、移动模块、收起和恢复配置验证。面板缩小时背景紧跟内容，指针有时间回到卡片。
 - Windows 跟踪隐藏、常驻、切换与关闭中的重开，检查不透明度和升级时旧数据保留。
 - macOS 暂存从接收、拖出、取消、重启和清空验证。测试只使用临时文件和隔离设置，保留原件。
