@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text.Json.Nodes;
 using System.Windows.Controls;
 using NotchBase.Core;
+using NotchBase.SDK;
 using static NotchBase.Desktop.Program;
 
 namespace NotchBase.Desktop;
@@ -18,9 +19,10 @@ internal static class SessionChecks
         long now = 0;
         string? sent = null, warning = null;
         int reminders = 0;
+        bool allowDiscard = false;
         using var host = new DesktopHost(store, testing: true, milliseconds: () => now,
             systemNotification: text => { sent = text; reminders++; },
-            confirm: (_, text) => { warning = text; return false; });
+            confirm: (_, text) => { warning = text; return allowDiscard; });
         host.Options.ReduceMotion = true;
         host.Start(false);
         var old = JsonNode.Parse(File.ReadAllBytes(file))!.AsObject();
@@ -93,6 +95,16 @@ internal static class SessionChecks
         now += 16000;
         host.Extensions.Resume();
         Require(reminders == 1 && host.CanExit(), "a retired menu cannot restart an inactive module");
+        Require(host.ChangeModule(id, true), "enable a new session after retirement");
+        var session = (IModuleWithPendingWork)host.Extensions.LayoutProvider(id)!;
+        host.Extensions.ActionGroups().Single(g => g.Source == "任务演练").Choices.Single(a => a.Id == "start").Invoke();
+        Require(session.PendingWorkWarning != null, "the active task has a deadline");
+        allowDiscard = true;
+        Require(host.ChangeModule(id, false) && session.PendingWorkWarning == null,
+            "confirmed deactivation clears pending work on the original instance");
+        now += 16000;
+        host.Extensions.Resume();
+        Require(reminders == 1 && host.Notices.Recent.Count == 0, "an interrupted task cannot report completion");
         Console.WriteLine("PASS independent session actions, automatic indicator, pending work and return deadlines");
     }
 }
