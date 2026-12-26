@@ -94,6 +94,9 @@ for mode in test dev; do
 done
 echo "PASS continuous layout diagnostics and per-field fallback in test and dev"
 
+tool test "$root/Tests/AuthorTools/SettingsProbe" --trust --action settings --action settings | tee "$temp/settings.log"
+test "$(grep -Fc 'PASS ModuleSettingsHost' "$temp/settings.log")" -eq 2
+
 # Authoring mistakes are rejected before a release can replace the previous package.
 cp "$project/module.json" "$temp/manifest"
 sed 's/"喝水计数"/"不一致"/' "$temp/manifest" > "$project/module.json"

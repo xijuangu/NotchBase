@@ -42,7 +42,10 @@ python3 module.py check ../MyModule
 
 修改 `Module.swift` 或 `Module.cs` 和清单后再 `check`。先处理第一条编译错误，核对入口类型、标题、最低版本和协议。公开接口位于 `macOS/Sources/NotchBaseSDK/` 或 `Windows/SDK/`。使用可选宿主能力时保留后备行为。
 
+- 从公开 SDK 与平台接口实现完整交互。遇到缺口先用独立项目说明缺少哪个接口，提出兼容旧包的 SDK 变更和验收方法。官方随附模块同样遵循这一步骤。
 - 常驻指示显示当前状态，由用户选择展示位置。事件提醒用 `compactNotices`，先更新卡片，再发通知。进度复用句柄，完成或失败独立发送。把系统通知和展开整个面板留给明确的需求。
+- 2.9.0 起从 `CompactNoticeDelivery` / `ICompactNoticeDelivery` 显式指定结果与进度。结果会进入本次运行的最近 50 条记录，锁屏和息屏时由底座汇总。模块只提交适合回看的文案。需要旧版时用原单参数接口，发送时包含进度条的消息按进度处理。
+- 需要从卡片进入模块设置时，用 `ModuleSettingsHost.requestSettings()` 或 `IModuleSettingsHost.RequestSettings()`。用当前可见卡片的按钮触发，核对关闭与取消。此接口和显式通知类型都需要 `minimumHostVersion` 至少为 `2.9.0`。
 - 尺寸用 `moduleLayout`。区分卡片、指示、通知和标题。测量时只读状态，按实际分配重排。以上两项从 2.6.0 起可用。Windows 引用结构化指示或 `NaturalSize` 时最低为 2.7.0。
 - 在 UI 线程用本次启用的上下文。隐藏时暂停界面刷新，停用时取消任务、移除订阅、释放句柄。只读写需求涉及的数据。用模拟数据测试，真实密钥留在用户的凭据存储中。
 
@@ -56,6 +59,6 @@ python3 module.py check ../MyModule
 | 交互预览 | `python3 module.py dev ../MyModule --trust` | `.\Module.ps1 dev ..\MyModule -Trust` |
 | 生成安装文件 | `python3 module.py pack ../MyModule` | `.\Module.ps1 pack ..\MyModule` |
 
-- 对已注册的快捷操作，在 `test` 末尾加 `--action 操作标识` 或 `-InvokeAction 操作标识`。普通按钮在 `dev` 中点击。涉及通知时核对实际消息条数、静音和失效后的业务状态。涉及尺寸时验证三档、420 窄屏、指示和标题，Mac 加测刘海分侧。
+- 对已注册的快捷操作，在 `test` 末尾加 `--action 操作标识` 或 `-InvokeAction 操作标识`。普通按钮在 `dev` 中点击。涉及通知时核对实际消息条数、静音和失效后的业务状态。在标准版里检查点提醒回源、未读、返回摘要、模块设置和停用撤回。涉及尺寸时验证三档、420 窄屏、指示和标题，Mac 加测刘海分侧。
 - 分开报告编译、自动检查、预览互动、标准版安装的证据。交叉编译后列出目标桌面的待验步骤。安装、更新日常模块和公开分享按用户授权执行。
 - 交付源码目录、平台、最低版本、`.notchplugin`、对应 `.sha256`、安装步骤与数据说明。更新用更高的三段版本号，检查原来的开关、分页和数据。

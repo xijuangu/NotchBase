@@ -271,7 +271,51 @@ internal static class IslandChecks
                     pointer.Click(FindControl(app.Id, "查看CPU 与内存", true));
                     pointer.Click(FindControl(app.Id, "设置", true));
                 }
-                Cover();
+                const uint enabledPopup = 6, owner = 4;
+                const int exStyle = -20, appWindow = 0x40000, toolWindow = 0x80, topmost = 8;
+                void OpenCard(nint main, bool minimized = false)
+                {
+                    Cover();
+                    pointer.Click(FindControl(app.Id, "查看CPU 与内存", true));
+                    nint editor = 0;
+                    Point cancelCard;
+                    bool holdFocus = main != 0 && !minimized;
+                    if (holdFocus) Require((bool)form.Invoke(() => LockSetForegroundWindow(1)),
+                        "the foreground application keeps keyboard focus during a panel request");
+                    try
+                    {
+                        pointer.Click(FindControl(app.Id, "CPU 与内存设置", true));
+                        Require(SpinWait.SpinUntil(() =>
+                        {
+                            editor = FindWindow(null, "CPU 与内存设置 · NotchBase");
+                            return editor != 0 && IsWindowVisible(editor);
+                        }, 3000), "card settings have a recognizable title");
+                        cancelCard = FindControl(app.Id, "取消", true, within: editor);
+                    }
+                    finally { if (holdFocus) form.Invoke(() => LockSetForegroundWindow(2)); }
+                    Require(GetWindow(editor, owner) == 0 && Hit(cancelCard, app.Id) &&
+                        (GetWindowLong(editor, exStyle) & (appWindow | toolWindow | topmost)) == appWindow,
+                        "the card opens an independent taskbar window above the foreground application");
+                    Require(FindWindow(null, "NotchBase 设置") == main && (main == 0 || IsIconic(main) == minimized),
+                        "the card never opens or restores main settings");
+                    if (main == 0)
+                    {
+                        pointer.Click(FindControl(app.Id, "显示各核心负载", true, within: editor));
+                        Require(SpinWait.SpinUntil(() => GetForegroundWindow() == editor, 2000),
+                            "the module editor accepts input");
+                        Cover();
+                        Require(WindowFromPoint(cancelCard) == handle, "the editor yields to an ordinary window");
+                        Pointer.AltTab();
+                        Require(SpinWait.SpinUntil(() => GetForegroundWindow() == editor &&
+                            WindowFromPoint(cancelCard) == editor, 3000), "Alt+Tab brings back the same editor");
+                    }
+                    pointer.Click(cancelCard);
+                    Require(SpinWait.SpinUntil(() => !IsWindowVisible(editor), 2000) &&
+                        (main == 0 || IsIconic(main) == minimized), "cancel preserves main settings state");
+                    pointer.Click(FindControl(app.Id, "收起面板", true));
+                    pointer.Move(outside);
+                }
+                OpenCard(0);
                 Open();
                 var tab = FindControl(app.Id, "面板与交互", true);
                 var window = WindowFromPoint(tab);
@@ -295,6 +339,7 @@ internal static class IslandChecks
                     "visible settings accept the next click");
                 ShowWindowAsync(window, 6); // SW_MINIMIZE
                 Require(SpinWait.SpinUntil(() => IsIconic(window), 2000), "settings minimized");
+                OpenCard(window, minimized: true);
                 Open();
                 var slider = FindControl(app.Id, "常驻灵动岛不透明度", true);
                 Require(!IsIconic(window) && WindowFromPoint(slider) == window,
@@ -305,21 +350,23 @@ internal static class IslandChecks
                 pointer.Click(FindControl(app.Id, "模块与页面…", true));
                 Require(SpinWait.SpinUntil(() => WindowFromPoint(slider) == window, 2500),
                     "the tray's quick actions menu raises the same settings window");
-                Cover();
-                pointer.Click(FindControl(app.Id, "查看CPU 与内存", true));
-                pointer.Click(FindControl(app.Id, "CPU 与内存设置", true));
-                const uint enabledPopup = 6, owner = 4;
+                OpenCard(window);
+                Open();
+                pointer.Click(FindControl(app.Id, "模块与页面", true, within: window));
+                pointer.Click(FindControl(app.Id, "CPU 与内存设置", true, within: window));
                 nint dialog = 0;
                 Require(SpinWait.SpinUntil(() =>
                 {
                     dialog = GetWindow(window, enabledPopup);
                     return dialog != 0 && dialog != window && IsWindowVisible(dialog) && GetWindow(dialog, owner) == window;
-                }, 3000), "module settings have the original settings window as owner");
+                }, 3000) && (GetWindowLong(dialog, exStyle) & appWindow) == 0,
+                    "settings opened from the main window remain its child");
                 var cancel = FindControl(app.Id, "取消", true, within: dialog);
                 Require(WindowFromPoint(cancel) == dialog && Hit(cancel, app.Id),
                     "module settings receive clicks above the foreground app and their owner");
                 pointer.Click(cancel);
-                Require(SpinWait.SpinUntil(() => !IsWindowVisible(dialog), 2000), "module settings accept cancel");
+                Require(SpinWait.SpinUntil(() => !IsWindowVisible(dialog) && GetForegroundWindow() == window, 2000),
+                    "cancel returns to the same main settings window");
             }
             finally
             {
@@ -364,12 +411,13 @@ internal static class IslandChecks
                     "underlying application has focus");
                 Require(SpinWait.SpinUntil(() => GreenAt(top) < 120, 5000), "completion temporarily shows the island");
                 var notice = FindControl(app.Id, "查看专注计时，专注结束，3 秒");
-                Require(GetForegroundWindow() == handle && WindowFromPoint(notice) == handle,
-                    "temporary notice preserves the foreground window and its input");
+                Require(GetForegroundWindow() == handle && WindowFromPoint(notice) == handle &&
+                    WindowFromPoint(new Point(top.X, top.Y + 39)) == handle,
+                    "the extended result preserves the foreground window and passes through both lines");
                 pointer.Click(notice);
                 Require(SpinWait.SpinUntil(() => clicks == 2, 1500), "ordinary notice click goes to the tab underneath");
                 Require(SpinWait.SpinUntil(() => GreenAt(top) > 245, 1500), "the pointer reveals the whole tab");
-                Thread.Sleep(3250);
+                Thread.Sleep(6250);
                 pointer.Move(outside);
                 Require(SpinWait.SpinUntil(() => GreenAt(top) < 120, 1500), "transparent time does not consume the reminder");
                 pointer.Move(top);
@@ -392,9 +440,13 @@ internal static class IslandChecks
                 Pointer.Shortcut('U');
                 FindControl(app.Id, "CPU 与内存设置");
                 var title = FindControl(app.Id, "查看专注计时，专注结束，3 秒");
-                Require(Hit(title, app.Id), "ordinary wake leaves an entirely unseen reminder readable in the title");
+                Require(Hit(title, app.Id) && title.Y > FindControl(app.Id, "第 1 页").Y,
+                    "ordinary wake leaves an entirely unseen reminder below the page title");
                 pointer.Click(title);
                 Require(Hit(FindControl(app.Id, "开始休息"), app.Id), "the title still opens the timer");
+                pointer.Click(FindControl(app.Id, "最近通知", true));
+                pointer.Click(FindControl(app.Id, "清空", true));
+                Require(Hit(FindControl(app.Id, "暂无通知"), app.Id), "physical clicks open the bell and clear read results");
             }
             finally
             {
@@ -686,6 +738,8 @@ internal static class IslandChecks
     [DllImport("user32.dll")] internal static extern nint WindowFromPoint(Point point);
     [DllImport("user32.dll")] internal static extern bool IsWindowVisible(nint window);
     [DllImport("user32.dll")] private static extern nint GetForegroundWindow();
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern nint FindWindow(string? className, string title);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowLong(nint hwnd, int index);
     [DllImport("user32.dll")] private static extern nint GetWindow(nint window, uint command);
     [DllImport("user32.dll")] private static extern bool LockSetForegroundWindow(uint code);
     [DllImport("user32.dll")] private static extern bool ShowWindowAsync(nint hwnd, int command);

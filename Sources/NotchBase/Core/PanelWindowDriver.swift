@@ -12,6 +12,7 @@ final class PanelWindowDriver {
     private var occlusionObserver: AnyCancellable?
     var onWindowRestored: (@MainActor () -> Void)?
     var desiredMode: PanelMode { queue.desiredMode }
+    private(set) var resultStrip = false
 
     var window: NSWindow? { notch.windowController?.window }
 
@@ -58,10 +59,11 @@ final class PanelWindowDriver {
         discardIfHidden()
     }
 
-    func submit(_ mode: PanelMode, on screen: NSScreen?, retiring: Bool,
+    func submit(_ mode: PanelMode, on screen: NSScreen?, retiring: Bool, resultStrip: Bool = false,
                 willShow: @escaping @MainActor () -> Void,
                 settled: @escaping @MainActor () -> Void) {
         guard !queue.isStopped else { return }
+        self.resultStrip = resultStrip
         if mode == .hidden { window?.ignoresMouseEvents = true }
         queue.submit(mode, on: screen, retiring: retiring, run: { [weak self] in
             guard let self else { return }
@@ -89,7 +91,8 @@ final class PanelWindowDriver {
                 let converting = floating && window != nil
                 willShow()
                 // 库的 compact(on:) 会关闭悬浮窗口。无刘海时由内容视图切换两种尺寸。
-                if floating || mode == .expanded { await notch.expand(on: screen) }
+                // 刘海两翼的高度固定。结果提醒借用下方画布，交互仍按紧凑区处理。
+                if floating || mode == .expanded || resultStrip { await notch.expand(on: screen) }
                 else { await notch.compact(on: screen) }
                 if converting { try? await Task.sleep(for: .seconds(IslandMotion.current.conversionDuration)) }
             }

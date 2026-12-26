@@ -14,7 +14,7 @@ import sys
 import tempfile
 import unicodedata
 
-CURRENT_HOST_VERSION = "2.8.1"
+CURRENT_HOST_VERSION = "2.9.0"
 sdk = Path(sys.argv[1])
 p = argparse.ArgumentParser(prog="build_plugin.sh", description="将使用 NotchBase SDK 的 Swift 类打包成 macOS 原生模块。")
 p.add_argument("--validate-info", action="store_true", help="只核对项目清单，供创建项目时使用")
@@ -117,6 +117,11 @@ public func createNotchBaseModule() -> UnsafeMutableRawPointer? {
     imports = []
     for symbol in symbols:
         if symbol.startswith("_$s12NotchBaseSDK"):
+            if "ModuleSettingsHost" in symbol and (not args.minimum_host_version or minimum < (2, 9, 0)):
+                p.error("从卡片打开模块设置需要 minimumHostVersion 为 2.9.0 或更高版本。")
+            if any(token in symbol for token in ("CompactNoticeDelivery", "NoticeKind", "inferredKind")):
+                if not args.minimum_host_version or minimum < (2, 9, 0):
+                    p.error("区分结果与进度需要 minimumHostVersion 为 2.9.0 或更高版本。")
             imports.extend(["-Xlinker", "-U", "-Xlinker", symbol])
     if not imports:
         p.error("请检查模块是否实现了 NotchBase SDK 的 NotchModule 协议。")

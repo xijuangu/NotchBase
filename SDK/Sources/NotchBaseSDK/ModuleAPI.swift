@@ -116,6 +116,14 @@ public protocol ModuleHost: AnyObject {
     func dismissEditor()
 }
 
+/// 从 2.9.0 开始，HostedModule 可以在可见卡片的按钮中请求自己的 ConfigurableModule 设置。
+/// 引用此接口的独立包需声明 minimumHostVersion 2.9.0 或更高版本，沿用原有功能声明。
+@MainActor
+public protocol ModuleSettingsHost: ModuleHost {
+    /// 停用、隐藏、缺少设置或与其他编辑操作冲突时返回 false。
+    @discardableResult func requestSettings() -> Bool
+}
+
 /// 需要临时展示或独立编辑窗口的模块通过此回调获得宿主，建议使用弱引用。
 @MainActor
 public protocol HostedModule: NotchModule {

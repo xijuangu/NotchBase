@@ -18,7 +18,11 @@ public sealed class BuildStatus : ICompactNoticeProvider
     public FrameworkElement CreateView(IModuleContext context)
     {
         var action = new Button { Content = "报告完成" };
-        action.Click += (_, _) => action.Tag = (context as ICompactNoticeHost)?.Post(new(Right: new(Text: "构建完成")));
-        return new StackPanel { Children = { new TextBox { Text = "版本说明" }, action } };
+        action.Click += (_, _) => action.Tag = (context as ICompactNoticeDelivery)?.Post(
+            new(Right: new(Text: "构建完成")), NoticeKind.Result);
+        var progress = new Button { Content = "报告进度" };
+        progress.Click += (_, _) => progress.Tag = (context as ICompactNoticeDelivery)?.Post(
+            new(Right: new(Text: "正在构建")), NoticeKind.Progress);
+        return new StackPanel { Children = { new TextBox { Text = "版本说明" }, action, progress } };
     }
 }

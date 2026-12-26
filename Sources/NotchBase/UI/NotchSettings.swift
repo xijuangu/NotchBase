@@ -58,6 +58,11 @@ struct NotchSettings: View {
             }
             Divider()
             PreferenceRow {
+                PreferenceToggle("结果提示音", isOn: $settings.noticeSound)
+                    .disabled(!settings.compactNotices)
+            }
+            Divider()
+            PreferenceRow {
                 Button { choosingNotices = true } label: {
                     HStack {
                         Text("允许提醒的模块")
@@ -72,7 +77,7 @@ struct NotchSettings: View {
                 .sheet(isPresented: $choosingNotices) { noticeSettings }
             }
         }
-        Text("平时隐藏紧凑提示时，收到通知也会短暂显示。点击通知可查看来源卡片。")
+        Text("点击提醒可打开对应卡片。点面板上的铃铛可回看本次使用期间最近 50 条结果。")
             .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
 
         PreferenceGroup("鼠标行为") {

@@ -41,6 +41,9 @@ build_host() (
     if [[ -f Sources/NotchBase/Modules/NoticeQueue.swift ]]; then
         notices=(-D WITH_NOTICES Sources/NotchBase/Modules/NoticeQueue.swift)
     fi
+    if [[ "$source" == "$root" ]]; then
+        notices+=(Sources/NotchBase/UI/{ModuleSettingsButton,PreferenceControls,IconButton}.swift)
+    fi
     if [[ "$source" == "$quotaBaseline" ]]; then notices+=(-D QUOTA_BASELINE); fi
     swiftc "${target[@]}" -module-name NotchBaseSDK -emit-module \
         -emit-module-path "$out/NotchBaseSDK.swiftmodule" -emit-object -o "$out/NotchBaseSDK.o" \

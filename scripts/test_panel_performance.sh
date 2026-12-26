@@ -50,7 +50,7 @@ swiftc "${target[@]}" -I "$stage" "$stage/NotchBaseSDK.o" "${library[@]}" \
     Sources/NotchBase/Core/*.swift Sources/NotchBase/App/AppSettings.swift \
     Sources/NotchBase/Modules/{NotchModule,ModuleSettings,ModuleRegistry,NoticeQueue,PageLayout,SharedCard,SharedCardModule}.swift \
     Sources/NotchBase/Modules/{PluginPackage,NativePluginLoader,PluginStore,ModuleLibrary}.swift \
-    Sources/NotchBase/UI/{CompactSlotView,CompactNoticeView,EmptyStateView,IconButton,NotchMark,NotchButton,ModuleCardView,NotchPanelView,PanelFileDrop,FileDragHandle}.swift \
+    Sources/NotchBase/UI/{CompactSlotView,CompactNoticeView,EmptyStateView,IconButton,NotchMark,NotchButton,ModuleCardView,NotchPanelView,RecentNoticesView,PanelFileDrop,FileDragHandle}.swift \
     Tests/PanelPerformanceChecks.swift -o "$host"
 
 for ((i=0; i<12; i++)); do

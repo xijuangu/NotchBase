@@ -228,7 +228,7 @@ jobs:
           ref: d5c2cf1b025258c2e3978c44fd351029b45152b1
           path: build/v222
           persist-credentials: false
-      - name: Check out the minimum Windows host for independent AI quota
+      - name: Check out the minimum Windows host for the frozen AI quota 1.1.0 package
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           ref: 3c56f17a84d3126ac709541a8ee2c6065862b284

@@ -15,10 +15,9 @@ internal sealed class EdgeStrip : Window
 {
     private readonly nint handle;
     private RectPx zone;
-    private PointPx? pressed;
-    private int pressedAt;
+    private (PointPx Point, int Timestamp, Action Open)? pressed;
 
-    internal EdgeStrip(Action open)
+    internal EdgeStrip(Func<Action> beginClick)
     {
         Title = "NotchBase 顶边";
         WindowStyle = WindowStyle.None;
@@ -34,27 +33,24 @@ internal sealed class EdgeStrip : Window
         MouseLeftButtonDown += (_, e) =>
         {
             if (Native.Cursor(out var point) && zone.Contains(point) && CaptureMouse())
-            {
-                pressed = point;
-                pressedAt = e.Timestamp;
-            }
+                pressed = (point, e.Timestamp, beginClick());
             e.Handled = true;
         };
         LostMouseCapture += (_, _) => pressed = null;
         MouseMove += (_, _) =>
         {
-            if (pressed != null && (!Native.Cursor(out var point) || !zone.Contains(point) ||
-                Math.Abs(pressed.Value.X - point.X) >= SystemParameters.MinimumHorizontalDragDistance * VisualTreeHelper.GetDpi(this).DpiScaleX))
+            if (pressed is { } start && (!Native.Cursor(out var point) || !zone.Contains(point) ||
+                Math.Abs(start.Point.X - point.X) >= SystemParameters.MinimumHorizontalDragDistance * VisualTreeHelper.GetDpi(this).DpiScaleX))
                 pressed = null;
         };
         MouseLeftButtonUp += (_, e) =>
         {
-            bool click = pressed != null &&
-                unchecked((uint)(e.Timestamp - pressedAt)) <= System.Windows.Forms.SystemInformation.DoubleClickTime &&
-                Native.Cursor(out var point) && zone.Contains(point);
+            var open = pressed is { } start &&
+                unchecked((uint)(e.Timestamp - start.Timestamp)) <= System.Windows.Forms.SystemInformation.DoubleClickTime &&
+                Native.Cursor(out var point) && zone.Contains(point) ? start.Open : null;
             ReleaseMouseCapture();
             e.Handled = true;
-            if (click) open();
+            open?.Invoke();
         };
     }
 

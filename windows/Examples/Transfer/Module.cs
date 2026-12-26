@@ -6,15 +6,19 @@ using NotchBase.SDK;
 
 // 所有数据均为示例。按按钮推进一次，无需网络或后台计时器。
 [NotchModule("org.example.transfer", "传输助手", Icon = "\uE896", Summary = "演示传输进度、紧凑通知和自适应排版")]
-public sealed class TransferModule : IModuleLayoutProvider, ICompactNoticeProvider
+public sealed class TransferModule : IConfigurableModule, IModuleLayoutProvider, ICompactNoticeProvider
 {
     private int percent = 68;
-    private double width = 356, indicatorWidth;
+    private double width = 356;
     private IModuleContext? owner;
     private ICompactNoticeTicket? ticket;
     private Action? render;
 
-    public void Activate(IModuleContext context) => owner = context;
+    public void Activate(IModuleContext context)
+    {
+        owner = context;
+        UpdateIndicator();
+    }
 
     public void Deactivate()
     {
@@ -33,11 +37,6 @@ public sealed class TransferModule : IModuleLayoutProvider, ICompactNoticeProvid
 
     public void LayoutDidChange(ModuleAllocation allocation)
     {
-        if (allocation.Space.Surface == ModuleSurface.Indicator)
-        {
-            indicatorWidth = allocation.Size.Width;
-            UpdateIndicator();
-        }
         if (allocation.Space.Surface == ModuleSurface.Card && width != allocation.Size.Width)
         {
             width = allocation.Size.Width;
@@ -47,14 +46,9 @@ public sealed class TransferModule : IModuleLayoutProvider, ICompactNoticeProvid
 
     private void UpdateIndicator()
     {
-        if (owner is not IModulePresentation presentation) return;
-        var value = $"{percent}%";
-        if (indicatorWidth >= 92)
-        {
-            int bars = percent * 4 / 100;
-            value = new string('▰', bars) + new string('▱', 4 - bars) + " " + value;
-        }
-        presentation.SetCompactText(value);
+        // 分开提交数值和进度条。空间不足时，底座优先保留完整百分比。
+        if (owner is ICompactIndicatorHost indicator)
+            indicator.SetCompactIndicator(new(Value: $"{percent}%", Progress: percent / 100d));
     }
 
     private void Change(int value)
@@ -62,17 +56,30 @@ public sealed class TransferModule : IModuleLayoutProvider, ICompactNoticeProvid
         percent = value;
         render?.Invoke();
         UpdateIndicator();
-        var notices = owner as ICompactNoticeHost;
+        var notices = owner as ICompactNoticeDelivery;
         if (value == 68)
         {
+            ticket?.Cancel();
             ticket = notices?.Post(new(Left: new(Icon: NoticeIcon.Download, Text: "下载中"),
-                                       Right: new(Value: "68%", Progress: 0.68)));
+                                       Right: new(Value: "68%", Progress: 0.68)), NoticeKind.Progress);
             return;
         }
         ticket?.Update(NoticeSide.Right, $"{value}%", value / 100d);
         if (value != 100) return;
         ticket = null;
-        notices?.Post(new(Left: new(Icon: NoticeIcon.Check, Text: "下载完成"), Right: new(Value: "182 MB")));
+        notices?.Post(new(Left: new(Icon: NoticeIcon.Check, Text: "下载完成"),
+                          Right: owner?.Read("showSize") == "false" ? null : new(Value: "182 MB")), NoticeKind.Result);
+    }
+
+    public FrameworkElement CreateSettingsView(IModuleContext context)
+    {
+        var size = new CheckBox { Content = "完成提醒显示文件大小", IsChecked = context.Read("showSize") != "false" };
+        size.Click += (_, _) =>
+        {
+            if (!context.Write("showSize", size.IsChecked == true ? null : "false"))
+                size.IsChecked = context.Read("showSize") != "false";
+        };
+        return size;
     }
 
     public FrameworkElement CreateView(IModuleContext context)
@@ -93,7 +100,11 @@ public sealed class TransferModule : IModuleLayoutProvider, ICompactNoticeProvid
         var cover = new TaskRow("封面插图.png", "8.4 MB");
         card.Children.Add(clip);
         card.Children.Add(cover);
-        card.Children.Add(actions);
+        var settings = ModuleUI.ActionButton("传输设置", () =>
+        {
+            if (context == owner && context is IModuleSettingsHost host) host.RequestSettings();
+        });
+        card.Children.Add(new DockPanel { Children = { settings, actions } });
         void Draw()
         {
             card.MinHeight = width < 440 ? 145 : 128;

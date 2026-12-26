@@ -104,7 +104,7 @@ internal static class PerformanceChecks
         var scrolling = host.PostNotice(Workspace.Timer, new(Right: new(Text: longText)))!;
         PumpFor(450);
         now += 1100;
-        host.Notices.SetPaused(true, "menu");
+        host.Notices.SetPaused(true, NoticePause.Menu);
         Pump();
         Require(!panel.IsVisible && !panel.NoticeActive && !panel.ClockActive, "paused text releases the active surface");
         var pause = PerformanceSample.Take();
@@ -118,7 +118,7 @@ internal static class PerformanceChecks
             "identical synthetic events retain distinct identities");
         Pump();
         Require(!panel.IsVisible && !panel.NoticeActive, "queued events create no visible controls");
-        host.Notices.SetPaused(false, "menu");
+        host.Notices.SetPaused(false, NoticePause.Menu);
         Pump();
         var original = Control<Button>(panel.Surface, "CompactNotice");
         for (int i = 1; i <= updates; i++)

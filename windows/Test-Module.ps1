@@ -238,6 +238,11 @@ static class LoadProbe {
     $notices = Join-Path $root 'Notices'
     Copy-Item -LiteralPath (Join-Path ([IO.Path]::GetDirectoryName($cli)) 'Examples/Transfer') -Destination $transfer -Recurse
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot '../Tests/AuthorTools/NoticeProbe') -Destination $notices -Recurse
+    $transferManifest = Join-Path $transfer 'module.json'
+    $originalTransfer = [IO.File]::ReadAllText($transferManifest)
+    [IO.File]::WriteAllText($transferManifest, $originalTransfer.Replace('2.9.0', '2.8.1'))
+    Assert-Rejected { & $cli pack $transfer } 'minimumHostVersion.*2\.9\.0'
+    [IO.File]::WriteAllText($transferManifest, $originalTransfer)
     if ($env:OS -eq 'Windows_NT') {
         & $cli test $transfer -Trust
         & $cli test $notices -Trust -InvokeAction announce
@@ -245,8 +250,9 @@ static class LoadProbe {
     foreach ($sample in $transfer, $notices) {
         & $cli pack $sample
         $file = Get-ChildItem -LiteralPath $sample -Filter '*.notchplugin' -File | Select-Object -First 1
-        if (([IO.File]::ReadAllText($file.FullName) | ConvertFrom-Json).minimumHostVersion -ne '2.6.0') {
-            throw 'Check the minimum version for compact notifications and layout.'
+        $minimum = if ($sample -eq $transfer) { '2.9.0' } else { '2.6.0' }
+        if (([IO.File]::ReadAllText($file.FullName) | ConvertFrom-Json).minimumHostVersion -ne $minimum) {
+            throw "Expected minimumHostVersion $minimum for $sample."
         }
         if ($Output) { Copy-Item -LiteralPath $file.FullName -Destination $Output }
     }

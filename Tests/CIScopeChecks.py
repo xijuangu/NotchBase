@@ -107,9 +107,29 @@ with tempfile.TemporaryDirectory() as repo:
     plan = local_plan()
     if "package_module_kit.py --check" not in plan or "test_sdk.sh" in plan:
         raise SystemExit(plan)
-    commit("Tests/Contracts/ai-quota.json", "SDK/Sources/Module.swift", "windows/SDK/Module.cs")
+    sdk = commit("Tests/Contracts/ai-quota.json", "SDK/Sources/Module.swift", "windows/SDK/Module.cs")
     plan = local_plan("--base", "HEAD^1")
     for step in ("test_sdk.sh", "windows/SdkChecks", "test_ai_quota.sh", "windows/QuotaChecks"):
         if step not in plan:
             raise SystemExit(plan)
+    for platform in ("macos", "windows"):
+        if f"check_bundled_modules.py {platform}" not in plan:
+            raise SystemExit(plan)
+    policy = commit("AGENTS.md", "docs/SDK-PARITY.md", "SDK/skills/one/references/topic.md")
+    check(sdk, "kit", event="pull_request")
+    plan = local_plan("--base", sdk)
+    if "package_module_kit.py --check" not in plan or any(s in plan for s in ("bundled", "dotnet", "build_app")):
+        raise SystemExit(plan)
+    mac_quota = commit("Sources/NotchBase/AIQuota/Module.swift")
+    plan = local_plan("--base", policy)
+    if "check_bundled_modules.py macos" not in plan or "check_bundled_modules.py windows" in plan:
+        raise SystemExit(plan)
+    win_quota = commit("windows/NotchBase/AIQuota/Module.cs")
+    plan = local_plan("--base", mac_quota)
+    if "check_bundled_modules.py windows" not in plan or "check_bundled_modules.py macos" in plan:
+        raise SystemExit(plan)
+    commit("scripts/check_bundled_modules.py")
+    plan = local_plan("windows", "--base", win_quota)
+    if "Tests/BundledModuleChecks.py windows" not in plan or "Tests/BundledModuleChecks.py macos" in plan:
+        raise SystemExit(plan)
     print("PASS CI scope")

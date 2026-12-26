@@ -42,10 +42,32 @@ internal sealed record Display(string Id, RectPx Bounds, RectPx Work, double Sca
 internal static class Native
 {
     internal const int WmMouseActivate = 0x21, WmMouseHWheel = 0x20e;
+    internal const int WmPowerBroadcast = 0x218;
+    private static readonly Guid SessionDisplayStatus = new("2B84C20E-AD23-4DDF-93DB-05FFBD7EFCA5");
     private const int ExStyle = -20, ToolWindow = 0x80, NoActivate = 0x08000000;
     private const int Transparent = 0x20, Layered = 0x80000;
     private const int FrameChanged = 0x20, NoMove = 2, NoSize = 1, NoZOrder = 4, KeepFocus = 0x10;
     internal static long Now => Environment.TickCount64;
+    internal static nint WatchSessionDisplay(nint handle) =>
+        RegisterPowerSettingNotification(handle, in SessionDisplayStatus, 0);
+
+    internal static int? SessionDisplayState(nint change, nint data)
+    {
+        const int powerSettingChange = 0x8013;
+        if (change != powerSettingChange || data == 0) return null;
+        var setting = Marshal.PtrToStructure<PowerSetting>(data);
+        if (setting.Id != SessionDisplayStatus || setting.Length != sizeof(int)) return null;
+        return Marshal.ReadInt32(data, Marshal.SizeOf<PowerSetting>());
+    }
+
+    // POWERBROADCAST_SETTING has a variable-length payload after this header.
+    [StructLayout(LayoutKind.Sequential)]
+    private struct PowerSetting
+    {
+        public Guid Id;
+        public uint Length;
+    }
+
     // A queued suspend callback can itself be delivered after resume. Use
     // awake time for reading, independently of a timer's absolute deadline.
     internal static long NoticeTime() => QueryUnbiasedInterruptTime(out ulong ticks) ? (long)(ticks / 10_000) : Now;
@@ -131,6 +153,8 @@ internal static class Native
     [DllImport("kernel32.dll")] private static extern ulong GetTickCount64();
     internal static long TimerTime() => (long)GetTickCount64();
     [DllImport("user32.dll")] internal static extern nint MonitorFromPoint(PointPx p, uint flags);
+    [DllImport("user32.dll")] private static extern nint RegisterPowerSettingNotification(nint recipient, in Guid key, uint flags);
+    [DllImport("user32.dll")] internal static extern bool UnregisterPowerSettingNotification(nint registration);
     [DllImport("shcore.dll")] internal static extern int GetDpiForMonitor(nint monitor, int type, out uint x, out uint y);
     [DllImport("user32.dll")] private static extern bool GetCursorPos(out PointPx point);
     [DllImport("user32.dll")] private static extern ushort GetAsyncKeyState(int key);

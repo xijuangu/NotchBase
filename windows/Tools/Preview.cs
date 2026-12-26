@@ -144,12 +144,14 @@ internal static class Preview
         content.Children.Add(controls);
         if (module is IConfigurableModule configurable)
         {
-            content.Children.Add(new Expander
+            var settings = new Expander
             {
                 Header = "模块设置", IsExpanded = test, Padding = new Thickness(12),
                 Content = CheckView(configurable.CreateSettingsView(context)),
                 Background = Brushes.WhiteSmoke, Foreground = Brushes.Black
-            });
+            };
+            content.Children.Add(settings);
+            context.Settings = settings;
         }
         content.Children.Add(context.Message);
         var sizes = context.Layout is { } provider ? new PreviewSizes(provider, body) : null;
@@ -176,7 +178,7 @@ internal static class Preview
 }
 
 internal sealed class PreviewContext(INotchModule module, string title, string icon, Dictionary<string, string> values)
-    : IModuleContext, IModulePresentation, ICompactNoticeHost, ICompactIndicatorHost, IDisposable
+    : IModuleContext, IModulePresentation, ICompactNoticeDelivery, ICompactIndicatorHost, IModuleSettingsHost, IDisposable
 {
     // Inspect the exact space, side and ticket measured by the renderer, including in dev mode.
     private sealed class PreviewLayout(IModuleLayoutProvider provider, PreviewContext context) : IModuleLayoutProvider
@@ -208,6 +210,13 @@ internal sealed class PreviewContext(INotchModule module, string title, string i
     public ICompactNoticeTicket? Post(CompactNotice notice) =>
         Current && instance is ICompactNoticeProvider ? queue.Post(notice, title) : null;
 
+    public ICompactNoticeTicket? Post(CompactNotice notice, NoticeKind kind) =>
+        Current && instance is ICompactNoticeProvider ? queue.Post(notice, title, kind) : null;
+
+    // A result uses the strip below the title. Progress fits in the space beside the page controls.
+    private static Size NoticeSpace(NoticeQueue.Item item, bool header) =>
+        header ? new Size(item.Kind == NoticeKind.Result ? 356 : 120, 21) : new Size(276, 21);
+
     internal void CheckNotices()
     {
         int count = 0;
@@ -216,10 +225,10 @@ internal sealed class PreviewContext(INotchModule module, string title, string i
             foreach (bool reduced in new[] { false, true })
             foreach (bool header in new[] { false, true })
             {
-                var space = header ? new Size(120, 22) : new Size(276, 24);
-                var sample = new NoticeLine(item, Layout,
+                var space = NoticeSpace(item, header);
+                var sample = new NoticeLine(item, Layout, title,
                     header ? ModuleSurface.Title : ModuleSurface.Notice, space, new DpiScale(1, 1), reduced);
-                if (sample.Duration < 3000 || sample.Layout.Size.Width > space.Width ||
+                if (sample.Duration < item.MinimumDuration || sample.Layout.Size.Width > space.Width ||
                     sample.Layout.Size.Height > space.Height ||
                     (sample.Layout.Left != null) != (item.Notice.Left != null) ||
                     (sample.Layout.Right != null) != (item.Notice.Right != null))
@@ -262,10 +271,11 @@ internal sealed class PreviewContext(INotchModule module, string title, string i
                 line?.Stop();
                 bool titleArea = header.IsChecked == true;
                 var provider = Layout;
-                line = new NoticeLine(item, provider, titleArea ? ModuleSurface.Title : ModuleSurface.Notice,
-                    new Size(titleArea ? 120 : 276, 24), VisualTreeHelper.GetDpi(content), reduced.IsChecked == true,
+                line = new NoticeLine(item, provider, title, titleArea ? ModuleSurface.Title : ModuleSurface.Notice,
+                    NoticeSpace(item, titleArea), VisualTreeHelper.GetDpi(content), reduced.IsChecked == true,
                     queue.Elapsed, line?.State);
                 row.Child = line.Body;
+                row.Height = Math.Max(32, line.Body.Height + 10);
                 row.Visibility = Visibility.Visible;
                 line.Layout.Deliver(provider);
             }
@@ -457,6 +467,15 @@ internal sealed class PreviewContext(INotchModule module, string title, string i
         return IsVisible;
     }
 
+    internal Expander? Settings { private get; set; }
+    public bool RequestSettings()
+    {
+        if (!IsVisible || Settings == null) return false;
+        Settings.IsExpanded = true;
+        Settings.BringIntoView();
+        return true;
+    }
+
     internal void Present(bool shown)
     {
         if (shown == visible) return;
@@ -469,6 +488,7 @@ internal sealed class PreviewContext(INotchModule module, string title, string i
     {
         var previous = instance;
         instance = null;
+        Settings = null;
         indicator.Changed = refreshIndicator = null;
         layout = null;
         alarm.Stop();

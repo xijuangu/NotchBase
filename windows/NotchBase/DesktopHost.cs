@@ -64,7 +64,7 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
     }
 
     public DesktopHost(StateStore store, bool testing = false, bool safeMode = false, Func<long>? milliseconds = null,
-        Action<string>? systemNotification = null)
+        Action<string>? systemNotification = null, Action? resultSound = null)
     {
         disk = store;
         this.testing = testing;
@@ -76,10 +76,15 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
         Extensions.Bundle<AIQuota.AIQuotaModule>();
         Workspace = new Workspace(settings, Extensions.Descriptors, Extensions.Bundles);
         Timer = new Countdown(settings, milliseconds ?? Native.TimerTime);
-        Notices = new NoticeQueue(milliseconds ?? Native.NoticeTime);
+        Notices = new NoticeQueue(milliseconds ?? Native.NoticeTime, playSound: () =>
+        {
+            if (!disposed && settings.ResultNoticeSound)
+                (resultSound ?? System.Media.SystemSounds.Asterisk.Play)();
+        });
         Extensions.Notices = Notices;
         Panel = new IslandWindow(this, testing);
         Extensions.Reveal = RevealIfIdle;
+        Extensions.OpenSettings = ConfigureFromCard;
         alarm.Tick += (_, _) => RefreshTimer();
     }
 
@@ -130,18 +135,41 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
 
     private void OnSessionSwitch(object sender, SessionSwitchEventArgs e)
     {
-        var (reason, paused) = e.Reason switch
+        (NoticePause? Reason, bool Paused) change = e.Reason switch
         {
-            SessionSwitchReason.SessionLock => ("lock", true),
-            SessionSwitchReason.SessionUnlock => ("lock", false),
-            SessionSwitchReason.RemoteDisconnect or SessionSwitchReason.ConsoleDisconnect => ("disconnect", true),
-            SessionSwitchReason.RemoteConnect or SessionSwitchReason.ConsoleConnect => ("disconnect", false),
+            SessionSwitchReason.SessionLock => (NoticePause.Lock, true),
+            SessionSwitchReason.SessionUnlock => (NoticePause.Lock, false),
+            SessionSwitchReason.RemoteDisconnect or SessionSwitchReason.ConsoleDisconnect => (NoticePause.Disconnect, true),
+            SessionSwitchReason.RemoteConnect or SessionSwitchReason.ConsoleConnect => (NoticePause.Disconnect, false),
             _ => (null, false)
         };
-        if (reason != null) Panel.Dispatcher.InvokeAsync(() =>
+        if (change.Reason is { } cause) Panel.Dispatcher.InvokeAsync(() =>
         {
-            if (!disposed) Notices.SetPaused(paused, reason);
+            if (disposed) return;
+            if (cause == NoticePause.Lock) SetSessionLocked(change.Paused);
+            else Notices.SetPaused(change.Paused, cause);
         }, DispatcherPriority.Send);
+    }
+
+    internal void SetSessionLocked(bool locked)
+    {
+        if (disposed) return;
+        if (!locked) CheckTimerOnReturn();
+        Notices.SetLocked(locked);
+    }
+
+    internal void SessionDisplayChanged(int state)
+    {
+        if (disposed) return;
+        if (state is 1 or 2) CheckTimerOnReturn();
+        Notices.DisplayChanged(state);
+    }
+
+    private void CheckTimerOnReturn()
+    {
+        // The UI alarm may have been suspended. Account for a timer that
+        // finished while away before closing that absence.
+        if (Notices.IsAway && Timer.Status == TimerStatus.Running) RefreshTimer();
     }
 
     private void OnPower(object sender, PowerModeChangedEventArgs e)
@@ -150,7 +178,7 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
         Panel.Dispatcher.InvokeAsync(() =>
         {
             if (disposed) return;
-            Notices.SetPaused(e.Mode == PowerModes.Suspend, "sleep");
+            Notices.SetPaused(e.Mode == PowerModes.Suspend, NoticePause.Sleep);
             if (e.Mode == PowerModes.Suspend) return;
             Panel.DisplaysChanged();
             RefreshTimer();
@@ -219,7 +247,7 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
     internal void ToggleFromTray(Guid? pressedNotice)
     {
         if (disposed) return;
-        Notices.SetPaused(false, "gesture");
+        Notices.SetPaused(false, NoticePause.Gesture);
         TogglePanel(pressedNotice);
     }
 
@@ -285,28 +313,38 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
         finally { window.Topmost = false; }
     }
 
-    private void ShowModuleSettings(Window dialog)
-    {
-        if (VisibleSettings is { } owner)
-        {
-            dialog.Owner = owner;
-            dialog.WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        }
-        else dialog.WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        dialog.Loaded += (_, _) => BringSettingsForward(dialog);
-        Prompt(dialog);
-    }
+    public void Configure(string id) => Configure(id, VisibleSettings);
 
-    public void Configure(string id)
+    public bool ConfigureFromCard(string id) =>
+        started && !disposed && Panel.IsVisible && Panel.Session.Expanded && Workspace.Active(id) &&
+        Configure(id, owner: null);
+
+    private bool Configure(string id, SettingsWindow? owner)
     {
-        if (Workspace.Find(id) is not { Removed: false }) return;
-        if (IsPlugin(id) && !HasCustomSettings(id)) { InspectPlugin(id); return; }
+        if (disposed || Busy || editor != null || Workspace.Find(id) is not { Removed: false }) return false;
+        if (IsPlugin(id) && !HasCustomSettings(id)) { InspectPlugin(id); return false; }
+        bool presented = false;
+        void ShowModuleSettings(Window dialog)
+        {
+            // A panel click does not activate the overlay. The active window cannot identify the entry point.
+            dialog.ShowInTaskbar = owner == null;
+            dialog.WindowStartupLocation = owner == null ? WindowStartupLocation.CenterScreen : WindowStartupLocation.CenterOwner;
+            if (owner == null)
+            {
+                dialog.Title += " · NotchBase";
+                dialog.ResizeMode = ResizeMode.CanMinimize;
+            }
+            dialog.Loaded += (_, _) => { presented = true; BringSettingsForward(dialog); };
+            Prompt(dialog, owner);
+        }
+
         Modal(() =>
         {
-            if (Extensions.HasSettings(id)) CustomSettings(id);
+            if (Extensions.HasSettings(id)) CustomSettings(id, ShowModuleSettings);
             else ShowModuleSettings(new ModulePreferences(this, id));
             settingsWindow?.Refresh();
         });
+        return presented;
     }
 
     public bool SupportsCompactNotices(string id) => id == Workspace.Timer || Extensions.SupportsCompactNotices(id);
@@ -316,7 +354,7 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
         !disposed && Workspace.Active(id) && Options.CompactNotices && Options.NoticeEnabled(id) &&
         SupportsCompactNotices(id) ? Notices.Post(notice, id) : null;
 
-    public void CustomSettings(string id)
+    private void CustomSettings(string id, Action<Window> present)
     {
         CheckBox? allow = null;
         if (SupportsCompactNotices(id))
@@ -334,7 +372,7 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
                 allow.IsChecked = previous;
             };
         }
-        Extensions.Configure(id, ShowModuleSettings, allow);
+        Extensions.Configure(id, present, allow);
     }
 
     public bool Commit()
@@ -349,7 +387,7 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
         Panel.Session.Resize(Options.Pages);
         Extensions.Sync(Workspace);
         if (!Options.CompactNotices) Notices.Clear();
-        else if (Notices.Current != null)
+        else if (Notices.Current != null || Notices.Recent.Count > 0)
         {
             if (!Workspace.Active(Workspace.Timer)) Notices.Remove(Workspace.Timer);
             foreach (string id in Options.MutedNoticeModules) Notices.Remove(id);

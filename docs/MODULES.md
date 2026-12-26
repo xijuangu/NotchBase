@@ -167,13 +167,13 @@ targets: [
 | 一次任务的进展与结果 | 声明 `compactNotices`，遵循 [CompactNoticeProviding](../SDK/Sources/NotchBaseSDK/CompactNotice.swift)。在 `connect(to:)` 弱引用 `host as? any CompactNoticeHost`。进度复用句柄，完成或失败另发一条。停用时释放句柄和引用 |
 | 卡片或紧凑内容需要更多空间 | 声明 `moduleLayout`，遵循 [ModuleLayoutProviding](../SDK/Sources/NotchBaseSDK/ModuleLayout.swift)。在 `idealSize(in:)` 区分四种位置，在 `layoutDidChange(_:)` 读取实际尺寸。标准卡片内容宽约 354 pt |
 
-后两项最低宿主均为 2.6.0，可分别使用。通知既能在物理刘海两侧展示，也能放进展开后的标题。单段保留作者指定的方向。日常提醒只需提交紧凑通知，`reveal(for:)` 用在需要请求展开整页的场景。
+后两项从 2.6.0 起可分别使用。从 2.9.0 起，通过 `CompactNoticeDelivery` 指定 `.progress` 或 `.result`。进度显示在紧凑区或标题里。结果在刘海下方或标题下方展示，并保留在「最近通知」。日常提醒只需提交紧凑通知，`reveal(for:)` 用在需要请求展开整页的场景。
 
 读[传输助手源码](../SDK/Examples/Transfer/Module.swift)，再试试[两条通知的命令行练习](../SDK/skills/notchbase-module-dev/references/notices.md#给示例加可测试的操作)与[按实际宽度增减内容](../SDK/skills/notchbase-module-dev/references/layout.md#写进自己的入口类)。
 
 ## 独立设置
 
-实现 `ConfigurableModule` 的 `makeSettingsView() -> AnyView` 和 `restoreDefaults()`。宿主提供设置入口、标题和恢复默认操作。用户在模块停用时也能修改设置，后台工作跟随模块生命周期启动。
+实现 `ConfigurableModule` 的 `makeSettingsView() -> AnyView` 和 `restoreDefaults()`。宿主提供设置入口、标题和恢复默认操作。用户在主设置里可以调整已停用模块，后台工作跟随模块生命周期启动。2.9.0 起，模块还可遵循 `HostedModule` 保存宿主弱引用，在可见卡片的点击事件中调用 `(host as? any ModuleSettingsHost)?.requestSettings()`。只请求自己的设置，返回 `false` 时保留当前界面。
 
 [ModuleSettingsStore](../SDK/Sources/NotchBaseSDK/SettingsStore.swift) 把配置写到 `modules.options.<模块 ID>`。下面的片段适用于 `ObservableObject` 模块，设置视图可用 `@ObservedObject` 观察它并绑定 `$model.options.showsLabel`。
 

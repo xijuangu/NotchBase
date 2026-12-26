@@ -21,6 +21,7 @@ internal sealed partial class IslandWindow : Window, IDisposable
     private readonly bool testing;
     private readonly nint handle;
     private readonly HwndSource source;
+    private nint displayRegistration;
     internal PanelHotKey Shortcut { get; }
     private readonly DispatcherTimer pointer = new(DispatcherPriority.Background);
     private readonly DispatcherTimer feedback = new(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(1.5) };
@@ -100,7 +101,11 @@ internal sealed partial class IslandWindow : Window, IDisposable
 
     public void Start()
     {
-        if (!testing) SystemEvents.DisplaySettingsChanged += ScreenChange;
+        if (!testing)
+        {
+            SystemEvents.DisplaySettingsChanged += ScreenChange;
+            displayRegistration = Native.WatchSessionDisplay(handle);
+        }
         Refresh();
     }
 
@@ -122,6 +127,12 @@ internal sealed partial class IslandWindow : Window, IDisposable
 
     private nint Messages(nint window, int messageId, nint w, nint l, ref bool handled)
     {
+        if (messageId == Native.WmPowerBroadcast && Native.SessionDisplayState(w, l) is { } state)
+        {
+            Dispatcher.InvokeAsync(() => host.SessionDisplayChanged(state), DispatcherPriority.Send);
+            handled = true;
+            return 1;
+        }
         if (messageId == PanelHotKey.Message && Shortcut.IsActive(w))
         {
             handled = true;
@@ -140,7 +151,7 @@ internal sealed partial class IslandWindow : Window, IDisposable
 
     private void Wheel(object sender, MouseWheelEventArgs e)
     {
-        if (!Session.Expanded || Interacting || e.Delta == 0 || Options.Pages <= 1) return;
+        if (!Session.Expanded || savedCards != null || Interacting || e.Delta == 0 || Options.Pages <= 1) return;
         if (scroller?.ScrollableHeight > 0 && (Keyboard.Modifiers & ModifierKeys.Shift) == 0) return;
         e.Handled = true;
         StepPage(-Math.Sign(e.Delta));
@@ -224,13 +235,13 @@ internal sealed partial class IslandWindow : Window, IDisposable
     {
         edge.SuppressUntilExit();
         ++menuCount;
-        Notices.SetPaused(true, "menu");
+        Notices.SetPaused(true, NoticePause.Menu);
         UpdateEdgeStrip(false);
         UpdateCompactOpacity(animate: true);
         menu.Closed += (_, _) =>
         {
             menuCount = Math.Max(0, menuCount - 1);
-            Notices.SetPaused(Interacting, "menu");
+            Notices.SetPaused(Interacting, NoticePause.Menu);
             Session.ProtectResize(Native.Now);
             if (!disposed && !Interacting && !host.Busy && !Session.Expanded) Observe();
         };
@@ -243,21 +254,28 @@ internal sealed partial class IslandWindow : Window, IDisposable
             if (strip?.IsVisible == true) strip.Hide();
             return;
         }
-        strip ??= new EdgeStrip(() =>
-        {
-            if (!disposed && !Session.Expanded && !host.Busy && !Interacting && edge.ClickableEdge &&
-                !InFullScreen && !Native.MouseButtons().Held && !Native.ForegroundIsInteracting())
-            {
-                // A fast click may beat the next 85 ms pointer sample.
-                pointerSample = CompactPointer();
-                UpdateCompactOpacity(animate: false);
-                Wake(0, WakeTarget);
-            }
-        });
+        strip ??= new EdgeStrip(BeginEdgeClick);
         if (strip.Place(current)) return;
         strip.Hide();
         if (!windowWarning) host.Notify("顶边点击暂不可用，可从任务栏打开面板。");
         windowWarning = true;
+    }
+
+    internal Action BeginEdgeClick()
+    {
+        // The line can still be at 0% before the next pointer sample. Remember
+        // its identity now, then check readability after lighting the edge.
+        var pressed = DisplayedNotice?.Id;
+        return () =>
+        {
+            if (!disposed && !Session.Expanded && !host.Busy && !Interacting && edge.ClickableEdge &&
+                !InFullScreen && !Native.MouseButtons().Held && !Native.ForegroundIsInteracting())
+            {
+                pointerSample = CompactPointer();
+                UpdateCompactOpacity(animate: false);
+                Wake(0, pressed == WakeTarget ? pressed : null);
+            }
+        };
     }
 
     private void Observe()
@@ -325,7 +343,7 @@ internal sealed partial class IslandWindow : Window, IDisposable
     {
         pointer.Interval = TimeSpan.FromMilliseconds(Session.Expanded && !Session.Pinned ? 40 : 85);
         bool hidden = !ShowCompact && Options.EdgeWake == EdgeWake.Off && !Session.Expanded;
-        if (!testing && (host.Busy || (hidden || Session.Pinned) && Notices.Current == null))
+        if (!testing && (host.Busy || Notices.IsAway || (hidden || Session.Pinned) && Notices.Current == null))
             pointer.Stop();
         else if (!testing && !pointer.IsEnabled) pointer.Start();
     }
@@ -334,7 +352,7 @@ internal sealed partial class IslandWindow : Window, IDisposable
     {
         if (disposed) return;
         DetachNotice();
-        Notices.SetPaused(host.Busy, "dialog");
+        Notices.SetPaused(host.Busy, NoticePause.Dialog);
         if (host.Busy)
         {
             pointer.Stop();
@@ -358,13 +376,14 @@ internal sealed partial class IslandWindow : Window, IDisposable
         double oldHeight = clip?.Bottom ?? Surface.ActualHeight;
         double oldWidth = clip?.Width ?? Surface.ActualWidth;
         double oldOpacity = Surface.Opacity;
-        double scroll = Session.Page == lastPage && wasExpanded ? scroller?.VerticalOffset ?? 0 : 0;
+        double scroll = Session.Page == lastPage && wasExpanded
+            ? savedCards != null ? savedOffset : scroller?.VerticalOffset ?? 0 : 0;
         bool visible = IsVisible && (closing == null || clip != null && oldOpacity > 0);
         bool expanded = Session.Expanded;
         bool full = !expanded && InFullScreen;
         pointerSample = pointerSample with { FullScreen = full };
         UpdateEdgeStrip(!expanded && edge.ClickableEdge && !full && !Interacting &&
-            !Native.ForegroundIsInteracting() && !Native.MouseButtons().Held);
+            (strip?.IsMouseCaptured == true || !Native.ForegroundIsInteracting() && !Native.MouseButtons().Held));
         BeginRender();
         if (!expanded)
         {
@@ -594,7 +613,7 @@ internal sealed partial class IslandWindow : Window, IDisposable
             var view = BuildModule(module.Id, out var receiver);
             bool config = Workspace.BuiltIns.Any(item => item.Id == module.Id) || Model.Cards.ContainsKey(module.Id) ||
                           host.HasCustomSettings(module.Id);
-            var card = Card(info.Icon, info.Title, FitCard(module.Id, view), config ? () => host.Configure(module.Id) : null);
+            var card = Card(info.Icon, info.Title, FitCard(module.Id, view), config ? () => host.ConfigureFromCard(module.Id) : null);
             card.Tag = module.Id;
             if (receiver != null)
                 ModuleDrop.Attach(card, () => !disposed && !host.Busy && Session.Expanded &&
@@ -616,7 +635,8 @@ internal sealed partial class IslandWindow : Window, IDisposable
         scroller.SizeChanged += FitExpandedContent;
         scroller.Loaded += UpdateVisibleCards;
         scroller.ScrollChanged += UpdateVisibleCards;
-        return Stack(Header(), scroller);
+        resultSlot = new Border { Height = 0 };
+        return Stack(Header(), resultSlot, scroller);
     }
 
     // A card can finish loading after the first measurement. Keep its controls
@@ -624,7 +644,12 @@ internal sealed partial class IslandWindow : Window, IDisposable
     private void FitExpandedContent(object sender, SizeChangedEventArgs args)
     {
         if (disposed || host.Busy || !Session.Expanded || sender != scroller || !args.HeightChanged) return;
-        double height = Math.Min(MaxHeightDip, Math.Ceiling(HeaderHeight + args.NewSize.Height));
+        FitExpandedHeight(args.NewSize.Height);
+    }
+
+    private void FitExpandedHeight(double viewportHeight)
+    {
+        double height = Math.Min(MaxHeightDip, Math.Ceiling(HeaderExtent + viewportHeight));
         double target = (double)Surface.GetAnimationBaseValue(HeightProperty);
         if (Math.Abs(height - target) <= 1) return;
         if (height < target) Session.ProtectResize(Native.Now);
@@ -659,6 +684,7 @@ internal sealed partial class IslandWindow : Window, IDisposable
         }
         row.Children.Add(dots);
         var buttons = Inline(
+            NoticeBell().Gap(0, 0, 5),
             Tool("\uE718", Session.Pinned ? "取消固定" : "固定面板", () =>
             {
                 Session.TogglePin();
@@ -678,6 +704,7 @@ internal sealed partial class IslandWindow : Window, IDisposable
         if (disposed) return;
         disposed = true;
         if (!testing) SystemEvents.DisplaySettingsChanged -= ScreenChange;
+        if (displayRegistration != 0) Native.UnregisterPowerSettingNotification(displayRegistration);
         pointer.Stop(); feedback.Stop(); StopUpdates(); StopNotices();
         Shortcut.Dispose();
         strip?.Close();

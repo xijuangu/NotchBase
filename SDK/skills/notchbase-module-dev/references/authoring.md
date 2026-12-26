@@ -26,9 +26,9 @@
   "title": "传输助手",
   "summary": "演示传输进度、紧凑通知和自适应排版",
   "author": "Example",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "TransferModule",
-  "minimumHostVersion": "2.6.0",
+  "minimumHostVersion": "2.9.0",
   "capabilities": ["compactNotices", "moduleLayout"]
 }
 ```
@@ -45,6 +45,8 @@
 | 文件投放 | `fileDrop` | `FileDropReceiving` | `IFileDropReceiver` | 2.5.0 |
 | 文字投放 | `textDrop` | `TextDropReceiving` | `ITextDropReceiver` | 2.5.0 |
 | 事件提醒 | `compactNotices` | `CompactNoticeProviding` | `ICompactNoticeProvider` | 2.6.0 |
+| 明确指定进度或结果 | `compactNotices` | `CompactNoticeDelivery` | `ICompactNoticeDelivery` | 2.9.0 |
+| 卡片请求本模块设置 | 沿用模块设置 | `ModuleSettingsHost` | `IModuleSettingsHost` | 2.9.0 |
 | 协商尺寸 | `moduleLayout` | `ModuleLayoutProviding` | `IModuleLayoutProvider` | 2.6.0 |
 | 结构化指示或读取自然尺寸 | 无新增项 | 直接用 SwiftUI 指示 | `ICompactIndicatorHost` 或 `ModuleSpace.NaturalSize` | Windows 2.7.0 |
 
@@ -63,6 +65,7 @@
 
 ## 操作输入与数据
 
+- **从卡片打开自己的设置**　实现 `ConfigurableModule.makeSettingsView()` 或 `IConfigurableModule.CreateSettingsView(context)`。Mac 同时遵循 `HostedModule`，在 `connect(to:)` 保存弱引用。在用户点击可见卡片的按钮时，在 UI 线程调用 `(host as? any ModuleSettingsHost)?.requestSettings() == true` 或 `(context as IModuleSettingsHost)?.RequestSettings() == true`。发起请求请用当前启用时得到的对象。该能力沿用模块的设置入口，清单只填写实际用到的其他功能。返回真表示已经呈现，保存与取消以设置窗口的实际结果为准。若请求未获接受，用户仍可从「模块与页面」打开设置。Windows 从面板打开的独立窗口有任务栏入口，主设置内打开时沿用子窗口。见两端的 `Examples/Transfer`。
 - **快捷操作**　在 `moduleActions` 或 `ModuleActions` 返回当前可用的 `ModuleAction`。用稳定的操作 ID 和唯一标题。两端通用设计建议最多 6 项，Windows 从前 64 项选至多 6 项，ID 和标题上限分别为 80、40 个 UTF-16 代码单元。操作在视图生成之前也能被调用。
 - **Mac 键盘输入**　卡片按钮通过 `@Environment(ModuleAction.perform)` 调用 `perform("edit")`。在注册的 `edit` 回调内同步调用 `host?.presentEditor(title:content:)`，失败保留草稿，结束用 `dismissEditor()`。完整接线见开发包根目录 README 的「在 Mac 的卡片上输入文字」。
 - **投放**　Mac 用 `receiveFiles(_ urls: [URL])`、`receiveText(_ text: String)`。Windows 用 `ReceiveFiles(IReadOnlyList<string> paths)`、`ReceiveText(string text)`。接受时返回 `true`，拒绝时返回 `false` 并保持原状态。只处理用户实际投给本卡的内容。先判断类型、数量和大小，大文件在后台处理。

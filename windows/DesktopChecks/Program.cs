@@ -27,6 +27,7 @@ internal static class Program
                 return 0;
             }
             PersistenceChecks.Run(Path.Combine(folder, "persistence"));
+            SettingsChecks.ModuleEditors(Path.Combine(folder, "module-settings"));
             ModuleActionChecks.Run(Path.Combine(folder, "module-actions"));
             DropChecks.Run();
             PluginChecks.Run(Path.Combine(folder, "plugins"));
@@ -69,10 +70,11 @@ internal static class Program
                 SettingsChecks.Find<TextBlock>(host.Panel.Surface).Any(t => t.Text == "专注结束") &&
                 SettingsChecks.Find<TextBlock>(host.Panel.Surface).Any(t => t.Text == "1 秒"),
                 "timer completion shows the phase and duration without taking the user's pointer");
-            PumpFor(3200);
+            PumpFor(6200);
             Require(Control<Button>(host.Panel.Surface, "CompactNotice") == null &&
+                Control<Border>(host.Panel.Surface, "UnreadNoticeDot") is { IsVisible: true } &&
                 SettingsChecks.Find<TextBlock>(host.Panel.Surface).Any(t => t.Text == "完成"),
-                "a real dispatcher deadline restores the finished indicator");
+                "a real dispatcher deadline restores the finished indicator and the pending unread dot");
             host.Timer.Cancel();
             host.RefreshTimer();
             Pump();

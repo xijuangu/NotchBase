@@ -59,7 +59,7 @@ build/check-card build/desktop-checks/contracts/Counterpart.notchmodule
 
 运行 `python3 Tests/ModuleKitChecks.py` 核验目录、校验文件、示例身份和源码边界。对照 [2.2.2 的原始二进制](../Tests/Compatibility/README.md)，在隔离设置中从旧宿主切换到新宿主。将旧版源码放到 `build/v222` 后，Mac 可以传入第二个目录参数 `./scripts/test_plugin_install.sh SDK build/v222`，Windows 生成示例后运行 `.\Tests\Compatibility\Windows\Run.ps1 -Baseline build/v222`。工作流固定使用旧标签对应的提交。
 
-验证[独立版 AI 额度的跨版本恢复](../Tests/Compatibility/README.md#ai-额度的最早可安装版本)时，Mac 把 `build/v260` 作为第 3 个参数传给 `test_plugin_install.sh`。Windows 另将 [2.7.0 的源码](https://github.com/xijuangu/NotchBase/commit/3c56f17a84d3126ac709541a8ee2c6065862b284)放到 `build/v270`。先用开发包生成 Windows 模块，再给同一条 PowerShell 命令加上 `-QuotaBaseline build/v270`。旧宿主在第 3 页授权安装，新宿主复用同一份配置，核对审批、包摘要、所在页和添加账户入口。
+验证[独立版 AI 额度的跨版本恢复](../Tests/Compatibility/README.md#ai-额度的最早可安装版本)时，Mac 把 `build/v260` 作为第 3 个参数传给 `test_plugin_install.sh`。Windows 另将 [2.7.0 的源码](https://github.com/xijuangu/NotchBase/commit/3c56f17a84d3126ac709541a8ee2c6065862b284)放到 `build/v270`。先用开发包生成 Windows 模块，再给同一条 PowerShell 命令加上 `-QuotaBaseline build/v270`。在 Windows 旧宿主安装 2.8.1 发布的 1.1.0 原件，再检查要求 2.9.0 的新包会提示升级。新宿主复用第 3 页的安装记录并升级独立模块，核对审批、包摘要、所在页和添加账户入口。
 
 ### 单独修订已发布的开发指南
 
@@ -75,13 +75,17 @@ python3 Tests/ModuleKitChecks.py "$archive"
 
 ### 紧凑通知与自适应布局
 
-[2.6 验收记录](VALIDATION-2.6.md)列出双端实图、几何对照、压力测试和验证范围。[Windows 紧凑指示与设置验收](VALIDATION-2.7.md)补充旧模块、新版独立预览、多档缩放和跨进程窗口检查。
+[2.9 验收记录](VALIDATION-2.9.md)覆盖结果提醒、未读、返回摘要和设置入口。[2.6 验收记录](VALIDATION-2.6.md)列出几何对照和压力测试。[Windows 紧凑指示与设置验收](VALIDATION-2.7.md)补充旧模块、新版独立预览、多档缩放和跨进程窗口检查。
 
 开发期间，变更记录用 `## [版本] · 开发中` 标出当前源码版本。首页和安装指南继续指向变更记录中最近一次公开发布。发布前把标题改为带版本链接和日期的正式条目，并一起更新应用、开发包和 SHA-256 的下载地址。`python3 scripts/check_docs.py` 会按相应阶段校验应用、模块和开发包的下载入口。
 
 独立工具从解压后的开发包编译传输助手和[合成通知模块](../Tests/AuthorTools/NoticeProbe)。Mac 用 `./scripts/test_plugin_install.sh` 运行，Windows 用下方的 `Test-Module.ps1`，然后运行桌面回归。检查三档宽度、窄屏约束、单侧文字、六条连续提醒、重启加载和停用撤回。
 
 在有刘海的屏幕和外接显示器上，对照左侧空白、活动进度和完成消息。用同一页面记录标题变化前、中、后的几何、焦点与滚动位置。Windows 还要对照顶边能否点击、普通区域穿透以及计时结束前后的前台窗口。检查 Actions 的原生输入步骤是否有跳过提示，并在验收记录中区分真实桌面、模拟尺寸和未验证的场景。
+
+回归结果提醒时，用同一个模块分别发送进度与结果。核对进度只短暂展示，短结果展示约六秒，长消息可读完一遍，铃铛保留本次运行最近 50 条结果。锁屏后息屏，触发两条结果，先亮屏再解锁。应当只汇总一次，点摘要后两条均未读。开启提示音重试，核对一次摘要只响一次。另用全屏、菜单和拖动暂停长消息，检查解除后从原位置继续。自动化优先使用可控事件，保留测试机的锁屏、声音和显示器设置。
+
+Windows 从面板打开模块设置时，检查任务栏、Alt+Tab 和已有前台窗口。再从主设置打开同一模块，核对父子窗口关系。官方模块与外装示例都按[公开 SDK 验收约定](SDK-PARITY.md)复验。
 
 ## Windows 本地构建
 

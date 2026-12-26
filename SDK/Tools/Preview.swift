@@ -43,18 +43,25 @@ private enum PresentationArea: String, CaseIterable {
 
 /// Each activation gets its own route, as in the app.
 @MainActor
-private final class NoticePort: ModuleHost, CompactNoticeHost {
+private class PreviewPort: ModuleSettingsHost {
     weak var host: PreviewHost?
     init(_ host: PreviewHost) { self.host = host }
-    func post(_ notice: CompactNotice) -> (any CompactNoticeTicket)? {
-        guard let host, host.active, host.port === self else { return nil }
-        return host.display.queue.post(notice, source: host.module.id)
-    }
+    func requestSettings() -> Bool { host?.requestSettings() ?? false }
     func reveal(for duration: Duration) -> Bool { host?.reveal(for: duration) ?? false }
     func presentEditor(title: String, content: AnyView) -> Bool {
         host?.presentEditor(title: title, content: content) ?? false
     }
     func dismissEditor() { host?.dismissEditor() }
+}
+
+private final class NoticePort: PreviewPort, CompactNoticeDelivery {
+    func post(_ notice: CompactNotice) -> (any CompactNoticeTicket)? {
+        post(notice, kind: notice.inferredKind)
+    }
+    func post(_ notice: CompactNotice, kind: NoticeKind) -> (any CompactNoticeTicket)? {
+        guard let host, host.active, host.port === self else { return nil }
+        return host.display.queue.post(notice, source: host.module.id, kind: kind)
+    }
 }
 
 /// 在真实分配时检查作者返回的原始字段，避免为诊断再次请求尺寸。
@@ -85,13 +92,13 @@ private final class PreviewLayout: ModuleLayoutProviding {
 }
 
 @MainActor
-private final class PreviewHost: NSObject, ObservableObject, ModuleHost, NSApplicationDelegate, NSWindowDelegate {
+private final class PreviewHost: NSObject, ObservableObject, NSApplicationDelegate, NSWindowDelegate {
     let module: any NotchModule
     let display = NoticeDisplay(queue: NoticeQueue())
-    private(set) var port: NoticePort?
+    private(set) var port: PreviewPort?
     @Published var area = PresentationArea.continuous { didSet { layout(); renderNotice() } }
     @Published var reduced = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { didSet { renderNotice() } }
-    @Published var limit: CGFloat = 354 { didSet { layout() } }
+    @Published var limit: CGFloat = 354 { didSet { layout(); renderNotice() } }
     @Published private(set) var card = CGSize(width: 354, height: 0)
     @Published private(set) var indicator: ModuleCompactLayout?
     @Published private(set) var diagnostic: String?
@@ -156,9 +163,12 @@ private final class PreviewHost: NSObject, ObservableObject, ModuleHost, NSAppli
     }
 
     private func renderNotice() {
+        let result = display.queue.current?.kind == .result
+        display.bannerWidth = card.width + 26
         display.titleSize = PresentationArea.title.size
-        display.update(module: active ? layoutProvider ?? module : nil, title: area == .title, compact: area.size,
-                       split: area == .split, ready: true, reduced: reduced)
+        display.update(module: active ? layoutProvider ?? module : nil, title: area == .title,
+                       compact: result ? NoticeDisplay.bannerContent(width: 300) : area.size,
+                       split: area == .split && !result, ready: true, reduced: reduced)
     }
 
     // Validate the actual payloads emitted by the module. No timer or window per waiting item.
@@ -167,17 +177,20 @@ private final class PreviewHost: NSObject, ObservableObject, ModuleHost, NSAppli
         while let item = display.queue.current {
             for place in PresentationArea.allCases {
                 for reduced in [false, true] {
-                    let presentation = NoticePresentation(item: item, sourceTitle: module.title,
-                        available: place.size, split: place == .split, title: place == .title,
-                        reduced: reduced, provider: layoutProvider)
+                    // 与交互预览共用一次真实排版，检查标题切换和刘海分侧。
+                    area = place
+                    self.reduced = reduced
+                    guard let presentation = display.visible, presentation.item.id == item.id,
+                          presentation.title == (place == .title),
+                          presentation.split == (place == .split && item.kind == .progress)
+                    else { fail("无法在\(place.rawValue)位置显示\(item.notice.accessibilityLabel)。") }
                     let layout = presentation.layout
-                    guard presentation.duration.isFinite, presentation.duration >= 3,
-                          layout.size.width <= place.size.width * (place == .split ? 2 : 1),
-                          layout.size.height <= place.size.height,
+                    guard presentation.duration.isFinite, presentation.duration >= item.minimumDuration,
+                          layout.size.width <= presentation.available.width * (presentation.split ? 2 : 1),
+                          layout.size.height <= presentation.available.height,
                           (layout.left != nil) == (item.notice.left != nil),
                           (layout.right != nil) == (item.notice.right != nil)
                     else { fail("请检查紧凑通知的可用空间。") }
-                    layout.deliver(to: layoutProvider)
                     _ = presentation.frame(at: presentation.duration)
                 }
             }
@@ -220,7 +233,6 @@ private final class PreviewHost: NSObject, ObservableObject, ModuleHost, NSAppli
     init(module: any NotchModule) {
         self.module = module
         super.init()
-        if !(module is any CompactNoticeProviding) { (module as? any HostedModule)?.connect(to: self) }
         display.onChange = { [weak self] in self?.renderNotice() }
         display.open = { [weak self] id in
             guard let self, display.queue.consume(id) else { return }
@@ -232,8 +244,8 @@ private final class PreviewHost: NSObject, ObservableObject, ModuleHost, NSAppli
         guard active != value else { return }
         if value { activation = UUID() }
         active = value
-        if value, let source = module as? any CompactNoticeProviding {
-            let port = NoticePort(self)
+        if value, let source = module as? any HostedModule {
+            let port = source is any CompactNoticeProviding ? NoticePort(self) : PreviewPort(self)
             self.port = port
             source.connect(to: port)
         }
@@ -273,6 +285,13 @@ private final class PreviewHost: NSObject, ObservableObject, ModuleHost, NSAppli
         return true
     }
 
+    func requestSettings() -> Bool {
+        guard active, visible, mode == .expanded, module is any ConfigurableModule,
+              editor == nil, testingEditor == nil else { return false }
+        show(.settings)
+        return true
+    }
+
     func presentEditor(title: String, content: AnyView) -> Bool {
         guard active, acting, testingEditor == nil else { return false }
         if let editor {
@@ -303,7 +322,12 @@ private final class PreviewHost: NSObject, ObservableObject, ModuleHost, NSAppli
         editor = nil
     }
 
-    func dismissEditor() { editor?.close(); editor = nil; testingEditor = nil }
+    func dismissEditor() {
+        editor?.close()
+        editor = nil
+        testingEditor = nil
+        if mode == .settings { show(.expanded) }
+    }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
     func applicationWillTerminate(_ notification: Notification) { enable(false); display.stop() }
 
@@ -392,11 +416,11 @@ private struct PreviewNotice: View {
                     Capsule().fill(.white.opacity(0.09)).frame(width: 102, height: 22)
                     CompactNoticeView(display: display, presentation: p, side: .right)
                 } else {
-                    CompactNoticeView(display: display, presentation: p)
+                    CompactNoticeView(display: display, presentation: p, prominent: p.item.kind == .result)
                 }
             }
             .padding(.vertical, 8).padding(.horizontal, 12)
-            .background(Color.black, in: Capsule())
+            .background(Color.black, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             .padding(.bottom, 8)
         }
     }

@@ -24,14 +24,14 @@ https://github.com/user-attachments/assets/4c5cb768-31f2-4884-9eb7-26a3e8306104
 
 ## 下载
 
-| 下载 2.8.1 标准版 | 适用设备 | 安装说明 |
+| 下载 2.9.0 标准版 | 适用设备 | 安装说明 |
 | --- | --- | --- |
-| [**macOS ZIP**](https://github.com/xijuangu/NotchBase/releases/download/v2.8.1/NotchBase-v2.8.1-macOS-arm64-adhoc.zip) · [SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.8.1/NotchBase-v2.8.1-macOS-arm64-adhoc.zip.sha256) | Apple Silicon，macOS 14 及以上 | [解压后将 NotchBase 拖入「应用程序」](docs/USAGE.md#安装与升级)。 |
-| [**Windows 安装包**](https://github.com/xijuangu/NotchBase/releases/download/v2.8.1/NotchBase-v2.8.1-Windows-x64-Setup.exe) · [SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.8.1/NotchBase-v2.8.1-Windows-x64-Setup.exe.sha256) | Windows 11 x64 | [运行安装包](docs/WINDOWS.md#安装与升级)，点「完成」打开 NotchBase。 |
+| [**macOS ZIP**](https://github.com/xijuangu/NotchBase/releases/download/v2.9.0/NotchBase-v2.9.0-macOS-arm64-adhoc.zip) · [SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.9.0/NotchBase-v2.9.0-macOS-arm64-adhoc.zip.sha256) | Apple Silicon，macOS 14 及以上 | [解压后将 NotchBase 拖入「应用程序」](docs/USAGE.md#安装与升级)。 |
+| [**Windows 安装包**](https://github.com/xijuangu/NotchBase/releases/download/v2.9.0/NotchBase-v2.9.0-Windows-x64-Setup.exe) · [SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.9.0/NotchBase-v2.9.0-Windows-x64-Setup.exe.sha256) | Windows 11 x64 | [运行安装包](docs/WINDOWS.md#安装与升级)，点「完成」打开 NotchBase。 |
 
-[**下载模块开发包 · 2.8.1**](https://github.com/xijuangu/NotchBase/releases/download/v2.8.1/NotchBase-v2.8.1-ModuleKit.zip) · [SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.8.1/NotchBase-v2.8.1-ModuleKit.zip.sha256)　日常使用和安装模块只需标准版。开发包包含双端 SDK、预览工具、示例和 AI 助手指引。
+[**下载模块开发包 · 2.9.0**](https://github.com/xijuangu/NotchBase/releases/download/v2.9.0/NotchBase-v2.9.0-ModuleKit.zip) · [SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.9.0/NotchBase-v2.9.0-ModuleKit.zip.sha256)　日常使用和安装模块只需标准版。开发包包含双端 SDK、预览工具、示例和 AI 助手指引。
 
-**[AI 额度独立包](docs/AI-QUOTA.md#使用独立包)**　[Mac 版](https://github.com/xijuangu/NotchBase/releases/download/v2.8.1/NotchBase-AIQuota-v1.1.0-macOS-arm64.notchplugin) · [SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.8.1/NotchBase-AIQuota-v1.1.0-macOS-arm64.notchplugin.sha256)　[Windows 版](https://github.com/xijuangu/NotchBase/releases/download/v2.8.1/NotchBase-AIQuota-v1.1.0-Windows-x64.notchplugin) · [SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.8.1/NotchBase-AIQuota-v1.1.0-Windows-x64.notchplugin.sha256)。2.8.1 标准版已随附 AI 额度 1.1.0。升级后可在「模块与页面」中启用。
+**[AI 额度独立包](docs/AI-QUOTA.md#使用独立包)**　[Mac 版](https://github.com/xijuangu/NotchBase/releases/download/v2.9.0/NotchBase-AIQuota-v1.2.0-macOS-arm64.notchplugin) · [SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.9.0/NotchBase-AIQuota-v1.2.0-macOS-arm64.notchplugin.sha256)　[Windows 版](https://github.com/xijuangu/NotchBase/releases/download/v2.9.0/NotchBase-AIQuota-v1.2.0-Windows-x64.notchplugin) · [SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.9.0/NotchBase-AIQuota-v1.2.0-Windows-x64.notchplugin.sha256)。2.9.0 标准版已随附 AI 额度 1.2.0。升级后可在「模块与页面」中启用。
 
 **升级会保留原有配置。** 从 Windows 2.0.x 升级时，请先保存手头的内容。[旧版暂存记录可在通用设置中取回](docs/WINDOWS.md#退出后保留什么)。
 
@@ -42,15 +42,14 @@ https://github.com/user-attachments/assets/4c5cb768-31f2-4884-9eb7-26a3e8306104
 - **Mac**　将鼠标移到屏幕顶部中央，点击紧凑提示中的图标。提示会出现在刘海两侧，或浮在外接屏的菜单栏下方。[Mac 使用指南](docs/USAGE.md)
 - **Windows**　把鼠标移到屏幕顶边中央，停留 0.4 秒展开。新装默认开启鼠标穿透，灵动岛会在鼠标经过时淡出，可以直接点按或拖动下方的浏览器标签页。[Windows 使用指南](docs/WINDOWS.md)
 
-**等一件事完成，也可以把屏幕留给手头的工作。** 开一轮专注，收起面板。到点时，顶部会短暂显示本轮类型和时长，随后恢复原来两侧的实时信息。面板已经打开时，提醒出现在标题里。点提醒就能回到对应的卡片。Windows 开启穿透时，用平时的唤醒方式查看。
+**离开电脑，也能找回刚刚错过的提醒。** 专注结束时，顶部会显示本轮时长。Mac 点提醒就能回到计时卡片。Windows 开启鼠标穿透时，在提醒显示期间按平时的方式展开面板即可。解锁或亮屏后，离开期间的新结果会合成一条摘要。打开面板，点铃铛就能回看本次运行最近的 50 条结果。
 
 <p align="center">
-  <img src="docs/validation-2.6/mac-timer.png" width="332" alt="Mac 刘海两侧显示专注结束和 25 分钟">
-  &nbsp;&nbsp;&nbsp;
-  <img src="docs/validation-2.6/windows-notice-progress.png" width="181" alt="Windows 灵动岛显示下载进度 68%">
+  <img src="docs/validation-2.9/mac-timer.png" width="43%" align="top" alt="Mac 刘海下方显示专注结束和本轮 25 分钟">
+  <img src="docs/validation-2.9/mac-recent.png" width="52%" align="top" alt="面板铃铛列出已读和未读的构建结果">
 </p>
 
-想给自己的工具加上这个体验，可以试试开发包里的[传输助手](docs/NATIVE-MODULES.md#紧凑通知)。模拟一次下载，看看进度如何更新，再把面板宽度上限从「标准」调到「宽敞」，让卡片多显示一列剩余时间。
+想给自己的工具加上这个体验，可以试试开发包里的[传输助手](docs/NATIVE-MODULES.md#紧凑通知)。模拟一次下载，打开「传输设置」，选择完成时是否显示文件大小。再把面板宽度上限从「标准」调到「宽敞」，让卡片多显示一列剩余时间。
 
 <p align="center">
   <img src="docs/validation-2.8/mac-after.png" width="46%" align="top" alt="Mac 第 2 页显示专注计时、常用入口和 AI 额度">
@@ -143,7 +142,8 @@ https://github.com/user-attachments/assets/4c5cb768-31f2-4884-9eb7-26a3e8306104
 
 ```text
 请读开发包的 VERSION、README.md 和 skills/notchbase-module-dev/SKILL.md，为【Windows 11 x64】独立制作【喝水计数器，点击加一，重启后保留杯数】。
-平时在顶部显示杯数。首次达到每日目标时发一条紧凑通知，静音时卡片仍显示已达标。
+平时在顶部显示杯数。在卡片里放一个可打开模块设置的按钮，让我能调整每日目标。首次达标时发一条结果提醒，静音时卡片仍显示已达标。
+只使用公开 SDK 和平台接口。用 2.9.0 的通知类型区分进度和结果，由 NotchBase 负责未读、提示音、返回摘要和跳转。
 理想内容宽度 480，窄时保留杯数、目标和加一按钮，宽时多显示一条进度条。
 参考技能目录中的 references/authoring.md、notices.md、layout.md 和平台的 Examples/Transfer，核对公开 API、能力声明和最低版本。
 先编译检查并说明数据用途，等我同意再运行预览和测试。验证跨过目标只提醒一次、宽度变化和重启恢复。交付源码、.notchplugin、SHA-256、安装说明，标出实际结果与待验项。
@@ -153,7 +153,7 @@ https://github.com/user-attachments/assets/4c5cb768-31f2-4884-9eb7-26a3e8306104
 
 ## 自己开发模块
 
-下载[模块开发包](https://github.com/xijuangu/NotchBase/releases/download/v2.8.1/NotchBase-v2.8.1-ModuleKit.zip)，[跟着分步命令做一个喝水计数器](https://xijuangu.github.io/NotchBase/#example)，再试试[保留计数的升级练习](SDK/README.md#安装重启升级)。**只需编译自己的模块**，主程序沿用标准版。先在独立窗口试用，满意后把生成的 `.notchplugin` 和校验值发给同平台的朋友。
+下载[模块开发包](https://github.com/xijuangu/NotchBase/releases/download/v2.9.0/NotchBase-v2.9.0-ModuleKit.zip)，[跟着分步命令做一个喝水计数器](https://xijuangu.github.io/NotchBase/#example)，再试试[保留计数的升级练习](SDK/README.md#安装重启升级)。**只需编译自己的模块**，主程序沿用标准版。先在独立窗口试用，满意后把生成的 `.notchplugin` 和校验值发给同平台的朋友。
 
 **做一张会报进度、能自动重排的卡片。** 打开[传输助手](SDK/README.md#试用传输助手)，从 68% 推进到 90%，再点完成。平时显示进度，完成时单独提醒。把「面板宽度上限」从标准调到宽敞，卡片会多显示下载速度和剩余时间。
 

@@ -90,6 +90,9 @@ enum NoticePanelChecks {
         func settle(_ expected: PanelMode) async {
             for _ in 0..<80 where controller.mode != expected { try? await Task.sleep(for: .milliseconds(50)) }
             try? await Task.sleep(for: .milliseconds(120))
+            for _ in 0..<40 where expected != .hidden && queue.current != nil && !queue.isPaused && queue.remaining == nil {
+                try? await Task.sleep(for: .milliseconds(30))
+            }
             guard controller.mode == expected else {
                 print("提醒应显示为 \(expected)，当前为 \(controller.mode)")
                 exit(1)
@@ -124,14 +127,14 @@ enum NoticePanelChecks {
         let notice = build.post("构建完成")!
         await settle(.compact)
         let compact = snapshot("compact")
-        precondition(NSApp.keyWindow === key && !settings.alwaysShowCompact && queue.remaining == 3)
+        precondition(NSApp.keyWindow === key && !settings.alwaysShowCompact && queue.remaining == 6)
         layout.setPageIndex(2, forModuleID: build.id)
         guard let window = NSApp.windows.first(where: { $0.isVisible && $0.level == IslandWindowLevel.panel }),
               let geometry = window.screen?.screenGeometry,
               let rect = geometry.panelRect(fitting: window.contentView!.fittingSize) else { fatalError("缺少通知窗口") }
         if let notch = geometry.notchRect {
-            guard compact.width >= notch.width + 2 * 60 else {
-                print("单段通知应在刘海两侧各留一翼，实际宽度 \(compact.width)，刘海宽度 \(notch.width)")
+            guard compact.height > notch.height + 25, compact.width >= notch.width else {
+                print("结果应在刘海下方显示，实际宽度 \(compact.width)，刘海宽度 \(notch.width)")
                 exit(1)
             }
         }
@@ -151,6 +154,22 @@ enum NoticePanelChecks {
         await settle(.hidden)
         controller.showPinned()
         await settle(.expanded)
+        let missed = build.post("构建完成 · 12 秒")!
+        await settle(.expanded)
+        clock.now += 10
+        queue.tick()
+        controller.toggleRecentNotices()
+        await settle(.expanded)
+        try? await Task.sleep(for: .milliseconds(240))
+        precondition(controller.session.showsRecent && queue.unreadCount == 1 && layout.currentPage == 0)
+        _ = snapshot("recent")
+        controller.openRecentNotice(missed.id)
+        await settle(.expanded)
+        precondition(!controller.session.showsRecent && queue.unreadCount == 0 && layout.currentPage == 2)
+        precondition(controller.session.isPinned && controller.session.revealRequest?.moduleID == build.id)
+        layout.setCurrentPage(0)
+        await settle(.expanded)
+        try? await Task.sleep(for: .milliseconds(240))
         let original = snapshot("before")
         precondition(layout.currentPage == 0 && controller.session.isPinned)
         // 与正式模块一致，在独立编辑窗口里输入。测试窗口不激活应用、不向系统发送按键。
@@ -172,13 +191,15 @@ enum NoticePanelChecks {
         precondition(editing())
         let alert = build.post("构建完成")!
         await settle(.expanded)
+        try? await Task.sleep(for: .milliseconds(240))
         let during = snapshot("during")
-        precondition(original == during && queue.remaining == 3 && editing())
-        precondition(entry.visible && !build.visible, "标题通知应保留当前页模块的可见状态")
+        precondition(original.height + 36 <= during.height && original.width == during.width && queue.remaining == 6 && editing())
+        precondition(entry.visible && !build.visible, "横幅应保留当前页模块的可见状态")
         precondition(layout.currentPage == 0 && controller.session.isPinned && NSApp.keyWindow === key)
-        clock.now += 3
+        clock.now += 6
         queue.tick()
         await settle(.expanded)
+        try? await Task.sleep(for: .milliseconds(240))
         precondition(snapshot("after") == original && !alert.cancel() && queue.current == nil && editing())
         editor.orderOut(nil)
         editor.contentView = nil
@@ -200,7 +221,7 @@ enum NoticePanelChecks {
             exit(1)
         }
         await settle(.compact)
-        precondition(queue.remaining == 3 && queue.current?.id == follow.id)
+        precondition(queue.remaining == 6 && queue.current?.id == follow.id)
         clock.now += 1
         let menu = NSMenu()
         NotificationCenter.default.post(name: NSMenu.didBeginTrackingNotification, object: menu)
@@ -213,8 +234,8 @@ enum NoticePanelChecks {
         }
         controller.handlePointerMove(point)
         await settle(.compact)
-        precondition(!queue.isPaused && queue.remaining == 2)
-        clock.now += 2
+        precondition(!queue.isPaused && queue.remaining == 5)
+        clock.now += 5
         queue.tick()
         await settle(.hidden)
 
@@ -240,7 +261,7 @@ enum NoticePanelChecks {
         clock.now += 2
         queue.tick()
         await settle(.compact)
-        _ = snapshot("timer")
+        precondition(snapshot("timer").height >= initial.height + 16)
         precondition(queue.current?.source == timer.id && !progress.cancel())
         let status = StatusItemController(coordinator: controller, runtime: runtime, settings: settings, onOpenSettings: {})
         let menuIndex = status.menu.indexOfItem(withTitle: "查看通知 · 专注计时")
@@ -276,7 +297,7 @@ enum NoticePanelChecks {
         let changes = build.visibilityChanges + entry.visibilityChanges
         for percent in 0...100 { precondition(a.update(side: .right, progress: Double(percent) / 100)) }
         await settle(.compact)
-        precondition(build.visibilityChanges + entry.visibilityChanges == changes && queue.remaining == 3)
+        precondition(build.visibilityChanges + entry.visibilityChanges == changes && queue.remaining == 6)
         settings.leading = build.id
         settings.trailing = entry.id
         settings.setNotices(false, for: build.id)
@@ -286,7 +307,7 @@ enum NoticePanelChecks {
         NotificationCenter.default.post(name: NSMenu.didBeginTrackingNotification, object: menu)
         await settle(.compact)
         precondition(build.visible && entry.visible && queue.isPaused)
-        queue.setPaused(true, reason: "fullScreen")
+        queue.setPaused(true, reason: .fullScreen)
         NotificationCenter.default.post(name: NSMenu.didEndTrackingNotification, object: menu)
         await settle(.compact)
         controller.openNotice(b.id)
@@ -297,14 +318,14 @@ enum NoticePanelChecks {
         controller.hide()
         await settle(.compact)
         precondition(build.visible && entry.visible)
-        queue.setPaused(false, reason: "fullScreen")
+        queue.setPaused(false, reason: .fullScreen)
         await settle(.compact)
-        precondition(!build.visible && !entry.visible && queue.remaining == 3)
-        clock.now += 3
+        precondition(!build.visible && !entry.visible && queue.remaining == 6)
+        clock.now += 6
         queue.tick()
         await settle(.compact)
-        precondition(queue.current?.id == d.id && queue.remaining == 3)
-        clock.now += 3
+        precondition(queue.current?.id == d.id && queue.remaining == 6)
+        clock.now += 6
         queue.tick()
         await settle(.compact)
         precondition(queue.current == nil && build.visible && entry.visible)
@@ -329,12 +350,12 @@ enum NoticePanelChecks {
         settings.alwaysShowCompact = false
         await settle(.compact)
         precondition(queue.current?.id == last.id)
-        clock.now += 3
+        clock.now += 6
         queue.tick()
         await settle(.hidden)
         precondition(!build.visible && !entry.visible)
 
-        // 已展开、未固定的长页有自己的滚动位置，通知只借用标题。
+        // 已展开、未固定的长页有自己的滚动位置，结果提醒保留已滚动的内容位置。
         registry.register(Card("history", "传输历史"))
         controller.expand()
         await settle(.expanded)
@@ -349,14 +370,24 @@ enum NoticePanelChecks {
         await settle(.expanded)
         let saved = clip.bounds
         precondition(saved.minY > 0 && !controller.session.isPinned)
+        // NSClipView 在窗口高度动画中会按屏幕像素对齐，核对最上方的内容没有移动超过一像素。
+        let pixel = 1 / screen.backingScaleFactor
+        func retainedPosition() -> Bool {
+            abs(clip.bounds.minY - saved.minY) <= pixel && clip.bounds.minX == saved.minX
+        }
         let scrolled = snapshot("scrolled-before")
         let draft = entry.post("已保存")!
         await settle(.expanded)
-        precondition(snapshot("scrolled-during") == scrolled && clip.bounds == saved)
-        clock.now += 3
+        try? await Task.sleep(for: .milliseconds(240))
+        let withMessage = snapshot("scrolled-during")
+        precondition(scrolled.width == withMessage.width && withMessage.height <= scrolled.height + 2 && retainedPosition(),
+                     "结果横条前后 \(scrolled) → \(withMessage)，视口 \(saved) → \(clip.bounds)，文档 \(scroll.documentVisibleRect)，翻转 \(clip.isFlipped)")
+        clock.now += 6
         queue.tick()
         await settle(.expanded)
-        precondition(snapshot("scrolled-after") == scrolled && clip.bounds == saved && !draft.cancel())
+        try? await Task.sleep(for: .milliseconds(240))
+        precondition(snapshot("scrolled-after") == scrolled && retainedPosition() && clip.bounds.size == saved.size && !draft.cancel(),
+                     "收起横条前后的滚动位置 \(saved) → \(clip.bounds)")
         precondition(!controller.session.isPinned && layout.currentPage == 0 && NSApp.keyWindow === key)
         controller.hide()
         await settle(.hidden)
@@ -364,7 +395,7 @@ enum NoticePanelChecks {
         settings.setNotices(true, for: build.id)
         let alternate = entry.host as! any CompactNoticeHost
         let batchCount = 250
-        queue.setPaused(true, reason: "menu")
+        queue.setPaused(true, reason: .menu)
         let batch = (0..<batchCount).map { index in
             let source = index.isMultiple(of: 2) ? sender : alternate
             return source.post(.init(left: .init(icon: .download, text: "下载"),
@@ -372,7 +403,7 @@ enum NoticePanelChecks {
         }
         await settle(.hidden)
         precondition(Set(batch.map(\.id)).count == batchCount && queue.remaining == nil)
-        queue.setPaused(false, reason: "menu")
+        queue.setPaused(false, reason: .menu)
         await settle(.compact)
         let burstWindow = NSApp.windows.first { $0.isVisible && $0.level == IslandWindowLevel.panel }!
         for step in 1...5_000 {
@@ -389,9 +420,32 @@ enum NoticePanelChecks {
         }
         await settle(.hidden)
         precondition(!burstWindow.isVisible && queue.current == nil && batch.allSatisfy { !$0.cancel() })
+        queue.clear()
+        queue.setPaused(true, reason: .lock)
+        queue.setPaused(true, reason: .screenSleep)
+        timer.start(.rest)
+        timerClock.advance(by: 5 * 60)
+        let away = entry.post("资料已整理")!
+        queue.setPaused(false, reason: .screenSleep)
+        await settle(.hidden)
+        precondition(queue.unreadCount == 2 && !controller.session.showsRecent)
+        queue.setPaused(false, reason: .lock)
+        await settle(.compact)
+        let summary = queue.current!
+        precondition(summary.isSummary && queue.remaining == 6 && queue.unreadCount == 2)
+        _ = snapshot("returned")
+        controller.openNotice(summary.id)
+        await settle(.expanded)
+        precondition(controller.session.showsRecent && queue.unreadCount == 2 && queue.current == nil)
+        controller.openRecentNotice(away.id)
+        await settle(.expanded)
+        precondition(!controller.session.showsRecent && controller.session.revealRequest?.moduleID == entry.id)
+        precondition(queue.unreadCount == 1 && queue.recent.count == 2)
+        controller.hide()
+        await settle(.hidden)
         print("PASS 紧凑通知 · \(batchCount) 条依次显示，5,000 次进度更新，使用同一窗口")
         await checkLastPage(module: entry)
-        print("通知窗口检查通过 · 临时出现、刘海留白、标题、编辑选区、滚动、恢复常驻与隐藏、重叠暂停、进度、计时、键盘定位、静音与末段文字")
+        print("通知窗口检查通过 · 刘海下展、标题横条、选区和滚动、恢复紧凑区、返回摘要、未读、进度、计时、定位、静音与末段文字")
     }
 
     /// 时间表计算正确时，SwiftUI 仍可能跳过最后一次绘制。用笔画数明显不同的两段核对实际帧。

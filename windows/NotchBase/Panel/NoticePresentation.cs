@@ -4,6 +4,7 @@ using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using NotchBase.SDK;
 using static NotchBase.Desktop.PanelUi;
@@ -24,13 +25,16 @@ internal sealed partial class IslandWindow
     private long? nextPageAt;
     private ModuleCompactLayout? delivered;
     private Button? noticeButton;
+    private Border? resultSlot;
+    private double HeaderExtent => HeaderHeight + (resultSlot?.Height ?? 0);
     private Grid? titleSlot;
-    private Guid? announcedNotice;
+    private Guid? announcedNotice, announcedSummary;
     private long readyAt;
 
     private void InitNotices()
     {
         Notices.Changed += NoticeChanged;
+        Notices.RecentChanged += RecentChanged;
         noticeAlarm.Tick += (_, _) =>
         {
             noticeAlarm.Stop();
@@ -46,13 +50,14 @@ internal sealed partial class IslandWindow
     {
         if (testing || Notices.Current == null) return;
         bool ownClick = IsMouseCaptureWithin || strip?.IsMouseCaptured == true;
-        Notices.SetPaused(!ownClick && ((held ?? Native.MouseButtons().Held) || Native.ForegroundIsInteracting()), "gesture");
-        Notices.SetPaused(Native.FullScreen(Session.Expanded ? current : SelectedDisplay(), handle), "fullscreen");
+        Notices.SetPaused(!ownClick && ((held ?? Native.MouseButtons().Held) || Native.ForegroundIsInteracting()), NoticePause.Gesture);
+        Notices.SetPaused(Native.FullScreen(Session.Expanded ? current : SelectedDisplay(), handle), NoticePause.FullScreen);
     }
 
     private void StopNotices()
     {
         Notices.Changed -= NoticeChanged;
+        Notices.RecentChanged -= RecentChanged;
         DetachNotice();
         reading = null;
     }
@@ -110,6 +115,7 @@ internal sealed partial class IslandWindow
             // rearm a dwell or consume a mouse sample between pointer ticks.
             if (VisibleNotice is { } active && active.Id == noticeLine?.Id && noticeLine.Update(active.Notice))
             {
+                if (noticeButton != null) AutomationProperties.SetName(noticeButton, NoticeLabel(active));
                 Notices.Tick();
                 return;
             }
@@ -132,9 +138,11 @@ internal sealed partial class IslandWindow
 
     // WPF keeps IsVisible true at 0% opacity. A shortcut may follow an
     // already displayed message, but must leave a never-shown one unread.
-    internal Guid? WakeTarget => VisibleNotice is { } item && item.Id == noticeLine?.Id &&
-        noticeButton is { IsVisible: true } && (announcedNotice == item.Id || CanReadNotice && Surface.Opacity > 0)
-            ? item.Id : null;
+    private bool Announced(NoticeQueue.Item item) => (item.IsSummary ? announcedSummary : announcedNotice) == item.Id;
+    private NoticeQueue.Item? DisplayedNotice => VisibleNotice is { } item && item.Id == noticeLine?.Id &&
+        noticeButton is { IsVisible: true } ? item : null;
+    internal Guid? WakeTarget => DisplayedNotice is { } item && (Announced(item) || CanReadNotice && Surface.Opacity > 0)
+        ? item.Id : null;
 
     internal void Wake(int hold, Guid? target)
     {
@@ -144,13 +152,20 @@ internal sealed partial class IslandWindow
 
     private void OpenNotice(Guid id, int hold)
     {
-        if (VisibleNotice is not { } current || current.Id != id ||
-            !Model.Active(current.Source) || !Notices.Consume(id)) return;
+        if (VisibleNotice is not { } current || current.Id != id) return;
+        if (current.IsSummary)
+        {
+            if (!Notices.Consume(id)) return;
+            if (!Session.Expanded) Open(null, hold);
+            if (savedCards == null) ToggleRecent();
+            else scroller?.ScrollToTop();
+            return;
+        }
+        if (!Model.Active(current.Source) || !Notices.Consume(id)) return;
         Reveal(current.Source, hold);
     }
 
-    // Only the title slot changes on entry and exit. The page and card tree
-    // keep their measurements, keyboard selection and scroll position.
+    // Only the header changes. Keep the existing viewport, input focus and card tree.
     private void SetTitleSlot(Grid header, FrameworkElement title, FrameworkElement dots, FrameworkElement buttons)
     {
         var slot = titleSlot = new Grid
@@ -162,8 +177,13 @@ internal sealed partial class IslandWindow
         void Fit(double width)
         {
             if (titleSlot != slot || disposed) return;
-            double boundary = dots.DesiredSize.Width > 0
-                ? (width - dots.DesiredSize.Width) / 2 : width - buttons.DesiredSize.Width;
+            double boundary = width - buttons.DesiredSize.Width;
+            if (dots.DesiredSize.Width > 0)
+            {
+                double centerStart = (width - dots.DesiredSize.Width) / 2;
+                boundary = Math.Min(centerStart, boundary - dots.DesiredSize.Width - 4);
+                dots.RenderTransform = new TranslateTransform(boundary - centerStart, 0);
+            }
             var limit = Math.Max(1, Math.Floor(boundary - 8));
             if (limit == slot.Width) return;
             slot.Width = limit;
@@ -177,12 +197,32 @@ internal sealed partial class IslandWindow
 
     private void UpdateNoticeTitle()
     {
-        if (titleSlot is not { } slot || !Session.Expanded) return;
+        if (titleSlot is not { } slot || resultSlot is not { } banner || !Session.Expanded) return;
         DetachNotice();
         if (slot.Children.Count > 1) slot.Children.RemoveAt(1);
         var item = VisibleNotice;
-        slot.Children[0].Visibility = item == null ? Visibility.Visible : Visibility.Collapsed;
+        bool result = item?.Kind == NoticeKind.Result;
+        slot.Children[0].Visibility = item == null || result ? Visibility.Visible : Visibility.Collapsed;
+        banner.Child = null;
+        banner.Height = result ? 42 : 0;
+        if (scroller != null)
+        {
+            scroller.MaxHeight = MaxHeightDip - HeaderExtent;
+            if (scroller.IsLoaded) FitExpandedHeight(scroller.ActualHeight);
+        }
         if (item == null) return;
+        if (result)
+        {
+            double width = Math.Max(1, Wide - 30);
+            var content = CreateNoticeLine(item, ModuleSurface.Title, new Size(Math.Max(1, width - 24), 21));
+            var action = NoticeButton(item, content, width, 34);
+            action.Background = Faint;
+            action.VerticalAlignment = VerticalAlignment.Top;
+            action.HorizontalContentAlignment = HorizontalAlignment.Left;
+            action.Padding = new Thickness(12, 0, 12, 0);
+            banner.Child = action;
+            return;
+        }
         var line = CreateNoticeLine(item, ModuleSurface.Title, new Size(slot.Width, 21));
         var button = NoticeButton(item, line, line.Layout.Size.Width, slot.Height);
         button.HorizontalAlignment = HorizontalAlignment.Left;
@@ -194,18 +234,20 @@ internal sealed partial class IslandWindow
         if (VisibleNotice is not { } item) return Compact();
         var space = new Size(Math.Max(1, CompactWidthLimit - 28), Math.Max(1, CompactHeightLimit - 10));
         var line = CreateNoticeLine(item, ModuleSurface.Notice, space);
-        compactWidth = Math.Min(CompactWidthLimit, Math.Ceiling(line.Layout.Size.Width) + 28);
-        compactHeight = CompactHeightLimit;
+        compactWidth = Math.Min(CompactWidthLimit, Math.Max(item.Kind == NoticeKind.Result ? 132 : 0,
+            Math.Ceiling(line.Body.Width) + 28));
+        compactHeight = item.Kind == NoticeKind.Result ? Math.Min(current.Height, 48) : CompactHeightLimit;
         return NoticeButton(item, line, compactWidth, compactHeight);
     }
 
     private NoticeLine CreateNoticeLine(NoticeQueue.Item item, ModuleSurface surface, Size available)
     {
-        var provider = host.LayoutProvider(item.Source);
-        var line = new NoticeLine(item, provider, surface, available, new DpiScale(current.Scale, current.Scale),
+        var provider = item.IsSummary ? null : host.LayoutProvider(item.Source);
+        var line = new NoticeLine(item, provider, NoticeSource(item), surface, available,
+            new DpiScale(current.Scale, current.Scale),
             !Motion, Notices.Elapsed, reading);
-        reading = line.State;
-        if (delivered != line.Layout)
+        if (!item.IsSummary) reading = line.State;
+        if (!item.IsSummary && delivered != line.Layout)
         {
             delivered = line.Layout;
             delivered.Deliver(provider);
@@ -213,10 +255,14 @@ internal sealed partial class IslandWindow
         return noticeLine = line;
     }
 
+    private string NoticeSource(NoticeQueue.Item item) => item.IsSummary ? "离开期间" : Model.Info(item.Source).Title;
+
+    private string NoticeLabel(NoticeQueue.Item item) =>
+        $"查看{(item.IsSummary ? "最近通知，" : "")}{NoticeSource(item)}，{item.Notice.AccessibilityLabel}";
+
     private Button NoticeButton(NoticeQueue.Item item, NoticeLine line, double width, double height)
     {
-        string name = $"查看{Model.Info(item.Source).Title}，{item.Notice.AccessibilityLabel}";
-        var button = noticeButton = Tap(line.Body, name, () => OpenNotice(item.Id, 3500),
+        var button = noticeButton = Tap(line.Body, NoticeLabel(item), () => OpenNotice(item.Id, 3500),
             width, height, Brushes.Transparent);
         button.Focusable = true;
         button.ToolTip = null;
@@ -238,8 +284,18 @@ internal sealed partial class IslandWindow
         if (!CanReadNotice || noticeLine?.Id != item.Id) return;
         Notices.Readable(item.Id, noticeLine.Duration);
         nextPageAt = noticeLine.Show(Notices.Elapsed);
-        if (announcedNotice == item.Id || noticeButton == null) return;
-        announcedNotice = item.Id;
+        if (Announced(item) || noticeButton == null) return;
+        if (item.IsSummary) announcedSummary = item.Id;
+        else announcedNotice = item.Id;
+        if (Motion && item.Kind == NoticeKind.Result)
+        {
+            var end = ((SolidColorBrush)noticeButton.Background).Color;
+            var glow = new SolidColorBrush(end);
+            noticeButton.Background = glow;
+            glow.BeginAnimation(SolidColorBrush.ColorProperty,
+                new ColorAnimation(((SolidColorBrush)Active).Color, end, TimeSpan.FromMilliseconds(720))
+                    { FillBehavior = FillBehavior.Stop });
+        }
         if (AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged))
             UIElementAutomationPeer.CreatePeerForElement(noticeButton)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
     }

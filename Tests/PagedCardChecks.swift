@@ -151,11 +151,12 @@ enum PagedCardChecks {
         let model = CalendarModule(defaults: defaults, timeZone: { .gmt }, makeSource: { Events(count: 0) })
         precondition(registry.register(model))
         registry.setEnabled(true, for: model)
-        let runtime = ModuleRuntime(registry: registry, editor: ModuleEditor()) { _, _, _ in true }
+        let editor = ModuleEditor()
+        let runtime = ModuleRuntime(registry: registry, editor: editor) { _, _, _ in true }
         runtime.connect()
         model.connectEvents()
         precondition(runtime.perform(.init(moduleID: model.id, actionID: "new")))
-        guard let window = NSApp.windows.first(where: { $0 is EditorPanel }),
+        guard let window = NSApp.windows.first(where: { $0.isVisible && $0.delegate === editor }),
               let body = window.contentView, let session = model.editor else { fatalError("日历编辑窗口未打开") }
         window.alphaValue = 0
         let initial = body.bounds.size

@@ -71,6 +71,11 @@ internal sealed partial class IslandWindow
         indicators.Clear();
         reflowIndicators = null;
         visibleCards.Clear();
+        bell = null;
+        bellDot = null;
+        resultSlot = null;
+        compactDot = null;
+        savedCards = null;
         updateTimer = null;
         timerCard = null;
         showUsage = null;
@@ -125,7 +130,12 @@ internal sealed partial class IslandWindow
     // it. Report only the current scroll viewport, including partial rows.
     private void UpdateVisibleCards(object sender, RoutedEventArgs args)
     {
-        if (disposed || host.Busy || !Session.Expanded || sender != scroller || args.OriginalSource != scroller ||
+        if (sender is ScrollViewer viewport && args.OriginalSource == viewport) UpdateVisibleCards(viewport);
+    }
+
+    private void UpdateVisibleCards(ScrollViewer currentViewport)
+    {
+        if (disposed || host.Busy || !Session.Expanded || currentViewport != scroller || savedCards != null ||
             scroller is not { ViewportHeight: > 0, Content: StackPanel stack } viewport) return;
         double start = viewport.VerticalOffset, end = start + viewport.ViewportHeight;
         measuredCards.Clear();
@@ -196,6 +206,10 @@ internal sealed partial class IslandWindow
         var other = paired ? CompactButton(second, true, layout.Right!.Value, right) : null;
         var strip = new IndicatorStrip(compactHeight);
         strip.SetItems(button, other);
+        compactDot = UnreadDot(5);
+        AutomationProperties.SetAutomationId(compactDot, "UnreadNoticeDot");
+        strip.Children.Add(compactDot.Gap(0, 3, 4));
+        UpdateBell();
         strip.Resize(layout, bounds.Width);
         compactWidth = strip.Width;
         if (indicators.Count > 0) reflowIndicators = Reflow;

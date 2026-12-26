@@ -1,12 +1,11 @@
 """Run fast, non-interactive checks from the repository root."""
 import argparse
-import os
 from pathlib import Path
-import shutil
 import subprocess
 import sys
 
 from ci_scope import BOTH, changed_paths, jobs, select
+from check_bundled_modules import BUNDLED, configure_dotnet
 
 
 def run(*cmd):
@@ -24,6 +23,12 @@ def check():
 
     def touches(*prefixes):
         return any(path.startswith(prefixes) for path in sources)
+
+    def check_bundled(platform, *inputs):
+        if touches("scripts/check_bundled_modules.py", "Tests/BundledModuleChecks.py"):
+            run(sys.executable, "Tests/BundledModuleChecks.py", platform)
+        elif touches("scripts/package_module_kit.py", *inputs, *(path + "/" for path in BUNDLED[platform])):
+            run(sys.executable, "scripts/check_bundled_modules.py", platform)
 
     if not args.platform:
         run("git", "diff", "--check", args.base, "--", ".", ":(exclude)*.md")
@@ -47,17 +52,14 @@ def check():
                 run("./scripts/test_extras.sh")
             if touches("Sources/NotchBase/AIQuota/", "Tests/AIQuota", "Tests/Contracts/ai-quota", "scripts/test_ai_quota"):
                 run("./scripts/test_ai_quota.sh")
+            check_bundled("macos", "SDK/Sources/", "SDK/build_plugin.sh", "scripts/package_ai_quota.sh")
         elif args.platform:
             raise SystemExit("Mac 编译需要 macOS 和 Swift 6。")
         else:
             print("请在 Mac 上运行 python3 scripts/check.py macos 验证此次改动。")
 
     if "windows" in tasks:
-        # A local .NET SDK may be provided alongside the system installation.
-        if not shutil.which("dotnet") and Path(".deps/dotnet/dotnet").is_file():
-            os.environ["PATH"] = str(Path(".deps/dotnet").resolve()) + os.pathsep + os.environ["PATH"]
-            if Path(".deps/nuget").is_dir():
-                os.environ.setdefault("NUGET_PACKAGES", str(Path(".deps/nuget").resolve()))
+        configure_dotnet()
         run("dotnet", "build", "windows/NotchBase", "-c", "Release")
         run("dotnet", "run", "--project", "windows/Checks", "-c", "Release")
         if touches("windows/NotchBase/AIQuota/", "windows/QuotaChecks/", "windows/Modules/AIQuota/", "Tests/Contracts/ai-quota"):
@@ -70,6 +72,8 @@ def check():
                 run("dotnet", "run", "--project", "windows/SdkChecks", "-c", "Release")
             else:
                 run("dotnet", "build", "windows/SdkChecks", "-c", "Release")
+        check_bundled("windows", "windows/SDK/", "windows/Modules/", "windows/Build-Plugin.ps1",
+                      "windows/Core/PluginFile.cs", "windows/Core/PluginMetadata.cs")
         if sys.platform != "win32":
             print("跨平台编译，WPF 交互需在 Windows 上验证。")
 

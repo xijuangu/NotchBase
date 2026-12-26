@@ -18,5 +18,6 @@
     <ProjectReference Include="DropFixture/DropFixture.csproj" />
     <ProjectReference Include="../NotchBase/NotchBase.csproj" />
     <ProjectReference Include="../SdkChecks/PluginFixture/PluginFixture.csproj" />
+    <ProjectReference Include="../SdkChecks/SettingsFixture/SettingsFixture.csproj" />
   </ItemGroup>
 </Project>

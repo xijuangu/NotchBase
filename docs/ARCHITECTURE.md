@@ -21,7 +21,9 @@ NotchBase 在所有屏幕间共用一组模块，同一时间显示一个面板�
 
 在 [Swift](../SDK/Sources/NotchBaseSDK/CompactNotice.swift) 和 [C#](../windows/SDK/CompactNotice.cs) 中，模块分别通过可选接口提交通知。宿主根据当前启用实例绑定来源，核对总开关和静音偏好。[Mac 队列](../Sources/NotchBase/Modules/NoticeQueue.swift)与 [Windows 队列](../windows/NotchBase/Panel/NoticeQueue.cs)各自使用单调时钟。条目只保存来源、标识和内容，等待项按标识更新。停用按来源撤回，退出时释放队列。
 
-当前行实际可读时开始计时，短消息显示约 3 秒。长消息根据字宽计算时长。暂停时保留已读位置，恢复后等待可读窗口。面板展开与收起时沿用同一标识。用户主动打开来源后，按当前页码与模块位置滚动到卡片。详见[内容与播放决策](adr/0004-compact-notification-content.md)。
+实际可读时开始计时，进度显示约 3 秒，结果约 6 秒。长消息根据字宽计算时长。暂停时保留已读位置，恢复后等待可读窗口。面板展开与收起时沿用同一标识。用户主动打开来源后，按当前页码与模块位置滚动到卡片。[内容与播放决策](adr/0004-compact-notification-content.md)定义组合方式。[展示与已读决策](adr/0008-notice-receipts.md)补充了最近 50 条结果、返回摘要与暂停规则。锁屏与息屏按原因分别解除，汇总使用独立标识，保留被暂停条目的阅读进度。界面通过来源标识与本次启用状态核对可跳转目标。
+
+新增或重写的官方模块从[独立开发包](SDK-PARITY.md)构建。底座统一处理设置窗口和提醒展示。公开能力缺口先通过独立模块复现和补齐，随后再在官方模块中使用。见[公开 SDK 优先](adr/0009-public-sdk-first.md)。
 
 页面测量只考虑当前页启用的卡片。可用宽度受用户档位、屏幕、滚动条和卡片边距约束。取最宽的有效请求后统一分配宽度，再测自然高度。紧凑指示、通知和标题各自使用独立约束，开发工具与客户端共用同一套通知排版。参考[尺寸协商决策](adr/0005-module-layout.md)、[Swift 定义](../SDK/Sources/NotchBaseSDK/ModuleLayout.swift)和 [C# 定义](../windows/SDK/ModuleLayout.cs)。
 

@@ -55,6 +55,16 @@ public interface IConfigurableModule : INotchModule
     FrameworkElement CreateSettingsView(IModuleContext context);
 }
 
+/// <summary>Optional on a configurable module's active context since NotchBase 2.9.0.</summary>
+public interface IModuleSettingsHost
+{
+    /// <summary>
+    /// Call on the UI thread from a user action on the visible card to open this module's settings.
+    /// Returns true if presented, including cancellation. The host can decline a request.
+    /// </summary>
+    bool RequestSettings();
+}
+
 /// <summary>
 /// Use a stable, unique ID of up to 80 UTF-16 units and a single-line title of up to 40 units.
 /// The host resolves that ID again when the user selects the action.

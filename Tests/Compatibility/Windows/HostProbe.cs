@@ -18,6 +18,7 @@ internal static class HostProbe
 {
     private const string Counter = "org.example.counter";
     private const string Timer = "org.example.focus-lab";
+    private const string Quota = "dev.notchbase.ai-quota";
     private const string CounterHash = "2d0d0ccc09b62b841c4c9b5e0262726b67f0e9d59ac20380250906f2d9a258fa";
 
     [STAThread]
@@ -39,8 +40,8 @@ internal static class HostProbe
             var disk = new StateStore(args[2]);
             using var host = new DesktopHost(disk, testing: true);
             host.Start(false);
-            if (args[0] is "quota-install" or "quota-upgrade")
-                VerifyQuota(host, disk, args[3], args[0] == "quota-install");
+            if (args[0] is "quota-install" or "quota-upgrade" or "quota-reopen")
+                VerifyQuota(host, disk, args[0], args[3], args[4]);
             else if (baseline) Prepare(host, disk, args[3], args[4]);
             else VerifyUpgrade(host, disk);
             Require(disk.RecoveryNotices.Count == 0, "both hosts read the profile without repairs");
@@ -54,29 +55,77 @@ internal static class HostProbe
         finally { app.Shutdown(); }
     }
 
-    private static void VerifyQuota(DesktopHost host, StateStore disk, string package, bool install)
+    private static void VerifyQuota(DesktopHost host, StateStore disk, string stage, string package, string update)
     {
-        const string id = "dev.notchbase.ai-quota";
-        if (install)
+        if (stage == "quota-reopen")
+        {
+            Require(host.Options.Order.Single(p => p.Id == Quota) is { Enabled: false, Removed: false, Imported: true },
+                "the upgraded copy stays disabled after a full restart");
+            Require(host.ChangeModule(Quota, true), "re-enable without another import");
+            CheckQuota(host, disk, update);
+            Console.WriteLine("PASS AI quota keeps the upgraded package and manual refresh after restart and re-enable");
+            return;
+        }
+        if (stage == "quota-install")
         {
             host.Options.ReduceMotion = true;
             host.Panel.Session.Resize(3);
             Require(host.Commit(), "prepare three pages for the independent module");
             var error = Import(host, package);
             Require(error == null, "approval on the minimum supported host " + error);
+            try
+            {
+                PluginFile.Read(update);
+                throw new InvalidOperationException("An old host accepted the settings API before it was available");
+            }
+            catch (InvalidDataException expected) when (expected.Message.Contains("2.9.0")) { }
+            CheckQuota(host, disk, package, empty: true);
+            SetQuotaPreferences(host);
+            CheckQuota(host, disk, package);
+            Console.WriteLine("PASS AI quota 1.1.0 on 2.7.0 and safe refusal of the 2.9.0 API");
+            return;
         }
+        CheckQuota(host, disk, package);
+        Require(Import(host, update, updating: true) == null, "upgrade the approved copy using the public settings API");
+        CheckQuota(host, disk, update);
+        Require(host.ChangeModule(Quota, false), "disable the upgraded module before restarting");
+        Console.WriteLine("PASS AI quota keeps the account, manual refresh and page across host and package upgrades");
+    }
+
+    private static void SetQuotaPreferences(DesktopHost host) => Dialog(() => host.Configure(Quota), window =>
+    {
+        T Field<T>(string name) where T : FrameworkElement =>
+            Find<T>(window).Single(c => AutomationProperties.GetName(c) == name);
+
+        // Keep the fixture offline. Pick manual refresh before returning to the dispatcher.
+        Field<ComboBox>("服务").SelectedItem = "自定义 API";
+        Field<TextBox>("账户名称").Text = "升级样例";
+        Field<TextBox>("查询地址").Text = "https://quota.invalid/balance";
+        Field<TextBox>("结果字段").Text = "data.remaining";
+        Require(Equals(Field<ComboBox>("认证方式").SelectedItem, "无需认证"), "synthetic account needs no key");
+        Field<Button>("保存").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Field<ComboBox>("自动刷新").SelectedItem = "手动";
+    });
+
+    private static void CheckQuota(DesktopHost host, StateStore disk, string package, bool empty = false)
+    {
         var saved = disk.Load();
-        Require(host.IsPlugin(id) && host.HasCustomSettings(id) &&
-            saved.Plugins[id].Info.PackageHash == PluginFile.Read(package).Info.PackageHash &&
-            saved.Order.Single(p => p.Id == id) is { Page: 2, Enabled: true, Imported: true, Removed: false },
+        Require(host.IsPlugin(Quota) && host.HasCustomSettings(Quota) &&
+            saved.Plugins[Quota].Info.PackageHash == PluginFile.Read(package).Info.PackageHash &&
+            saved.Order.Single(p => p.Id == Quota) is { Page: 2, Enabled: true, Imported: true, Removed: false },
             "one approved copy of AI quota remains on page three");
         host.Panel.Open(2);
         Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
-        host.Panel.Surface.UpdateLayout();
-        Require(Find<Button>(host.Panel.Surface).Count(b => AutomationProperties.GetName(b) == "添加账户") == 1,
-            "independent AI quota offers its offline account editor");
-        Console.WriteLine(install ? "PASS independent AI quota on the 2.7.0 host" :
-            "PASS independent AI quota retained across the upgrade to the bundled host");
+        var panel = host.Panel.Surface;
+        panel.UpdateLayout();
+        if (empty)
+            Require(Find<Button>(panel).Count(b => AutomationProperties.GetName(b) == "添加账户") == 1,
+                "independent AI quota offers its offline account editor");
+        else
+            Require(Find<Button>(panel).Count(b => AutomationProperties.GetName(b) == "紧凑指示显示 升级样例") == 1 &&
+                Find<TextBlock>(panel).Any(t => t.Text == "手动"),
+                "the installed card displays the original account and manual refresh setting");
+        host.Panel.Collapse();
     }
 
     private static void Prepare(DesktopHost host, StateStore disk, string counter, string timer)
@@ -178,7 +227,7 @@ internal static class HostProbe
         Console.WriteLine($"Rendered {name}, {width}x{height}");
     }
 
-    private static string? Import(DesktopHost host, string path)
+    private static string? Import(DesktopHost host, string path, bool updating = false)
     {
         bool approved = false;
         try
@@ -190,7 +239,7 @@ internal static class HostProbe
                 var trust = Control<CheckBox>("TrustPlugin");
                 var confirm = Control<Button>("ConfirmPlugin");
                 Require(trust.IsChecked == false && !confirm.IsEnabled, "untrusted by default");
-                Control<ComboBox>("ImportPage").SelectedIndex = 2;
+                if (!updating) Control<ComboBox>("ImportPage").SelectedIndex = 2;
                 trust.IsChecked = true;
                 Require(confirm.IsEnabled, "explicit approval");
                 confirm.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

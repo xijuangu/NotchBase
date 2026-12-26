@@ -41,14 +41,15 @@ final class NotchCoordinator: ObservableObject {
     private let notices: NoticeDisplay
     var noticeQueue: NoticeQueue { notices.queue }
     private var showsNotice: Bool { noticeQueue.current != nil && !noticeQueue.isPaused }
+    private var showsResult: Bool { showsNotice && noticeQueue.current?.kind == .result }
     private var borrowedCompact = false
     private var dragging = false
     private var changingWindow = false
-    private var announcedNotice: UUID?
 
     var noticeMenuEntry: (id: UUID, title: String)? {
-        guard let item = noticeQueue.current,
-              let module = registry.enabledModules.first(where: { $0.id == item.source }) else { return nil }
+        guard let item = noticeQueue.current else { return nil }
+        if item.isSummary { return (item.id, "离开期间") }
+        guard let module = registry.enabledModules.first(where: { $0.id == item.source }) else { return nil }
         return (item.id, module.title)
     }
     // 等布局报告卡片进入视口，再启动可见期间的工作。
@@ -134,7 +135,12 @@ final class NotchCoordinator: ObservableObject {
         guard !isRunning, !hasStopped else { return }
         isRunning = true
         notices.onChange = { [weak self] in self?.updateNotice() }
+        noticeQueue.onResultBurst = { [weak settings] in
+            if settings?.noticeSound == true { NSSound.beep() }
+        }
         notices.open = { [weak self] id in self?.openNotice(id) }
+        notices.toggleRecent = { [weak self] in self?.toggleRecentNotices() }
+        notices.openRecord = { [weak self] in self?.openRecentNotice($0) }
         settings.didMuteNotices = { [weak self] id in
             if let id { self?.noticeQueue.remove(source: id) }
             else { self?.noticeQueue.clear() }
@@ -160,7 +166,7 @@ final class NotchCoordinator: ObservableObject {
             .sink { [weak self] note in
                 guard let self, let menu = note.object as? NSMenu else { return }
                 self.trackingMenus.insert(ObjectIdentifier(menu))
-                self.noticeQueue.setPaused(true, reason: "menu")
+                self.noticeQueue.setPaused(true, reason: .menu)
                 self.swipeOrigin = nil
                 self.cancelScheduledHide()
             }.store(in: &subscriptions)
@@ -168,7 +174,7 @@ final class NotchCoordinator: ObservableObject {
             .sink { [weak self] note in
                 guard let self, let menu = note.object as? NSMenu,
                       self.trackingMenus.remove(ObjectIdentifier(menu)) != nil, !self.isTrackingMenu else { return }
-                self.noticeQueue.setPaused(false, reason: "menu")
+                self.noticeQueue.setPaused(false, reason: .menu)
                 if self.borrowedCompact { self.notices.schedule() }
                 Task { @MainActor [weak self] in
                     guard let self, self.isRunning, !self.isTrackingMenu, self.desiredMode != .hidden else { return }
@@ -181,8 +187,8 @@ final class NotchCoordinator: ObservableObject {
             .sink { [weak self] _ in Task { @MainActor in self?.handleScreenChange() } }
             .store(in: &subscriptions)
         for (begin, end, reason) in [
-            (NSWorkspace.willSleepNotification, NSWorkspace.didWakeNotification, "sleep"),
-            (NSWorkspace.screensDidSleepNotification, NSWorkspace.screensDidWakeNotification, "screenSleep")
+            (NSWorkspace.willSleepNotification, NSWorkspace.didWakeNotification, NoticePause.sleep),
+            (NSWorkspace.screensDidSleepNotification, NSWorkspace.screensDidWakeNotification, NoticePause.screenSleep)
         ] {
             workspace.publisher(for: begin).sink { [weak self] _ in
                 Task { @MainActor in
@@ -215,7 +221,7 @@ final class NotchCoordinator: ObservableObject {
 
         session.$isExporting.dropFirst().sink { [weak self] exporting in
             guard let self else { return }
-            self.noticeQueue.setPaused(exporting, reason: "export")
+            self.noticeQueue.setPaused(exporting, reason: .export)
             self.swipeOrigin = nil
             if exporting {
                 self.pointerReturn.cancel()
@@ -251,8 +257,8 @@ final class NotchCoordinator: ObservableObject {
         let workspace = NSWorkspace.shared.notificationCenter
         let distributed = DistributedNotificationCenter.default()
         for (center, begin, end, reason) in [
-            (workspace, NSWorkspace.sessionDidResignActiveNotification, NSWorkspace.sessionDidBecomeActiveNotification, "session"),
-            (distributed, Notification.Name("com.apple.screenIsLocked"), Notification.Name("com.apple.screenIsUnlocked"), "lock")
+            (workspace, NSWorkspace.sessionDidResignActiveNotification, NSWorkspace.sessionDidBecomeActiveNotification, NoticePause.session),
+            (distributed, Notification.Name("com.apple.screenIsLocked"), Notification.Name("com.apple.screenIsUnlocked"), NoticePause.lock)
         ] {
             center.publisher(for: begin).merge(with: center.publisher(for: end)).sink { [weak self] note in
                 let paused = note.name == begin
@@ -261,10 +267,10 @@ final class NotchCoordinator: ObservableObject {
         }
         NSApp.publisher(for: \.currentSystemPresentationOptions, options: [.initial, .new])
             .map { $0.contains(.fullScreen) }.removeDuplicates()
-            .sink { [weak self] fullScreen in self?.noticeQueue.setPaused(fullScreen, reason: "fullScreen") }
+            .sink { [weak self] fullScreen in self?.noticeQueue.setPaused(fullScreen, reason: .fullScreen) }
             .store(in: &subscriptions)
         session.$dropPrompt.map { $0 != nil }.removeDuplicates()
-            .sink { [weak self] active in self?.noticeQueue.setPaused(active, reason: "drop") }
+            .sink { [weak self] active in self?.noticeQueue.setPaused(active, reason: .drop) }
             .store(in: &subscriptions)
     }
 
@@ -272,6 +278,7 @@ final class NotchCoordinator: ObservableObject {
         guard isRunning else { return }
         isRunning = false
         settings.didMuteNotices = nil
+        noticeQueue.onResultBurst = nil
         notices.stop()
         hasStopped = true
         pointerMonitor.stop()
@@ -309,6 +316,7 @@ final class NotchCoordinator: ObservableObject {
         }
         cancelReveal()
         cancelScheduledHide()
+        setRecent(false)
         pageLayout.reveal(moduleID)
         show(.expanded, preservePage: true)
         session.revealRequest = .init(moduleID: moduleID)
@@ -348,17 +356,21 @@ final class NotchCoordinator: ObservableObject {
                 else { show(.hidden) }
             }
         }
+        if desiredMode == .compact && panel.resultStrip != (showsResult && session.compactSplit) {
+            show(.compact, anchored: true)
+        }
+        let banner = desiredMode == .expanded && showsResult
+        if session.showsResultBanner != banner { session.showsResultBanner = banner }
         let source = noticeQueue.current?.source
         let module = registry.enabledModules.first { $0.id == source }
         let ready = !changingWindow && mode == desiredMode && mode != .hidden && panel.window != nil
-        notices.update(module: module, title: desiredMode == .expanded, compact: session.compactAvailable,
-                       split: session.compactSplit, ready: ready)
-        if ready, let current = notices.visible, current.item.id != announcedNotice {
-            announcedNotice = current.item.id
-            if NSWorkspace.shared.isVoiceOverEnabled {
-                NSAccessibility.post(element: NSApplication.shared, notification: .announcementRequested,
-                                     userInfo: [.announcement: current.label, .priority: NSAccessibilityPriorityLevel.medium.rawValue])
-            }
+        let width = session.compactSplit ? min(300, session.cardWidthLimit) : session.compactAvailable.width
+        notices.update(module: module, title: desiredMode == .expanded,
+                       compact: showsResult ? NoticeDisplay.bannerContent(width: width) : session.compactAvailable,
+                       split: session.compactSplit && !showsResult, ready: ready)
+        if ready, let message = notices.takeAnnouncement(), NSWorkspace.shared.isVoiceOverEnabled {
+            NSAccessibility.post(element: NSApplication.shared, notification: .announcementRequested,
+                                 userInfo: [.announcement: message, .priority: NSAccessibilityPriorityLevel.medium.rawValue])
         }
     }
 
@@ -366,15 +378,53 @@ final class NotchCoordinator: ObservableObject {
     func openNotice(_ id: UUID) {
         noticeQueue.tick()
         guard isRunning, showsNotice, let item = noticeQueue.current, item.id == id,
-              registry.enabledIDs.contains(item.source), !fileDrop.isActive, !session.isExporting,
+              !fileDrop.isActive, !session.isExporting,
               targetScreen != nil else { return }
+        if item.isSummary {
+            cancelReveal()
+            show(.expanded, anchored: true, preservePage: true)
+            setRecent(true)
+            pointerEnteredPanel = true
+            noticeQueue.consume(id)
+            return
+        }
+        guard registry.enabledIDs.contains(item.source) else { return }
+        showSource(item.source)
+        noticeQueue.consume(id)
+    }
+
+    func toggleRecentNotices() {
+        guard isRunning, desiredMode == .expanded, !fileDrop.isActive, !session.isExporting else { return }
+        setRecent(!session.showsRecent)
+    }
+
+    private func setRecent(_ visible: Bool) {
+        guard session.showsRecent != visible else { return }
+        session.showsRecent = visible
+        noticeQueue.setPaused(visible, reason: .recent)
+        if visible {
+            cancelScheduledHide()
+            visibleCards.removeAll(keepingCapacity: true)
+        }
+        scheduleModuleUpdate()
+    }
+
+    func openRecentNotice(_ id: UUID) {
+        guard isRunning, session.showsRecent, !fileDrop.isActive, !session.isExporting,
+              let record = noticeQueue.recent.first(where: { $0.id == id }),
+              registry.enabledIDs.contains(record.item.source), targetScreen != nil else { return }
+        noticeQueue.openRecord(id)
+        setRecent(false)
+        showSource(record.item.source)
+    }
+
+    private func showSource(_ id: String) {
         cancelReveal()
         cancelScheduledHide()
-        pageLayout.reveal(item.source)
+        pageLayout.reveal(id)
         show(.expanded, anchored: true, preservePage: true)
-        session.revealRequest = .init(moduleID: item.source)
+        session.revealRequest = .init(moduleID: id)
         pointerEnteredPanel = true
-        noticeQueue.consume(id)
     }
 
     func hide() {
@@ -390,6 +440,7 @@ final class NotchCoordinator: ObservableObject {
     /// 设置窗口打开期间复用面板预览各页，保留固定状态和浏览记录。
     func togglePreview(page: Int? = nil, moduleID: String? = nil) {
         guard isRunning, !screens.isEmpty else { return }
+        setRecent(false)
         if session.isPreviewing, moduleID == nil, page == nil || page == pageLayout.currentPage {
             session.isPreviewing = false
             if session.isPinned {
@@ -442,6 +493,7 @@ final class NotchCoordinator: ObservableObject {
             let ids = CompactContent.arrange(registry: registry, settings: settings, session: session)
             registry.present(ids)
         case .expanded:
+            if session.showsRecent { registry.present([]); return }
             let page = Set(pageLayout.visibleModules(in: registry).map(\.id))
             visibleCards.formIntersection(page)
             registry.present(visibleCards, page: page)
@@ -462,7 +514,9 @@ final class NotchCoordinator: ObservableObject {
             }
             selectScreen(next)
         }
-        guard let resolved = target.resolved(on: geometry), desiredMode != resolved else { return }
+        guard let resolved = target.resolved(on: geometry) else { return }
+        let resultStrip = resolved == .compact && showsResult && geometry?.hasNotch == true
+        guard desiredMode != resolved || panel.resultStrip != resultStrip else { return }
 
         changingWindow = true
         noticeQueue.awaitReadability()
@@ -470,6 +524,7 @@ final class NotchCoordinator: ObservableObject {
         pointerReturn.cancel()
         if resolved == .expanded && !preservePage { pageLayout.beginPresentation() }
         if resolved != .expanded {
+            setRecent(false)
             visibleCards.removeAll(keepingCapacity: true)
             session.isPreviewing = false
             cancelReveal()
@@ -485,9 +540,9 @@ final class NotchCoordinator: ObservableObject {
         cancelScheduledHide()
         Log.debug("request \(resolved)")
 
-        panel.submit(resolved, on: targetScreen, retiring: retiring, willShow: { [weak self] in
+        panel.submit(resolved, on: targetScreen, retiring: retiring, resultStrip: resultStrip, willShow: { [weak self] in
             guard let self else { return }
-            let compact = resolved == .compact && self.geometry?.hasNotch == false
+            let compact = resolved == .compact && (self.geometry?.hasNotch == false || resultStrip)
             if self.session.floatingCompact != compact { self.session.floatingCompact = compact }
             self.syncInteractivityWhenWindowAppears()
         }, settled: { [weak self] in
@@ -514,7 +569,7 @@ final class NotchCoordinator: ObservableObject {
     func handlePointerMove(_ point: NSPoint, dragging: Bool = false) {
         if dragging != self.dragging {
             self.dragging = dragging
-            noticeQueue.setPaused(dragging, reason: "drag")
+            noticeQueue.setPaused(dragging, reason: .drag)
         }
         guard !isTrackingMenu, !session.isExporting, !fileDrop.isActive else { return }
         if settings.display == .followPointer {
@@ -600,7 +655,7 @@ final class NotchCoordinator: ObservableObject {
     private func finishDrop(deliveredTo id: String?) {
         guard isRunning else { return }
         dragging = false
-        noticeQueue.setPaused(false, reason: "drag")
+        noticeQueue.setPaused(false, reason: .drag)
         if borrowedCompact { notices.schedule() }
         if let id {
             cancelReveal()
@@ -660,7 +715,7 @@ final class NotchCoordinator: ObservableObject {
         }
         if event.type == .leftMouseUp {
             defer { swipeOrigin = nil }
-            guard let origin = swipeOrigin, desiredMode == .expanded, !session.isExporting else { return }
+            guard let origin = swipeOrigin, desiredMode == .expanded, !session.showsRecent, !session.isExporting else { return }
             if let delta = PageSwipe.turn(from: origin, to: pointInWindow) { pageLayout.turnPage(by: delta) }
             return
         }
@@ -690,7 +745,7 @@ final class NotchCoordinator: ObservableObject {
     /// 横向滚动每次手势翻一页，滚动量为负时显示下一页。
     /// 事件到达监视器时可能尚未绑定窗口，所以根据指针位置判断是否命中面板。
     func handleScroll(_ event: NSEvent) {
-        guard desiredMode == .expanded, !session.isExporting, !fileDrop.isActive,
+        guard desiredMode == .expanded, !session.showsRecent, !session.isExporting, !fileDrop.isActive,
               !isTrackingMenu, let panelRect else { return }
         guard panelRect.contains(pointerLocation()) else {
             // 面板已经缩到指针上方时，同一次横扫的尾帧不能解除停留保护。
@@ -772,7 +827,7 @@ final class NotchCoordinator: ObservableObject {
     }
 
     private func selectScreen(_ index: Int?) {
-        noticeQueue.setPaused(index == nil, reason: "display")
+        noticeQueue.setPaused(index == nil, reason: .display)
         guard index != currentScreen else { return }
         cancelHover()
         hoverSuppressed = false

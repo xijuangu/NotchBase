@@ -6,16 +6,18 @@ internal static class TimerCompletionChecks
     {
         long now = 0;
         var options = new Preferences();
-        check(options.CompactNotices && !options.TimerSystemNotifications, "the timer defaults to compact notices only");
+        check(options.CompactNotices && !options.TimerSystemNotifications && !options.ResultNoticeSound,
+            "the timer defaults to silent compact notices only");
         var folder = Directory.CreateTempSubdirectory("nb-timer-");
         try
         {
             var store = new StateStore(folder.FullName);
             options.TimerSystemNotifications = true;
+            options.ResultNoticeSound = true;
             options.CompactNotices = false;
             options.SetNoticeEnabled(Workspace.Timer, false);
             store.Save(options);
-            check(store.Load() is { TimerSystemNotifications: true, CompactNotices: false } restored &&
+            check(store.Load() is { TimerSystemNotifications: true, CompactNotices: false, ResultNoticeSound: true } restored &&
                 !restored.NoticeEnabled(Workspace.Timer), "an explicit system reminder survives restart independently of muting");
         }
         finally { folder.Delete(true); }
