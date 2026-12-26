@@ -7,7 +7,7 @@ import NotchBaseSDK
 /// 临时文字仅由用户投放或编辑产生。偏好与内容分开，剪贴板仅在执行复制时写入。
 @MainActor
 final class TextShelfModule: ModuleWithTemporaryWork, ShelfRestoring, PageExitObserving, TextDropReceiving, ConfigurableModule, AdaptiveCardModule, HostedModule, ModuleActionProviding, ObservableObject {
-    let id = "text-shelf"
+    let id = "dev.notchbase.text-shelf"
     let title = "文字暂存"
     let icon = "text.quote"
     let summary = "拖入或输入文字，点击任意一行复制原文"
@@ -93,13 +93,14 @@ final class TextShelfModule: ModuleWithTemporaryWork, ShelfRestoring, PageExitOb
     var pageCount: Int { (entries.count + pageSize - 1) / pageSize }
     var visibleEntries: ArraySlice<Entry> { entries.dropFirst(page * pageSize).prefix(pageSize) }
 
-    init(defaults: UserDefaults = .standard, snapshot: ShelfSnapshot = ShelfSnapshot(.text),
+    init(defaults: UserDefaults = .standard, snapshot: ShelfSnapshot = ShelfSnapshot("text"),
          writeText: @escaping @MainActor (String) -> Bool = { text in
         let board = NSPasteboard.general
         board.clearContents()
         return board.setString(text, forType: .string)
     }) {
-        let store = ModuleSettingsStore(id, initial: Options(), defaults: defaults)
+        // 两种安装来源都沿用原有偏好键，列表单独保存在 text.plist。
+        let store = ModuleSettingsStore("text-shelf", initial: Options(), defaults: defaults)
         self.store = store
         self.snapshot = snapshot
         options = store.load()
@@ -135,12 +136,18 @@ final class TextShelfModule: ModuleWithTemporaryWork, ShelfRestoring, PageExitOb
                 restored.append(Entry(id: UUID(), text: text))
                 if restored.count == Options.Capacity.large.rawValue { break }
             }
-            entries = restored
-            restorePending = false
-            snapshotWarning = nil
+            applySnapshot(restored)
         } catch {
             snapshotWarning = "读取上次暂存的文字失败，请稍后重试"
         }
+    }
+
+    // 恢复与编辑器保存都已有完整的本机副本。更新内存时不再写第二次。
+    private func applySnapshot(_ saved: [Entry]) {
+        restorePending = true
+        entries = saved
+        restorePending = false
+        snapshotWarning = nil
     }
 
     @discardableResult
@@ -179,7 +186,7 @@ final class TextShelfModule: ModuleWithTemporaryWork, ShelfRestoring, PageExitOb
         return accepted
     }
 
-    private func insert(_ text: String, replacing id: UUID?) -> Bool {
+    private func insert(_ text: String, replacing id: UUID?, fromEditor: Bool = false) -> Bool {
         guard sessionID != nil, Self.accepts(text) else { return false }
         if restorePending { restoreSnapshot() }
         guard !restorePending else { return false }
@@ -192,16 +199,24 @@ final class TextShelfModule: ModuleWithTemporaryWork, ShelfRestoring, PageExitOb
         let identical = next.firstIndex { $0.text.utf8.elementsEqual(text.utf8) }
         let item = identical.map { next.remove(at: $0) } ?? Entry(id: id ?? UUID(), text: text)
         next.insert(item, at: 0)
-        let removed = next.count - options.capacity.rawValue
-        if id == nil && identical == nil && removed > 0 {
-            next.removeLast(removed)
+        let removed = id == nil && identical == nil ? max(0, next.count - options.capacity.rawValue) : 0
+        if removed > 0 { next.removeLast(removed) }
+
+        // 编辑器可以留在原处重试。先写入新列表，失败时保留原行、页码和撤销机会。
+        let saveFirst = fromEditor && options.restoreOnLaunch
+        if saveFirst {
+            do { try snapshot.save(next.map(\.text)) }
+            catch { return false }
+        }
+        if removed > 0 {
             showFeedback("已替换最早的 \(removed) 段", undoable: true)
         } else if id != nil && identical != nil {
             showFeedback("已合并重复文字", undoable: true)
         } else {
             clearFeedback()
         }
-        entries = next
+        if saveFirst { applySnapshot(next) }
+        else { entries = next }
         page = 0
         return true
     }
@@ -306,7 +321,7 @@ final class TextShelfModule: ModuleWithTemporaryWork, ShelfRestoring, PageExitOb
 
     /// 停用后重新启用，旧窗口的延迟回调也不能把已清空的内容写回。
     func saveDraft(_ text: String, replacing id: UUID?, in session: UUID) -> Bool {
-        guard sessionID == session, insert(text, replacing: id) else { return false }
+        guard sessionID == session, insert(text, replacing: id, fromEditor: true) else { return false }
         pendingDraft = false
         host?.dismissEditor()
         host?.reveal(for: .seconds(canUndo ? 5 : 3))
@@ -479,6 +494,7 @@ private struct TextShelfEditor: View {
     let originalID: UUID?
     let originalText: String
     @State private var confirmDiscard = false
+    @State private var saveFailed = false
     @State private var text: String
     @FocusState private var focused: Bool
 
@@ -502,7 +518,7 @@ private struct TextShelfEditor: View {
                 .frame(minHeight: 110, idealHeight: 200, maxHeight: 360)
                 .accessibilityLabel("暂存文字")
                 .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.secondary.opacity(0.25)))
-            if let warning = model.snapshotWarning {
+            if let warning = model.snapshotWarning ?? (saveFailed ? "保存失败，请重试" : nil) {
                 Label(warning, systemImage: "exclamationmark.triangle")
                     .font(.callout).foregroundStyle(.orange)
             }
@@ -524,7 +540,7 @@ private struct TextShelfEditor: View {
                     Button("放弃更改", role: .destructive) { model.cancelDraft(in: sessionID) }
                 }
                 Button(missing ? "另存为新的一段" : "保存") {
-                    _ = model.saveDraft(text, replacing: missing ? nil : originalID, in: sessionID)
+                    saveFailed = !model.saveDraft(text, replacing: missing ? nil : originalID, in: sessionID)
                 }
                 .keyboardShortcut(.return, modifiers: .command)
                 .disabled(!TextShelfModule.accepts(text))

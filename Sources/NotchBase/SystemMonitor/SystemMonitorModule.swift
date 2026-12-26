@@ -13,7 +13,7 @@ import NotchBaseSDK
 ///   口径接近“活动监视器 › 内存 › 已用内存”。
 @MainActor
 final class SystemMonitorModule: ConfigurableModule, AdaptiveCardModule, ModuleActionProviding, ObservableObject {
-    let id = "system-monitor"
+    let id = "dev.notchbase.system-monitor"
     let title = "CPU 与内存"
     let icon = "cpu"
     let summary = "查看各核心负载与内存构成"
@@ -43,7 +43,7 @@ final class SystemMonitorModule: ConfigurableModule, AdaptiveCardModule, ModuleA
     }
 
     init(defaults: UserDefaults = .standard) {
-        let store = ModuleSettingsStore(id, initial: Options(), defaults: defaults)
+        let store = ModuleSettingsStore("system-monitor", initial: Options(), defaults: defaults)
         self.store = store
         self.options = store.load()
     }
@@ -101,7 +101,6 @@ final class SystemMonitorModule: ConfigurableModule, AdaptiveCardModule, ModuleA
 
     private func startSampling() {
         guard !isSampling else { return }
-        Log.debug("system monitor sampling started")
         let interval = options.interval.rawValue
         samplingTask = Task.detached(priority: .utility) { [weak self] in
             var sampler = SystemSampler()
@@ -130,7 +129,6 @@ final class SystemMonitorModule: ConfigurableModule, AdaptiveCardModule, ModuleA
         guard isSampling else { return }
         samplingTask?.cancel()
         samplingTask = nil
-        Log.debug("system monitor sampling stopped")
     }
 }
 

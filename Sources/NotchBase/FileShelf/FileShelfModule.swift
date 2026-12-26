@@ -7,7 +7,7 @@ import NotchBaseSDK
 /// 文件中转通过本机路径引用原件。恢复列表时沿用投放顺序。
 @MainActor
 final class FileShelfModule: ModuleWithTemporaryWork, FileDropReceiving, ConfigurableModule, AdaptiveCardModule, ModuleActionProviding, HostedModule, ShelfRestoring, ObservableObject {
-    let id = "file-shelf"
+    let id = "dev.notchbase.file-shelf"
     let title = "文件中转"
     let icon = "tray.and.arrow.down"
     let summary = "暂放文件或文件夹，稍后拖到其他应用"
@@ -66,8 +66,9 @@ final class FileShelfModule: ModuleWithTemporaryWork, FileDropReceiving, Configu
         }]
     }
 
-    init(defaults: UserDefaults = .standard, snapshot: ShelfSnapshot = ShelfSnapshot(.files)) {
-        let store = ModuleSettingsStore(id, initial: Options(), defaults: defaults)
+    init(defaults: UserDefaults = .standard, snapshot: ShelfSnapshot = ShelfSnapshot("files")) {
+        // 两种安装来源都沿用原有偏好键，列表单独保存在 files.plist。
+        let store = ModuleSettingsStore("file-shelf", initial: Options(), defaults: defaults)
         self.store = store
         self.snapshot = snapshot
         self.options = store.load()
@@ -83,7 +84,7 @@ final class FileShelfModule: ModuleWithTemporaryWork, FileDropReceiving, Configu
                 guard path.hasPrefix("/"), !path.hasPrefix("//"), !path.contains("\0") else { return nil }
                 return URL(fileURLWithPath: path, isDirectory: path.hasSuffix("/"))
             }
-            files = FileTransfer.localURLs(urls)
+            files = FileDragHandle.localURLs(urls)
             restorePending = false
             snapshotWarning = nil
         } catch {
@@ -121,7 +122,7 @@ final class FileShelfModule: ModuleWithTemporaryWork, FileDropReceiving, Configu
     func restoreDefaults() { options = store.initial }
 
     func receiveFiles(_ urls: [URL]) -> Bool {
-        let incoming = FileTransfer.localURLs(urls)
+        let incoming = FileDragHandle.localURLs(urls)
         guard !incoming.isEmpty else { return false }
         if restorePending { restoreSnapshot() }
         guard !restorePending else {

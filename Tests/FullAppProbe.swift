@@ -10,8 +10,9 @@ private struct Scenario {
     var native: NativeWorkload? = nil
 }
 
-private let bundled = ["system-monitor", "file-shelf", "text-shelf", "focus-timer", "quick-access",
-                       "dev.notchbase.ai-quota", "calendar"]
+private let bundled = ["dev.notchbase.system-monitor", "dev.notchbase.file-shelf", "dev.notchbase.text-shelf",
+                       "dev.notchbase.focus-timer", "dev.notchbase.quick-access",
+                       "dev.notchbase.ai-quota", "dev.notchbase.calendar"]
 private let emptyPreferences: [String: Any] = [
     "modules.removed": bundled,
     "settings.hoverMode": "off"
@@ -21,8 +22,8 @@ private let scenarios: [Scenario] = [
     .init(name: "empty", preferences: emptyPreferences),
     .init(name: "default", preferences: [:]),
     .init(name: "hidden", preferences: ["settings.hoverMode": "off"]),
-    .init(name: "compact-1", preferences: ["settings.leading": "system-monitor", "settings.trailing": ""], mode: "compact"),
-    .init(name: "compact-2", preferences: ["settings.leading": "system-monitor", "settings.trailing": "focus-timer"], mode: "compact"),
+    .init(name: "compact-1", preferences: ["settings.leading": "dev.notchbase.system-monitor", "settings.trailing": ""], mode: "compact"),
+    .init(name: "compact-2", preferences: ["settings.leading": "dev.notchbase.system-monitor", "settings.trailing": "dev.notchbase.focus-timer"], mode: "compact"),
     .init(name: "expanded", preferences: [:], mode: "expanded")
 ]
 

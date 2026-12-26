@@ -61,7 +61,7 @@ struct FocusTimerChecks {
         model.connect(to: host)
         _ = model.makeExpandedView()
         _ = model.makeSettingsView()
-        precondition(model.id == "focus-timer" && !model.isEnabledByDefault && model.makeCompactTrailingView() != nil)
+        precondition(model.id == "dev.notchbase.focus-timer" && !model.isEnabledByDefault && model.makeCompactTrailingView() != nil)
         precondition(model.disableWarning == nil && model.quitWarning == nil)
         model.start(.focus)
         precondition(clock.schedules == 0 && model.moduleActions.isEmpty)

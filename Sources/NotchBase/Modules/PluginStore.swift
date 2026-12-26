@@ -162,6 +162,8 @@ final class PluginStore {
         }
     }
 
+    var installedIDs: Set<String> { Set(records.keys) }
+
     func installed(_ id: String) -> Receipt? { records[id]?.current }
 
     func details(_ id: String) -> Review? {

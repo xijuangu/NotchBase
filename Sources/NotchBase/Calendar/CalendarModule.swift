@@ -296,7 +296,7 @@ private struct EventMonthSnapshot: Sendable {
 
 @MainActor
 final class CalendarModule: ModuleWithTemporaryWork, ConfigurableModule, AdaptiveCardModule, HostedModule, ModuleActionProviding, ObservableObject {
-    let id = "calendar"
+    let id = "dev.notchbase.calendar"
     let title = "日历日程"
     let icon = "calendar"
     let summary = "查看月历，连接系统日历后添加和编辑日程"
@@ -358,7 +358,7 @@ final class CalendarModule: ModuleWithTemporaryWork, ConfigurableModule, Adaptiv
          now: @escaping @MainActor () -> Date = { Date() },
          timeZone: @escaping @MainActor () -> TimeZone = { .current },
          makeSource: @escaping @MainActor () -> any CalendarEventSource = { SystemCalendarSource() }) {
-        let settings = ModuleSettingsStore(id, initial: Options(), defaults: defaults)
+        let settings = ModuleSettingsStore("calendar", initial: Options(), defaults: defaults)
         preferences = settings
         options = settings.load()
         self.makeSource = makeSource

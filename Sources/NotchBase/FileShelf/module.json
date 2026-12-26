@@ -1,0 +1,11 @@
+{
+  "id": "dev.notchbase.file-shelf",
+  "title": "文件中转",
+  "summary": "暂放文件或文件夹，稍后拖到其他应用",
+  "author": "NotchBase",
+  "version": "1.0.0",
+  "type": "FileShelfModule",
+  "sources": ["FileShelfModule.swift", "FileShelfView.swift"],
+  "minimumHostVersion": "2.10.0",
+  "capabilities": ["actions", "fileDrop", "moduleLayout"]
+}

@@ -14,7 +14,11 @@ ROOT = Path(__file__).resolve().parents[1]
 MAC_QUOTA = "Sources/NotchBase/AIQuota"
 WIN_QUOTA = "windows/NotchBase/AIQuota"
 QUOTA_MANIFEST = "windows/Modules/AIQuota/module.json"
-BUNDLED = {"macos": [MAC_QUOTA], "windows": [WIN_QUOTA]}
+BUNDLED = {
+    "macos": [MAC_QUOTA, *(f"Sources/NotchBase/{name}" for name in (
+        "SystemMonitor", "FileShelf", "TextShelf", "FocusTimer", "QuickAccess", "Calendar"))],
+    "windows": [WIN_QUOTA],
+}
 
 
 def configure_dotnet():

@@ -108,8 +108,9 @@ final class AppEnvironment {
     }
 
     private static func registerModules(in registry: ModuleRegistry, plugins: PluginStore) {
-        BuiltInModules.register(in: registry)
-        ExtraModules.register(in: registry, quotaPackageInstalled: plugins.installed(ExtraModules.quotaID) != nil)
+        let installed = plugins.installedIDs
+        BuiltInModules.register(in: registry, installedPackages: installed)
+        ExtraModules.register(in: registry, installedPackages: installed)
         #if NOTCHBASE_LOCAL
         LocalCardCatalog.register(in: registry)
         #endif

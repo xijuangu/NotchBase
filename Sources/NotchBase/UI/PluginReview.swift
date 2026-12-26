@@ -3,6 +3,7 @@ import SwiftUI
 struct ImportDestination: View {
     @ObservedObject var layout: PageLayout
     @Binding var selection: Int
+    var moduleID: String? = nil
 
     var body: some View {
         if layout.pageCount > 1 {
@@ -16,7 +17,7 @@ struct ImportDestination: View {
                 }
                 .labelsHidden().fixedSize()
             }
-            .onAppear { selection = layout.currentPage }
+            .onAppear { selection = moduleID.flatMap { layout.rememberedPage(for: $0) } ?? layout.currentPage }
         }
     }
 }
@@ -89,7 +90,7 @@ struct PluginReview: View {
                     }
                 }
                 if review.prior == nil && !review.showsDiagnostic {
-                    ImportDestination(layout: layout, selection: $review.placement)
+                    ImportDestination(layout: layout, selection: $review.placement, moduleID: info.id)
                 }
                 Divider()
                 DisclosureGroup("来源与校验", isExpanded: $showDetails) {

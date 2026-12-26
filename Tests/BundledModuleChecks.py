@@ -43,5 +43,10 @@ with tempfile.TemporaryDirectory() as folder:
 # Reuse the exact archive for the official modules.
 result = subprocess.run(command, stdout=subprocess.PIPE, text=True)
 print(result.stdout, end="", flush=True)
-if result.returncode or "PASS dev.notchbase.ai-quota" not in result.stdout:
-    raise SystemExit("The bundled AI quota module must build from the public Module Kit.")
+
+expected = {"ai-quota"}
+if platform == "macos":
+    expected.update({"system-monitor", "quick-access", "focus-timer", "file-shelf", "text-shelf", "calendar"})
+received = [line.split()[1] for line in result.stdout.splitlines() if line.startswith("PASS dev.notchbase.")]
+if result.returncode or sorted(received) != sorted("dev.notchbase." + key for key in expected):
+    raise SystemExit(f"The public Module Kit should build each bundled module once. Received {received}.")

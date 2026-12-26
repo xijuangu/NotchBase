@@ -23,6 +23,8 @@ let package = Package(
                 .product(name: "DynamicNotchKit", package: "DynamicNotchKit")
             ],
             path: "Sources/NotchBase",
+            exclude: ["SystemMonitor", "FileShelf", "QuickAccess", "TextShelf", "FocusTimer", "Calendar"]
+                .map { "\($0)/module.json" },
             // 独立原生模块在加载时绑定宿主中同一份 SDK 的协议与实现。
             linkerSettings: [
                 .unsafeFlags(["-Xlinker", "-exported_symbol", "-Xlinker", "_$s12NotchBaseSDK*",

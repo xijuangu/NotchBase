@@ -117,10 +117,58 @@ struct RuntimeChecks {
     }
 
     @MainActor
+    private static func checkUpgrade(defaults: UserDefaults) {
+        let monitor = "dev.notchbase.system-monitor"
+        let timer = "dev.notchbase.focus-timer"
+        let personal = "org.example.keep"
+        defaults.set(["focus-timer", personal, "system-monitor", "calendar"], forKey: "modules.order")
+        defaults.set(["focus-timer": true, "system-monitor": false], forKey: "modules.enabledOverrides")
+        defaults.set(["calendar", "retired"], forKey: "modules.removed")
+        defaults.set(4, forKey: "pages.count")
+        defaults.set(["system-monitor": 3, "focus-timer": 2, personal: 1], forKey: "pages.assignments")
+        defaults.set("focus-timer", forKey: "settings.leading")
+        defaults.set(personal, forKey: "settings.trailing")
+        defaults.set(["focus-timer", personal], forKey: "settings.mutedNotices")
+
+        func start() -> ModuleRegistry {
+            let modules = ModuleRegistry(defaults: defaults)
+            for id in [monitor, timer, "dev.notchbase.calendar"] {
+                modules.bundle(id, id, package: .available) { Card(id) }
+            }
+            precondition(modules.registerPlugin(Card(personal)))
+            return modules
+        }
+        let registry = start()
+        let layout = PageLayout(defaults: defaults)
+        let settings = AppSettings(defaults: defaults)
+        precondition(registry.modules.map(\.id) == [timer, personal, monitor] && registry.enabledIDs == [timer, personal],
+                     "旧开关、顺序或已移除状态改变")
+        precondition(registry.removedBundles.map(\.id) == ["dev.notchbase.calendar"])
+        precondition(layout.pageIndex(forModuleID: monitor) == 3 && layout.pageIndex(forModuleID: timer) == 2)
+        precondition(layout.pageIndex(forModuleID: personal) == 1 && layout.pageCount == 4)
+        precondition(settings.leading == timer && settings.trailing == personal)
+        precondition(!settings.allowsNotices(from: timer) && !settings.allowsNotices(from: personal))
+        precondition(defaults.stringArray(forKey: "modules.order")?.first == "focus-timer",
+                     "只需读取旧版布局，用户调整后再保存")
+        registry.move(registry.modules[2], by: -1)
+        layout.setPageIndex(0, forModuleID: timer)
+        settings.setNotices(true, for: timer)
+        registry.shutdown()
+        let next = start()
+        precondition(next.modules.map(\.id) == [timer, monitor, personal] && next.enabledIDs == [timer, personal])
+        precondition(PageLayout(defaults: defaults).pageIndex(forModuleID: timer) == 0)
+        precondition(AppSettings(defaults: defaults).allowsNotices(from: timer))
+        next.shutdown()
+        print("升级布局通过 · 老分页、顺序、已移除、紧凑指示、静音和独立扩展")
+    }
+
+    @MainActor
     static func main() {
         let suite = "dev.notchbase.runtime." + UUID().uuidString
         let store = UserDefaults(suiteName: suite)!
         defer { store.removePersistentDomain(forName: suite) }
+        checkUpgrade(defaults: store)
+        store.removePersistentDomain(forName: suite)
         checkSettings(defaults: store)
         // 旧版和个性化构建可以交替使用。排序时不能抹掉暂时不可见的扩展。
         store.set(["a", "local-card", "b", "b"], forKey: "modules.order")

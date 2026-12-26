@@ -39,7 +39,7 @@ private final class ContinuousTimerClock: FocusTimerClock {
 
 @MainActor
 final class FocusTimerModule: ModuleWithTemporaryWork, ConfigurableModule, AdaptiveCardModule, ModuleActionProviding, CompactNoticeProviding, ObservableObject {
-    let id = "focus-timer"
+    let id = "dev.notchbase.focus-timer"
     let title = "专注计时"
     let icon = "timer"
     let summary = "设置专注和休息时长，到点提醒"
@@ -107,7 +107,7 @@ final class FocusTimerModule: ModuleWithTemporaryWork, ConfigurableModule, Adapt
 
     init(defaults: UserDefaults = .standard, clock: (any FocusTimerClock)? = nil) {
         self.clock = clock ?? ContinuousTimerClock()
-        let store = ModuleSettingsStore(id, initial: Options(), defaults: defaults)
+        let store = ModuleSettingsStore("focus-timer", initial: Options(), defaults: defaults)
         self.store = store
         options = store.load().validated
     }

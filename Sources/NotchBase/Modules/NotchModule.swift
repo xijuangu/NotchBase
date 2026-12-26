@@ -38,12 +38,3 @@ extension NotchModule {
         self is any CompactNoticeProviding || (self as? any DeferredModule)?.declaresCompactNotices == true
     }
 }
-
-// 兼容随附版使用的两个旧文件名。
-extension ShelfSnapshot {
-    enum Kind: String { case files, text }
-
-    init(_ kind: Kind, directory: URL? = nil) {
-        self.init(kind.rawValue, directory: directory)
-    }
-}

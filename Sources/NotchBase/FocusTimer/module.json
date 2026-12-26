@@ -1,0 +1,11 @@
+{
+  "id": "dev.notchbase.focus-timer",
+  "title": "专注计时",
+  "summary": "设置专注和休息时长，到点提醒",
+  "author": "NotchBase",
+  "version": "1.0.0",
+  "type": "FocusTimerModule",
+  "sources": ["FocusTimerModule.swift"],
+  "minimumHostVersion": "2.10.0",
+  "capabilities": ["actions", "compactNotices", "moduleLayout"]
+}

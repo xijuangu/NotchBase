@@ -16,9 +16,9 @@ else
 fi
 swiftc -swift-version 6 -target "$(uname -m)-apple-macos14.0" "${library[@]}" \
     Sources/NotchBase/Core/*.swift Sources/NotchBase/App/{AppSettings,LaunchAtLogin,ModuleEditor,SettingsWindowController,StatusItemController}.swift \
-    Sources/NotchBase/Modules/{ModuleSettings,NotchModule,ModuleRegistry,ModuleRuntime,NoticeQueue,PageLayout,SharedCard,ModuleLibrary,PluginPackage,PluginStore,NativePluginLoader,SharedCardModule}.swift \
-    Sources/NotchBase/BuiltIn/*.swift \
-    Sources/NotchBase/Extras/{QuickAccessModule,CalendarModule,CalendarEditor,TextShelfModule,FocusTimerModule}.swift \
+    Sources/NotchBase/Modules/{ModuleSettings,NotchModule,ModuleIdentity,ModuleRegistry,ModuleRuntime,NoticeQueue,PageLayout,SharedCard,ModuleLibrary,PluginPackage,PluginStore,NativePluginLoader,SharedCardModule}.swift \
+    Sources/NotchBase/{BuiltIn,SystemMonitor,FileShelf}/*.swift \
+    Sources/NotchBase/{QuickAccess,Calendar,TextShelf,FocusTimer}/*.swift \
     Sources/NotchBase/UI/{SettingsView,LayoutSettings,ModuleSettingsButton,NotchSettings,SharedCardReview,PluginReview}.swift \
     Sources/NotchBase/UI/{CompactSlotView,CompactNoticeView,EmptyStateView,NotchMark,ModuleCardView,NotchPanelView,RecentNoticesView,PanelFileDrop}.swift \
     Tests/AuthorTools/SettingsProbe/Module.swift \

@@ -49,7 +49,7 @@ swiftc "${target[@]}" -I "$stage" "$stage/NotchBaseSDK.o" "${library[@]}" \
     -Xlinker -exported_symbol -Xlinker '_$s12NotchBaseSDK*' \
         -Xlinker -exported_symbol -Xlinker '_$s*SwiftUI*12NotchBaseSDKE*' -Xlinker -dead_strip \
     Sources/NotchBase/Core/*.swift Sources/NotchBase/App/AppSettings.swift \
-    Sources/NotchBase/Modules/{NotchModule,ModuleSettings,ModuleRegistry,NoticeQueue,PageLayout,SharedCard,SharedCardModule}.swift \
+    Sources/NotchBase/Modules/{NotchModule,ModuleSettings,ModuleIdentity,ModuleRegistry,NoticeQueue,PageLayout,SharedCard,SharedCardModule}.swift \
     Sources/NotchBase/Modules/{PluginPackage,NativePluginLoader,PluginStore,ModuleLibrary}.swift \
     Sources/NotchBase/UI/{CompactSlotView,CompactNoticeView,EmptyStateView,NotchMark,ModuleCardView,NotchPanelView,RecentNoticesView,PanelFileDrop}.swift \
     Tests/PanelPerformanceChecks.swift -o "$host"

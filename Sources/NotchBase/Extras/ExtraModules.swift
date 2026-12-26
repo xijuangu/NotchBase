@@ -6,14 +6,20 @@ enum ExtraModules {
     static let quotaID = "dev.notchbase.ai-quota"
 
     static func register(in registry: ModuleRegistry, defaults: UserDefaults = .standard,
-                         shelfDirectory: URL? = nil, quotaPackageInstalled: Bool = false) {
-        registry.bundle("quick-access", "常用入口") { QuickAccessModule(defaults: defaults) }
-        registry.bundle("text-shelf", "文字暂存") {
-            TextShelfModule(defaults: defaults, snapshot: ShelfSnapshot(.text, directory: shelfDirectory))
+                         shelfDirectory: URL? = nil, installedPackages: Set<String> = []) {
+        registry.bundle("dev.notchbase.quick-access", "常用入口", installedPackages: installedPackages) {
+            QuickAccessModule(defaults: defaults)
         }
-        registry.bundle("focus-timer", "专注计时") { FocusTimerModule(defaults: defaults) }
-        registry.bundle("calendar", "日历日程") { CalendarModule(defaults: defaults) }
-        registry.bundle(quotaID, "AI 额度", package: quotaPackageInstalled ? .installed : .available) {
+        registry.bundle("dev.notchbase.text-shelf", "文字暂存", installedPackages: installedPackages) {
+            TextShelfModule(defaults: defaults, snapshot: ShelfSnapshot("text", directory: shelfDirectory))
+        }
+        registry.bundle("dev.notchbase.focus-timer", "专注计时", installedPackages: installedPackages) {
+            FocusTimerModule(defaults: defaults)
+        }
+        registry.bundle("dev.notchbase.calendar", "日历日程", installedPackages: installedPackages) {
+            CalendarModule(defaults: defaults)
+        }
+        registry.bundle(quotaID, "AI 额度", installedPackages: installedPackages) {
             AIQuotaModule(defaults: defaults, enabledByDefault: false)
         }
     }

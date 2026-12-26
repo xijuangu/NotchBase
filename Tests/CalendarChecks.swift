@@ -106,7 +106,7 @@ struct CalendarChecks {
         }
         let model = makeModule()
         model.connect(to: host)
-        precondition(!model.isEnabledByDefault && model.id == "calendar")
+        precondition(!model.isEnabledByDefault && model.id == "dev.notchbase.calendar")
         model.connectEvents()
         _ = model.makeSettingsView()
         _ = model.makeExpandedView()

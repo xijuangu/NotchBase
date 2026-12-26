@@ -2,7 +2,7 @@
 # 从独立开发包打包示例，在独立进程内验证安装、加载、升级与恢复。
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
-if [[ "$#" -gt 4 ]]; then echo "用法：$0 [macOS SDK 目录] [2.2.2 源码目录] [2.6.0 源码目录] [2.9.0 源码目录]" >&2; exit 2; fi
+if [[ "$#" -gt 5 ]]; then echo "用法：$0 [macOS SDK 目录] [2.2.2 源码目录] [2.6.0 源码目录] [2.9.0 源码目录] [开发包 ZIP]" >&2; exit 2; fi
 kit="$(cd "${1:-$root/SDK}" && pwd)"
 baseline=""
 if [[ -n "${2:-}" ]]; then
@@ -47,7 +47,7 @@ build_host() (
         notices=(-D WITH_NOTICES Sources/NotchBase/Modules/NoticeQueue.swift)
     fi
     if [[ "$source" == "$root" ]]; then
-        notices+=(-D WITH_MODULE_LIFECYCLE Sources/NotchBase/UI/ModuleSettingsButton.swift Tests/AuthorTools/InstalledDraftChecks.swift)
+        notices+=(-D WITH_MODULE_LIFECYCLE Sources/NotchBase/Modules/ModuleIdentity.swift Sources/NotchBase/UI/ModuleSettingsButton.swift Tests/AuthorTools/InstalledDraftChecks.swift)
     fi
     if [[ "$source" == "$previous" ]]; then
         notices+=(-D PREVIOUS_HOST Sources/NotchBase/UI/{ModuleSettingsButton,PreferenceControls,IconButton}.swift)
@@ -84,6 +84,7 @@ if [[ -n "$previous" ]]; then
     cp "$profile/"*.notchplugin "$prior/"
     cp Tests/Compatibility/Counter-222-macOS.notchplugin "$prior/Counter.notchplugin"
     CFFIXED_USER_HOME="$prior/home" HOME="$prior/home" "$stage/previous/$domain" "$prior" draft-baseline
+    ./scripts/test_bundled_install.sh "$kit" "$prior" "${5:-}"
 fi
 for phase in draft-install draft-restore draft-disabled; do
     CFFIXED_USER_HOME="$profile/home" HOME="$profile/home" "$host" "$profile" "$phase"
@@ -97,25 +98,7 @@ sed 's/initial: 1, defaults:/initial: 5, defaults:/' "$kit/Examples/Counter.swif
     --version 1.1.0 --summary '点击计数，在模块设置里调整步长' -o "$stage/Counter2.notchplugin" "$stage/Counter.swift"
 
 # 当同一源码的标准版已经构建时，额外核对真实应用导出的 SDK 符号。
-app=build/NotchBase.app/Contents
-if [[ -f "$app/Resources/Source.sha256" && "$(cat "$app/Resources/Source.sha256")" == "$(python3 scripts/build_manifest.py)" ]]; then
-    python3 - "$app/MacOS/NotchBase" "$stage" <<'PY'
-import base64, json, subprocess, sys
-from pathlib import Path
-
-stage = Path(sys.argv[2])
-image = stage / "probe.dylib"
-image.write_bytes(base64.b64decode(json.loads((stage / "Counter.notchplugin").read_bytes())["payload"], validate=True))
-def names(flags, file):
-    lines = subprocess.check_output(["xcrun", "nm", flags, file], text=True).splitlines()
-    return {s for s in lines if s.startswith("_$s12NotchBaseSDK") or "12NotchBaseSDKE" in s}
-
-imports = names("-uj", image)
-if not imports or not imports.issubset(names("-gUj", sys.argv[1])):
-    raise SystemExit("标准应用缺少示例使用的 SDK 符号。")
-print(f"标准应用已导出全部 {len(imports)} 个示例所需 SDK 符号")
-PY
-fi
+python3 scripts/check_sdk_exports.py "$stage/Counter.notchplugin"
 for variant in current frozen; do
     profile="$stage/$variant"
     mkdir -p "$profile/home"

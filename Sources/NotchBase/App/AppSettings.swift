@@ -146,12 +146,12 @@ final class AppSettings: ObservableObject {
         let hover = defaults.integer(forKey: Key.hoverDelay)
         hideDelay = Self.hideDelays.contains(hide) ? hide : 500
         hoverDelay = Self.hoverDelays.contains(hover) ? hover : 0
-        leading = defaults.string(forKey: Key.leading)
-        trailing = defaults.string(forKey: Key.trailing)
+        leading = defaults.string(forKey: Key.leading).map(ModuleIdentity.current)
+        trailing = defaults.string(forKey: Key.trailing).map(ModuleIdentity.current)
         alwaysShowCompact = defaults.bool(forKey: Key.alwaysShowCompact)
         compactNotices = defaults.object(forKey: Key.compactNotices) as? Bool ?? true
         noticeSound = defaults.bool(forKey: Key.noticeSound)
-        mutedNotices = Set(defaults.stringArray(forKey: Key.mutedNotices) ?? [])
+        mutedNotices = Set((defaults.stringArray(forKey: Key.mutedNotices) ?? []).map(ModuleIdentity.current))
         self.hoverMode = defaults.string(forKey: Key.hoverMode).flatMap(HoverMode.init(rawValue:)) ?? .peek
         let requested = defaults.object(forKey: Key.showStatusItem) as? Bool ?? true
         self.showStatusItem = requested || (defaults.string(forKey: Key.hoverMode) == HoverMode.off.rawValue)

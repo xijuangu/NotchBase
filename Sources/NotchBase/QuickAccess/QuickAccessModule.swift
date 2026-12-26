@@ -97,7 +97,7 @@ private final class MacQuickAccessWorkspace: QuickAccessWorkspace {
 
 @MainActor
 final class QuickAccessModule: ConfigurableModule, AdaptiveCardModule, ModuleActionProviding, HostedModule, ObservableObject {
-    let id = "quick-access"
+    let id = "dev.notchbase.quick-access"
     let title = "常用入口"
     let icon = "star.square"
     let summary = "一键打开应用、文件或文件夹"
@@ -168,9 +168,9 @@ final class QuickAccessModule: ConfigurableModule, AdaptiveCardModule, ModuleAct
 
     // 首次选择终端时，优先沿用旧项目终端的外部应用偏好。
     private lazy var initialTerminal: QuickAccessTerminal = {
-        struct Previous: Decodable { let destination: QuickAccessTerminal }
-        if let data = defaults.data(forKey: "modules.options.project-terminal"),
-           let previous = try? JSONDecoder().decode(Previous.self, from: data) { return previous.destination }
+        struct Previous: Codable, Equatable { let destination: QuickAccessTerminal? }
+        let former = ModuleSettingsStore("project-terminal", initial: Previous(destination: nil), defaults: defaults)
+        if let destination = former.load().destination { return destination }
         return hasITerm ? .iTerm : .terminal
     }()
 
@@ -183,7 +183,7 @@ final class QuickAccessModule: ConfigurableModule, AdaptiveCardModule, ModuleAct
     init(defaults: UserDefaults = .standard, workspace: (any QuickAccessWorkspace)? = nil) {
         self.defaults = defaults
         self.workspace = workspace ?? MacQuickAccessWorkspace()
-        let store = ModuleSettingsStore(id, initial: Options(), defaults: defaults)
+        let store = ModuleSettingsStore("quick-access", initial: Options(), defaults: defaults)
         self.store = store
         options = store.load()
         let saved = defaults.data(forKey: Self.entriesKey).flatMap { try? JSONDecoder().decode([Entry].self, from: $0) }

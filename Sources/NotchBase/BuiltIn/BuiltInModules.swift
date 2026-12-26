@@ -4,10 +4,12 @@ import Foundation
 @MainActor
 enum BuiltInModules {
     static func register(in registry: ModuleRegistry, defaults: UserDefaults = .standard,
-                         shelfDirectory: URL? = nil) {
-        registry.bundle("system-monitor", "CPU 与内存") { SystemMonitorModule(defaults: defaults) }
-        registry.bundle("file-shelf", "文件中转") {
-            FileShelfModule(defaults: defaults, snapshot: ShelfSnapshot(.files, directory: shelfDirectory))
+                         shelfDirectory: URL? = nil, installedPackages: Set<String> = []) {
+        registry.bundle("dev.notchbase.system-monitor", "CPU 与内存", installedPackages: installedPackages) {
+            SystemMonitorModule(defaults: defaults)
+        }
+        registry.bundle("dev.notchbase.file-shelf", "文件中转", installedPackages: installedPackages) {
+            FileShelfModule(defaults: defaults, snapshot: ShelfSnapshot("files", directory: shelfDirectory))
         }
     }
 }

@@ -1,4 +1,5 @@
 import SwiftUI
+import NotchBaseSDK
 
 /// 以面板真实内容宽度离屏排版，覆盖满组、末组和单组。只用合成数据。
 @MainActor
@@ -56,8 +57,8 @@ enum PagedCardChecks {
             let entries = urls.map { QuickAccessModule.Entry(id: UUID(), url: $0) }
             defaults.set(try! JSONEncoder().encode(entries), forKey: "modules.data.quick-access.entries")
             let quick = QuickAccessModule(defaults: defaults)
-            let files = FileShelfModule(defaults: defaults, snapshot: ShelfSnapshot(.files, directory: shelves))
-            let text = TextShelfModule(defaults: defaults, snapshot: ShelfSnapshot(.text, directory: shelves)) {
+            let files = FileShelfModule(defaults: defaults, snapshot: ShelfSnapshot("files", directory: shelves))
+            let text = TextShelfModule(defaults: defaults, snapshot: ShelfSnapshot("text", directory: shelves)) {
                 _ in fatalError("不应写入剪贴板")
             }
             let calendar = CalendarModule(defaults: defaults, now: { Date(timeIntervalSince1970: 1_750_000_000) },

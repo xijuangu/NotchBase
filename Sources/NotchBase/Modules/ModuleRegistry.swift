@@ -41,17 +41,22 @@ final class ModuleRegistry: ObservableObject {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        removed = Set(defaults.stringArray(forKey: Key.removed) ?? [])
+        removed = Set((defaults.stringArray(forKey: Key.removed) ?? []).map(ModuleIdentity.current))
         var seen: Set<String> = []
-        self.order = (defaults.stringArray(forKey: Key.order) ?? []).filter {
+        self.order = (defaults.stringArray(forKey: Key.order) ?? []).map(ModuleIdentity.current).filter {
             !$0.isEmpty && seen.insert($0).inserted
         }
-        self.enabledOverrides = defaults.dictionary(forKey: Key.enabledOverrides) as? [String: Bool] ?? [:]
+        self.enabledOverrides = ModuleIdentity.currentValues(defaults.dictionary(forKey: Key.enabledOverrides) as? [String: Bool] ?? [:])
     }
 
     /// 已启用的模块，按用户顺序排列。
     var enabledModules: [any NotchModule] {
         modules.filter { enabledIDs.contains($0.id) }
+    }
+
+    func bundle(_ id: String, _ title: String, installedPackages: Set<String>,
+                make: @escaping @MainActor () -> any NotchModule) {
+        bundle(id, title, package: installedPackages.contains(id) ? .installed : .available, make: make)
     }
 
     func bundle(_ id: String, _ title: String, package: IndependentPackage = .none,

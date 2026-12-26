@@ -31,8 +31,8 @@ enum ExtraChecks {
 
         let first = make()
         let pages = PageLayout(defaults: store)
-        let expected = [["system-monitor", "file-shelf", "text-shelf"],
-                        ["focus-timer", "quick-access", "dev.notchbase.ai-quota"], ["calendar"]]
+        let expected = [["dev.notchbase.system-monitor", "dev.notchbase.file-shelf", "dev.notchbase.text-shelf"],
+                        ["dev.notchbase.focus-timer", "dev.notchbase.quick-access", "dev.notchbase.ai-quota"], ["dev.notchbase.calendar"]]
         precondition(pages.modulesByPage(in: first).map { $0.map(\.id) } == expected)
         precondition(pages.currentPage == 0 && !pages.rememberPage)
         precondition((first.modules[1] as! FileShelfModule).options.restoreOnLaunch)
@@ -41,15 +41,15 @@ enum ExtraChecks {
         checkLayout(first.enabledModules)
         let quick = first.modules[4]
         pages.moveWithinPage(quick, by: -1, in: first)
-        pages.setPageIndex(1, forModuleID: "text-shelf")
+        pages.setPageIndex(1, forModuleID: "dev.notchbase.text-shelf")
         pages.setPageCount(2)
         first.setEnabled(false, for: first.modules[0])
         precondition(first.remove(first.modules[6]))
         first.shutdown()
         let again = make()
         let groups = PageLayout(defaults: store).modulesByPage(in: again)
-        precondition(groups.map { $0.map(\.id) } == [["file-shelf"], ["text-shelf", "quick-access", "focus-timer", "dev.notchbase.ai-quota"]])
-        precondition(again.removedBundles.map(\.id) == ["calendar"])
+        precondition(groups.map { $0.map(\.id) } == [["dev.notchbase.file-shelf"], ["dev.notchbase.text-shelf", "dev.notchbase.quick-access", "dev.notchbase.focus-timer", "dev.notchbase.ai-quota"]])
+        precondition(again.removedBundles.map(\.id) == ["dev.notchbase.calendar"])
         again.shutdown()
         store.removePersistentDomain(forName: name)
         // 旧版只有分页或开关记录时，也应保持原配置。
@@ -64,12 +64,12 @@ enum ExtraChecks {
         store.set(legacy, forKey: "modules.options.project-terminal")
         let registry = make()
         precondition(registry.removedBundles.isEmpty && !registry.restore("music"))
-        let extras = ["quick-access", "text-shelf", "focus-timer", "calendar", "dev.notchbase.ai-quota"]
+        let extras = ["dev.notchbase.quick-access", "dev.notchbase.text-shelf", "dev.notchbase.focus-timer", "dev.notchbase.calendar", "dev.notchbase.ai-quota"]
         let layout = PageLayout(defaults: store)
-        precondition(registry.enabledModules.map(\.id) == ["system-monitor", "file-shelf"])
+        precondition(registry.enabledModules.map(\.id) == ["dev.notchbase.system-monitor", "dev.notchbase.file-shelf"])
         precondition(Array(registry.modules.dropFirst().map(\.id).dropFirst()) == extras)
         precondition(FileTransfer.textReceiver(in: registry, layout: layout) == nil)
-        precondition(FileTransfer.receiver(in: registry, layout: layout)?.id == "file-shelf")
+        precondition(FileTransfer.receiver(in: registry, layout: layout)?.id == "dev.notchbase.file-shelf")
         let editor = TestEditor()
         let runtime = ModuleRuntime(registry: registry, editor: editor) { _, _, _ in true }
         runtime.connect()
@@ -85,17 +85,17 @@ enum ExtraChecks {
             registry.setEnabled(true, for: module)
         }
         precondition(runtime.groups.count == 7)
-        precondition(FileTransfer.receiver(in: registry, layout: layout)?.id == "file-shelf")
+        precondition(FileTransfer.receiver(in: registry, layout: layout)?.id == "dev.notchbase.file-shelf")
         guard let shelf = FileTransfer.textReceiver(in: registry, layout: layout) as? TextShelfModule else { fatalError("缺少工作模块") }
         precondition(shelf.receiveText("    let number = 2"))
         precondition(shelf.options.restoreOnLaunch && shelf.disableWarning == nil)
-        precondition(!session.performAction("quick-access", "edit"))
+        precondition(!session.performAction("dev.notchbase.quick-access", "edit"))
         precondition(session.performAction(shelf.id, "edit") && editor.opened == shelf.id)
         registry.setEnabled(false, for: shelf)
         precondition(editor.opened == nil && shelf.entries.isEmpty)
         precondition(!session.performAction(shelf.id, "new"))
         let initial = registry.modules.map(\.id)
-        let timer = registry.modules.first { $0.id == "focus-timer" }!
+        let timer = registry.modules.first { $0.id == "dev.notchbase.focus-timer" }!
         registry.move(timer, by: -1, enabledOnly: true)
         precondition(registry.modules[3].id == shelf.id && registry.modules[2].id == timer.id)
         registry.move(timer, by: 1, enabledOnly: true)
