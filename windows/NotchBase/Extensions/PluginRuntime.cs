@@ -29,7 +29,7 @@ internal sealed class PluginReview(ExtensionCatalog owner, PluginIdentity info, 
     public string? PreviousVersion => Previous?.Info.Version;
     public bool Installed { get; } = installed;
     public bool Restoring { get; } = restoring;
-    internal int? RetainedPage { get; init; }
+    internal (int Page, bool Active)? RetainedPlacement { get; init; }
     public PluginDiagnostic Diagnostic { get; private set; } = installed ? previous?.Diagnostic ?? default : default;
     internal bool InstallFailed => !Installed && Diagnostic.Stage != PluginStage.None;
 
@@ -165,7 +165,8 @@ internal sealed partial class ExtensionCatalog
         var name = Path.GetFileName(path);
         return new(this, info, name, package, previous, installed, restoring)
         {
-            RetainedPage = previous == null ? settings.Order.Find(slot => slot.Id == info.Id && slot.Imported)?.Page : null
+            RetainedPlacement = previous == null && settings.Order.Find(slot => slot.Id == info.Id && slot.Imported) is { } retained
+                ? (retained.Page, retained.Active) : null
         };
     }
 

@@ -35,7 +35,8 @@ internal static partial class PluginChecks
         Require(!Application.Current.Windows.OfType<SettingsWindow>().Any(w => w.IsVisible),
             "the quota installation check closes its settings window");
         var first = Path.GetFullPath("Tests/Compatibility/Counter-222-Windows.notchplugin");
-        RecoverCopy(Path.Combine(folder, "unregistered"), first);
+        RecoverCopy(Path.Combine(folder, "unregistered"), first, enabled: true);
+        RecoverCopy(Path.Combine(folder, "unregistered-disabled"), first, enabled: false);
         string WithRequirements(string source, params string[] capabilities)
         {
             var output = Path.Combine(folder, Path.GetFileName(source));
@@ -227,7 +228,7 @@ internal static partial class PluginChecks
         Require(app.Options.ExtensionData[Counter]["count"] == count, "SDK interaction " + count);
     }
 
-    private static void RecoverCopy(string folder, string source)
+    private static void RecoverCopy(string folder, string source, bool enabled)
     {
         var disk = new StateStore(folder);
         using (var original = new DesktopHost(disk, testing: true))
@@ -235,6 +236,7 @@ internal static partial class PluginChecks
             original.Workspace.Resize(2);
             var review = original.Extensions.Preview(original.Workspace, source);
             original.Extensions.Install(original.Workspace, review, 1);
+            if (!enabled) original.Extensions.Change(original.Workspace, Counter, false);
         }
         var profile = disk.Load();
         var hash = profile.Plugins[Counter].Info.PackageHash;
@@ -255,7 +257,7 @@ internal static partial class PluginChecks
             Button? ReviewAction() => Control<Button>(settings, "ReviewCopy-" + hash);
             for (int i = 0; i < 60 && ReviewAction() == null; ++i) PumpFor(50);
             Require(ReviewAction() != null, "an unregistered package is available for review");
-            Snapshot((FrameworkElement)settings.Content, "unregistered-copy.png");
+            if (enabled) Snapshot((FrameworkElement)settings.Content, "unregistered-copy.png");
             Review(() => Click(ReviewAction()!), window =>
             {
                 Require(!window.Trusted && !Control<Button>(window, "ConfirmPlugin")!.IsEnabled &&
@@ -263,16 +265,20 @@ internal static partial class PluginChecks
                 Click(Control<Button>(window, "DismissPlugin")!);
             });
             Require(!app.IsPlugin(Counter) && disk.Load().Plugins.Count == 0 &&
-                disk.Load().Order.Any(m => m.Id == Counter && m.Page == 1), "cancel preserves the layout without authorizing code");
-            Review(() => Click(ReviewAction()!), window => Approve(window, "安装并启用"));
-            Require(app.Workspace.Find(Counter) is { Page: 1, Active: true } &&
-                app.UnregisteredCopies.Count == 0, "approved copy rejoins its page");
+                disk.Load().Order.Any(m => m.Id == Counter && m.Page == 1 && m.Enabled == enabled),
+                "cancel preserves the layout and switch without authorizing code");
+            Review(() => Click(ReviewAction()!), window => Approve(window, enabled ? "安装并启用" : "安装并保持停用"));
+            Require(app.Workspace.Find(Counter) is { Page: 1, Removed: false } slot && slot.Enabled == enabled &&
+                app.HasCustomSettings(Counter) == enabled && app.UnregisteredCopies.Count == 0,
+                "approved copy rejoins its page with the announced switch state");
             settings.Close();
         }
         using var reopened = new DesktopHost(new StateStore(folder), testing: true, confirm: (_, _) => true);
         reopened.Start(false);
-        Require(reopened.HasCustomSettings(Counter) && reopened.Options.ExtensionData[Counter]["count"] == "6",
-            "reopen activates the explicitly approved module with the surviving data");
+        Require(reopened.IsPlugin(Counter) && reopened.Workspace.Find(Counter) is { Page: 1, Removed: false } restored &&
+            restored.Enabled == enabled && reopened.HasCustomSettings(Counter) == enabled &&
+            reopened.Options.ExtensionData[Counter]["count"] == "6",
+            "reopen keeps the approved module's switch, page and surviving data");
         Require(reopened.ChangeModule(Counter, null) && reopened.UnregisteredCopies.Count == 0 &&
             !disk.Load().Plugins.ContainsKey(Counter), "intentional removal does not become a recovery suggestion");
     }
