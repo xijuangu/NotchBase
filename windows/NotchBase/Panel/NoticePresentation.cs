@@ -31,6 +31,7 @@ internal sealed partial class IslandWindow
     private void InitNotices()
     {
         Notices.Changed += NoticeChanged;
+        Notices.RecentChanged += RecentChanged;
         noticeAlarm.Tick += (_, _) =>
         {
             noticeAlarm.Stop();
@@ -53,6 +54,7 @@ internal sealed partial class IslandWindow
     private void StopNotices()
     {
         Notices.Changed -= NoticeChanged;
+        Notices.RecentChanged -= RecentChanged;
         DetachNotice();
         reading = null;
     }

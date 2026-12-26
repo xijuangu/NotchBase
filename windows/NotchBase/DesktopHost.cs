@@ -360,7 +360,7 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
         Panel.Session.Resize(Options.Pages);
         Extensions.Sync(Workspace);
         if (!Options.CompactNotices) Notices.Clear();
-        else if (Notices.Current != null)
+        else if (Notices.Current != null || Notices.Recent.Count > 0)
         {
             if (!Workspace.Active(Workspace.Timer)) Notices.Remove(Workspace.Timer);
             foreach (string id in Options.MutedNoticeModules) Notices.Remove(id);

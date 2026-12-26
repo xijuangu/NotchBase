@@ -1,12 +1,14 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using NotchBase.SDK;
 
 namespace NotchBase.Desktop;
 
-internal sealed class NoticeQueue(Func<long>? now = null)
+internal sealed class NoticeQueue(Func<long>? now = null, Func<DateTimeOffset>? localTime = null)
 {
-    internal sealed record Item(Guid Id, string Source, CompactNotice Notice);
+    internal sealed record Item(Guid Id, string Source, CompactNotice Notice, NoticeKind Kind, DateTimeOffset PostedAt);
+    internal sealed record Result(Guid Id, string Source, DateTimeOffset PostedAt, string Message, bool Unread);
 
     private sealed class Ticket(Guid id, WeakReference<NoticeQueue> owner, int thread) : ICompactNoticeTicket
     {
@@ -26,9 +28,13 @@ internal sealed class NoticeQueue(Func<long>? now = null)
     private long played;
     private readonly LinkedList<Item> entries = new();
     private readonly Dictionary<Guid, LinkedListNode<Item>> index = new();
+    private readonly List<Result> recent = [];
+    public IReadOnlyList<Result> Recent => recent;
+    public int UnreadCount => recent.Count(item => item.Unread);
     private WeakReference<NoticeQueue>? ticketOwner;
     public Item? Current => entries.First?.Value;
     public event Action? Changed;
+    public event Action? RecentChanged;
     private void NotifyChange() => Changed?.Invoke();
     public bool IsPaused => pauseReasons.Count != 0;
     public long Elapsed => played + (started.HasValue ? Math.Max(0, clock() - started.Value) : 0);
@@ -45,13 +51,27 @@ internal sealed class NoticeQueue(Func<long>? now = null)
         Changed?.Invoke();
     }
 
-    public ICompactNoticeTicket? Post(CompactNotice notice, string source)
+    public ICompactNoticeTicket? Post(CompactNotice notice, string source, NoticeKind? kind = null)
     {
         if (notice?.IsValid != true) return null;
+        kind ??= notice.Left?.Progress != null || notice.Right?.Progress != null ? NoticeKind.Progress : NoticeKind.Result;
+        if (!Enum.IsDefined(kind.Value)) return null;
         var id = Guid.NewGuid();
-        index.Add(id, entries.AddLast(new Item(id, source, notice)));
+        var arrival = kind == NoticeKind.Result ? localTime?.Invoke() ?? DateTimeOffset.Now : default;
+        Enqueue(new Item(id, source, notice, kind.Value, arrival));
         if (entries.Count == 1) Changed?.Invoke();
         return new Ticket(id, ticketOwner ??= new(this), Environment.CurrentManagedThreadId);
+    }
+
+    private void Enqueue(Item item)
+    {
+        index.Add(item.Id, entries.AddLast(item));
+        if (item.Kind == NoticeKind.Result)
+        {
+            if (recent.Count == 50) recent.RemoveAt(recent.Count - 1);
+            recent.Insert(0, new(item.Id, item.Source, item.PostedAt, item.Notice.AccessibilityLabel, true));
+            RecentChanged?.Invoke();
+        }
     }
 
     // A module may post during activation. Its tickets become live together
@@ -60,8 +80,7 @@ internal sealed class NoticeQueue(Func<long>? now = null)
     {
         if (destination == this || entries.Count == 0) return;
         bool show = destination.Current == null;
-        foreach (var item in entries)
-            destination.index.Add(item.Id, destination.entries.AddLast(item));
+        foreach (var item in entries) destination.Enqueue(item);
         ticketOwner?.SetTarget(destination);
         ticketOwner = null;
         Clear();
@@ -95,6 +114,15 @@ internal sealed class NoticeQueue(Func<long>? now = null)
         if (node.Value.Notice != next)
         {
             node.Value = node.Value with { Notice = next };
+            if (node.Value.Kind == NoticeKind.Result)
+            {
+                int position = recent.FindIndex(item => item.Id == id);
+                if (position >= 0)
+                {
+                    recent[position] = recent[position] with { Message = next.AccessibilityLabel };
+                    RecentChanged?.Invoke();
+                }
+            }
             if (node == entries.First) NotifyChange();
         }
         return true;
@@ -102,12 +130,55 @@ internal sealed class NoticeQueue(Func<long>? now = null)
 
     public void Tick()
     {
-        if (Remaining == 0 && Current is { } item) Consume(item.Id);
+        if (Remaining == 0 && Current is { } item) Dequeue(item.Id);
     }
 
-    public bool Consume(Guid id) => Current?.Id == id && Cancel(id);
+    public bool Consume(Guid id)
+    {
+        if (Current is not { } item || item.Id != id) return false;
+        if (item.Kind == NoticeKind.Result) MarkRead(id);
+        return Dequeue(id);
+    }
+
+    public bool OpenRecent(Guid id)
+    {
+        if (!recent.Exists(item => item.Id == id)) return false;
+        MarkRead(id);
+        Dequeue(id);
+        return true;
+    }
+
+    public void MarkRead(Guid id)
+    {
+        int position = recent.FindIndex(item => item.Id == id && item.Unread);
+        if (position < 0) return;
+        recent[position] = recent[position] with { Unread = false };
+        RecentChanged?.Invoke();
+    }
+
+    public void MarkAllRead()
+    {
+        for (int i = 0; i < recent.Count; i++)
+            if (recent[i].Unread) recent[i] = recent[i] with { Unread = false };
+        RecentChanged?.Invoke();
+    }
+
+    public void ClearRecent()
+    {
+        if (recent.Count == 0) return;
+        recent.Clear();
+        RecentChanged?.Invoke();
+    }
 
     private bool Cancel(Guid id)
+    {
+        if (!index.TryGetValue(id, out var entry)) return false;
+        if (entry.Value.Kind == NoticeKind.Result && recent.RemoveAll(item => item.Id == id) != 0)
+            RecentChanged?.Invoke();
+        return Dequeue(id);
+    }
+
+    private bool Dequeue(Guid id)
     {
         if (!index.Remove(id, out var node)) return false;
         bool first = node == entries.First;
@@ -118,6 +189,7 @@ internal sealed class NoticeQueue(Func<long>? now = null)
 
     public void Remove(string source)
     {
+        if (recent.RemoveAll(item => item.Source == source) != 0) RecentChanged?.Invoke();
         bool first = Current?.Source == source;
         var node = entries.First;
         while (node != null)
@@ -135,6 +207,7 @@ internal sealed class NoticeQueue(Func<long>? now = null)
 
     public void Clear()
     {
+        ClearRecent();
         if (entries.Count == 0) return;
         entries.Clear();
         index.Clear();

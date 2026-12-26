@@ -10,6 +10,7 @@ internal sealed record PluginMetadata(string Id, string Title, string Summary, s
 {
     internal string TypeName { get; init; } = "";
     internal bool NeedsIndicatorSdk { get; init; }
+    internal bool NeedsHost290 { get; init; }
     private const string Invalid = "请选择只包含一个公开 NotchBase 模块的 Windows x64 或 Any CPU DLL。";
 
     public static PluginMetadata Read(byte[] dll)
@@ -63,7 +64,12 @@ internal sealed record PluginMetadata(string Id, string Title, string Summary, s
                 }
             }
             if (module == null) throw new InvalidDataException(Invalid);
-            return module with { NeedsIndicatorSdk = ReferencesIndicator(data) };
+            return module with
+            {
+                NeedsIndicatorSdk = ReferencesIndicator(data),
+                NeedsHost290 = data.TypeReferences.Any(type => IsSdkType(data, type, "ICompactNoticeDelivery") ||
+                    IsSdkType(data, type, "NoticeKind") || IsSdkType(data, type, "IModuleSettingsHost"))
+            };
         }
         catch (Exception e) when (e is BadImageFormatException or IOException or InvalidOperationException or
             ArgumentException or IndexOutOfRangeException or OverflowException or NotSupportedException)

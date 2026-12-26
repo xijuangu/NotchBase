@@ -8,8 +8,18 @@ namespace NotchBase.SDK;
 public interface ICompactNoticeHost
 {
     /// <summary>Returns null for inactive or muted modules and invalid content.</summary>
+    /// <remarks>In 2.9+, a progress fraction on either side implies Progress. Otherwise this posts a Result.</remarks>
     ICompactNoticeTicket? Post(CompactNotice notice);
 }
+
+/// <summary>Optional 2.9+ context for modules declaring compactNotices.</summary>
+public interface ICompactNoticeDelivery : ICompactNoticeHost
+{
+    /// <summary>Progress is temporary. Results also appear in recent notifications for this session.</summary>
+    ICompactNoticeTicket? Post(CompactNotice notice, NoticeKind kind);
+}
+
+public enum NoticeKind { Progress, Result }
 
 public interface ICompactNoticeTicket
 {

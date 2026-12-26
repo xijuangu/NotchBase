@@ -140,7 +140,7 @@ internal sealed partial class IslandWindow : Window, IDisposable
 
     private void Wheel(object sender, MouseWheelEventArgs e)
     {
-        if (!Session.Expanded || Interacting || e.Delta == 0 || Options.Pages <= 1) return;
+        if (!Session.Expanded || savedCards != null || Interacting || e.Delta == 0 || Options.Pages <= 1) return;
         if (scroller?.ScrollableHeight > 0 && (Keyboard.Modifiers & ModifierKeys.Shift) == 0) return;
         e.Handled = true;
         StepPage(-Math.Sign(e.Delta));
@@ -358,7 +358,8 @@ internal sealed partial class IslandWindow : Window, IDisposable
         double oldHeight = clip?.Bottom ?? Surface.ActualHeight;
         double oldWidth = clip?.Width ?? Surface.ActualWidth;
         double oldOpacity = Surface.Opacity;
-        double scroll = Session.Page == lastPage && wasExpanded ? scroller?.VerticalOffset ?? 0 : 0;
+        double scroll = Session.Page == lastPage && wasExpanded
+            ? savedCards != null ? savedOffset : scroller?.VerticalOffset ?? 0 : 0;
         bool visible = IsVisible && (closing == null || clip != null && oldOpacity > 0);
         bool expanded = Session.Expanded;
         bool full = !expanded && InFullScreen;
@@ -659,6 +660,7 @@ internal sealed partial class IslandWindow : Window, IDisposable
         }
         row.Children.Add(dots);
         var buttons = Inline(
+            NoticeBell().Gap(0, 0, 5),
             Tool("\uE718", Session.Pinned ? "取消固定" : "固定面板", () =>
             {
                 Session.TogglePin();

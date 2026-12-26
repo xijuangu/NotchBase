@@ -215,6 +215,9 @@ public sealed class PluginFile
         if (minimumHostVersion != null) capabilities ??= [];
         if (dll.Length is 0 or > MaxPayload) throw new InvalidDataException("DLL 最大为 8 MiB。");
         var module = PluginMetadata.Read(dll);
+        if (module.NeedsHost290 && (!ValidMinimum(minimumHostVersion ?? "") ||
+            Version.Parse(minimumHostVersion!) < new Version(2, 9, 0)))
+            throw new InvalidDataException("使用通知类型或打开模块设置的新接口时，请在 module.json 中将 minimumHostVersion 设为 2.9.0 或更高版本。");
         if (module.NeedsIndicatorSdk && (!ValidMinimum(minimumHostVersion ?? "") ||
             Version.Parse(minimumHostVersion!) < new Version(2, 7, 0)))
             throw new InvalidDataException("使用紧凑指示新接口时，请在 module.json 中将 minimumHostVersion 设为 2.7.0 或更高版本。");

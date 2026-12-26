@@ -20,7 +20,15 @@ internal static class CompactNoticeChecks
         TimerReminders(Path.Combine(folder, "timer"));
         var package = Path.Combine(folder, "build.notchplugin");
         var dll = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "NoticeFixture.dll"));
-        PluginChecks.WriteWithRequirements(package, PluginFile.Pack(dll, "Example", "1.0.0"), "compactNotices");
+        try
+        {
+            PluginFile.Pack(dll, "Example", "1.0.0", "2.8.1", ["compactNotices"]);
+            throw new InvalidOperationException("The packer must report the minimum host for delivery types.");
+        }
+        catch (InvalidDataException error) when (error.Message.Contains("2.9.0")) { }
+        void Pack(string version) => File.WriteAllBytes(package,
+            PluginFile.Pack(dll, "Example", version, "2.9.0", ["compactNotices"]));
+        Pack("1.0.0");
         long now = 0;
         using var app = new DesktopHost(new StateStore(folder), testing: true, milliseconds: () => now);
         app.Options.ReduceMotion = true;
@@ -33,7 +41,8 @@ internal static class CompactNoticeChecks
         var rejected = app.Extensions.Preview(app.Workspace, package);
         try { app.Extensions.Install(app.Workspace, rejected); }
         catch (IOException) when (rejected.InstallFailed) { }
-        Require(rejected.InstallFailed && app.Notices.Current == null, "a rejected candidate cannot leak activation notices");
+        Require(rejected.InstallFailed && app.Notices.Current == null && app.Notices.Recent.Count == 0,
+            "a rejected candidate cannot leak activation notices");
         app.Options.ExtensionData[Source]["startup"] = "start";
         var review = app.Extensions.Preview(app.Workspace, package);
         app.Extensions.Install(app.Workspace, review);
@@ -42,7 +51,14 @@ internal static class CompactNoticeChecks
             app.Notices.Consume(activation.Id), "the first activation notice arrives after the approved install");
         Pump();
         var surface = panel.Surface;
-        Button SourceAction() => SettingsChecks.Find<Button>(app.Extensions.CreateView(Source)).Single();
+        Button SourceAction(string name = "报告完成") => SettingsChecks.Find<Button>(app.Extensions.CreateView(Source))
+            .Single(b => Equals(b.Content, name));
+        var progressAction = SourceAction("报告进度");
+        Click(progressAction);
+        var running = (ICompactNoticeTicket)progressAction.Tag;
+        Require(running.Update(NoticeSide.Right, "45%") && app.Notices.Current?.Notice.Right?.Value == "45%" &&
+            app.Notices.Recent.Count == 1 && running.Cancel(), "the installed provider updates and withdraws text-only progress");
+        Pump();
         var action = SourceAction();
         Snapshot(surface, "notice-before.png");
         Click(action);
@@ -57,6 +73,8 @@ internal static class CompactNoticeChecks
         Click(notice);
         Require(panel.Session is { Expanded: true, Page: 1 } && !first.Cancel(),
             "clicking marks the notice read and follows the card to its current page");
+        Require(app.Notices.UnreadCount == 0, "the bell reflects clicks on live results");
+        CheckBell(app, action);
         panel.Collapse();
         Pump();
         Require(OverlayChecks.FindButton(surface, "查看CPU 与内存") != null &&
@@ -72,7 +90,8 @@ internal static class CompactNoticeChecks
         now += 3000;
         app.Notices.Tick();
         Pump();
-        Require(!panel.IsVisible && !app.Options.Island, "an unseen notice expires back to hidden");
+        Require(!panel.IsVisible && !app.Options.Island && app.Notices.UnreadCount == 1,
+            "an unseen notice expires back to hidden without being marked read");
         Click(action);
         app.TogglePanel();
         Pump();
@@ -123,10 +142,10 @@ internal static class CompactNoticeChecks
         Require(panel.IsVisible && app.Notices.Remaining == 2000, "resume the same notice after the last interruption");
         Click(action);
         var waiting = (ICompactNoticeTicket)action.Tag;
-        PluginChecks.WriteWithRequirements(package, PluginFile.Pack(dll, "Example", "1.1.0"), "compactNotices");
+        Pack("1.1.0");
         app.Extensions.Install(app.Workspace, app.Extensions.Preview(app.Workspace, package));
         Pump();
-        Require(!interrupted.Cancel() && !waiting.Cancel() && !panel.IsVisible,
+        Require(!interrupted.Cancel() && !waiting.Cancel() && !panel.IsVisible && app.Notices.Recent.Count == 0,
             "replacing the module retires all of its current and queued tickets");
         Click(action);
         Require(action.Tag == null && app.Notices.Current == null, "a retired view cannot post as the new module");
@@ -134,7 +153,8 @@ internal static class CompactNoticeChecks
         Click(updated);
         Require(panel.IsVisible && app.ChangeModule(Source, false), "new instance posts until disabled");
         Pump();
-        Require(!panel.IsVisible && !((ICompactNoticeTicket)updated.Tag).Cancel(), "disable withdraws a temporary notice");
+        Require(!panel.IsVisible && !((ICompactNoticeTicket)updated.Tag).Cancel() && app.Notices.Recent.Count == 0,
+            "disable withdraws a temporary notice and its history");
         Require(app.ChangeModule(Source, true) && app.SupportsCompactNotices(Source), "re-enable the notification provider");
         var enabled = SourceAction();
         Click(enabled);
@@ -143,14 +163,16 @@ internal static class CompactNoticeChecks
         app.Options.SetNoticeEnabled(Source, false);
         Require(app.Commit(), "mute one source");
         Pump();
-        Require(app.Notices.Current?.Id == sibling.Id && !((ICompactNoticeTicket)enabled.Tag).Cancel(),
+        Require(app.Notices.Current?.Id == sibling.Id && !((ICompactNoticeTicket)enabled.Tag).Cancel() &&
+            app.Notices.Recent.Single().Id == sibling.Id,
             "mute withdraws all matching notices and preserves unrelated ones");
         Click(enabled);
         Require(enabled.Tag == null && app.Workspace.Active(Source), "a muted module remains active");
         app.Options.CompactNotices = false;
         Require(app.Commit(), "turn off compact notices");
         Pump();
-        Require(app.Notices.Current == null && !sibling.Cancel() && !panel.IsVisible, "the master switch clears all pending events");
+        Require(app.Notices.Current == null && app.Notices.Recent.Count == 0 && !sibling.Cancel() && !panel.IsVisible,
+            "the master switch clears all pending events and recent results");
         app.Options.CompactNotices = true;
         Require(app.Commit() && !app.Options.NoticeEnabled(Source), "turning notices back on preserves the mute");
         app.Options.SetNoticeEnabled(Source, true);
@@ -210,6 +232,52 @@ internal static class CompactNoticeChecks
         }
         Require(read == message && !panel.IsVisible, "the reduced motion pages reconstruct the full notification exactly once");
         CheckTitle(app, elapsed => { now += elapsed; app.Notices.Tick(); Pump(); });
+        Require(app.Notices.Recent.Count > 0 && app.Save(), "save user preferences while results remain");
+        app.Dispose();
+        using var reopened = new DesktopHost(new StateStore(folder), testing: true);
+        reopened.Start(false);
+        Pump();
+        Require(reopened.Notices.Recent.Count == 0 && reopened.Notices.Current == null, "a new session starts with an empty bell");
+    }
+
+    private static void CheckBell(DesktopHost app, Button action)
+    {
+        var panel = app.Panel;
+        var surface = panel.Surface;
+        Button Button(string automationId) => Control<Button>(surface, automationId)
+            ?? throw new InvalidOperationException($"Missing {automationId}");
+        Click(action);
+        var pending = (ICompactNoticeTicket)action.Tag;
+        var sibling = app.PostNotice(Workspace.Timer, new(new(Text: "专注结束"), new(Value: "5 分钟")))!;
+        Pump();
+        Require(AutomationProperties.GetName(Button("RecentNotices")).Contains("2 条未读"), "the bell counts waiting results");
+        Click(Button("RecentNotices"));
+        var row = Button("RecentNotice-" + pending.Id);
+        string label = AutomationProperties.GetName(row);
+        Require(app.Notices.UnreadCount == 2 && label.Contains("未读") && label.Contains("构建状态") &&
+            label.Contains("构建完成") && label.Contains(app.Notices.Recent[1].PostedAt.ToString("HH:mm")),
+            "the list presents source, time, message and unread state without marking");
+        Snapshot(surface, "notice-recent.png");
+        Click(Button("MarkNoticeRead-" + sibling.Id));
+        Require(app.Notices.UnreadCount == 1 && app.Notices.Recent[1].Unread, "marking just one leaves the others unread");
+        app.Workspace.Assign(Source, 0);
+        Click(Button("RecentNotice-" + pending.Id));
+        Require(panel.Session.Page == 0 && app.Notices.UnreadCount == 0 && app.Notices.Current?.Id == sibling.Id,
+            "a recent result follows a moved source and consumes only that live event");
+        app.Workspace.Assign(Source, 1);
+        Click(action);
+        Click(Button("RecentNotices"));
+        var stale = Button("RecentNotice-" + ((ICompactNoticeTicket)action.Tag).Id);
+        Click(Button("MarkAllNoticesRead"));
+        Require(app.Notices.UnreadCount == 0 && app.Notices.Recent.Count > 0, "mark all keeps the rows");
+        Click(Button("ClearRecentNotices"));
+        Click(stale);
+        Require(panel.Session.Page == 0 && app.Notices.Recent.Count == 0 &&
+            SettingsChecks.Find<TextBlock>(surface).Any(t => t.IsVisible && t.Text == "暂无通知"),
+            "a cleared row cannot reveal an unrelated or newly moved card");
+        Snapshot(surface, "notice-empty.png");
+        app.Notices.Clear();
+        Click(Button("RecentNotices"));
     }
 
     private static void CheckTitle(DesktopHost app, Action<int> advance)

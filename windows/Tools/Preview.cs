@@ -178,7 +178,7 @@ internal static class Preview
 }
 
 internal sealed class PreviewContext(INotchModule module, string title, string icon, Dictionary<string, string> values)
-    : IModuleContext, IModulePresentation, ICompactNoticeHost, ICompactIndicatorHost, IModuleSettingsHost, IDisposable
+    : IModuleContext, IModulePresentation, ICompactNoticeDelivery, ICompactIndicatorHost, IModuleSettingsHost, IDisposable
 {
     // Inspect the exact space, side and ticket measured by the renderer, including in dev mode.
     private sealed class PreviewLayout(IModuleLayoutProvider provider, PreviewContext context) : IModuleLayoutProvider
@@ -209,6 +209,9 @@ internal sealed class PreviewContext(INotchModule module, string title, string i
     private NoticeLine? line;
     public ICompactNoticeTicket? Post(CompactNotice notice) =>
         Current && instance is ICompactNoticeProvider ? queue.Post(notice, title) : null;
+
+    public ICompactNoticeTicket? Post(CompactNotice notice, NoticeKind kind) =>
+        Current && instance is ICompactNoticeProvider ? queue.Post(notice, title, kind) : null;
 
     internal void CheckNotices()
     {

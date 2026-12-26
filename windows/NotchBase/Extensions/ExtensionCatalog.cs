@@ -240,7 +240,7 @@ internal sealed partial class ExtensionCatalog : IDisposable
     }
 
     private sealed partial class Context(string id, Preferences settings, Action commit, Action<string> notify)
-        : IModuleContext, ICompactNoticeHost, IModuleSettingsHost, IDisposable
+        : IModuleContext, ICompactNoticeDelivery, IModuleSettingsHost, IDisposable
     {
         private readonly int thread = Environment.CurrentManagedThreadId;
         private bool open = true;
@@ -298,6 +298,9 @@ internal sealed partial class ExtensionCatalog : IDisposable
 
         public ICompactNoticeTicket? Post(CompactNotice notice) =>
             Allowed ? (notices ??= new NoticeQueue()).Post(notice, id) : null;
+
+        public ICompactNoticeTicket? Post(CompactNotice notice, NoticeKind kind) =>
+            Allowed ? (notices ??= new NoticeQueue()).Post(notice, id, kind) : null;
 
         public void AttachNotices(NoticeQueue target, Func<bool> current)
         {

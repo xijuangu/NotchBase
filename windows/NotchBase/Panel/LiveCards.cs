@@ -71,6 +71,9 @@ internal sealed partial class IslandWindow
         indicators.Clear();
         reflowIndicators = null;
         visibleCards.Clear();
+        bell = null;
+        bellDot = null;
+        savedCards = null;
         updateTimer = null;
         timerCard = null;
         showUsage = null;
@@ -125,7 +128,12 @@ internal sealed partial class IslandWindow
     // it. Report only the current scroll viewport, including partial rows.
     private void UpdateVisibleCards(object sender, RoutedEventArgs args)
     {
-        if (disposed || host.Busy || !Session.Expanded || sender != scroller || args.OriginalSource != scroller ||
+        if (sender is ScrollViewer viewport && args.OriginalSource == viewport) UpdateVisibleCards(viewport);
+    }
+
+    private void UpdateVisibleCards(ScrollViewer currentViewport)
+    {
+        if (disposed || host.Busy || !Session.Expanded || currentViewport != scroller || savedCards != null ||
             scroller is not { ViewportHeight: > 0, Content: StackPanel stack } viewport) return;
         double start = viewport.VerticalOffset, end = start + viewport.ViewportHeight;
         measuredCards.Clear();

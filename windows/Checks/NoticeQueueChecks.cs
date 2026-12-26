@@ -5,6 +5,8 @@ internal static class NoticeQueueChecks
 {
     public static void Run(Action<bool, string> check)
     {
+        Delivery(check);
+        RecentResults(check);
         long time = 0;
         var queue = new NoticeQueue(() => time);
         var item = new CompactNotice(Right: new(Text: "构建完成"));
@@ -158,5 +160,71 @@ internal static class NoticeQueueChecks
         var discarded = staging.Post(download, "candidate")!;
         staging.Clear();
         check(!discarded.Cancel() && queue.Current == null, "failed installation discards pending messages");
+    }
+
+    private static void Delivery(Action<bool, string> check)
+    {
+        var queue = new NoticeQueue();
+        var message = new CompactNotice(Right: new(Text: "正在检查"));
+        var explicitProgress = queue.Post(message, "author", NoticeKind.Progress)!;
+        var legacyLeft = queue.Post(new(new(Progress: 0)), "legacy")!;
+        var legacyRight = queue.Post(new(Right: new(Progress: 1)), "legacy")!;
+        var result = queue.Post(new(new(Text: "检查完成", Progress: 1)), "author", NoticeKind.Result)!;
+        var legacyText = queue.Post(new(new(Text: "已完成")), "legacy")!;
+        foreach (var ticket in new[] { explicitProgress, legacyLeft, legacyRight })
+            check(queue.Current?.Kind == NoticeKind.Progress && queue.Consume(ticket.Id), "progress may be text or a fraction on either side");
+        foreach (var ticket in new[] { result, legacyText })
+            check(queue.Current?.Kind == NoticeKind.Result && queue.Consume(ticket.Id), "an explicit result can include a fraction");
+        check(queue.Post(message, "author", (NoticeKind)99) == null && queue.Current == null, "invalid kind cannot publish");
+    }
+
+    private static void RecentResults(Action<bool, string> check)
+    {
+        long elapsed = 0;
+        var sent = new DateTimeOffset(2026, 12, 25, 15, 48, 0, TimeSpan.Zero);
+        var queue = new NoticeQueue(() => elapsed, () => sent.AddMilliseconds(elapsed));
+        var result = queue.Post(new(new(Text: "已生成", Value: "1 项")), "author")!;
+        var progress = queue.Post(new(new(Text: "扫描中")), "other", NoticeKind.Progress)!;
+        elapsed += 240;
+        check(result.Update(NoticeSide.Left, "2 项") &&
+            queue.Recent is [{ Source: "author", Unread: true, Message: "已生成，2 项" } only] &&
+            only.Id == result.Id && only.PostedAt == sent, "one result retains its original arrival while the value changes");
+        queue.Readable(result.Id);
+        elapsed += 10000;
+        queue.Tick();
+        check(queue.Current?.Id == progress.Id && queue.Recent.Single().Unread && !result.Cancel(),
+            "finishing playback leaves the result unread and expires the ticket");
+        queue.Clear();
+        check(queue.Recent.Count == 0, "disabling all notices releases the session history");
+        var burst = Enumerable.Range(1, 54).Select(n => queue.Post(new(new(Text: $"完成 {n}")), "author")!).ToArray();
+        check(queue.Recent.Count == 50 && queue.Recent[0].Id == burst[53].Id && queue.Recent[49].Id == burst[4].Id,
+            "the bell retains the newest 50 results in reverse delivery order");
+        foreach (var ticket in burst)
+            check(queue.Consume(ticket.Id), "a limited history never truncates the waiting queue");
+        check(!queue.Recent.Any(item => item.Unread), "opening a live result marks that one read");
+        var first = queue.Post(new(new(Text: "完成 A")), "author")!;
+        var second = queue.Post(new(new(Text: "完成 B")), "other")!;
+        check(queue.OpenRecent(second.Id) && !queue.Recent[0].Unread && queue.Recent[1].Unread &&
+            queue.Current?.Id == first.Id && !second.Cancel(), "opening a waiting result consumes only that event");
+        queue.MarkRead(first.Id);
+        check(!queue.Recent[1].Unread && queue.Current?.Id == first.Id, "marking does not consume live content");
+        queue.Post(new(new(Text: "完成 C")), "other");
+        queue.MarkAllRead();
+        check(queue.UnreadCount == 0 && queue.Recent.Count == 50, "mark all preserves the results");
+        queue.ClearRecent();
+        check(queue.Recent.Count == 0 && !queue.OpenRecent(first.Id) && queue.Current?.Id == first.Id,
+            "clear affects only recent results and invalidates stale row clicks");
+        queue.Clear();
+        var expired = queue.Post(new(new(Text: "完成 A")), "author")!;
+        queue.Readable(expired.Id);
+        elapsed += 10000;
+        queue.Tick();
+        var cancelled = queue.Post(new(new(Text: "完成 B")), "author")!;
+        var survivor = queue.Post(new(new(Text: "完成 C")), "other")!;
+        check(cancelled.Cancel() && !queue.OpenRecent(cancelled.Id) && queue.Recent.Count == 2,
+            "withdrawing a live result also removes it from the bell");
+        queue.Remove("author");
+        check(queue.Recent.Single().Id == survivor.Id && !queue.OpenRecent(expired.Id),
+            "muting or disabling the source retires even expired results");
     }
 }
