@@ -6,6 +6,8 @@ using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
 using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
 using NotchBase.Core;
 using NotchBase.SDK;
 using static NotchBase.Desktop.Program;
@@ -120,6 +122,47 @@ internal static class PagesChecks
         Edit(true);
         Require(Rows(app).Length == 3, "the saved four-row layout shows all three tasks in the wide panel");
         Snapshot(app.Panel.Surface, "pages-wide.png");
+        CheckKeyboard(app);
+    }
+
+    // The standard island keeps focus in the user's application. Exercise the installed
+    // view in an ordinary focusable window, as in the independent developer preview.
+    private static void CheckKeyboard(DesktopHost app)
+    {
+        app.Panel.Collapse();
+        var view = app.Extensions.CreateView(Id);
+        var preview = new Window
+        {
+            Content = view, Background = Brushes.Black, Width = 470, SizeToContent = SizeToContent.Height,
+            WindowStartupLocation = WindowStartupLocation.CenterScreen
+        };
+        try
+        {
+            preview.Show();
+            preview.Activate();
+            Pump();
+            var rows = SettingsChecks.Find<CheckBox>(view).Where(box => box.IsVisible).ToArray();
+            Require(rows.Length == 3 && rows[0].Focus() &&
+                rows[0].MoveFocus(new TraversalRequest(FocusNavigationDirection.Next)), "checklist accepts keyboard traversal");
+            var row = rows[1];
+            Pump();
+            Require(row.IsKeyboardFocused, "focus advances to the next item in the preview");
+            Snapshot(view, "pages-keyboard.png");
+            void Space()
+            {
+                var source = PresentationSource.FromVisual(row)!;
+                foreach (var key in new[] { Keyboard.KeyDownEvent, Keyboard.KeyUpEvent })
+                    row.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, Key.Space) { RoutedEvent = key });
+                Pump();
+            }
+            Space();
+            Require(row.IsKeyboardFocused && row.IsChecked == false && AutomationProperties.GetItemStatus(row) == "未完成",
+                "space clears just the focused item and retains keyboard focus");
+            Space();
+            Require(rows.All(item => item.IsChecked == true) && app.Notices.Recent.Count == 1,
+                "space checks the item again without repeating the notification");
+        }
+        finally { preview.Close(); }
     }
 
     private static CheckBox[] Rows(DesktopHost app) =>

@@ -81,12 +81,16 @@ Windows 的 `check` 还会读取程序集元数据，将标识、标题、简介
 - Mac　`python3 module.py test Examples/Pages --trust --drop text --action complete --action complete --action clear`
 - Windows　`.\Module.ps1 test .\Examples\Pages -Trust -Drop text -InvokeAction complete,complete,clear`
 
+想看键盘焦点和勾选效果，可以运行 `python3 module.py dev Examples/Pages --trust` 或 `.\Module.ps1 dev .\Examples\Pages -Trust`。在预览里添加三项，按 Tab 移动焦点，再按空格勾选。Mac 的键盘导航范围由系统设置决定。
+
 用 `python3 module.py pack Examples/Pages` 或 `.\Module.ps1 pack .\Examples\Pages` 打包，双击生成的 `.notchplugin`，核对来源后在标准版安装。
 
 1. 点「新增」或拖入六行文字。默认每页两项，试着在第一和第三页各勾选一项。
 2. 将每页项数改为四项，先取消，检查仍有三页。再保存，确认列表变为两页。
 3. 从应用菜单完全退出并重开。确认顺序和两处勾选都保留，剩下四项。
 4. 完成最后一项，打开铃铛核对只有一条结果。再取消勾选并重新完成同一项，确认提醒仍只有一条。清理已完成项后重开，检查空列表。
+
+标准版面板把键盘焦点留给正在使用的应用。想顺序完成任务，可以在「快捷操作」里选「分组清单 → 完成下一项」。
 
 想改成自己的清单，可以在副本中更换标识、标题和署名，再试着增加每页三项的选项。参阅[存储边界与失败处理](skills/notchbase-module-dev/references/authoring.md#保存和验证分页清单)。
 
