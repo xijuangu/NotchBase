@@ -34,7 +34,8 @@ internal static class Preview
                 throw new InvalidDataException($"请在 module.json 中{version}把 capabilities 改为 {features}。");
             }
             bool tested = false;
-            int status = Run(app, type, package.Info.Title, package.Icon, args.Skip(3), args[1] == "test" ? () => tested = true : null);
+            int status = Run(app, type, package.Info.Title, package.Icon, packagePath, args.Skip(3),
+                args[1] == "test" ? () => tested = true : null);
             // A module may terminate the process with code zero before these checks run.
             if (tested && status == 0)
             {
@@ -77,7 +78,8 @@ internal static class Preview
         Console.WriteLine($"PASS drop {sample}");
     }
 
-    private static int Run(Application app, Type type, string title, string icon, IEnumerable<string> requested, Action? completeTest)
+    private static int Run(Application app, Type type, string title, string icon, string packagePath,
+        IEnumerable<string> requested, Action? completeTest)
     {
         bool test = completeTest != null;
         var panel = new StackPanel { Margin = new Thickness(18) };
@@ -150,6 +152,10 @@ internal static class Preview
             window.UpdateLayout();
             completeTest();
             window.Close();
+        };
+        else window.ContentRendered += (_, _) =>
+        {
+            if (window.IsVisible) File.WriteAllText(Path.ChangeExtension(packagePath, ".shown"), "");
         };
         try
         {

@@ -81,16 +81,17 @@ static class ExitProbe
 
     if ($windows) {
         & $tool test $project -Trust -InvokeAction clear,clear
-        foreach ($code in 7, 0) {
+        foreach ($case in @('test', 7), @('test', 0), @('dev', 0)) {
+            $mode, $code = $case
             [IO.File]::WriteAllText($exitFile, [string]$code)
             try {
-                & $tool test $project -Trust
-                throw "A premature preview exit $code passed."
+                & $tool $mode $project -Trust
+                throw "A premature $mode preview exit $code passed."
             }
             catch {
-                $expected = if ($code) { 'Module test failed.*exit code 7' } else { 'Module test exited before.*exit code 0' }
+                $expected = if ($code) { 'Module test failed.*exit code 7' } else { "Module $mode exited before.*exit code 0" }
                 if ($_.Exception.Message -notmatch $expected) { throw }
-                [Console]::WriteLine("PASS detected premature preview exit $code")
+                [Console]::WriteLine("PASS detected premature $mode preview exit $code")
             }
             finally { [IO.File]::Delete($exitFile) }
         }

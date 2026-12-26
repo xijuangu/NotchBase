@@ -191,6 +191,9 @@ try {
             $child.WaitForExit()
             $code = $child.ExitCode
             if ($code -ne 0) { throw "Module $Action failed. Preview exit code $code. Review the preview output." }
+            if ($Action -eq 'dev' -and ![IO.File]::Exists([IO.Path]::ChangeExtension($package, '.shown'))) {
+                throw 'Module dev exited before showing the preview (exit code 0, no first frame). Check startup and activation callbacks.'
+            }
             if ($Action -eq 'test' -and ![IO.File]::Exists([IO.Path]::ChangeExtension($package, '.tested'))) {
                 throw 'Module test exited before completing the preview (exit code 0, no completion record). Check startup and lifecycle callbacks.'
             }

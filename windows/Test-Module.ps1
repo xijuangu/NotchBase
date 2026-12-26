@@ -295,7 +295,10 @@ static class LoadProbe {
         Write-Host 'PASS premature zero-exit is not a successful test'
 
         [IO.File]::WriteAllText("$marker.dev", '')
-        & $cli dev $folder -Trust
+        $devLog = & $cli dev $folder -Trust
+        if (!($devLog -match '^PASS module dev \(preview exit code 0\)$')) {
+            throw "Expected a successful developer preview after the window closed. $devLog"
+        }
         $events = [IO.File]::ReadAllLines($marker)
         if ($events[1] -ne 'settings' -or $events[2] -ne 'window' -or [IO.Directory]::Exists($events[0])) {
             throw 'Expected an independent preview window with fresh temporary settings.'
