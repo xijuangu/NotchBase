@@ -2,7 +2,7 @@
 
 [首页](../README.md) · [只想安装别人发来的文件](INSTALL-MODULES.md) · [Swift SDK](MODULES.md) · [Windows SDK](WINDOWS-MODULES.md)
 
-**编译一次自己的模块，双击就能在标准版里试用。** 下载 [NotchBase 2.8.1 模块开发包](https://github.com/xijuangu/NotchBase/releases/download/v2.8.1/NotchBase-v2.8.1-ModuleKit.zip)（[SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.8.1/NotchBase-v2.8.1-ModuleKit.zip.sha256)），解压后选择 `macOS` 或 `Windows` 目录。内含项目模板、独立预览、SDK 源码和示例。使用者收到单个 `.notchplugin` 文件，就能直接导入已安装的 NotchBase。
+**编译一次自己的模块，双击就能在标准版里试用。** 下载 [NotchBase 2.9.0 模块开发包](https://github.com/xijuangu/NotchBase/releases/download/v2.9.0/NotchBase-v2.9.0-ModuleKit.zip)（[SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.9.0/NotchBase-v2.9.0-ModuleKit.zip.sha256)），解压后选择 `macOS` 或 `Windows` 目录。内含项目模板、独立预览、SDK 源码和示例。使用者收到单个 `.notchplugin` 文件，就能直接导入已安装的 NotchBase。
 
 **跟着开发包做**　[通用提示词](../SDK/README.md#让编程助手帮忙) · [接口与清单](../SDK/skills/notchbase-module-dev/references/authoring.md) · [通知练习](../SDK/skills/notchbase-module-dev/references/notices.md) · [尺寸与指示](../SDK/skills/notchbase-module-dev/references/layout.md)。解压后在 `skills/notchbase-module-dev/references/` 就能离线阅读后三份指南。
 
@@ -113,43 +113,49 @@ Get-FileHash .\Counter.notchplugin -Algorithm SHA256
 
 ## 紧凑通知
 
-紧凑通知临时替换收起时的整个紧凑区，平时隐藏也可出现。展开或钉住时显示在标题位置。用户主动打开后定位到发出通知的模块。Windows 开启穿透时沿用顶边、快捷键或托盘唤醒。播完后恢复两侧最新的紧凑指示。
+进度只临时展示，短进度约 3 秒。结果提醒会在紧凑区向下展开，面板打开时放在标题下方，短结果约 6 秒。铃铛保留本次运行的最近 50 条结果。锁屏或息屏期间的新结果在恢复时合并成一条摘要。用户主动打开后定位到发出通知的模块。Windows 开启穿透时沿用顶边、快捷键或托盘唤醒。播完后恢复两侧最新的紧凑指示。
 
 在开发包里打开 `Examples/Transfer`。按「模拟下载」，接着按「推进至 90%」和「完成下载」。卡片先更新进度，通知在原位显示新数值，完成结果排在下一条。整个过程只使用示例数据。可直接阅读 [Swift 源码](../SDK/Examples/Transfer/Module.swift)或 [C# 源码](../windows/Examples/Transfer/Module.cs)。
 
-清单中使用 `"minimumHostVersion": "2.6.0"`。通知对应 `compactNotices`，自适应布局对应 `moduleLayout`。只填写实现了的功能。以下片段应在 UI 线程、模块启用后执行。
+2.9.0 起可明确指定进度和结果。以下示例在清单中填写 `"minimumHostVersion": "2.9.0"`，声明 `compactNotices`。需要自适应布局时再加 `moduleLayout`。旧的单参数发送方法仍从 2.6.0 起可用。在新版底座上，发送时任一段带进度条即按进度处理，其他消息按结果处理。以下片段应在 UI 线程、模块启用后执行。
 
 ### Swift
 
-让模块遵循 `CompactNoticeProviding`，在 `connect(to:)` 里以弱引用保存 `host as? any CompactNoticeHost`。
+让模块遵循 `CompactNoticeProviding`，在 `connect(to:)` 里以弱引用保存 `host as? any CompactNoticeDelivery`。
 
 ```swift
 let ticket = notices?.post(.init(
     left: .init(icon: .download, text: "下载中"),
     right: .init(value: "68%", progress: 0.68)
-))
+), kind: .progress)
 ticket?.update(side: .right, value: "100%", progress: 1)
-notices?.post(.init(right: .init(text: "下载完成")))
+notices?.post(.init(right: .init(text: "下载完成")), kind: .result)
 ```
 
 ### C#
 
-实现 `ICompactNoticeProvider`，在 `Activate` 中从当前上下文获取 `ICompactNoticeHost`，在 `Deactivate` 中释放引用。
+实现 `ICompactNoticeProvider`，在 `Activate` 中从当前上下文获取 `ICompactNoticeDelivery`，在 `Deactivate` 中释放引用。
 
 ```csharp
-var notices = context as ICompactNoticeHost;
+var notices = context as ICompactNoticeDelivery;
 var ticket = notices?.Post(new CompactNotice(
     Left: new(NoticeIcon.Download, "下载中"),
-    Right: new(Value: "68%", Progress: .68)));
+    Right: new(Value: "68%", Progress: .68)), NoticeKind.Progress);
 ticket?.Update(NoticeSide.Right, "100%", 1);
-notices?.Post(new CompactNotice(Right: new(Text: "下载完成")));
+notices?.Post(new CompactNotice(Right: new(Text: "下载完成")), NoticeKind.Result);
 ```
 
-两段都可以组合图标、文字、数值和进度。单段通知在有刘海的屏幕上保留指定方向，其他屏幕会收成一行。图标可选下载、完成、警告、计时和提示。用 `text` 放完整文案，用 `value` 放至少含一位数字、最多 12 个文本元素的单行数值与单位，如 `12 秒`。进度是 0 到 1 之间的有限值。底座负责读屏名称、滚动与减弱动态效果。
+两段都可以组合图标、文字、数值和进度。物理刘海上的进度提示按指定侧展示，结果在摄像头下方共享一行。图标可选下载、完成、警告、计时和提示。用 `text` 放完整文案，用 `value` 放至少含一位数字、最多 12 个文本元素的单行数值与单位，如 `12 秒`。进度是 0 到 1 之间的有限值。底座负责读屏名称、滚动与减弱动态效果。
 
-每次发送代表一件独立的事。保留返回的句柄，任务进展时更新同一段。排队位置和已读时间会保留。取消用 `cancel()` 或 `Cancel()`。静音、停用和无效输入会让发送返回空值。已播完、已撤回、指定侧为空或更新值无效时，更新返回 `false`。请继续更新卡片，等任务完成或失败时再发一条结果。
+每次发送代表一件独立的事。保留返回的句柄，任务进展时更新同一段。更新会保留类型、排队位置和已展示时长。取消用 `cancel()` 或 `Cancel()`。静音、停用和无效输入会让发送返回空值。已播完、已撤回、指定侧为空或更新值无效时，更新返回 `false`。请继续更新卡片，等任务完成或失败时再发一条结果。
 
 普通按钮用 `dev` 点击。想在 `test` 运行期间真正触发通知，给示例副本[加上演练操作](../SDK/skills/notchbase-module-dev/references/notices.md#给示例加可测试的操作)，核对进度和结果共两条。详细字段、侧别、内容校验与静音处理见[通知指南](../SDK/skills/notchbase-module-dev/references/notices.md)。
+
+### 在卡片上打开设置
+
+给可配置模块加一个按钮。在用户点按时调用 Mac 的 `(host as? any ModuleSettingsHost)?.requestSettings()` 或 Windows 的 `(context as IModuleSettingsHost)?.RequestSettings()`。这两个入口使用当前启用实例的上下文，最低版本为 2.9.0。底座只为可见卡片打开自己的设置。清单沿用已有功能列表。请求未获接受时，用户仍可从主设置进入。[接口和示例](../SDK/skills/notchbase-module-dev/references/authoring.md)说明了作用域与生命周期。
+
+在「传输助手」打开「传输设置」，关闭「完成提醒显示文件大小」，模拟一次下载。结束时只显示「下载完成」。点提醒回到卡片，再点面板上的铃铛查看记录。
 
 ## 自适应布局
 
@@ -159,7 +165,7 @@ notices?.Post(new CompactNotice(Right: new(Text: "下载完成")));
 | --- | --- |
 | 卡片 | 读取 `available` 和可选的 `page` 页面尺寸。传输助手申请 560 × 128。标准宽度下把进度放到文件名下面，空间充足时加上速度和剩余时间。 |
 | 紧凑指示 | 按分配宽度选择图标、百分比或进度条。Windows 从 2.7.0 起支持[按内容测量、固定宽度和分组对齐](WINDOWS-MODULES.md#让常驻指示随内容变化)。 |
-| 通知和标题 | 按 `side`、`isSplit` 和本条通知的 `noticeID` 申报各段尺寸。连续区域由左右两段共享。标题先为页码和操作按钮留出空间。 |
+| 通知和标题 | 按 `side`、`isSplit` 和本条通知的 `noticeID` 申报各段尺寸。连续区域由左右两段共享。展开后进度使用标题余量，结果使用标题下方的横条。 |
 
 用户选择的上限是标准（Mac 约 354、Windows 约 356）、适中（480）或宽敞（600）。同一页共用一个宽度，最终尺寸还受显示器和滚动条影响。理想高度作为最小内容高度的请求，实际内容可以更高。省略的维度采用默认测量，宽高应为有限正数。测量时只读取状态，收到新分配且尺寸变化后再更新视图。用开发工具的 `dev` 试切档位，`test` 会演练三档以及可用宽度为 420 的情况。
 
@@ -176,7 +182,7 @@ notices?.Post(new CompactNotice(Right: new(Text: "下载完成")));
 
 使用 2.5 的卡片操作入口或 Windows 拖放与快捷操作接口时，选择格式 2。两端的操作示例见 [Mac 编辑器](MODULES.md#接口和生命周期)与 [Windows 卡片投放](WINDOWS-MODULES.md#快捷操作和拖放)。
 
-2.8.1 可直接导入 2.2.2 开发包生成的计数器，已安装的旧包也可以沿用。使用 `ModuleUI` 或 `IModulePresentation` 的新模块请注明需要 2.3.0。Windows 的 `ICompactIndicatorHost` 与 `ModuleSpace.NaturalSize` 要求格式 2 和最低版本 2.7.0。升级前后测试见[兼容样本](../Tests/Compatibility/README.md)。
+2.9.0 可直接导入 2.2.2 开发包生成的计数器，已安装的旧包也可以沿用。使用 `ModuleUI` 或 `IModulePresentation` 的新模块请注明需要 2.3.0。Windows 的 `ICompactIndicatorHost` 与 `ModuleSpace.NaturalSize` 要求格式 2 和最低版本 2.7.0。显式通知类型与请求模块设置需要 2.9.0。升级前后测试见[兼容样本](../Tests/Compatibility/README.md)。
 
 两端共享安装交互、清单字段和版本规则。原生界面分别用 SwiftUI 或 WPF 实现，发布时分别生成 Mac 和 Windows 文件。用匹配目标应用的 SDK 构建，每次更换 SDK 或宿主版本都要检查加载和具体功能。[Swift 库演进说明](https://www.swift.org/blog/library-evolution/)介绍了二进制兼容性的条件。
 

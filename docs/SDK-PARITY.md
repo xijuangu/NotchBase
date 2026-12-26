@@ -54,4 +54,4 @@
 | CPU 与内存 `system-monitor` | `IModulePresentation` 可见性和唤醒、紧凑指示、布局、设置 | 面板直接驱动[采样器](../windows/NotchBase/Platform/Sampling.cs)和两组图标、读数及高负载颜色。外装示例先验证单个指示能否容纳这两组数据，迁移时用平台公开接口采样，核对逐核心数据与隐藏停采。 |
 | 专注计时 `focus-timer` | 唤醒回调、紧凑指示、通知、快捷操作和设置 | `DesktopHost` 直接驱动倒计时、时长编辑、系统通知及退出确认。先验证外装模块的到期唤醒、未完成工作确认和系统提醒，迁移后检查休眠恢复与重复提醒。 |
 | 常用入口 `quick-access` | `IModuleActionProvider`、设置、紧凑指示和系统文件选择、启动接口 | [原托盘菜单](../windows/NotchBase/DesktopActions.cs)可显示六个入口和两个添加命令。SDK 每个模块最多提供六项操作。先用外装示例复现，再迁移路径列表，核对多选、长路径、顺序和失效反馈。 |
-| [AI 额度](../windows/NotchBase/AIQuota) `dev.notchbase.ai-quota` | 模块上下文、可见性、唤醒、设置、通知、紧凑指示和布局 | [独立包](../windows/Modules/AIQuota/module.json)最低宿主 2.7.0。2.8.1 的「管理账户」自行创建 WPF 窗口，接入底座统一设置入口前先验证外装模块能找回同一窗口，旧宿主仍能管理账户。 |
+| [AI 额度](../windows/NotchBase/AIQuota) `dev.notchbase.ai-quota` | 模块上下文、可见性、唤醒、设置、通知、紧凑指示和布局 | [独立包 1.2.0](../windows/Modules/AIQuota/module.json)通过 `IModuleSettingsHost` 打开添加与管理账户窗口，最低宿主 2.9.0。1.1.0 在 2.7.0 仍能安装。通过[旧版交接](../Tests/Compatibility/README.md#ai-额度的最早可安装版本)验证版本提示、原始审批和配置保留。 |

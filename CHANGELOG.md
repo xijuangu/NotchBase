@@ -2,6 +2,14 @@
 
 [首页](README.md) · [Mac 使用指南](docs/USAGE.md) · [Windows 使用指南](docs/WINDOWS.md) · [公开下载](https://github.com/xijuangu/NotchBase/releases) · [路线图](docs/ROADMAP.md)
 
+## [2.9.0](https://github.com/xijuangu/NotchBase/releases/tag/v2.9.0) · 2026-12-26
+
+- **错过提醒，点铃铛找回。** 结果在屏幕顶部停留约 6 秒，面板展开时显示在标题下。最近通知保留本次运行的 50 条结果，点开一条可回到对应卡片。进度照常短暂显示。
+- **解锁或亮屏后看一次汇总。** 点摘要查看离开期间的新提醒。想听到提示音，可在「面板与交互」开启「结果提示音」。
+- **在 Windows 任务栏找回模块设置。** 从面板直接打开一个模块的设置，任务栏和 Alt+Tab 就能切回这个窗口。在主设置里打开时，仍可返回原来的设置页面。
+- **AI 额度 1.2.0。** Windows 的添加和管理账户按钮也使用独立设置窗口。Windows 独立包适用于 NotchBase 2.9.0 及以上，Mac 独立包延续 2.6.0 起的兼容性。
+- **自己做一个会提醒的模块。** [传输助手](docs/NATIVE-MODULES.md#紧凑通知)演示如何区分进度和结果、从卡片打开设置，并让用户选择完成时要显示的内容。
+
 ## [2.8.1](https://github.com/xijuangu/NotchBase/releases/tag/v2.8.1) · 2026-12-25
 
 - **让面板多放下几个常用入口。** 在「面板与交互」把宽度上限调到「宽敞」。空间足够时，常用入口和多个 AI 账户会分两列显示。窄窗口里也能看清倒计时和操作按钮。

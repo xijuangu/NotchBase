@@ -12,11 +12,11 @@
 
 | 字段（Swift / C#） | 用法 |
 | --- | --- |
-| `surface` / `Surface` | 区分 `card` 卡片、`indicator` 紧凑指示、`notice` 收起时的通知、`title` 展开时标题内的通知。C# 枚举值首字母大写 |
+| `surface` / `Surface` | 区分 `card` 卡片、`indicator` 紧凑指示、`notice` 收起时的通知、`title` 展开时的通知区域（进度用标题，结果在标题下方）。C# 枚举值首字母大写 |
 | `available` / `Available` | 此位置的内容预算。连续一行的两段共享这份预算 |
 | `page` / `Page` | 卡片场景可取得页面尺寸，包含卡片内边距。它描述空间，页码由用户管理 |
 | `side` / `Side` | 紧凑内容当前位于 `left` 或 `right`，用 `ModuleSide` 判断。卡片通常为空 |
-| `isSplit` / `IsSplit` | 物理刘海将两侧分开时为真，分别按各自可用空间排版 |
+| `isSplit` / `IsSplit` | 物理刘海将两侧分开时为真，分别按各自可用空间排版。2.9.0 的结果提醒在摄像头下方共享一行，按实际回调确认 |
 | `noticeID` / `NoticeId` | 通过通知句柄的标识关联此次提醒。常驻指示和普通卡片为空 |
 | Windows `NaturalSize` | 2.7.0 起，指示内容整组的自然尺寸，含图标与间隔，按钮边距由底座另加。字段可为空 |
 
@@ -92,7 +92,7 @@ public void LayoutDidChange(ModuleAllocation allocation)
 
 **Mac**　实现 `makeCompactLeadingView() -> AnyView?`、`makeCompactTrailingView() -> AnyView?` 中所需的一侧，空侧沿用默认 `nil`。指示按 `.indicator` 的实际分配独立排版。传输助手的左侧小于 36 pt 时用图标，大一点显示百分比，达到 78 pt 再加进度条。使用等宽数字和读屏标签。
 
-**Windows 简单状态**　在 `Activate` 的上下文取得 `IModulePresentation`，调用 `SetCompactText("68%")`。单行上限 24 个 UTF-16 代码单元，传 `null` 恢复默认。`Examples/Transfer` 使用这种写法，可以沿用 2.6.0。
+**Windows 简单状态**　在 `Activate` 的上下文取得 `IModulePresentation`，调用 `SetCompactText("68%")`。单行上限 24 个 UTF-16 代码单元，传 `null` 恢复默认。`SetCompactText` 可从 2.6.0 开始使用。`Examples/Transfer` 还使用了显式通知类型与设置请求，最低版本为 2.9.0。
 
 **Windows 结构化指示**　若希望图标、名称、数值与进度一起显示，用 `Windows/SDK/CompactIndicator.cs`。只要引用 `ICompactIndicatorHost`、`CompactIndicator` 或 `NaturalSize` 就把最低版本设为 `2.7.0`，包括试探类型的代码。仅用这一入口可保留空 `capabilities`。实现尺寸回调才增加 `moduleLayout`。
 

@@ -59,7 +59,7 @@ build/check-card build/desktop-checks/contracts/Counterpart.notchmodule
 
 运行 `python3 Tests/ModuleKitChecks.py` 核验目录、校验文件、示例身份和源码边界。对照 [2.2.2 的原始二进制](../Tests/Compatibility/README.md)，在隔离设置中从旧宿主切换到新宿主。将旧版源码放到 `build/v222` 后，Mac 可以传入第二个目录参数 `./scripts/test_plugin_install.sh SDK build/v222`，Windows 生成示例后运行 `.\Tests\Compatibility\Windows\Run.ps1 -Baseline build/v222`。工作流固定使用旧标签对应的提交。
 
-验证[独立版 AI 额度的跨版本恢复](../Tests/Compatibility/README.md#ai-额度的最早可安装版本)时，Mac 把 `build/v260` 作为第 3 个参数传给 `test_plugin_install.sh`。Windows 另将 [2.7.0 的源码](https://github.com/xijuangu/NotchBase/commit/3c56f17a84d3126ac709541a8ee2c6065862b284)放到 `build/v270`。先用开发包生成 Windows 模块，再给同一条 PowerShell 命令加上 `-QuotaBaseline build/v270`。旧宿主在第 3 页授权安装，新宿主复用同一份配置，核对审批、包摘要、所在页和添加账户入口。
+验证[独立版 AI 额度的跨版本恢复](../Tests/Compatibility/README.md#ai-额度的最早可安装版本)时，Mac 把 `build/v260` 作为第 3 个参数传给 `test_plugin_install.sh`。Windows 另将 [2.7.0 的源码](https://github.com/xijuangu/NotchBase/commit/3c56f17a84d3126ac709541a8ee2c6065862b284)放到 `build/v270`。先用开发包生成 Windows 模块，再给同一条 PowerShell 命令加上 `-QuotaBaseline build/v270`。在 Windows 旧宿主安装 2.8.1 发布的 1.1.0 原件，再检查要求 2.9.0 的新包会提示升级。新宿主复用第 3 页的安装记录并升级独立模块，核对审批、包摘要、所在页和添加账户入口。
 
 ### 单独修订已发布的开发指南
 

@@ -33,13 +33,17 @@ try {
         if ($LASTEXITCODE) { throw "Could not build $stage desktop probe." }
         $runner = Join-Path $output 'bin/HostProbe/release_win-x64/NotchBase.DesktopChecks.exe'
         if ($stage -eq 'quota-install') {
+            $oldQuota = Get-Item -LiteralPath (Join-Path $PSScriptRoot '../AIQuota-281-Windows.notchplugin')
+            if ((Get-FileHash -Algorithm SHA256 -LiteralPath $oldQuota.FullName).Hash -ne '4792d8a35a57cd0f218e5ae5b35d0c5aaf4158175d2d2a5d6d9ab5f0d2d2dbcf') {
+                throw 'The original v2.8.1 Windows module changed.'
+            }
             $module = Get-Content -LiteralPath (Join-Path $repo 'windows/Modules/AIQuota/module.json') -Raw -Encoding UTF8 | ConvertFrom-Json
             $quota = Get-Item -LiteralPath (Join-Path $repo "build/release/NotchBase-AIQuota-v$($module.version)-Windows-x64.notchplugin")
             $quotaProfile = Join-Path $work 'quota-profile'
-            & $runner $stage $version $quotaProfile $quota.FullName
+            & $runner $stage $version $quotaProfile $oldQuota.FullName $quota.FullName
             if ($LASTEXITCODE) { throw 'Failed 2.7.0 independent module check.' }
             $current = (Get-Content -Raw -LiteralPath (Join-Path $repo 'VERSION')).Trim()
-            & (Join-Path $work 'candidate/bin/HostProbe/release_win-x64/NotchBase.DesktopChecks.exe') 'quota-upgrade' $current $quotaProfile $quota.FullName
+            & (Join-Path $work 'candidate/bin/HostProbe/release_win-x64/NotchBase.DesktopChecks.exe') 'quota-upgrade' $current $quotaProfile $oldQuota.FullName $quota.FullName
         } else {
             & $runner $stage $version $profileDir $counter $timer
         }

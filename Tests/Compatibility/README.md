@@ -18,7 +18,7 @@ Windows 桌面检查给旧包和本次构建的模块分别创建临时配置，
 从本次发布的开发包构建[独立模块](../../docs/RELEASING.md#ai-额度)。在隔离的旧宿主里核对预览和授权，把安装记录交给带随附版的新宿主。升级后保留选定页面、独立包身份和设置入口。只出现一份模块。
 
 - Mac 把 [v2.6.0](https://github.com/xijuangu/NotchBase/tree/v2.6.0) 源码放到 `build/v260`，使用下面的 2.2.2 基线，运行 `./scripts/test_plugin_install.sh SDK build/v222 build/v260`。移动下载原件后，候选版从已安装副本恢复并提供切回随附版的入口。
-- Windows 把 [2.7.0 源码](https://github.com/xijuangu/NotchBase/tree/3c56f17a84d3126ac709541a8ee2c6065862b284)放到 `build/v270`。生成下文的示例和 AI 额度独立包后，运行 `./Tests/Compatibility/Windows/Run.ps1 -Baseline build/v222 -QuotaBaseline build/v270`，检查第 3 页的账户入口和包摘要。
+- Windows 把 [2.7.0 源码](https://github.com/xijuangu/NotchBase/tree/3c56f17a84d3126ac709541a8ee2c6065862b284)放到 `build/v270`。[2.8.1 发布页](https://github.com/xijuangu/NotchBase/releases/tag/v2.8.1)中的 `NotchBase-AIQuota-v1.1.0-Windows-x64.notchplugin` 原件保存在 `AIQuota-281-Windows.notchplugin`。先核对 `verify.py` 的 SHA-256。生成下文的示例和新的 AI 额度独立包后，运行 `./Tests/Compatibility/Windows/Run.ps1 -Baseline build/v222 -QuotaBaseline build/v270`，让 2.7.0 安装原版并检查要求 2.9.0 的新包会在加载前被挡下。新宿主接手原审批后，更新到 1.2.0，核对第 3 页的账户入口、模块状态和包摘要。
 
 ## 跨版本交接
 

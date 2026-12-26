@@ -40,7 +40,7 @@ internal static class HostProbe
             using var host = new DesktopHost(disk, testing: true);
             host.Start(false);
             if (args[0] is "quota-install" or "quota-upgrade")
-                VerifyQuota(host, disk, args[3], args[0] == "quota-install");
+                VerifyQuota(host, disk, args[3], args[4], args[0] == "quota-install");
             else if (baseline) Prepare(host, disk, args[3], args[4]);
             else VerifyUpgrade(host, disk);
             Require(disk.RecoveryNotices.Count == 0, "both hosts read the profile without repairs");
@@ -54,7 +54,7 @@ internal static class HostProbe
         finally { app.Shutdown(); }
     }
 
-    private static void VerifyQuota(DesktopHost host, StateStore disk, string package, bool install)
+    private static void VerifyQuota(DesktopHost host, StateStore disk, string package, string update, bool install)
     {
         const string id = "dev.notchbase.ai-quota";
         if (install)
@@ -64,6 +64,12 @@ internal static class HostProbe
             Require(host.Commit(), "prepare three pages for the independent module");
             var error = Import(host, package);
             Require(error == null, "approval on the minimum supported host " + error);
+            try
+            {
+                PluginFile.Read(update);
+                throw new InvalidOperationException("An old host accepted the settings API before it was available");
+            }
+            catch (InvalidDataException expected) when (expected.Message.Contains("2.9.0")) { }
         }
         var saved = disk.Load();
         Require(host.IsPlugin(id) && host.HasCustomSettings(id) &&
@@ -75,8 +81,17 @@ internal static class HostProbe
         host.Panel.Surface.UpdateLayout();
         Require(Find<Button>(host.Panel.Surface).Count(b => AutomationProperties.GetName(b) == "添加账户") == 1,
             "independent AI quota offers its offline account editor");
-        Console.WriteLine(install ? "PASS independent AI quota on the 2.7.0 host" :
-            "PASS independent AI quota retained across the upgrade to the bundled host");
+        if (!install)
+        {
+            host.Panel.Collapse();
+            Require(Import(host, update, updating: true) == null, "upgrade the approved copy using the public settings API");
+            var updated = disk.Load();
+            Require(updated.Plugins[id].Info.PackageHash == PluginFile.Read(update).Info.PackageHash &&
+                updated.Order.Single(p => p.Id == id) is { Page: 2, Enabled: true, Imported: true, Removed: false } &&
+                host.HasCustomSettings(id), "independent quota update keeps the page, activation and settings");
+        }
+        Console.WriteLine(install ? "PASS AI quota 1.1.0 on 2.7.0 and safe refusal of the 2.9.0 API" :
+            "PASS AI quota remains installed across the host and independent module upgrades");
     }
 
     private static void Prepare(DesktopHost host, StateStore disk, string counter, string timer)
@@ -178,7 +193,7 @@ internal static class HostProbe
         Console.WriteLine($"Rendered {name}, {width}x{height}");
     }
 
-    private static string? Import(DesktopHost host, string path)
+    private static string? Import(DesktopHost host, string path, bool updating = false)
     {
         bool approved = false;
         try
@@ -190,7 +205,7 @@ internal static class HostProbe
                 var trust = Control<CheckBox>("TrustPlugin");
                 var confirm = Control<Button>("ConfirmPlugin");
                 Require(trust.IsChecked == false && !confirm.IsEnabled, "untrusted by default");
-                Control<ComboBox>("ImportPage").SelectedIndex = 2;
+                if (!updating) Control<ComboBox>("ImportPage").SelectedIndex = 2;
                 trust.IsChecked = true;
                 Require(confirm.IsEnabled, "explicit approval");
                 confirm.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
