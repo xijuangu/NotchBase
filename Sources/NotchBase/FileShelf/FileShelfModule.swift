@@ -14,6 +14,14 @@ final class FileShelfModule: ModuleWithTemporaryWork, FileDropReceiving, Configu
     let isEnabledByDefault = true
     var disableWarning: String? { snapshotWarning }
     var quitWarning: String? { snapshotWarning }
+    var replacementWarning: String? {
+        guard !files.isEmpty else { return nil }
+        if !options.restoreOnLaunch {
+            return "要保留当前列表，请开启「启动时恢复文件列表」。也可清空列表后重试，原文件会保留。"
+        }
+        guard snapshotWarning != nil else { return nil }
+        return "文件列表保存失败。请重新开启「启动时恢复文件列表」保存路径，或清空列表后重试。"
+    }
     let resetDescription = "将开启「启动时恢复文件列表」，文件路径会以明文保存在这台 Mac 上。"
     let removalDescription = "将清空列表和本机保存的路径，保留原文件。"
     let transferHelp = "列表只记录文件路径。清空列表会保留原文件。移动或重命名文件后，请重新拖入。使用外接磁盘上的文件前，请先连接磁盘。"
