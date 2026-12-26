@@ -298,7 +298,7 @@ static class LoadProbe {
     [IO.File]::WriteAllText($sessionManifest, $sessionJson.Replace('2.10.0', '2.9.0'))
     Assert-Rejected { & $cli pack $session } 'minimumHostVersion.*2\.10\.0'
     [IO.File]::WriteAllText($sessionManifest, $sessionJson)
-    if ($env:OS -eq 'Windows_NT') { & $cli test $session -Trust -InvokeAction 'task-6', 'start', 'stop' }
+    if ($env:OS -eq 'Windows_NT') { & $cli test $session -Trust -InvokeAction 'task-6', 'start', 'stop', 'start' }
     & $cli pack $session
     if ($Output) { Copy-Item -LiteralPath (Join-Path $session 'org.example.session-1.0.0.notchplugin') -Destination $Output }
     $entry = Join-Path $session 'Module.cs'

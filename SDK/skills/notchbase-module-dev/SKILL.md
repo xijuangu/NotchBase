@@ -50,6 +50,7 @@ python3 module.py check ../MyModule
 - 2.9.0 起从 `CompactNoticeDelivery` / `ICompactNoticeDelivery` 显式指定结果与进度。结果会进入本次运行的最近 50 条记录，锁屏和息屏时由底座汇总。模块只提交适合回看的文案。需要旧版时用原单参数接口，发送时包含进度条的消息按进度处理。
 - 需要从卡片进入模块设置时，用 `ModuleSettingsHost.requestSettings()` 或 `IModuleSettingsHost.RequestSettings()`。用当前可见卡片的按钮触发，核对关闭与取消。此接口和显式通知类型都需要 `minimumHostVersion` 至少为 `2.9.0`。
 - 尺寸用 `moduleLayout`。区分卡片、指示、通知和标题。测量时只读状态，按实际分配重排。以上两项从 2.6.0 起可用。Windows 引用结构化指示或 `NaturalSize` 时最低为 2.7.0。
+- 计时与进度恢复先约定离线时间是否计入。分别试暂停重开、运行中重开、跨过目标后再次唤醒和静音，按任务保存已提醒状态。参考[持续任务](references/authoring.md#在-windows-上处理持续任务)。
 - 在 UI 线程用本次启用的上下文。隐藏时暂停界面刷新，停用时取消任务、移除订阅、释放句柄。只读写需求涉及的数据。用模拟数据测试，真实密钥留在用户的凭据存储中。
 
 ## 验收与交付

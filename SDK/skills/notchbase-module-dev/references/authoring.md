@@ -108,6 +108,12 @@ pwsh -NoProfile -File Windows/Module.ps1 pack ../MyCard
 | 数据与设置 | 用 `IModuleListStorage` 读写模块的字符串列表并检查保存结果。`IDraftSettingsModule` 在 `CreateSettingsView` 接收的草稿上下文中写入，按需设置 `IModuleSettingsDraft.CanSave`，重置时按 `RestoringDefaults` 填写当前表单默认值。保存后用 `SettingsChanged` 刷新卡片。可复用 `ModuleSettingsUI` 和 `ModuleCardUI`。前者用 `ModuleSettingsUI.Tone.Muted` 等枚举指定颜色，用 `ModuleSettingsUI.ButtonStyle.Primary` 等枚举设置按钮样式。 |
 | 离开与提醒 | 有未完成操作时用 `IModuleWithPendingWork.PendingWorkWarning` 说明影响，空闲时返回 `null`。需要额外的 Windows 系统通知时用 `SystemNotificationAttribute` 声明开关，再通过 `ISystemNotificationHost` 发送。开关默认关闭，模块内的结果提醒仍用[紧凑通知](notices.md)。 |
 
+### 让计时跨重启并只提醒一次
+
+把 `Examples/Session` 的生命周期、`Examples/FocusLab` 的定时和[结果提醒](notices.md)组合起来。启动、暂停、恢复、清零和跨过目标时各保存一次，避免每秒写入。记录本轮标识、已用时间、运行状态、UTC 时间锚点和本轮是否已提醒。运行期间用单调时间算增量。重启时仅在运行中且约定计入离线时间的情况下，补上从上一个锚点到当前的非负差值。恢复后重设锚点，避免重复累计。
+
+让定时器、`Returning` 和 `Resumed` 经过同一个到期检查。首次达标时更新状态并保存，再发结果提醒，静音时也保留已达标状态。写入失败要提示用户，明确哪些状态只在本次有效。切换可见性时调整界面刷新频率，隐藏时保留到期检查。用 `test` 核对操作和启停，再在标准版核对暂停重开、运行中重开、到期后反复唤醒。
+
 ## 在 Mac 上保护草稿和拖出文件
 
 从 `macOS` 目录运行 `python3 module.py check Examples/Draft`。读过代码后用 `python3 module.py test Examples/Draft --trust --action edit` 检查编辑入口，再用 `python3 module.py dev Examples/Draft --trust` 试用。这个项目声明 `"minimumHostVersion": "2.10.0"` 和 `"capabilities": ["actions", "fileDrop"]`。下面的可选协议和工具也要求 2.10.0，沿用原有功能声明。

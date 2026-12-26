@@ -31,12 +31,14 @@ public sealed class SessionModule : IDraftSettingsModule, IExtendedModuleActions
         activity.SettingsChanged += ReadOptions;
         ReadOptions();
         ((IModulePresentation)context).Resumed += FinishIfDue;
-        alarm.Tick += (_, _) => FinishIfDue();
+        alarm.Tick += OnTick;
     }
 
     public void Deactivate()
     {
         alarm.Stop();
+        alarm.Tick -= OnTick;
+        deadline = null;
         if (activity != null)
         {
             activity.Returning -= FinishIfDue;
@@ -86,6 +88,8 @@ public sealed class SessionModule : IDraftSettingsModule, IExtendedModuleActions
         activity?.SetCompactPriority(CompactPriority.None);
         (owner as IModuleInteraction)?.RefreshCard();
     }
+
+    private void OnTick(object? sender, EventArgs args) => FinishIfDue();
 
     private void FinishIfDue()
     {
