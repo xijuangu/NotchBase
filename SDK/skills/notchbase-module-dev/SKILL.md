@@ -17,7 +17,7 @@ description: 用 NotchBase Module Kit 为 macOS 或 Windows 创建、修改、�
 | --- | --- |
 | 顶部一直显示状态、跟随卡片宽度重排、控制进度条长度 | [布局与紧凑指示](references/layout.md)，双端 `Examples/Transfer`，Windows `Examples/Quota` |
 | 完成时提示、更新同一任务进度、取消提醒、静音仍可用 | [紧凑通知与自动演练](references/notices.md)，双端 `Examples/Transfer` |
-| 列表分页、未保存提示、计时与恢复、配置草稿 | [模块生命周期和多文件工程](references/authoring.md#按功能拆分源码)，Mac `Examples/Pages`、`Examples/Draft`，Windows `Examples/Session`，相关新接口要求 2.10.0 |
+| 列表分页、未保存提示、计时与恢复、配置草稿 | [模块生命周期和多文件工程](references/authoring.md#按功能拆分源码)，双端 [Examples/Pages](references/authoring.md#保存和验证分页清单)，Mac `Examples/Draft`，Windows `Examples/Session`，相关新接口要求 2.10.0 |
 | 操作按钮、收文件或文字、保存设置、编辑输入 | [操作和数据](references/authoring.md#操作输入与数据)，`Examples/DropCount` 和根目录 README 的 Mac 编辑器示例 |
 | 定时、休眠恢复、可见时刷新、读取本地状态 | `Examples/FocusLab`、`Examples/LocalStatus` 和根目录 `Data/` |
 
@@ -45,6 +45,7 @@ python3 module.py check ../MyModule
 
 修改 `Module.swift` 或 `Module.cs` 和清单后再 `check`。先处理第一条编译错误，核对入口类型、标题、最低版本和协议。Mac 用稳定的 `let id`，SwiftUI 的 `Binding` 可用 `set: { model.update($0) }` 转发更新。公开接口位于 `macOS/Sources/NotchBaseSDK/` 或 `Windows/SDK/`。使用可选宿主能力时保留后备行为。
 
+- 2.10.1 开发包会在 `check`、`pack` 核对入口实现与清单。先处理指出的缺项、多写项和最低版本，再用可信预览核对运行时行为。保留并核对产物版本与摘要，命令失败时勿交付上次留下的同名文件。
 - 从公开 SDK 与平台接口实现完整交互。遇到缺口先用独立项目说明缺少哪个接口，提出兼容旧包的 SDK 变更和验收方法。官方随附模块同样遵循这一步骤。
 - 常驻指示显示当前状态，由用户选择展示位置。事件提醒用 `compactNotices`，先更新卡片，再发通知。进度复用句柄，完成或失败独立发送。把系统通知和展开整个面板留给明确的需求。
 - 2.9.0 起从 `CompactNoticeDelivery` / `ICompactNoticeDelivery` 显式指定结果与进度。结果会进入本次运行的最近 50 条记录，锁屏和息屏时由底座汇总。模块只提交适合回看的文案。需要旧版时用原单参数接口，发送时包含进度条的消息按进度处理。
@@ -65,5 +66,7 @@ python3 module.py check ../MyModule
 
 - 拖放模块先用 `test` 送入样例，再用 `dev` 实际拖入。Mac 加 `--drop files` 或 `--drop text`，Windows 加 `-Drop files` 或 `-Drop text`。一次送入两份临时文本文件或两行文字，在快捷操作前执行。旧包请先看 `module.py --help` 或 `Get-Command .\Module.ps1 -Syntax` 是否列出该选项。
 - 对已注册的快捷操作，在 `test` 末尾加 `--action 操作标识` 或 `-InvokeAction 操作标识`。普通按钮在 `dev` 中点击。涉及通知时核对实际消息条数、静音和失效后的业务状态。在标准版里检查点提醒回源、未读、返回摘要、模块设置和停用撤回。涉及尺寸时验证三档、420 窄屏、指示和标题，Mac 加测刘海分侧。
+- 分页和列表至少试空白、单页、比一页多一项、跨页勾选、键盘与深色悬停、草稿取消、末项提醒与清空。保存失败时保留原值并允许重试。用标准版退出重开验证已保存的内容。
+- Windows 用同一个 PowerShell 进程执行环境准备和命令。多项操作以数组传给 `-InvokeAction`。检查失败时记录首个有效错误、退出码与执行阶段，分享前去掉个人路径和输入数据。
 - 分开报告编译、自动检查、预览互动、标准版安装的证据。交叉编译后列出目标桌面的待验步骤。安装、更新日常模块和公开分享按用户授权执行。
 - 交付源码目录、平台、最低版本、`.notchplugin`、对应 `.sha256`、安装步骤与数据说明。更新用更高的三段版本号，检查原来的开关、分页和数据。

@@ -66,7 +66,8 @@ internal static class Program
                 ("focus-lab", FocusLabChecks.Run), ("drop-count", ModuleDropChecks.Run),
                 ("quota-indicator", IndicatorChecks.Run),
                 ("transfer-260", TransferChecks.Legacy), ("transfer", TransferChecks.Run),
-                ("compact-notices", CompactNoticeChecks.Run), ("session", SessionChecks.Run)
+                ("compact-notices", CompactNoticeChecks.Run), ("session", SessionChecks.Run),
+                ("pages", PagesChecks.Run)
             })
             {
                 try { run(Path.Combine(folder, name)); }

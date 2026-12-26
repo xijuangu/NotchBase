@@ -26,3 +26,28 @@ timer.Toggle(now);
 timer.Reset(timer.Seconds);
 Check(!timer.Update(now.AddHours(1)) && timer.Text == "00:15", "a retired deadline cannot finish a new session");
 Console.WriteLine("PASS independent FocusLab clock, visibility and wake-up");
+
+var empty = Checklist.Load([]);
+var one = empty.Add("  整理照片\r\n\n\u2028 归还书籍 ")!;
+var two = one.Add("预约场地")!;
+Check(empty.Items.Length == 0 && one.Pages(2) == 1 && two.Pages(2) == 2 &&
+    two.Items.Select(item => item.Text).SequenceEqual(["整理照片", "归还书籍", "预约场地"]) && two.Pages(4) == 1,
+    "a text drop adds one item per non-empty line and uses the saved page size");
+Check(empty.Add("相同\u2028相同")!.Mark(1, true).Items is [{ Done: false }, { Done: true }],
+    "the same title on two lines keeps independent completion states");
+var longest = new string('a', 198) + "🍀";
+var full = empty.Add(string.Join('\n', Enumerable.Repeat(longest, 100)))!;
+Check(full.Items.Length == 100 && full.Add("多余") == null && two.Add(" \r\n ") == null &&
+    two.Add("有效\n" + longest + "x") == null && two.Items.Length == 3,
+    "rejecting an oversized batch leaves the entire checklist intact");
+var partial = two.Mark(2, true).Mark(0, true);
+var done = partial.Mark(1, true);
+var restored = Checklist.Load(done.Encode());
+Check(!partial.FinishedOnce && done.FinishedOnce && restored.FinishedOnce &&
+    restored.Remaining == 0 && restored.Mark(1, false).FinishedOnce &&
+    !restored.Add("检查反馈")!.FinishedOnce,
+    "the first finish survives reopening and unchecking until new tasks arrive");
+var kept = Checklist.Load(partial.ClearDone().Encode());
+Check(kept.Items is [{ Text: "归还书籍", Done: false }] && done.ClearDone().Encode().Length == 0,
+    "clear removes completed rows across pages and releases the list when empty");
+Console.WriteLine("PASS independent Pages checklist, limits, completion, cleanup and reopen");

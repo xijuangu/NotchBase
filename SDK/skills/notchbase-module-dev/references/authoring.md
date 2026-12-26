@@ -83,6 +83,15 @@
 
 Mac 的 `AdaptiveCardModule` 可让 SwiftUI 使用分配的卡片宽度，清单声明 `moduleLayout`。按需要采用 `CompactSummary`、`NotchButton`、`IconButton` 和 `IslandMotion` 等公开控件与动效。分页末尾不足一页时，保留操作按钮所在行的位置。用 `python3 module.py test Examples/Pages --trust` 检查分配尺寸，再在预览中实际翻页。
 
+## 保存和验证分页清单
+
+两端的 `Examples/Pages` 使用同一个标识和操作名。卡片内的分页由模块管理。用稳定的条目标识或位置处理同名任务，在可用宽度下保留翻页和新增按钮。Windows 每个 WPF 元素只能挂在一个父容器上，单页和多页可共用一个页脚，切换可见性即可。给勾选、悬停、键盘焦点提供清晰的视觉反馈和读屏名称。
+
+- **先保存再提示**　计算候选列表，将勾选状态和「本批已提醒」一起写入。写入成功后刷新读数并发送一次结果。失败时保留原列表和待输入内容，允许重试。取消后再勾完、刷新、停用和重开都沿用本批标记。新增任务开启下一批。
+- **Mac**　`Examples/Pages` 以模块标识隔离任务快照，使用 `ModuleSettingsStore` 分开保存每页项数等偏好。重置偏好时保留业务数据。
+- **Windows**　在启用时取得 `IModuleListStorage`。`ReadList` 读取快照，`WriteList` 整表替换，传空列表删除，返回 `false` 时保留原值。每个模块最多 `MaxLists` 个非空列表（32），每个键最多 `MaxKeyLength` 个 UTF-16 代码单元（64），每项最多 `MaxItemLength` 个（32,767）。键应有可见内容。每项使用合法 UTF-16，避免从表情符号中间截断。列表条数由容量决定，所有模块共用 8 MiB 的序列化配置空间，包含 JSON 转义、布局和其他设置。64 KiB 的 UTF-8 投放限制另计。开发包 2.10.1 提供这些常量，最低宿主仍可用 2.10.0。
+- **验收**　按[分组清单](../../../README.md#试用分组清单)的命令演练两行，再用多于一页的内容实测。示例自行限制 100 项、每项 200 个 UTF-16 代码单元。测试 101 项或单项 201 个英文字母时，应能看到提示并保留原值。分别核对已完成、静音、重开、清空与取消。Windows 预览写入留在内存，安装过程中的写入随安装一起提交。
+
 ## 在 Mac 上构建 Windows 模块
 
 在解压后的开发包根目录，使用与 .NET 10 SDK 匹配的 `Microsoft.WindowsDesktop.App.Ref`。`NUGET_PACKAGES` 指向包含 `microsoft.windowsdesktop.app.ref` 的上级目录，默认路径为 `~/.nuget/packages`。参考包的补丁版本要与 `doctor` 输出一致。用 PowerShell 7 调用包内的同一套工具，保留清单、源码位置和校验值检查。
@@ -134,6 +143,19 @@ pwsh -NoProfile -File Windows/Module.ps1 pack ../MyCard
 | 向其他应用拖出本机文件 | 用 `FileDragHandle` 覆盖 SwiftUI 文件行。批量拖出前会检查所有文件，`onMissingFile` 返回首个缺失项。只在 `onCompletion` 的 `copied` 为真时移出列表，保留原件。 |
 
 ## 查错与交付
+
+**功能声明**　2.10.1 的 `check` 和 `pack` 根据入口实际实现核对清单，无需运行模块。按错误提示修改 `capabilities` 和最低版本，例如 `DropCount` 需要 `["actions", "fileDrop", "textDrop"]`。Windows 无法从当前 DLL 判断外部基类提供的全部接口时，会保留待确认的声明，继续用 `test` 和标准版核对。
+
+**Windows 工具**　在解压后的 `Windows` 下用 PowerShell 5.1 或 7 运行。便携 .NET 的 `DOTNET_ROOT` 和 `PATH` 改动仅放在本次会话。在同一窗口依次运行下面的命令。项目路径带空格时加引号。多个动作作为 PowerShell 数组传入。
+
+```powershell
+.\Module.ps1 doctor
+.\Module.ps1 check .\Examples\Pages
+$actions = @('complete', 'complete', 'clear')
+.\Module.ps1 test .\Examples\Pages -Trust -Drop text -InvokeAction $actions
+```
+
+`doctor` 核对环境，`check` 定位编译和清单问题。`test` 同时核对预览退出码与完成记录。非零退出时先看前一条模块错误。退出码为零但缺少完成记录时，检查启动或生命周期回调是否提前结束进程。报告时分列原版、修订版和复测结果。
 
 | 现象 | 先检查 |
 | --- | --- |

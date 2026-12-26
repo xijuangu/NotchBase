@@ -63,8 +63,14 @@ cp "$sdk/Examples/Pages/module.json" "$temp/pages/module.json"
 mv "$temp/pages/ListCard.swift" "$temp/ListCard.swift"
 ln -s "$temp/ListCard.swift" "$temp/pages/ListCard.swift"
 reject pack "$temp/pages"
-(cd "$temp/pages" && shasum -a 256 -c org.example.pages-1.0.0.notchplugin.sha256)
+(cd "$temp/pages" && shasum -a 256 -c org.example.pages-1.1.0.notchplugin.sha256)
 echo "PASS explicit multi-source project and rejected source paths"
+
+tool test "$sdk/Examples/Pages" --trust --drop text --action complete --action complete --action clear > "$temp/pages.log"
+grep -q 'PASS drop text' "$temp/pages.log"
+grep -q 'PASS compactNotices · 1 ·' "$temp/pages.log"
+grep -q '已执行操作 · clear' "$temp/pages.log"
+echo "PASS checklist · two text rows, one result, then cleanup"
 
 # Check and pack must compile the project without running its initializer.
 cp "$project/Module.swift" "$temp/template"

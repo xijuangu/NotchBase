@@ -390,6 +390,11 @@ static class LoadProbe {
         Assert-Rejected { & $cli check $session } 'module.json sources'
     }
     Write-Host 'PASS session SDK minimum, eight actions and explicit project sources'
+    $pages = Join-Path $root 'Pages'
+    Copy-Item -LiteralPath (Join-Path ([IO.Path]::GetDirectoryName($cli)) 'Examples/Pages') -Destination $pages -Recurse
+    if ($env:OS -eq 'Windows_NT') { & $cli test $pages -Trust -Drop text -InvokeAction 'complete', 'complete', 'clear' }
+    & $cli pack $pages
+    if ($Output) { Copy-Item -LiteralPath (Join-Path $pages 'org.example.pages-1.1.0.notchplugin') -Destination $Output }
     $quota = Join-Path $root 'Quota'
     Copy-Item -LiteralPath (Join-Path ([IO.Path]::GetDirectoryName($cli)) 'Examples/Quota') -Destination $quota -Recurse
     $quotaManifest = Join-Path $quota 'module.json'

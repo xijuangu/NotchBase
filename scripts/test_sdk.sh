@@ -28,6 +28,9 @@ swiftc "${target[@]}" -I "$stage" Tests/ModuleLayoutChecks.swift "$stage/NotchBa
 swiftc "${target[@]}" -I "$stage" Tests/TransferChecks.swift SDK/Examples/Transfer/Module.swift \
     "$stage/NotchBaseSDK.o" -o "$stage/transfer-checks"
 "$stage/transfer-checks"
+swiftc "${target[@]}" -I "$stage" Tests/PagesChecks.swift SDK/Examples/Pages/*.swift \
+    "$stage/NotchBaseSDK.o" -o "$stage/pages-checks"
+"$stage/pages-checks"
 
 # 个人构建同时有应用内别名和外部模块的公开声明，验证二者的访问级别兼容。
 swiftc "${target[@]}" -typecheck -I "$stage" "${sample[@]}" \

@@ -4,5 +4,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../Examples/FocusLab/Module.cs" Link="FocusLab.cs" />
+    <Compile Include="../Examples/Pages/Checklist.cs" Link="Checklist.cs" />
   </ItemGroup>
 </Project>

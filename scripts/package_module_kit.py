@@ -46,6 +46,7 @@ SOURCES = {
         'Examples/LocalStatus/Module.cs', 'Examples/LocalStatus/module.json',
         'Examples/Transfer/Module.cs', 'Examples/Transfer/module.json',
         'Examples/Session/Module.cs', 'Examples/Session/module.json',
+        'Examples/Pages/Module.cs', 'Examples/Pages/Checklist.cs', 'Examples/Pages/module.json',
         'SDK/ModuleActivity.cs', 'SDK/ModuleCardUI.cs', 'SDK/ModuleSettingsUI.cs', 'SDK/ModuleTheme.xaml',
         'SDK/CompactNotice.cs', 'SDK/CompactIndicator.cs', 'SDK/ModuleLayout.cs',
         'NotchBase/Extensions/ModuleDraft.cs', 'NotchBase/Extensions/IndicatorState.cs', 'NotchBase/Panel/IndicatorLine.cs',
