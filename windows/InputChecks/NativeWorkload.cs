@@ -28,6 +28,7 @@ internal static class NativeWorkload
         var owned = new List<string>();
         try
         {
+            BundledImports(pointer, exe, settings, plugins, owned);
             var probes = Enumerable.Range(1, 12).Select(i => Package(temp.FullName, i)).ToArray();
             using (var file = new FileStream(settings, FileMode.CreateNew, FileAccess.Write))
             {
@@ -76,6 +77,55 @@ internal static class NativeWorkload
             clean &= Remove(() => temp.Delete(true));
             Require(clean, "removed only the native sample profile and its installed copies");
         }
+    }
+
+    // Use the published binary to approve the three packages built by the author tools.
+    // Start from a 2.9 profile whose owner already removed the bundled versions.
+    private static void BundledImports(Pointer pointer, string exe, string settings, string plugins, List<string> owned)
+    {
+        string[] old = ["system-monitor", "focus-timer", "quick-access"];
+        string[] names = ["CPU 与内存", "专注计时", "常用入口"];
+        var cards = old.Select((shortId, index) =>
+        {
+            string id = "dev.notchbase." + shortId;
+            var source = Path.Combine(Environment.GetEnvironmentVariable("GITHUB_WORKSPACE")!,
+                "build", "windows", "plugins", id + "-1.0.0.notchplugin");
+            return new Probe(id, names[index], source, Digest(File.ReadAllBytes(source)));
+        }).ToArray();
+        using (var file = new FileStream(settings, FileMode.CreateNew, FileAccess.Write))
+        {
+            owned.Add(settings);
+            JsonSerializer.Serialize(file, new
+            {
+                Island = true, Hover = false, ClickThrough = false, ReduceMotion = true, Pages = 1,
+                IslandModules = new[] { old[0], old[2] }, FocusSeconds = 83, SampleSeconds = 10,
+                Order = old.Select(id => new { Id = id, Enabled = false, Removed = true })
+            });
+        }
+        FullAppProbe.Launch(pointer, exe, "bundled imports", app =>
+        {
+            FindControl(app.Id, "展开 NotchBase");
+            foreach (var card in cards)
+            {
+                var archive = Path.Combine(plugins, card.Hash + ".notchplugin");
+                Require(!File.Exists(archive), "fresh independent copy of " + card.Id);
+                owned.Add(archive);
+                Install(pointer, exe, app.Id, card, settings);
+                Require(Digest(File.ReadAllBytes(archive)) == card.Hash, "verified " + card.Title);
+            }
+        });
+        pointer.Move(new Point(pointer.Top.X, pointer.Top.Y + 140));
+        FullAppProbe.Launch(pointer, exe, "reopen independently installed modules", app =>
+        {
+            var left = FindControl(app.Id, "查看" + cards[0].Title);
+            var right = FindControl(app.Id, "查看" + cards[2].Title);
+            Require(left.X < right.X, "preserved both compact selections after independent installation");
+            pointer.Click(left);
+            FindControl(app.Id, "开始", requireEnabled: true);
+            CheckProfile(settings, cards, 1);
+        });
+        foreach (var path in owned) Require(Remove(() => File.Delete(path)), "removed test copy before sampling");
+        owned.Clear();
     }
 
     private static bool Remove(Action remove) => SpinWait.SpinUntil(() =>

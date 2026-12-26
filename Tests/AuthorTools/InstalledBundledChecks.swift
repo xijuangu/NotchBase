@@ -159,6 +159,7 @@ enum InstalledBundledChecks {
             }
         case "reopen":
             checkCards(independent: true)
+            try await InstalledAppChecks.launch(root: root, plugins: library.plugins, expected: ids + [priorID])
             precondition(library.plugins.installed(ids[5])?.info.version == "1.0.1")
             try await InstalledShelfChecks.check(.reopened, in: root, registry: registry, runtime: runtime, editor: editor)
             for id in ids { registry.setEnabled(false, for: current(id)) }
@@ -180,6 +181,7 @@ enum InstalledBundledChecks {
         case "restored":
             checkCards(independent: false)
             precondition(installed == [priorID])
+            try await InstalledAppChecks.launch(root: root, plugins: library.plugins, expected: [priorID])
         default: fatalError(phase)
         }
         print("PASS SDK modules · \(phase) · 6 cards and pre-existing approval")
