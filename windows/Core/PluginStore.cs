@@ -79,7 +79,11 @@ public sealed partial class Workspace
         Settings.SetSystemNotification(id, saved.SystemNotifications);
         slot.Page = Math.Clamp(saved.Page, 0, Settings.Pages - 1);
         Settings.Order.Remove(slot);
-        Settings.Order.Insert(Math.Clamp(saved.Index, 0, Settings.Order.Count), slot);
+        // Other replacements still occupy their own independent positions.
+        int rank = Math.Clamp(saved.Index, 0, Settings.Order.Count)
+            - Settings.SavedBundles.Values.Count(b => b.Index < saved.Index);
+        int index = Settings.Order.FindIndex(m => !Settings.SavedBundles.ContainsKey(m.Id) && rank-- <= 0);
+        Settings.Order.Insert(index < 0 ? Settings.Order.Count : index, slot);
     }
 
     // The caller prepares the new instance before committing. The old module
@@ -135,7 +139,7 @@ public sealed partial class Workspace
                 // An imported slot with a damaged receipt keeps its original placement.
                 else if (previous == null && !slot.Imported)
                 {
-                    Settings.SavedBundles[id] = new(slot.Page, Settings.Order.IndexOf(slot),
+                    Settings.SavedBundles[id] = new(slot.Page, Settings.BundleIndex(slot),
                         data, lists, muted, system);
                     slot.Page = Math.Clamp(page, 0, Settings.Pages - 1);
                     slot.Imported = true;

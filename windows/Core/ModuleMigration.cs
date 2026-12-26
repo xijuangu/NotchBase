@@ -69,6 +69,18 @@ public sealed partial class Preferences
 
     private static int? Clamp(int? value, int limit) => value == null ? null : Math.Clamp(value.Value, 1, limit);
 
+    // Store the position in the layout with all originals restored. A 2.9
+    // profile can have several imported copies interleaved with the originals.
+    internal int BundleIndex(Placement slot)
+    {
+        var copies = Order.Where(m => m.Id != ModuleId(m.Id)).Select(m => ModuleId(m.Id)).ToHashSet();
+        int index = Order.TakeWhile(m => m != slot)
+            .Count(m => !copies.Contains(m.Id) && !SavedBundles.ContainsKey(m.Id));
+        foreach (int pending in SavedBundles.Values.Select(b => b.Index).Order())
+            if (pending <= index) index++;
+        return index;
+    }
+
     private bool Migrate(string previous, params (string Key, object? Value)[] fields)
     {
         string id = ModuleId(previous);
@@ -78,17 +90,17 @@ public sealed partial class Preferences
         if (old == null && !muted && fields.All(field => field.Value == null) &&
             !(id == Workspace.Timer && TimerSystemNotifications.HasValue) &&
             !(id == Workspace.Links && Shortcuts != null)) return false;
-        int index = old == null ? Order.Count : Order.IndexOf(old);
+        bool imported = existing?.Imported == true || Plugins.ContainsKey(id);
+        int bundleIndex = imported && old != null ? BundleIndex(old) : Order.Count;
         if (old != null)
         {
             if (existing == null)
-                Order[index] = new() { Id = id, Page = old.Page, Enabled = old.Enabled, Removed = old.Removed };
+                Order[Order.IndexOf(old)] = new() { Id = id, Page = old.Page, Enabled = old.Enabled, Removed = old.Removed };
             else Order.Remove(old);
         }
 
         // An already imported package keeps its own approval, position and data.
         // Never disclose old local records to it just because the IDs coincide.
-        bool imported = existing?.Imported == true || Plugins.ContainsKey(id);
         var data = imported ? new() : ExtensionData.GetValueOrDefault(id) ?? new Dictionary<string, string>();
         var lists = imported ? new() : ExtensionLists.GetValueOrDefault(id) ?? new Dictionary<string, string[]>();
         foreach (var (key, value) in fields)
@@ -99,7 +111,7 @@ public sealed partial class Preferences
         if (muted) SetNoticeEnabled(previous, true);
         if (imported)
         {
-            SavedBundles.TryAdd(id, new(old?.Page ?? 0, index, data, lists, muted, system == true));
+            SavedBundles.TryAdd(id, new(old?.Page ?? 0, bundleIndex, data, lists, muted, system == true));
             return true;
         }
         if (muted) SetNoticeEnabled(id, false);

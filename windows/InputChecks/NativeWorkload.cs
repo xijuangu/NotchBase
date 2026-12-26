@@ -168,7 +168,8 @@ internal static class NativeWorkload
             try
             {
                 using var doc = ReadSettings(settings);
-                return doc.RootElement.GetProperty("Plugins").TryGetProperty(probe.Id, out var receipt) &&
+                return doc.RootElement.TryGetProperty("Plugins", out var imports) &&
+                    imports.TryGetProperty(probe.Id, out var receipt) &&
                     receipt.GetProperty("Info").GetProperty("PackageHash").GetString() == probe.Hash;
             }
             catch (IOException) { return false; }

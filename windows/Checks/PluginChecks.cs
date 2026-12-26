@@ -63,6 +63,7 @@ internal static class PluginChecks
         try
         {
             var disk = new StateStore(profile.FullName);
+            RestoreLegacyOrder(check, profile, approval);
             new Workspace(disk.Load()).SavePlugin(Id, approval, declared, true, disk);
             var reopened = disk.Load().Plugins[Id];
             check(reopened == approval && disk.ReadPlugin(reopened.Info).Info == declared.Info &&
@@ -239,6 +240,36 @@ internal static class PluginChecks
             recovered.Settings.ExtensionLists[Id]["items"] is ["saved"],
             "lost approval cannot start either source or leak imported data into the recovered bundled profile");
         model.SavePlugin(Id, approval, package, true, disk, page: 2);
+    }
+
+    private static void RestoreLegacyOrder(Action<bool, string> check, DirectoryInfo root, PluginReceipt receipt)
+    {
+        // In 2.9 a user can put the independent version before the original.
+        // Switch sources in both orders, reopening the saved layout each time.
+        string[] original = ["system-monitor", "focus-timer", "quick-access"];
+        string[] cases = [Workspace.Timer, Workspace.Links, Workspace.Monitor];
+        foreach (string[] imported in new[] { cases[..1], cases[..2], cases[..2].Reverse().ToArray(), cases })
+        {
+            var disk = new StateStore(root.CreateSubdirectory(Guid.NewGuid().ToString("N")).FullName);
+            var profile = new Preferences();
+            foreach (string id in imported.Order())
+            {
+                profile.Order.Add(new() { Id = id, Imported = true });
+                profile.Plugins.Add(id, receipt with { Info = receipt.Info with { Id = id } });
+            }
+            foreach (string id in original) profile.Order.Add(new() { Id = id });
+            disk.Save(profile);
+            foreach (string id in imported)
+            {
+                var current = disk.Load();
+                var workspace = ModuleFixtures.Open(current, current.Plugins.Values.Select(p => p.Descriptor));
+                workspace.SavePlugin(id, null, null, false, disk);
+                workspace.Restore(id);
+                disk.Save(workspace.Settings);
+            }
+            check(disk.Load().Order.Select(p => p.Id).SequenceEqual([Workspace.Monitor, Workspace.Timer, Workspace.Links]),
+                "restoring a bundle excludes earlier independent copies from its saved position");
+        }
     }
 
     private static void Requirements(Action<bool, string> check, byte[] legacy)
