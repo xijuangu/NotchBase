@@ -3,7 +3,7 @@ import SwiftUI
 
 /// 所有数据均为示例。按按钮推进一次，无需网络或后台计时器。
 @MainActor
-final class TransferModule: ModuleLayoutProviding, CompactNoticeProviding, ObservableObject {
+final class TransferModule: ModuleLayoutProviding, CompactNoticeProviding, ConfigurableModule, ObservableObject {
     let id = "org.example.transfer"
     let title = "传输助手"
     let icon = "arrow.down.circle"
@@ -11,19 +11,38 @@ final class TransferModule: ModuleLayoutProviding, CompactNoticeProviding, Obser
     @Published private(set) var percent = 68
     @Published private(set) var width: CGFloat = 354
     @Published private(set) var indicatorWidth: CGFloat = 16
-    private weak var notices: (any CompactNoticeHost)?
+    @Published var showSize: Bool {
+        didSet { settings.save(showSize) }
+    }
+    private let settings: ModuleSettingsStore<Bool>
+    private weak var host: (any ModuleHost)?
+    private var notices: (any CompactNoticeDelivery)? { host as? any CompactNoticeDelivery }
     private var ticket: (any CompactNoticeTicket)?
 
-    func connect(to host: any ModuleHost) { notices = host as? any CompactNoticeHost }
+    init(defaults: UserDefaults = .standard) {
+        settings = ModuleSettingsStore(id, initial: true, defaults: defaults)
+        showSize = settings.load()
+    }
+
+    func connect(to host: any ModuleHost) { self.host = host }
+
+    @discardableResult
+    func openSettings() -> Bool {
+        (host as? any ModuleSettingsHost)?.requestSettings() == true
+    }
+
+    func makeSettingsView() -> AnyView { AnyView(TransferSettings(module: self)) }
+    func restoreDefaults() { showSize = settings.initial }
 
     func activationDidChange(isActive: Bool) {
-        if !isActive { ticket = nil; notices = nil }
+        if !isActive { ticket = nil; host = nil }
     }
 
     func start() {
         percent = 68
+        ticket?.cancel()
         ticket = notices?.post(.init(left: .init(icon: .download, text: "下载中"),
-                                     right: .init(value: "68%", progress: 0.68)))
+                                     right: .init(value: "68%", progress: 0.68)), kind: .progress)
     }
 
     func advance() {
@@ -37,7 +56,8 @@ final class TransferModule: ModuleLayoutProviding, CompactNoticeProviding, Obser
         percent = 100
         ticket?.update(side: .right, value: "100%", progress: 1)
         ticket = nil
-        notices?.post(.init(left: .init(icon: .check, text: "下载完成"), right: .init(value: "182 MB")))
+        notices?.post(.init(left: .init(icon: .check, text: "下载完成"),
+                            right: showSize ? .init(value: "182 MB") : nil), kind: .result)
     }
 
     func idealSize(in space: ModuleSpace) -> ModuleSize {
@@ -60,6 +80,14 @@ final class TransferModule: ModuleLayoutProviding, CompactNoticeProviding, Obser
 
     func makeExpandedView() -> AnyView { AnyView(TransferCard(module: self)) }
     func makeCompactLeadingView() -> AnyView? { AnyView(TransferIndicator(module: self)) }
+}
+
+private struct TransferSettings: View {
+    @ObservedObject var module: TransferModule
+
+    var body: some View {
+        Toggle("完成提醒显示文件大小", isOn: $module.showSize)
+    }
 }
 
 private struct TransferIndicator: View {
@@ -86,8 +114,8 @@ private struct TransferCard: View {
         VStack(spacing: 10) {
             row("演示片段.mov", size: "182 MB", percent: module.percent)
             row("封面插图.png", size: "8.4 MB", percent: 100)
-            HStack {
-                if !narrow { Text("模拟传输").foregroundStyle(.secondary) }
+            HStack(spacing: 6) {
+                ModuleUI.actionButton("传输设置") { module.openSettings() }
                 Spacer()
                 ModuleUI.actionButton("模拟下载", primary: true, action: module.start)
                 ModuleUI.actionButton("推进至 90%", action: module.advance).disabled(module.percent >= 90)

@@ -89,7 +89,8 @@ with ZipFile(package) as z:
         if sample == "DropCount" and (manifests[0].get("minimumHostVersion") != "2.5.0" or
                                      manifests[0].get("capabilities") != ["actions", "fileDrop", "textDrop"]):
             raise SystemExit("DropCount needs all three host entry points")
-        if sample == "Transfer" and (manifests[0].get("minimumHostVersion") != "2.6.0" or
+        if sample == "Transfer" and (manifests[0].get("version") != "1.1.0" or
+                                     manifests[0].get("minimumHostVersion") != "2.9.0" or
                                      manifests[0].get("capabilities") != ["compactNotices", "moduleLayout"]):
-            raise SystemExit("Transfer needs notification and layout support")
+            raise SystemExit("Transfer 1.1.0 needs NotchBase 2.9.0 for settings and explicit results")
     print(f"PASS Module Kit {version} · {len(paths)} source files · {sha}")

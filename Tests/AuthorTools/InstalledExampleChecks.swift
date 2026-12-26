@@ -89,11 +89,78 @@ import NotchBaseSDK
     }
 
     #if WITH_NOTICES
+    #if !QUOTA_BASELINE
+    private final class TransferEditor: ModuleEditorPresenting {
+        var content: AnyView?
+        var isEditing: Bool { content != nil }
+        func open(owner: String, title: String, content: AnyView) -> Bool {
+            precondition(owner == "org.example.transfer" && title.contains("传输助手"))
+            self.content = content
+            return true
+        }
+        func close(owner: String) { content = nil }
+    }
+
+    private static func checkTransfer(_ transfer: any NotchModule, card: NSView, editor: TransferEditor,
+                                      notices: NoticeQueue, registry: ModuleRegistry, layout: PageLayout) {
+        guard let settings = transfer as? any ConfigurableModule else { fatalError("传输助手缺少模块设置") }
+        registry.present([transfer.id], page: [transfer.id])
+        let panel = NSPanel(contentRect: CGRect(origin: .zero, size: card.fittingSize),
+                            styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        panel.isReleasedWhenClosed = false
+        panel.alphaValue = 0
+        panel.contentView = card
+        panel.orderFront(nil)
+        defer {
+            panel.close()
+            registry.present([])
+            settings.restoreDefaults()
+        }
+        // 只给测试面板发送事件，点击 354 点宽卡片底部的四个按钮和设置中的开关。
+        func click(_ x: CGFloat, _ y: CGFloat = 15) {
+            panel.displayIfNeeded()
+            for type: NSEvent.EventType in [.leftMouseDown, .leftMouseUp] {
+                let event = NSEvent.mouseEvent(with: type, location: CGPoint(x: x, y: y), modifierFlags: [],
+                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber,
+                    context: nil, eventNumber: 1, clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0)!
+                panel.sendEvent(event)
+            }
+        }
+        click(36)
+        guard let content = editor.content else { fatalError("卡片未打开传输设置") }
+        panel.contentView = NSHostingView(rootView: content.frame(width: 354, height: 145))
+        click(177, 72)
+        editor.close(owner: transfer.id)
+        panel.contentView = card
+        click(150)
+        guard let progress = notices.current else { fatalError("模拟下载未产生进度") }
+        precondition(progress.kind == .progress && progress.notice.right?.value == "68%")
+        click(232)
+        precondition(notices.current?.id == progress.id && notices.current?.notice.right?.value == "90%")
+        precondition(notices.recent.isEmpty)
+        click(316)
+        precondition(notices.consume(progress.id))
+        guard let result = notices.current, result.kind == .result, result.source == transfer.id,
+              result.notice.accessibilityLabel == "下载完成", notices.recent.first?.id == result.id,
+              notices.unreadCount == 1 else { fatalError("完成提醒应使用修改后的设置，并产生一条未读记录") }
+        layout.revealPage(0)
+        notices.openRecord(result.id)
+        layout.reveal(result.source)
+        precondition(notices.current == nil && notices.unreadCount == 0 && layout.currentPage == 1)
+        print("PASS Transfer · 卡片打开设置、进度更新、完成提醒与来源页")
+    }
+    #endif
+
     private static func checkModernModules(_ transfer: any NotchModule, probe: any NotchModule,
-                                           registry: ModuleRegistry) {
+                                           registry: ModuleRegistry, layout: PageLayout) {
         var now: TimeInterval = 0
         let notices = NoticeQueue(now: { now })
-        let runtime = ModuleRuntime(registry: registry, editor: ModuleEditor(), notices: notices) { _, _, _ in false }
+        #if QUOTA_BASELINE
+        let editor = ModuleEditor()
+        #else
+        let editor = TransferEditor()
+        #endif
+        let runtime = ModuleRuntime(registry: registry, editor: editor, notices: notices) { _, _, _ in false }
         runtime.connect()
         guard let provider = transfer as? any ModuleLayoutProviding,
               transfer is any CompactNoticeProviding, probe is any CompactNoticeProviding,
@@ -108,6 +175,11 @@ import NotchBaseSDK
             provider.layoutDidChange(.init(space: bounds, size: actual))
             let card = NSHostingView(rootView: transfer.makeExpandedView().frame(width: width))
             precondition(card.fittingSize == actual, "安装后卡片按实际分配重排")
+            #if !QUOTA_BASELINE
+            if width == 354 {
+                checkTransfer(transfer, card: card, editor: editor, notices: notices, registry: registry, layout: layout)
+            }
+            #endif
         }
         let row = ModuleCompactLayout.resolve(provider: provider, surface: .indicator, noticeID: nil,
             available: CGSize(width: 101, height: 21), split: true, left: CGSize(width: 16, height: 16), right: nil, spacing: 0)
@@ -126,7 +198,11 @@ import NotchBaseSDK
             if index == 1 { precondition(event.notice.right == nil) }
             if index == 3 { precondition(event.notice.right?.progress == 1) }
             notices.readable(event.id)
+            #if QUOTA_BASELINE
             now += 3
+            #else
+            now += event.kind == .result ? 6 : 3
+            #endif
             notices.tick()
         }
         precondition(notices.current == nil && runtime.perform(announce.key))
@@ -165,7 +241,7 @@ import NotchBaseSDK
             try await install(status + "-1.0.0", 1)
             try await install(drop + "-1.0.0", 1)
             #if WITH_NOTICES
-            try await install("org.example.transfer-1.0.0", 1)
+            try await install("org.example.transfer-1.1.0", 1)
             try await install("org.example.notice-probe-1.0.0", 1)
             #endif
             checkCups(0)
@@ -217,7 +293,8 @@ import NotchBaseSDK
         }
         try checkDrops(find(drop), registry: registry, layout: layout)
         #if WITH_NOTICES
-        checkModernModules(find("org.example.transfer"), probe: find("org.example.notice-probe"), registry: registry)
+        checkModernModules(find("org.example.transfer"), probe: find("org.example.notice-probe"),
+                           registry: registry, layout: layout)
         #endif
         let local = find(status)
         precondition(local.makeCompactLeadingView() != nil)

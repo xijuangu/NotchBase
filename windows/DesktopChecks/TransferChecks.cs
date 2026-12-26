@@ -4,7 +4,9 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Threading;
 using NotchBase.Core;
+using NotchBase.SDK;
 using static NotchBase.Desktop.Program;
 
 namespace NotchBase.Desktop;
@@ -26,8 +28,9 @@ internal static class TransferChecks
         app.Workspace.Resize(2);
         void Install(string name)
         {
+            string version = name == id ? "1.1.0" : "1.0.0";
             var file = Path.GetFullPath(legacy != null && name == id
-                ? legacy : $"build/windows/plugins/{name}-1.0.0.notchplugin");
+                ? legacy : $"build/windows/plugins/{name}-{version}.notchplugin");
             app.Extensions.Install(app.Workspace, app.Extensions.Preview(app.Workspace, file), 1);
         }
         Install(id);
@@ -74,12 +77,12 @@ internal static class TransferChecks
         Pump();
         Require(surface.Width == widthBefore, "card settings have no effect on the compact indicators");
         var demo = app.Extensions.CreateView(id);
-        void Step(string name)
+        void Click(Button button)
         {
-            var button = SettingsChecks.Find<Button>(demo).Single(b => AutomationProperties.GetName(b) == name);
             button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Pump();
         }
+        void Step(string name) => Click(SettingsChecks.Find<Button>(demo).Single(b => AutomationProperties.GetName(b) == name));
         Step("模拟下载");
         Require(app.Notices.Current?.Notice.Right?.Value == "68%" &&
                 OverlayChecks.FindButton(surface, "查看传输助手") == null, "the notice replaces both indicators");
@@ -105,8 +108,46 @@ internal static class TransferChecks
             Console.WriteLine("PASS unmodified v2.6.0 module binary, layout callbacks, live progress and restoration");
             return;
         }
-        panel.Open(1);
+        panel.Open(0, 5000);
         Pump();
+        Click(Control<Button>(surface, "RecentNotices")!);
+        Click(Control<Button>(surface, "RecentNotice-" + app.Notices.Recent.Single().Id)!);
+        Require(panel.Session.Page == 1 && app.Notices.UnreadCount == 0,
+                "the installed result returns to its card and becomes read");
+
+        void CardAction(string name) => Click(OverlayChecks.FindButton(Card("传输助手"), name) ??
+            throw new InvalidOperationException("Missing transfer action " + name));
+        var edit = panel.Dispatcher.InvokeAsync(() =>
+        {
+            var dialog = Application.Current.Windows.OfType<Window>().Single(w => w.IsVisible && w != panel);
+            try
+            {
+                Require(dialog.Owner == null && dialog.ShowInTaskbar && dialog.Title.Contains("传输助手"),
+                        "the imported card requests its own standalone settings window");
+                var size = SettingsChecks.Find<CheckBox>(dialog).Single(c => c.Content is "完成提醒显示文件大小");
+                Require(size.IsChecked == true, "the demo starts with the sample size visible");
+                size.IsChecked = false;
+                size.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+            }
+            finally { dialog.Close(); }
+        }, DispatcherPriority.ApplicationIdle);
+        CardAction("传输设置");
+        edit.Task.GetAwaiter().GetResult();
+        CardAction("模拟下载");
+        CardAction("推进至 90%");
+        Require(app.Notices.Current is { Source: id, Kind: NoticeKind.Progress, Notice.Right.Value: "90%" }
+                && app.Notices.UnreadCount == 0, "updates remain temporary");
+        CardAction("完成下载");
+        panel.Collapse();
+        Pump();
+        now += 3000;
+        app.Notices.Tick();
+        Pump();
+        Require(app.Notices.Current is { Source: id, Kind: NoticeKind.Result, Notice.AccessibilityLabel: "下载完成" }
+                && app.Notices.UnreadCount == 1, "the next result respects the saved display choice");
+        Click(Control<Button>(surface, "CompactNotice")!);
+        Require(panel.Session is { Expanded: true, Page: 1 } && app.Notices.UnreadCount == 0,
+                "a click on the live result also reopens the imported card");
         app.Options.PanelWidth = PanelWidth.Wide;
         Require(app.Commit(), "restore wide mode");
         Pump();
