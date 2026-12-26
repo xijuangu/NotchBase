@@ -122,6 +122,10 @@ public sealed partial class Preferences : IJsonOnDeserializing
     public List<Placement> Order { get; set; } = [];
     [JsonConverter(typeof(ProfileRecords<PluginReceipt>))]
     public Dictionary<string, PluginReceipt> Plugins { get; set; } = [];
+    // Keep a revoked copy out of recovery even when another program prevents deletion.
+    [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonConverter(typeof(InteractionValue<string[]?>))]
+    internal string[]? RetiredCopies { get; set; }
     [JsonConverter(typeof(ProfileRecords<string>))]
     public Dictionary<string, string> Cards { get; set; } = [];
     [JsonConverter(typeof(ProfileRecords<Dictionary<string, string>>))]

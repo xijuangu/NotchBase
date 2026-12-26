@@ -201,7 +201,7 @@ public sealed partial class StateStore
     public IReadOnlyList<PluginCopy> UnregisteredCopies(Preferences settings)
     {
         if (!Directory.Exists(PluginDirectory) || IsLink(DirectoryPath) || IsLink(PluginDirectory)) return [];
-        var known = new HashSet<string>();
+        var known = new HashSet<string>(settings.RetiredCopies ?? []);
         foreach (var receipt in settings.Plugins.Values)
         {
             known.Add(receipt.Info.PackageHash);
@@ -229,21 +229,30 @@ public sealed partial class StateStore
         Update(() =>
         {
             CheckRevision(settings.Revision);
-            bool added = package != null && StoreCopy(package);
-            try { SaveSettings(settings, confirm: true); }
-            catch (ProfileConfirmationException) { throw; } // The committed profile may already refer to this copy.
-            catch
-            {
-                if (added) DeleteCopy(package!.Info.PackageHash);
-                throw;
-            }
-            // Once settings are committed a stale copy can never authorize execution.
+            var previousRetirements = settings.RetiredCopies;
+            var retired = (previousRetirements ?? []).Where(hash =>
+                PluginFile.IsHash(hash) && File.Exists(PluginPath(hash))).ToHashSet();
+            var obsolete = new List<string>();
             for (var old = previous; old != null; old = old.Previous)
             {
                 var hash = old.Info.PackageHash;
                 if (!settings.Plugins.Values.Any(p => p.Info.PackageHash == hash || p.Previous?.Info.PackageHash == hash))
-                    cleaned &= DeleteCopy(hash);
+                    obsolete.Add(hash);
             }
+            retired.UnionWith(obsolete);
+            if (package != null) retired.Remove(package.Info.PackageHash);
+            bool added = package != null && StoreCopy(package);
+            settings.RetiredCopies = retired.Count == 0 ? null : [.. retired];
+            try { SaveSettings(settings, confirm: true); }
+            catch (ProfileConfirmationException) { throw; } // The committed profile may already refer to this copy.
+            catch
+            {
+                settings.RetiredCopies = previousRetirements;
+                if (added) DeleteCopy(package!.Info.PackageHash);
+                throw;
+            }
+            // Revoke before deletion. A blocked copy remains inert and hidden on restart.
+            foreach (string hash in obsolete) cleaned &= DeleteCopy(hash);
         });
         return cleaned;
     }

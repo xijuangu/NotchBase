@@ -305,6 +305,31 @@ internal static class PluginChecks
             check(!disk.UnregisteredCopies(disk.Load()).Any() && File.Exists(file), "skip the pending update and its rollback");
             workspace.SavePlugin(Id, null, null, false, disk);
             check(!disk.UnregisteredCopies(disk.Load()).Any() && !File.Exists(file), "removed copies are not proposed again");
+            workspace.SavePlugin(Id, receipt, package, true, disk);
+            // Windows denies deletion under a non-sharing handle. On Unix keep the original
+            // aside and put a directory at the name so deletion also fails deterministically.
+            if (!OperatingSystem.IsWindows())
+            {
+                File.Move(file, file + ".busy");
+                Directory.CreateDirectory(file);
+            }
+            using (var taken = OperatingSystem.IsWindows()
+                ? File.Open(file, FileMode.Open, FileAccess.Read, FileShare.None) : null)
+                check(!workspace.SavePlugin(Id, null, null, false, disk), "busy removal revokes approval and reports deferred cleanup");
+            if (!OperatingSystem.IsWindows())
+            {
+                Directory.Delete(file);
+                File.Move(file + ".busy", file);
+            }
+            var reopened = disk.Load();
+            check(!reopened.Plugins.ContainsKey(Id) && !disk.UnregisteredCopies(reopened).Any(),
+                "an explicitly removed but still occupied copy stays out of recovery on restart");
+            workspace = ModuleFixtures.Open(reopened);
+            workspace.SavePlugin(Id, receipt, package, true, disk);
+            var noApproval = disk.Load();
+            noApproval.Plugins.Clear();
+            check(disk.UnregisteredCopies(noApproval).Single().Hash == package.Info.PackageHash,
+                "an explicit reinstall makes this copy recoverable again");
         }
         finally { root.Delete(true); }
     }
