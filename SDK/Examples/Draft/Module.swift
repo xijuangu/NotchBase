@@ -14,6 +14,9 @@ final class DraftModule: HostedModule, ModuleActionProviding, ConfigurableModule
     var editorCloseWarning: String? { changed ? "便笺还有未保存的更改。" : nil }
     var disableWarning: String? { editorCloseWarning }
     var quitWarning: String? { editorCloseWarning }
+    var replacementWarning: String? {
+        attachment == nil ? nil : "请在便笺卡片上移除临时附件后重试。原文件会保留。"
+    }
     private weak var host: (any ModuleHost)?
     private let snapshot = ShelfSnapshot("org.example.draft")
     private let settings = ModuleSettingsStore("org.example.draft", initial: false, defaults: .standard)
@@ -30,7 +33,6 @@ final class DraftModule: HostedModule, ModuleActionProviding, ConfigurableModule
     func activationDidChange(isActive: Bool) {
         changed = false
         feedback = nil
-        attachment = nil
         note = ""
         guard isActive else { return }
         restoreNote()
@@ -42,7 +44,7 @@ final class DraftModule: HostedModule, ModuleActionProviding, ConfigurableModule
         catch { feedback = "读取便笺失败，请重试"; return false }
     }
 
-    // 附件只在本次启用期间可拖出，保存便笺时不写入文件路径。
+    // 停用保留附件，退出时释放。保存便笺时不写入文件路径。
     func receiveFiles(_ urls: [URL]) -> Bool {
         guard urls.count == 1, let file = FileDragHandle.localURLs(urls).first else { return false }
         attachment = file
@@ -66,11 +68,16 @@ final class DraftModule: HostedModule, ModuleActionProviding, ConfigurableModule
     func makeExpandedView() -> AnyView { AnyView(Card(model: self)) }
 
     var moduleActions: [ModuleAction] {
-        [ModuleAction(id: "edit", title: "编辑便笺", icon: "pencil") { [weak self] in
+        let edit = ModuleAction(id: "edit", title: "编辑便笺", icon: "pencil") { [weak self] in
             // 读取失败时保留旧文件，用户再次点击编辑时重试。
             guard let self, restoreNote() else { return }
             let editor = Editor(model: self, text: note)
             _ = host?.presentEditor(title: "编辑便笺", content: AnyView(editor))
+        }
+        guard attachment != nil else { return [edit] }
+        return [edit, ModuleAction(id: "remove-attachment", title: "移除附件", icon: "paperclip") { [weak self] in
+            self?.attachment = nil
+            self?.feedback = "已移除附件"
         }]
     }
 
@@ -86,11 +93,14 @@ final class DraftModule: HostedModule, ModuleActionProviding, ConfigurableModule
                     Button("编辑便笺") { _ = perform("edit") }
                 }
                 if let attachment = model.attachment {
-                    Label(attachment.lastPathComponent, systemImage: "paperclip")
-                        .lineLimit(1).padding(6).privacySensitive()
-                        .overlay(FileDragHandle(urls: [attachment], onCompletion: { _, copied in
-                            model.feedback = copied ? "已复制附件" : "已取消拖出"
-                        }, onMissingFile: { _ in model.feedback = "找不到附件，请重新拖入" }))
+                    HStack {
+                        Label(attachment.lastPathComponent, systemImage: "paperclip")
+                            .lineLimit(1).padding(6).privacySensitive()
+                            .overlay(FileDragHandle(urls: [attachment], onCompletion: { _, copied in
+                                model.feedback = copied ? "已复制附件" : "已取消拖出"
+                            }, onMissingFile: { _ in model.feedback = "找不到附件，请重新拖入" }))
+                        Button("移除附件") { _ = perform("remove-attachment") }
+                    }
                 }
             }
         }

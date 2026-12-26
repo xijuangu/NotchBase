@@ -13,11 +13,15 @@ public protocol ModuleWithTemporaryWork: NotchModule {
     var quitWarning: String? { get }
     /// 用户通过窗口关闭按钮、⌘W 或 Esc 关闭编辑器时显示。主动调用 dismissEditor() 前请自行保存或确认放弃。
     var editorCloseWarning: String? { get }
+    /// 更新或重新安装会替换实例。即使已停用，宿主也会向仍在内存中的实例查询。
+    /// 返回说明可暂停替换。请告诉用户如何保存或清空临时内容，再重新导入。
+    var replacementWarning: String? { get }
 }
 
 public extension ModuleWithTemporaryWork {
     var quitWarning: String? { nil }
     var editorCloseWarning: String? { nil }
+    var replacementWarning: String? { nil }
 }
 
 /// 将重启需要的本机副本与偏好分开管理。宿主只向已经加载的实例请求清理。

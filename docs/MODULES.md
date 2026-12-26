@@ -235,6 +235,8 @@ var moduleActions: [ModuleAction] {
 
 从 2.10.0 开始，可用 [`ModuleWithTemporaryWork`](../SDK/Sources/NotchBaseSDK/ModuleLifecycle.swift) 分别说明关闭编辑器、停用和退出的影响。用户取消后保留输入。保存失败时让编辑器继续显示原稿，确认写入后再调用 `dismissEditor()`。需要清理短暂反馈时，用 `PageExitObserving` 区分离开页面和在页内滚动。
 
+普通停用会保留模块实例，更新和重新安装会替换它。如果实例里还有只存在于内存中的内容，用 `replacementWarning` 告诉用户如何保存或清空。用户确认安装时，宿主会检查已加载的实例，包括本次运行中已停用的模块。返回提示时保留旧版，用户处理后可重新导入。默认返回 `nil`，已启用模块的编辑器和停用提醒仍然有效。
+
 [草稿示例](../SDK/Examples/Draft)包含恢复、清理和关闭保护。在开发包的 `macOS` 目录运行 `python3 module.py dev Examples/Draft --trust`。在标准版保存一段测试文字后重开，修改内容并按 ⌘W，再取消关闭。移除前用 `ShelfRestoring` 说明会清理哪些本机副本，清理失败时返回 `false` 供用户重试。[完整步骤](../SDK/skills/notchbase-module-dev/references/authoring.md#在-mac-上保护草稿和拖出文件)
 
 ## 界面与兼容性

@@ -248,10 +248,15 @@ final class PluginStore {
               existing.map({ registry.isPlugin($0) }) ?? (registry.availableForPlugin(id) && request.prior == nil) else {
             throw PluginIssue("模块列表已变化，请重新确认安装。")
         }
-        // 预览期间仍可能开始编辑。替换实例前再次检查，避免更新或修复直接关闭未保存的窗口。
-        if let existing, registry.isEnabled(existing), let work = existing as? any ModuleWithTemporaryWork,
-           let warning = work.editorCloseWarning ?? work.disableWarning {
-            throw PluginIssue("\(warning)\n请先完成当前工作，或确认停用「\(existing.title)」后再更新。")
+        // 确认前仍可能收到投放。停用保留实例，更新和重新安装都会替换它。
+        if let work = existing as? any ModuleWithTemporaryWork {
+            if let warning = work.replacementWarning {
+                let prompt = registry.isEnabled(work) ? "" : "请先启用「\(work.title)」。\n"
+                throw PluginIssue(prompt + warning)
+            }
+            if registry.isEnabled(work), let warning = work.editorCloseWarning ?? work.disableWarning {
+                throw PluginIssue("\(warning)\n请先完成当前工作，或确认停用「\(work.title)」后再更新。")
+            }
         }
         var stage = Stage.save
         let path = archive(receipt)

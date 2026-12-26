@@ -79,6 +79,38 @@ enum InstalledDraftChecks {
         precondition(card(draft) != cancelled && preserved == original, "找不到附件时应反馈并保留原件")
     }
 
+    static func checkReplacement(_ draft: any NotchModule, root: URL,
+                                 registry: ModuleRegistry, library: ModuleLibrary) async throws {
+        let work = draft as! any ModuleWithTemporaryWork
+        let original = library.plugins.installed(id)!
+        func expectBlocked(repair: Bool = false) async throws {
+            let version = repair ? "1.0.0" : "1.1.0"
+            precondition(library.open([root.appending(path: "\(id)-\(version).notchplugin")]))
+            try await wait("更新预览没有完成") { !library.reading }
+            guard let review = library.pluginReview, review.repair == repair else { fatalError("未显示预期的安装预览") }
+            review.trusted = true
+            guard !library.confirm(review) else { throw PluginIssue("替换实例丢弃了临时附件") }
+            precondition(library.error?.contains("附件") == true && library.plugins.installed(id) == original)
+        }
+        precondition(work.disableWarning == nil && work.quitWarning == nil)
+        try await expectBlocked()
+        precondition(registry.isEnabled(draft))
+        registry.setEnabled(false, for: draft)
+        try await expectBlocked()
+        precondition(!registry.isEnabled(draft) && library.error?.contains("启用") == true)
+        // 移走测试目录里的安装副本，重新导入同一份原包以触发修复。
+        let archive = root.appending(path: "plugins/\(original.fileHash).notchplugin")
+        try FileManager.default.moveItem(at: archive, to: root.appending(path: "backup.notchplugin"))
+        try await expectBlocked(repair: true)
+        library.enablePlugin(draft)
+        precondition(registry.isEnabled(draft))
+        let actions = draft as! any ModuleActionProviding
+        guard let remove = actions.availableModuleActions.first(where: { $0.id == "remove-attachment" }) else {
+            fatalError("旧版卡片应保留移除附件入口")
+        }
+        remove.action()
+    }
+
     static func run(phase: String, root: URL, registry: ModuleRegistry, library: ModuleLibrary, layout: PageLayout,
                     install: (String, Int) async throws -> Void) async throws {
         let support = URL.applicationSupportDirectory
@@ -150,6 +182,7 @@ enum InstalledDraftChecks {
             let saved = try ShelfSnapshot(id).load()
             precondition(saved == [text], "重置偏好不应清除已保存的便笺")
             try await checkAttachment(draft, root: root)
+            try await checkReplacement(draft, root: root, registry: registry, library: library)
             try await install(id + "-1.1.0", 0)
             precondition(library.plugins.installed(id)?.info.version == "1.1.0" && layout.pageIndex(forModuleID: id) == 2)
         case "draft-restore":
