@@ -72,11 +72,25 @@ Push-Location -LiteralPath $root
 try {
     Assert-Rejected { & $cli test $folder -InvokeAction clear } 'pass -Trust'
     Assert-Rejected { & $cli pack $folder -InvokeAction clear } 'only with test'
+    if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) {
+        Assert-Rejected { & $cli test $folder -Trust } 'Windows 11 x64'
+    }
     $report = & $cli doctor | Out-String
     if ($report -notmatch '\.NET 10 SDK' -or $report -notmatch 'WPF' -or
         ($report -match 'cross-compile') -eq ([Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT) -or
         @(Get-ChildItem -LiteralPath $root -Force).Count) {
         throw "Expected project-free toolchain and preview diagnostics. $report"
+    }
+    if ($report -notmatch 'WPF targeting pack 10\.0\.\d+') { throw 'Expected the SDK-specific WPF reference version.' }
+    if ($report -match 'NuGet cache') {
+        $originalPackages = $env:NUGET_PACKAGES
+        try {
+            $env:NUGET_PACKAGES = Join-Path $root 'old-cache'
+            $old = Join-Path $env:NUGET_PACKAGES 'microsoft.windowsdesktop.app.ref/10.0.99999/ref/net10.0'
+            $null = [IO.Directory]::CreateDirectory($old)
+            [IO.File]::WriteAllText((Join-Path $old 'PresentationFramework.dll'), '')
+            Assert-Rejected { & $cli doctor } 'Microsoft.WindowsDesktop.App.Ref 10\.0\.'
+        } finally { $env:NUGET_PACKAGES = $originalPackages }
     }
     $originalPath = $env:PATH
     try {

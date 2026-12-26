@@ -41,6 +41,8 @@ python3 module.py check ../MyModule
 .\Module.ps1 check ..\MyModule
 ```
 
+跨平台时先确认执行环境。Mac 上有 `pwsh`、.NET 10 SDK 和匹配的 WPF 引用包即可[交叉编译 Windows 项目](references/authoring.md#在-mac-上构建-windows-模块)。把需要 Windows 的试用步骤随包交付，分别列出编译和桌面验收结果。
+
 修改 `Module.swift` 或 `Module.cs` 和清单后再 `check`。先处理第一条编译错误，核对入口类型、标题、最低版本和协议。Mac 用稳定的 `let id`，SwiftUI 的 `Binding` 可用 `set: { model.update($0) }` 转发更新。公开接口位于 `macOS/Sources/NotchBaseSDK/` 或 `Windows/SDK/`。使用可选宿主能力时保留后备行为。
 
 - 从公开 SDK 与平台接口实现完整交互。遇到缺口先用独立项目说明缺少哪个接口，提出兼容旧包的 SDK 变更和验收方法。官方随附模块同样遵循这一步骤。

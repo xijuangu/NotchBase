@@ -50,6 +50,8 @@ Set-Location Windows
 .\Module.ps1 pack ..\Water
 ```
 
+在 Mac 上为 Windows 打包时，准备 PowerShell 7（`pwsh`）、.NET 10 SDK 和匹配的 WPF 引用包。在开发包根目录用 `pwsh -NoProfile -File Windows/Module.ps1 doctor` 检查环境，核对列出的 WPF 引用包版本，再[创建一个空项目并运行 `check`](skills/notchbase-module-dev/references/authoring.md#在-mac-上构建-windows-模块) 验证实际编译。卡片预览和桌面验收回到 Windows 运行。
+
 | 命令 | 检查点 |
 | --- | --- |
 | `doctor` | 在创建项目前检查工具链，按提示补齐缺少的工具 |

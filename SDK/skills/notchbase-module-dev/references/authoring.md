@@ -83,6 +83,19 @@
 
 Mac 的 `AdaptiveCardModule` 可让 SwiftUI 使用分配的卡片宽度，清单声明 `moduleLayout`。按需要采用 `CompactSummary`、`NotchButton`、`IconButton` 和 `IslandMotion` 等公开控件与动效。分页末尾不足一页时，保留操作按钮所在行的位置。用 `python3 module.py test Examples/Pages --trust` 检查分配尺寸，再在预览中实际翻页。
 
+## 在 Mac 上构建 Windows 模块
+
+在解压后的开发包根目录，使用与 .NET 10 SDK 匹配的 `Microsoft.WindowsDesktop.App.Ref`。`NUGET_PACKAGES` 指向包含 `microsoft.windowsdesktop.app.ref` 的上级目录，默认路径为 `~/.nuget/packages`。参考包的补丁版本要与 `doctor` 输出一致。用 PowerShell 7 调用包内的同一套工具，保留清单、源码位置和校验值检查。
+
+```sh
+pwsh -NoProfile -File Windows/Module.ps1 doctor
+pwsh -NoProfile -File Windows/Module.ps1 init ../MyCard -Id dev.example.today -Title 今日 -Author Example
+pwsh -NoProfile -File Windows/Module.ps1 check ../MyCard
+pwsh -NoProfile -File Windows/Module.ps1 pack ../MyCard
+```
+
+已有项目可跳过 `init`。若 WPF 与 SDK 的名称冲突，写出类型名，例如 `button.Foreground = ModuleCardUI.Panel`。把同一份源码和开发包带到 Windows，再运行 `test`、`dev` 并导入标准版。只有 .NET 命令行时，可以先读接口和写源码，等 PowerShell 就绪再构建。
+
 ## 在 Windows 上处理持续任务
 
 以 `Examples/Session` 为起点。以下可选接口从 2.10.0 起提供。用 `.\Module.ps1 test Examples/Session -Trust -InvokeAction task-6,start,stop` 走通一次操作，在标准版核对设置、紧凑状态和重启。只在当前启用期内持有上下文，在停用时退订并取消计时。

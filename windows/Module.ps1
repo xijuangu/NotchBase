@@ -31,10 +31,21 @@ if ($Action -eq 'doctor') {
     Write-Output ".NET 10 SDK $($Matches[1])"
     $packs = Join-Path (Split-Path -Parent $Matches[2]) 'packs/Microsoft.WindowsDesktop.App.Ref'
     $cache = if ($env:NUGET_PACKAGES) { $env:NUGET_PACKAGES } else { Join-Path $HOME '.nuget/packages' }
-    $refs = Get-ChildItem -LiteralPath $packs, (Join-Path $cache 'microsoft.windowsdesktop.app.ref') -Directory -Filter '10.0.*' -ErrorAction SilentlyContinue |
-        Where-Object { [IO.File]::Exists((Join-Path $_.FullName 'ref/net10.0/PresentationFramework.dll')) }
-    if (!$refs) {
-        throw 'Missing WPF targeting pack. Repair the .NET 10 SDK on Windows x64 or provide Microsoft.WindowsDesktop.App.Ref 10.0 in the offline NuGet cache.'
+    # The offline build needs the targeting pack pinned by this SDK, including the patch version.
+    $versions = Join-Path $Matches[2] "$($Matches[1])/Microsoft.NETCoreSdk.BundledVersions.props"
+    $wpf = Select-Xml -LiteralPath $versions -XPath "//*[local-name()='KnownFrameworkReference' and @Include='Microsoft.WindowsDesktop.App.WPF' and @TargetFramework='net10.0']" |
+        Select-Object -First 1
+    if (!$wpf -or $wpf.Node.TargetingPackVersion -notmatch '^10\.0\.\d+$') {
+        throw 'Cannot identify the WPF targeting pack. Check the .NET 10 SDK installation.'
+    }
+    $required = $wpf.Node.TargetingPackVersion
+    $ref = "$required/ref/net10.0/PresentationFramework.dll"
+    if ([IO.File]::Exists((Join-Path $packs $ref))) { Write-Output "WPF targeting pack $required (SDK)" }
+    elseif ([IO.File]::Exists((Join-Path $cache "microsoft.windowsdesktop.app.ref/$ref"))) {
+        Write-Output "WPF targeting pack $required (NuGet cache)"
+    }
+    else {
+        throw "Missing WPF targeting pack. Provide Microsoft.WindowsDesktop.App.Ref $required in the offline NuGet cache or repair the .NET 10 SDK on Windows x64."
     }
     if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) {
         Write-Output 'WPF cross-compile only (check, pack). Run dev and test on Windows 11 x64 with the .NET 10 Desktop Runtime.'
@@ -63,6 +74,10 @@ $manifest = Join-Path $root 'module.json'
 $run = $Action -in 'dev', 'test'
 if ($run -and !$Trust) {
     throw 'Review Module.cs and any files named in sources, then pass -Trust to run its code with your account permissions. Use check for a build-only inspection.'
+}
+
+if ($run -and [Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) {
+    throw 'Run dev and test on Windows 11 x64 with the .NET 10 Desktop Runtime. Use check and pack for cross-compilation.'
 }
 
 if ($Action -eq 'init') {
