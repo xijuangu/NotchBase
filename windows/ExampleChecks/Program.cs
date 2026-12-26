@@ -27,6 +27,11 @@ timer.Reset(timer.Seconds);
 Check(!timer.Update(now.AddHours(1)) && timer.Text == "00:15", "a retired deadline cannot finish a new session");
 Console.WriteLine("PASS independent FocusLab clock, visibility and wake-up");
 
+foreach (int size in Checklist.PageSizes)
+    Check(Checklist.PageSize(Checklist.StoreSize(size)) == size, "each page size offered in settings reopens unchanged");
+Check(Checklist.PageSize(null) == 2 && Checklist.PageSize("0") == 2 && Checklist.PageSize("4") == 4 &&
+    Checklist.PageSize("6") == 6, "missing or unknown values use the default and old choices are preserved");
+
 var empty = Checklist.Load([]);
 var one = empty.Add("  整理照片\r\n\n\u2028 归还书籍 ")!;
 var two = one.Add("预约场地")!;

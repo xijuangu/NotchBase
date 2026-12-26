@@ -6,6 +6,11 @@ internal sealed record TaskRow(string Text, bool Done = false);
 
 internal sealed record Checklist(TaskRow[] Items, bool FinishedOnce = false)
 {
+    // Edit only this list to change the picker, row count and saved choices. First is the default.
+    public static readonly int[] PageSizes = [2, 4, 6];
+    public static int PageSize(string? value) => PageSizes.FirstOrDefault(n => n.ToString() == value, PageSizes[0]);
+    public static string? StoreSize(int size) => size == PageSizes[0] ? null : size.ToString();
+
     // Store the completion flag and all rows in one WriteList. Only adding tasks starts another batch.
     public static Checklist Load(IReadOnlyList<string> saved) => new(
         [.. saved.Skip(1).Where(s => s.Length > 1).Select(s => new TaskRow(s[1..], s[0] == '+'))],

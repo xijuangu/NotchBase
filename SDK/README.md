@@ -81,6 +81,8 @@ Windows 的 `check` 还会读取程序集元数据，将标识、标题、简介
 - Mac　`python3 module.py test Examples/Pages --trust --drop text --action complete --action complete --action clear`
 - Windows　`.\Module.ps1 test .\Examples\Pages -Trust -Drop text -InvokeAction complete,complete,clear`
 
+Windows 的多动作命令请直接粘贴到 PowerShell 窗口运行。用 `pwsh -File` 从另一个进程启动时，`complete,complete,clear` 会作为一个动作名传入。[查看数组写法](skills/notchbase-module-dev/references/authoring.md#查错与交付)。
+
 想看键盘焦点和勾选效果，可以运行 `python3 module.py dev Examples/Pages --trust` 或 `.\Module.ps1 dev .\Examples\Pages -Trust`。在预览里添加三项，按 Tab 移动焦点，再按空格勾选。Mac 的键盘导航范围由系统设置决定。
 
 用 `python3 module.py pack Examples/Pages` 或 `.\Module.ps1 pack .\Examples\Pages` 打包，双击生成的 `.notchplugin`，核对来源后在标准版安装。
@@ -92,7 +94,7 @@ Windows 的 `check` 还会读取程序集元数据，将标识、标题、简介
 
 标准版面板把键盘焦点留给正在使用的应用。想顺序完成任务，可以在「快捷操作」里选「分组清单 → 完成下一项」。
 
-想改成自己的清单，可以在副本中更换标识、标题和署名，再试着增加每页三项的选项。参阅[存储边界与失败处理](skills/notchbase-module-dev/references/authoring.md#保存和验证分页清单)。
+想改成自己的清单，可以在副本中更换标识、标题和署名，再给每页项数增加一个选项。Mac 改 `Module.swift` 的 `Options.sizes`，Windows 改 `Checklist.cs` 的 `PageSizes`。两端都可以把 `[2, 4, 6]` 改成 `[2, 3, 4, 6]`。第一项是默认值。保存「3 项」后重开，六条待办应分成两页。参阅[存储边界与失败处理](skills/notchbase-module-dev/references/authoring.md#保存和验证分页清单)。
 
 ## 从自己的卡片开始
 
@@ -115,7 +117,7 @@ Windows 的 `check` 还会读取程序集元数据，将标识、标题、简介
 | `compactNotices` | `CompactNoticeProviding` | `ICompactNoticeProvider` |
 | `moduleLayout` | `ModuleLayoutProviding` | `IModuleLayoutProvider` |
 
-最后两项需要把 `minimumHostVersion` 设为 `2.6.0` 或更高。快捷操作和拖放可以从 `2.5.0` 开始。Windows 引用结构化指示或 `NaturalSize` 时最低为 `2.7.0`。显式指定通知类型或请求从卡片打开设置需要 2.9.0。原来的六字段项目继续使用格式 1。可对照[完整项目清单](skills/notchbase-module-dev/references/authoring.md#项目与版本)。
+最后两项需要把 `minimumHostVersion` 设为 `2.6.0` 或更高。快捷操作和拖放可以从 `2.5.0` 开始。Windows 引用结构化指示或 `NaturalSize` 时最低为 `2.7.0`。显式指定通知类型或请求从卡片打开设置需要 2.9.0。原来的六字段项目（如喝水计数）继续使用格式 1。Windows 的快捷操作和拖放从 2.5.0 起提供，使用时需在格式 2 清单中列出相应功能。可对照[完整项目清单](skills/notchbase-module-dev/references/authoring.md#项目与版本)。
 
 从 2.10.1 开发包起，`check` 和 `pack` 会核对入口类型与 `capabilities`，指出可以静态确认的缺项和多写项。若 `DropCount` 漏了 `textDrop`，按提示补成 `["actions", "fileDrop", "textDrop"]`，再跑 `check`。Windows 的外部基类可能提供额外能力，可信预览与安装还会核对实际实现。
 
@@ -216,7 +218,7 @@ Mac 可查阅 `macOS/Sources/NotchBaseSDK/` 的 Swift 接口和视图组件，Wi
 **需要提醒或自适应时，追加这一段。** 例子用模拟数据，换成实际项目时保留想要的规则。
 
 ```text
-请同时读技能目录的 references/notices.md、references/layout.md 和平台目录的 Examples/Transfer。只用公开 SDK 和平台接口，最低版本设为 2.9.0。用按钮模拟导出从 68% 到 90% 再到成功或失败。给卡片加一个打开自身设置的按钮。卡片与紧凑指示显示最新进度，开始发送进度，更新原句柄，结束另发结果。显式区分两种类型，由宿主提供摘要和未读管理。静音、过期或停用后妥善收尾。理想卡片 560 × 128，依实际宽度排版，小于 440 时进度换行，达到 530 再显示剩余时间。检查三档和 420 窄屏、单侧文字、标题和通知结束后的恢复。给出能实际触发通知的操作或预览步骤。
+请同时读技能目录的 references/notices.md、references/layout.md 和平台目录的 Examples/Transfer。只用公开 SDK 和平台接口，这组接口至少需要 2.9.0。按项目全部接口中要求最高的版本填写 minimumHostVersion，例如分组清单仍用 2.10.0。用按钮模拟导出从 68% 到 90% 再到成功或失败。给卡片加一个打开自身设置的按钮。卡片与紧凑指示显示最新进度，开始发送进度，更新原句柄，结束另发结果。显式区分两种类型，由宿主提供摘要和未读管理。静音、过期或停用后妥善收尾。理想卡片 560 × 128，依实际宽度排版，小于 440 时进度换行，达到 530 再显示剩余时间。检查三档和 420 窄屏、单侧文字、标题和通知结束后的恢复。给出能实际触发通知的操作或预览步骤。
 ```
 
 **练习升级后保留数据**

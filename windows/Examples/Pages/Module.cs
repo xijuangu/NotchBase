@@ -32,14 +32,9 @@ public sealed class PagesModule : IDraftSettingsModule, IModuleActionProvider, I
         owner = null;
     }
 
-    private static int PageSize(IModuleContext context) => context.Read("size") switch
-    {
-        "4" => 4, "6" => 6, _ => 2
-    };
-
     private void ReadSettings()
     {
-        size = PageSize(owner!);
+        size = Checklist.PageSize(owner!.Read("size"));
         page = Math.Min(page, Math.Max(0, list.Pages(size) - 1));
         UpdateCount();
         render?.Invoke();
@@ -49,8 +44,9 @@ public sealed class PagesModule : IDraftSettingsModule, IModuleActionProvider, I
     {
         var draft = (IModuleSettingsDraft)context;
         if (draft.RestoringDefaults) draft.CanSave = context.Write("size", null) && context.Write("hideCount", null);
-        var picker = ModuleSettingsUI.Choice("每页项数", PageSize(context), [(2, "2 项"), (4, "4 项"), (6, "6 项")],
-            value => draft.CanSave = context.Write("size", value == 2 ? null : value.ToString()));
+        var picker = ModuleSettingsUI.Choice("每页项数", Checklist.PageSize(context.Read("size")),
+            Checklist.PageSizes.Select(n => (n, $"{n} 项")),
+            value => draft.CanSave = context.Write("size", Checklist.StoreSize(value)));
         var count = ModuleSettingsUI.Switch("显示未完成数量", context.Read("hideCount") == null,
             show => draft.CanSave = context.Write("hideCount", show ? null : "yes"));
         return ModuleSettingsUI.Group([ModuleSettingsUI.Pair(ModuleSettingsUI.Label("每页项数"), picker),
@@ -157,7 +153,7 @@ public sealed class PagesModule : IDraftSettingsModule, IModuleActionProvider, I
 
         // Keep each checkbox in place so a keyboard user can toggle it again without losing focus.
         var boxes = new List<(Border Frame, CheckBox Box)>();
-        foreach (int slot in Enumerable.Range(0, 6))
+        foreach (int slot in Enumerable.Range(0, Checklist.PageSizes.Max()))
         {
             var box = new CheckBox
             {

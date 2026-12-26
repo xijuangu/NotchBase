@@ -19,7 +19,7 @@
 
 ## 项目与版本
 
-一次 `init` 生成 `module.json` 和一个入口文件 `Module.swift` 或 `Module.cs`。新建项目以格式 2 为起点。下面是开发包里传输助手的完整项目清单，复制做新模块时同步更换源码身份和清单。
+一次 `init` 生成 `module.json` 和一个入口文件 `Module.swift` 或 `Module.cs`。传入标识、标题和署名会生成格式 2 的空白项目。省略这三项会生成格式 1 的喝水计数示例。下面是开发包里传输助手的完整项目清单，复制做新模块时同步更换源码身份和清单。
 
 ```json
 {
@@ -35,12 +35,12 @@
 ```
 
 - `id` 用唯一的反向域名，最多 80 个 ASCII 字符，至少两段。各段以小写字母开头，允许小写字母、数字和中间的短横线，各段最长 63 个字符。避开 `shared` 首段和 `xn--` 前缀。
-- `title`、`author`、`summary` 为单行，最长依次为 40、60、160 个 Unicode 标量。简介可为空。保持与代码元数据一致，Windows 的 `[NotchModule]` 要写相同的 `Summary`。
+- `title`、`author`、`summary` 为单行，最长依次为 40、60、160 个 Unicode 标量。简介可为空。去掉首尾空格、零宽连接符和变体选择符。带组合表情的标题被拒绝时，可先用纯文字。保持与代码元数据一致，Windows 的 `[NotchModule]` 要写相同的 `Summary`。
 - `type` 是可无参构造的入口类名。Mac 在入口文件中导入 `NotchBaseSDK` 和 `SwiftUI`，类标注 `@MainActor`。Windows 用 `NotchBase.SDK` 命名空间、公开具体类、公开无参构造函数和完整类型名（含自定义命名空间）。
-- `version` 是作品版本，`minimumHostVersion` 是所需 NotchBase 版本。两者写成三段整数，每段 0–65535，去掉多余的前导零。升级保留 `id` 和 `author`，递增 `version`。对已有格式 1 的六字段清单，使用新能力时一起补上最后两项。
+- `version` 是作品版本，`minimumHostVersion` 是所需 NotchBase 版本。两者写成三段整数，每段 0–65535，去掉多余的前导零。升级保留 `id` 和 `author`，递增 `version`。旧版 Mac 的格式 1 已支持快捷操作、文件投放和文字投放。Windows 从 2.5.0 开始支持这三项能力。开发新模块时，用格式 2 明确写出最低版本和能力列表。
 - 打包工具负责平台、包格式、载荷和校验字段。项目清单只填上面的字段，保存为 UTF-8。打包后的安装文件上限 12 MiB，其中一个平台的动态库或 DLL 上限 8 MiB。用 `init` 获得起始值，`capabilities` 只填与代码相符的项目，每项一次。
 
-| 功能 | capabilities 项 | Mac | Windows | 最低宿主 |
+| 功能 | capabilities 项 | Mac | Windows | 格式 2 最低宿主 |
 | --- | --- | --- | --- | --- |
 | 快捷操作 | `actions` | `ModuleActionProviding` | `IModuleActionProvider` | 2.5.0 |
 | 文件投放 | `fileDrop` | `FileDropReceiving` | `IFileDropReceiver` | 2.5.0 |
@@ -79,7 +79,12 @@
 
 ## 按功能拆分源码
 
-开发包从 2.10.0 起支持在 `module.json` 中显式列出 `sources`。Mac 参考 `Examples/Pages` 的 `["Module.swift", "ListCard.swift"]`，Windows 可写 `["Module.cs", "Duration.cs"]`。列全入口和辅助文件，放在清单所在目录。只列常规文件，逐个核对名称，提交前审阅全部源码。省略时仍只编译原入口文件。这个字段只供开发工具选择源文件，最低宿主取决于调用的 SDK。
+开发包从 2.10.0 起支持在 `module.json` 中显式列出 `sources`。Mac 参考 `Examples/Pages` 的 `["Module.swift", "ListCard.swift"]`，Windows 参考同名示例的 `["Module.cs", "Checklist.cs"]`。列全入口和辅助文件，提交前审阅全部源码。省略时仍只编译原入口文件。这个字段只供开发工具选择源文件，最低宿主取决于调用的 SDK。
+
+项目目录可以包含中文和空格。源码与 `module.json` 放在同一层，文件名按忽略大小写的方式去重。
+
+- **Mac**　用 `.swift` 结尾的普通文件，首字符避开点号。中文文件名也可以使用。
+- **Windows**　列出 `Module.cs` 和所有辅助文件，共 1 至 128 个。文件名含 `.cs` 最多 128 个字符，以英文字母或数字开头，其余可用英文字母、数字、短横线、下划线和单个点号。避开 Windows 保留名（如 `NUL.cs`）。遇到 `sources[1]` 的命名提示时，检查第二项，将文件和清单里的名字一起改成 `TaskList.cs` 这样的名称。
 
 Mac 的 `AdaptiveCardModule` 可让 SwiftUI 使用分配的卡片宽度，清单声明 `moduleLayout`。按需要采用 `CompactSummary`、`NotchButton`、`IconButton` 和 `IslandMotion` 等公开控件与动效。分页末尾不足一页时，保留操作按钮所在行的位置。用 `python3 module.py test Examples/Pages --trust` 检查分配尺寸，再在预览中实际翻页。
 

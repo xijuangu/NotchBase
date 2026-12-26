@@ -24,7 +24,7 @@ final class PagesModule: AdaptiveCardModule, ConfigurableModule, ModuleActionPro
 
     struct Options: Codable, Equatable {
         static let sizes = [2, 4, 6]
-        var pageSize = 2
+        var pageSize = sizes[0]
         var showCount = true
     }
 
