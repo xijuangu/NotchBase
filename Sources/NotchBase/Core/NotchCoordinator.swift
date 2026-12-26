@@ -48,8 +48,9 @@ final class NotchCoordinator: ObservableObject {
     private var announcedNotice: UUID?
 
     var noticeMenuEntry: (id: UUID, title: String)? {
-        guard let item = noticeQueue.current,
-              let module = registry.enabledModules.first(where: { $0.id == item.source }) else { return nil }
+        guard let item = noticeQueue.current else { return nil }
+        if item.isSummary { return (item.id, "离开期间") }
+        guard let module = registry.enabledModules.first(where: { $0.id == item.source }) else { return nil }
         return (item.id, module.title)
     }
     // 等布局报告卡片进入视口，再启动可见期间的工作。
@@ -381,8 +382,17 @@ final class NotchCoordinator: ObservableObject {
     func openNotice(_ id: UUID) {
         noticeQueue.tick()
         guard isRunning, showsNotice, let item = noticeQueue.current, item.id == id,
-              registry.enabledIDs.contains(item.source), !fileDrop.isActive, !session.isExporting,
+              !fileDrop.isActive, !session.isExporting,
               targetScreen != nil else { return }
+        if item.isSummary {
+            cancelReveal()
+            show(.expanded, anchored: true, preservePage: true)
+            setRecent(true)
+            pointerEnteredPanel = true
+            noticeQueue.consume(id)
+            return
+        }
+        guard registry.enabledIDs.contains(item.source) else { return }
         showSource(item.source)
         noticeQueue.consume(id)
     }

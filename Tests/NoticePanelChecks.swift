@@ -420,9 +420,32 @@ enum NoticePanelChecks {
         }
         await settle(.hidden)
         precondition(!burstWindow.isVisible && queue.current == nil && batch.allSatisfy { !$0.cancel() })
+        queue.clear()
+        queue.setPaused(true, reason: "lock")
+        queue.setPaused(true, reason: "screenSleep")
+        timer.start(.rest)
+        timerClock.advance(by: 5 * 60)
+        let away = entry.post("资料已整理")!
+        queue.setPaused(false, reason: "screenSleep")
+        await settle(.hidden)
+        precondition(queue.unreadCount == 2 && !controller.session.showsRecent)
+        queue.setPaused(false, reason: "lock")
+        await settle(.compact)
+        let summary = queue.current!
+        precondition(summary.isSummary && queue.remaining == 6 && queue.unreadCount == 2)
+        _ = snapshot("returned")
+        controller.openNotice(summary.id)
+        await settle(.expanded)
+        precondition(controller.session.showsRecent && queue.unreadCount == 2 && queue.current == nil)
+        controller.openRecentNotice(away.id)
+        await settle(.expanded)
+        precondition(!controller.session.showsRecent && controller.session.revealRequest?.moduleID == entry.id)
+        precondition(queue.unreadCount == 1 && queue.recent.count == 2)
+        controller.hide()
+        await settle(.hidden)
         print("PASS 紧凑通知 · \(batchCount) 条依次显示，5,000 次进度更新，使用同一窗口")
         await checkLastPage(module: entry)
-        print("通知窗口检查通过 · 临时出现、刘海留白、标题、编辑选区、滚动、恢复常驻与隐藏、重叠暂停、进度、计时、键盘定位、静音与末段文字")
+        print("通知窗口检查通过 · 刘海下展、标题横条、选区和滚动、恢复紧凑区、返回摘要、未读、进度、计时、定位、静音与末段文字")
     }
 
     /// 时间表计算正确时，SwiftUI 仍可能跳过最后一次绘制。用笔画数明显不同的两段核对实际帧。

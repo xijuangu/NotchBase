@@ -173,7 +173,7 @@ struct NoticePresentation {
     private let right: Reading?
     private let switchAt: TimeInterval?
     var duration: TimeInterval {
-        max(item.kind == .result ? 6 : 3, (switchAt ?? 0) + 1.6, left?.finish ?? 0, right?.finish ?? 0)
+        max(item.minimumDuration, (switchAt ?? 0) + 1.6, left?.finish ?? 0, right?.finish ?? 0)
     }
     var animates: Bool { !reduced && ((left?.distance ?? 0) > 0 || (right?.distance ?? 0) > 0) }
     var pageChanges: [TimeInterval] {
@@ -190,7 +190,8 @@ struct NoticePresentation {
         let prior = previous?.item.id == item.id ? previous : nil
         self.item = item
         self.sourceTitle = sourceTitle
-        self.label = prior?.label ?? (sourceTitle + "，" + item.notice.accessibilityLabel)
+        let newLabel = sourceTitle + "，" + item.notice.accessibilityLabel
+        self.label = item.isSummary ? newLabel : (prior?.label ?? newLabel)
         self.available = available
         self.split = split
         self.title = title
@@ -213,7 +214,7 @@ struct NoticePresentation {
 
     func hasSameColumns(as next: CompactNotice) -> Bool {
         func same(_ before: NoticeSegment?, _ after: NoticeSegment?) -> Bool {
-            (before?.value == nil) == (after?.value == nil) &&
+            before?.text == after?.text && (before?.value == nil) == (after?.value == nil) &&
             (before?.progress == nil) == (after?.progress == nil)
         }
         return same(item.notice.left, next.left) && same(item.notice.right, next.right)
@@ -272,7 +273,7 @@ final class NoticeDisplay: ObservableObject {
         let header = queue.current?.kind == .result ? Self.bannerContent(width: bannerWidth) : titleSize
         let available = title ? header : compact
         let divided = !title && split
-        guard let item = queue.current, let module, module.id == item.source, !queue.isPaused,
+        guard let item = queue.current, item.isSummary || module?.id == item.source, !queue.isPaused,
               available.width > 0, available.height > 0 else {
             if previous?.item.id != queue.current?.id { previous = nil }
             if visible != nil { visible = nil }
@@ -286,7 +287,7 @@ final class NoticeDisplay: ObservableObject {
             previous?.split != divided || previous?.reduced != reduced ||
             previous?.hasSameColumns(as: item.notice) != true {
             let provider = module as? any ModuleLayoutProviding
-            let next = NoticePresentation(item: item, sourceTitle: module.title, available: available,
+            let next = NoticePresentation(item: item, sourceTitle: module?.title ?? "离开期间", available: available,
                                           split: divided, title: title, reduced: reduced, provider: provider,
                                           continuing: previous, elapsed: queue.elapsed)
             let changed = previous?.layout != next.layout

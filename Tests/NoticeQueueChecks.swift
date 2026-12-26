@@ -14,7 +14,8 @@ struct NoticeQueueChecks {
         queue.tick()
         precondition(queue.current?.id == handle.id && queue.remaining == nil)
         queue.readable(handle.id)
-        time += 2
+        precondition(queue.remaining == 6)
+        time += 5
         queue.tick()
         precondition(queue.remaining == 1)
         time += 1
@@ -68,7 +69,7 @@ struct NoticeQueueChecks {
         for entry in ordered {
             precondition(queue.current?.id == entry.id)
             queue.readable(entry.id)
-            time += 3
+            time += 6
             queue.tick()
         }
         precondition(queue.current == nil)
@@ -84,8 +85,8 @@ struct NoticeQueueChecks {
         precondition(queue.isPaused && queue.remaining == nil && queue.elapsed == 1)
         queue.setPaused(false, reason: "drag")
         queue.readable(pause.id)
-        precondition(queue.remaining == 2)
-        time += 2
+        precondition(queue.remaining == 5)
+        time += 5
         queue.tick()
         precondition(queue.current?.id == second.id && queue.elapsed == 0)
         queue.consume(second.id)
@@ -117,7 +118,7 @@ struct NoticeQueueChecks {
             queue.tick()
             precondition(queue.current?.id == next.id && !job.update(side: .right, value: "68%", progress: 0.68))
             queue.readable(next.id)
-            time += 2
+            time += 5
             queue.tick()
             precondition(queue.remaining == 1)
         }
@@ -173,8 +174,8 @@ struct NoticeQueueChecks {
         time += 10
         queue.readable(reading.id)
         precondition(queue.remaining == 5)
-        queue.readable(reading.id, duration: 4.6)
-        precondition(abs((queue.remaining ?? 0) - 1.6) < 0.001, "宽屏重新测量后只播剩余部分")
+        queue.readable(reading.id, duration: 6.6)
+        precondition(abs((queue.remaining ?? 0) - 3.6) < 0.001, "宽屏重新测量后只播剩余部分")
         queue.clear()
         var presentations = 0
         queue.onChange = { if queue.current != nil { presentations += 1 } }
@@ -188,6 +189,87 @@ struct NoticeQueueChecks {
             precondition(queue.consume(next.id))
         }
         precondition(queue.current == nil && presentations == 5_000)
+        checkReturnSummary()
         print("紧凑通知队列检查通过")
+    }
+
+    private static func checkReturnSummary() {
+        var time: TimeInterval = 0
+        let queue = NoticeQueue(now: { time })
+        var sounds = 0
+        queue.onResultBurst = { sounds += 1 }
+        let finished = CompactNotice(left: .init(text: "下载完成"))
+        let old = queue.post(finished, source: "old")!
+        queue.readable(old.id, duration: 6)
+        time += 2
+        queue.setPaused(true, reason: "lock")
+        queue.setPaused(true, reason: "screenSleep")
+        queue.setPaused(true, reason: "menu")
+        let done = queue.post(finished, source: "transfer")!
+        let second = queue.post(.init(left: .init(value: "1")), source: "build")!
+        let progress = queue.post(.init(left: .init(progress: 0.8)), source: "transfer")!
+        precondition(!progress.update(side: .left, progress: 1) && !progress.cancel())
+        let stale = queue.post(finished, source: "muted")!
+        let withdrawn = queue.post(finished, source: "withdrawn")!
+        queue.remove(source: "muted")
+        precondition(withdrawn.cancel() && !stale.cancel())
+        precondition(second.update(side: .left, value: "2") && queue.unreadCount == 3)
+        queue.setPaused(false, reason: "lock")
+        time += 1000
+        queue.tick()
+        precondition(queue.isPaused && queue.remaining == nil && sounds == 1)
+        queue.setPaused(false, reason: "screenSleep")
+        precondition(queue.isPaused && sounds == 1)
+        queue.setPaused(false, reason: "menu")
+        let summary = queue.current!
+        precondition(summary.notice.accessibilityLabel == "2 条新提醒" && queue.recent.count == 3)
+        queue.readable(summary.id, duration: 6)
+        queue.setPaused(false, reason: "lock")
+        queue.readable(summary.id, duration: 6)
+        precondition(sounds == 2 && queue.remaining == 6)
+        queue.markRead(done.id)
+        precondition(queue.current?.notice.accessibilityLabel == "1 条新提醒")
+        precondition(queue.consume(summary.id) && !second.cancel() && queue.unreadCount == 2)
+        precondition(queue.current?.id == old.id)
+        queue.readable(old.id, duration: 6)
+        precondition(queue.remaining == 4 && sounds == 2)
+        queue.consume(old.id)
+        precondition(queue.current == nil)
+        for reason in ["menu", "fullScreen", "drag", "session", "display"] {
+            queue.setPaused(true, reason: reason)
+            let regular = queue.post(finished, source: "build")!
+            time += 8000
+            queue.setPaused(false, reason: reason)
+            precondition(queue.current?.id == regular.id && queue.consume(regular.id))
+        }
+        queue.setPaused(true, reason: "screenSleep")
+        queue.setPaused(false, reason: "screenSleep")
+        precondition(queue.current == nil && queue.unreadCount == 1)
+        queue.setPaused(true, reason: "screenSleep")
+        queue.setPaused(true, reason: "lock")
+        for _ in 0..<65 { queue.post(finished, source: "transfer") }
+        queue.setPaused(false, reason: "screenSleep")
+        precondition(queue.current == nil)
+        queue.setPaused(false, reason: "lock")
+        precondition(queue.current?.notice.accessibilityLabel == "50 条新提醒")
+        queue.remove(source: "transfer")
+        precondition(queue.current == nil && queue.recent.isEmpty)
+        queue.setPaused(true, reason: "lock")
+        queue.post(finished, source: "build")
+        queue.markAllRead()
+        queue.setPaused(false, reason: "lock")
+        precondition(queue.current == nil && queue.unreadCount == 0)
+        queue.setPaused(true, reason: "lock")
+        queue.post(finished, source: "one")
+        queue.setPaused(false, reason: "lock")
+        let firstReturn = queue.current!
+        queue.readable(firstReturn.id)
+        queue.setPaused(true, reason: "lock")
+        queue.post(finished, source: "two")
+        queue.setPaused(false, reason: "lock")
+        precondition(queue.current?.notice.accessibilityLabel == "1 条新提醒")
+        precondition(queue.current?.id != firstReturn.id && queue.unreadCount == 2)
+        queue.clearRecent()
+        precondition(queue.current == nil)
     }
 }

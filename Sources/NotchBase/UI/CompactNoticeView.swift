@@ -25,7 +25,7 @@ struct CompactNoticeView: View {
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: presentation.label))
-        .accessibilityHint("打开来源卡片")
+        .accessibilityHint(presentation.item.isSummary ? "查看最近通知" : "打开来源卡片")
         .accessibilityIdentifier("compact-notice")
         .accessibilityHidden(side == .left ? presentation.layout.left == nil :
                              side == .right && presentation.layout.left != nil)
