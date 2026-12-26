@@ -163,10 +163,53 @@ struct RuntimeChecks {
     }
 
     @MainActor
+    private static func checkExistingPackage(defaults: UserDefaults) {
+        let old = "focus-timer", full = "dev.notchbase.focus-timer", other = "org.example.keep"
+        defaults.set([old, other, full], forKey: "modules.order")
+        defaults.set([old: false], forKey: "modules.enabledOverrides")
+        defaults.set([old: 2], forKey: "pages.assignments")
+        defaults.set(3, forKey: "pages.count")
+        defaults.set([old], forKey: "settings.mutedNotices")
+        defaults.set(full, forKey: "settings.trailing")
+        for pass in 0..<2 {
+            let registry = ModuleRegistry(defaults: defaults)
+            let layout = PageLayout(defaults: defaults)
+            let settings = AppSettings(defaults: defaults)
+            registry.didReleaseLegacySlot = { old, id in
+                layout.restoreSlot(old, as: id)
+                settings.restoreSlot(old, as: id)
+            }
+            registry.bundle(full, full, package: .installed) { Card(full) }
+            let package = Card(full)
+            precondition(registry.shouldLoadPlugin(full), "随附模块的停用值覆盖了独立安装的隐式启用")
+            precondition(registry.registerPlugin(package) && registry.registerPlugin(Card(other)))
+            precondition(registry.modules.map(\.id) == [other, full])
+            precondition(settings.allowsNotices(from: full) && settings.trailing == full)
+            if pass == 0 {
+                precondition(layout.pageIndex(forModuleID: full) == 0)
+                layout.setPageIndex(1, forModuleID: full)
+                registry.saveOrder()
+            } else {
+                precondition(layout.pageIndex(forModuleID: full) == 1)
+                precondition(registry.detach(package) && registry.restore(full))
+                precondition(registry.modules.map(\.id) == [full, other], "切回随附版后应回到原来的位置")
+                precondition(layout.pageIndex(forModuleID: full) == 2 && !settings.allowsNotices(from: full))
+                precondition(settings.trailing == nil)
+                precondition(PageLayout(defaults: defaults).pageIndex(forModuleID: full) == 2)
+                precondition(!AppSettings(defaults: defaults).allowsNotices(from: full))
+            }
+            registry.shutdown()
+        }
+        print("同标识升级通过 · 独立包隐式启用、位置、紧凑指示和静音")
+    }
+
+    @MainActor
     static func main() {
         let suite = "dev.notchbase.runtime." + UUID().uuidString
         let store = UserDefaults(suiteName: suite)!
         defer { store.removePersistentDomain(forName: suite) }
+        checkExistingPackage(defaults: store)
+        store.removePersistentDomain(forName: suite)
         checkUpgrade(defaults: store)
         store.removePersistentDomain(forName: suite)
         checkSettings(defaults: store)

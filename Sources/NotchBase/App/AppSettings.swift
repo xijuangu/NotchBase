@@ -114,6 +114,13 @@ final class AppSettings: ObservableObject {
     }
     @Published private var mutedNotices: Set<String>
 
+    func restoreSlot(_ old: String, as id: String) {
+        if leading == old || leading == id { leading = leading == old ? id : nil }
+        if trailing == old || trailing == id { trailing = trailing == old ? id : nil }
+        setNotices(allowsNotices(from: old), for: id)
+        setNotices(true, for: old)
+    }
+
     func allowsNotices(from id: String) -> Bool { !mutedNotices.contains(id) }
 
     func setNotices(_ allowed: Bool, for id: String) {
@@ -146,12 +153,13 @@ final class AppSettings: ObservableObject {
         let hover = defaults.integer(forKey: Key.hoverDelay)
         hideDelay = Self.hideDelays.contains(hide) ? hide : 500
         hoverDelay = Self.hoverDelays.contains(hover) ? hover : 0
-        leading = defaults.string(forKey: Key.leading).map(ModuleIdentity.current)
-        trailing = defaults.string(forKey: Key.trailing).map(ModuleIdentity.current)
+        let identity = ModuleIdentity(defaults)
+        leading = defaults.string(forKey: Key.leading).map(identity.layoutID)
+        trailing = defaults.string(forKey: Key.trailing).map(identity.layoutID)
         alwaysShowCompact = defaults.bool(forKey: Key.alwaysShowCompact)
         compactNotices = defaults.object(forKey: Key.compactNotices) as? Bool ?? true
         noticeSound = defaults.bool(forKey: Key.noticeSound)
-        mutedNotices = Set((defaults.stringArray(forKey: Key.mutedNotices) ?? []).map(ModuleIdentity.current))
+        mutedNotices = Set((defaults.stringArray(forKey: Key.mutedNotices) ?? []).map(identity.layoutID))
         self.hoverMode = defaults.string(forKey: Key.hoverMode).flatMap(HoverMode.init(rawValue:)) ?? .peek
         let requested = defaults.object(forKey: Key.showStatusItem) as? Bool ?? true
         self.showStatusItem = requested || (defaults.string(forKey: Key.hoverMode) == HoverMode.off.rawValue)

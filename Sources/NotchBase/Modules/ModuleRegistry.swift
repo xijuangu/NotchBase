@@ -5,7 +5,7 @@ import Foundation
 final class ModuleRegistry: ObservableObject {
     enum Key {
         static let removed = "modules.removed"
-        static let order = "modules.order"
+        static let order = ModuleIdentity.orderKey
         static let enabledOverrides = "modules.enabledOverrides"
     }
 
@@ -29,6 +29,7 @@ final class ModuleRegistry: ObservableObject {
     private var removed: Set<String>
     var removedBundles: [BundleEntry] { catalog.filter { removed.contains($0.id) && !pluginIDs.contains($0.id) } }
     var didChangeInstallation: (() -> Void)?
+    var didReleaseLegacySlot: ((String, String) -> Void)?
     var willEnable: ((any NotchModule) -> Void)?
     var didDisable: ((String) -> Void)?
     private var order: [String]
@@ -42,11 +43,12 @@ final class ModuleRegistry: ObservableObject {
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         removed = Set((defaults.stringArray(forKey: Key.removed) ?? []).map(ModuleIdentity.current))
+        let identity = ModuleIdentity(defaults)
         var seen: Set<String> = []
-        self.order = (defaults.stringArray(forKey: Key.order) ?? []).map(ModuleIdentity.current).filter {
+        self.order = (defaults.stringArray(forKey: Key.order) ?? []).map(identity.layoutID).filter {
             !$0.isEmpty && seen.insert($0).inserted
         }
-        self.enabledOverrides = ModuleIdentity.currentValues(defaults.dictionary(forKey: Key.enabledOverrides) as? [String: Bool] ?? [:])
+        self.enabledOverrides = identity.currentValues(defaults.dictionary(forKey: Key.enabledOverrides) as? [String: Bool] ?? [:])
     }
 
     /// 已启用的模块，按用户顺序排列。
@@ -152,7 +154,15 @@ final class ModuleRegistry: ObservableObject {
             modules.remove(at: index)
             pluginIDs.remove(module.id)
             // 同一标识还可切回随附来源，保留它在用户布局里的位置。
-            if !hasBundle(module.id) {
+            if hasBundle(module.id), let old = order.first(where: { $0 != module.id && ModuleIdentity.current($0) == module.id }) {
+                // 2.9 曾经同时安装这两个来源。释放独立包的位置，把随附版放回它自己的位置。
+                order.removeAll { $0 == module.id }
+                order = order.map { $0 == old ? module.id : $0 }
+                enabledOverrides[old] = nil
+                defaults.set(order, forKey: Key.order)
+                defaults.set(enabledOverrides, forKey: Key.enabledOverrides)
+                didReleaseLegacySlot?(old, module.id)
+            } else if !hasBundle(module.id) {
                 order.removeAll { $0 == module.id }
                 enabledOverrides[module.id] = nil
                 defaults.set(order, forKey: Key.order)

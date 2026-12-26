@@ -13,6 +13,10 @@ final class AppEnvironment {
         InitialLayout.prepare(in: .standard)
         registry = ModuleRegistry()
         pageLayout = PageLayout()
+        registry.didReleaseLegacySlot = { [settings, pageLayout] old, id in
+            pageLayout.restoreSlot(old, as: id)
+            settings.restoreSlot(old, as: id)
+        }
     }
     private lazy var library = ModuleLibrary(
         registry: registry,
