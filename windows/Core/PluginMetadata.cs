@@ -9,6 +9,7 @@ namespace NotchBase.Core;
 internal sealed record PluginMetadata(string Id, string Title, string Summary, string Icon)
 {
     internal string TypeName { get; init; } = "";
+    internal (PluginCapabilities Known, bool Complete) Capabilities { get; init; }
     internal bool NeedsIndicatorSdk { get; init; }
     internal bool NeedsHost2100 { get; init; }
     private static readonly string[] AddedIn2100 =
@@ -20,7 +21,7 @@ internal sealed record PluginMetadata(string Id, string Title, string Summary, s
     internal bool NeedsHost290 { get; init; }
     private const string Invalid = "请选择只包含一个公开 NotchBase 模块的 Windows x64 或 Any CPU DLL。";
 
-    public static PluginMetadata Read(byte[] dll)
+    public static PluginMetadata Read(byte[] dll, bool inspectCapabilities = false)
     {
         try
         {
@@ -66,7 +67,8 @@ internal sealed record PluginMetadata(string Id, string Title, string Summary, s
                     var typeName = data.GetString(type.Name);
                     module = new(id, title, summary, PluginFile.DisplayIcon(icon))
                     {
-                        TypeName = ns.Length == 0 ? typeName : ns + "." + typeName
+                        TypeName = ns.Length == 0 ? typeName : ns + "." + typeName,
+                        Capabilities = inspectCapabilities ? ReadCapabilities(data, handle) : default
                     };
                 }
             }
@@ -84,6 +86,64 @@ internal sealed record PluginMetadata(string Id, string Title, string Summary, s
         {
             throw new InvalidDataException(Invalid, e);
         }
+    }
+
+    // Follow only the entry point's ancestry. A helper class or a cast to an SDK
+    // interface elsewhere in the DLL does not make it a capability of the module.
+    private static (PluginCapabilities Known, bool Complete) ReadCapabilities(MetadataReader data, TypeDefinitionHandle entry)
+    {
+        var flags = PluginCapabilities.None;
+        bool complete = true;
+        var pending = new Stack<EntityHandle>();
+        var seen = new HashSet<EntityHandle>();
+        pending.Push(entry);
+        while (pending.TryPop(out var contract))
+        {
+            if (contract.IsNil || !seen.Add(contract)) continue;
+            if (contract.Kind == HandleKind.TypeDefinition)
+            {
+                var type = data.GetTypeDefinition((TypeDefinitionHandle)contract);
+                pending.Push(type.BaseType);
+                foreach (var handle in type.GetInterfaceImplementations())
+                    pending.Push(data.GetInterfaceImplementation(handle).Interface);
+                continue;
+            }
+            if (contract.Kind == HandleKind.TypeSpecification)
+            {
+                // A constructed Base<T> inherits interfaces from Base, not from T.
+                var signature = data.GetBlobReader(data.GetTypeSpecification((TypeSpecificationHandle)contract).Signature);
+                if (signature.ReadSignatureTypeCode() == SignatureTypeCode.GenericTypeInstance &&
+                    signature.ReadSignatureTypeCode() == SignatureTypeCode.TypeHandle)
+                    pending.Push(signature.ReadTypeHandle());
+                else complete = false;
+                continue;
+            }
+            var reference = data.GetTypeReference((TypeReferenceHandle)contract);
+            var scope = reference.ResolutionScope;
+            if (scope.Kind != HandleKind.AssemblyReference) { complete = false; continue; }
+            var assembly = data.GetAssemblyReference((AssemblyReferenceHandle)scope);
+            var name = data.GetString(assembly.Name);
+            if (name != "NotchBase.SDK")
+            {
+                // Never load dependencies. Only known framework references can be
+                // discounted. An external base may provide additional capabilities.
+                if (assembly.PublicKeyOrToken.IsNil || name is not ("mscorlib" or "netstandard" or "System" or
+                    "System.Runtime" or "System.ObjectModel" or "WindowsBase" or "PresentationCore" or "PresentationFramework"))
+                    complete = false;
+                continue;
+            }
+            if (!data.StringComparer.Equals(reference.Namespace, "NotchBase.SDK")) continue;
+            flags |= data.GetString(reference.Name) switch
+            {
+                "IModuleActionProvider" or "IExtendedModuleActions" => PluginCapabilities.Actions,
+                "IFileDropReceiver" => PluginCapabilities.FileDrop,
+                "ITextDropReceiver" => PluginCapabilities.TextDrop,
+                "ICompactNoticeProvider" => PluginCapabilities.CompactNotices,
+                "IModuleLayoutProvider" => PluginCapabilities.ModuleLayout,
+                _ => PluginCapabilities.None
+            };
+        }
+        return (flags, complete);
     }
 
     private static bool IsModule(MetadataReader data, TypeDefinition type) =>
