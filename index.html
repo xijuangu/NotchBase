@@ -22,7 +22,7 @@
   <link rel="preload" href="assets/manrope.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/han.woff2?v=260" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="site.css?v=260">
-  <link rel="stylesheet" href="guide.css?v=290">
+  <link rel="stylesheet" href="guide.css?v=290-1">
   <script src="site.js?v=palette" defer></script>
   <script src="guide.js?v=290" defer></script>
 </head>
@@ -220,14 +220,14 @@
           <div class="tour-stop">
             <button type="button" aria-controls="screen-windows-3" aria-expanded="false" class="tour-step">
               <span class="step-number" aria-hidden="true">04</span>
-              <span><strong>从提醒回到计时卡片</strong><span>计时结束时，用顶边手势或快捷键回到计时卡片。鼠标穿透依然有效。面板展开后，点标题下方的提醒，或点铃铛找回之前的结果。</span></span>
+              <span><strong>从提醒回到计时卡片</strong><span>专注结束时，顶部会显示本轮时长。用顶边手势或快捷键唤醒面板，回到计时卡片。面板已展开时，点标题下方的提醒。错过了就点铃铛查看。</span></span>
               <span class="tour-arrow" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="#icon-chevron"></use></svg></span>
             </button>
-            <a href="assets/mac-result-panel.png" class="tour-screen notice-view" id="screen-windows-3" target="_blank" rel="noopener" aria-label="放大查看结果提醒的位置，以 Mac 为例" hidden>
-              <span>收起时 · Mac 示例</span>
-              <img class="notice-top" src="assets/mac-result-timer.png" width="744" height="202" alt="专注计时提醒本轮专注结束，共 25 分钟" loading="lazy">
-              <span>展开时 · Mac 示例</span>
-              <img class="notice-panel" src="assets/mac-result-panel.png" width="904" height="526" alt="构建完成的提醒出现在标题和常用入口卡片之间，铃铛旁有未读圆点" loading="lazy">
+            <a href="assets/windows-result-panel.png" class="tour-screen notice-view" id="screen-windows-3" target="_blank" rel="noopener" aria-label="放大查看 Windows 面板标题下方的专注结束提醒" hidden>
+              <span>收起时</span>
+              <img class="notice-top" src="assets/windows-result-timer.png" width="320" height="96" alt="顶部提醒本轮专注结束，共 25 分钟" loading="lazy">
+              <span>展开时</span>
+              <img class="notice-panel" src="assets/windows-result-panel.png" width="824" height="1164" alt="标题下方显示专注结束提醒和本轮时长，铃铛旁有未读圆点" loading="lazy">
               <span class="enlarge"><svg class="icon" aria-hidden="true"><use href="#icon-expand"></use></svg></span>
             </a>
           </div>
@@ -241,16 +241,21 @@
         <div>
           <p>下载进度只在顶部短暂显示。专注结束、额度偏低这样的结果会带上模块名，短消息停留约 6 秒。你可以继续打字，面板也会保留当前页和滚动位置。</p>
           <ol class="install-steps">
-            <li>点面板上的铃铛，查看本次运行最近 50 条结果。小圆点表示未读。提醒消失或打开列表，都不会把结果标为已读。</li>
+            <li>点面板上的铃铛，查看本次运行最近 50 条结果。铃铛旁的小圆点表示有未读提醒。提醒消失或打开列表后，未读状态会保留。</li>
             <li>点一条结果，回到对应卡片并标为已读。也可以点右侧的对勾单独标记，或用「全部已读」「清空」整理列表。退出应用后记录自动清空。</li>
-            <li>锁屏或息屏期间有新结果，回来时只汇总一次。点「离开期间」打开最近通知，再选感兴趣的那一条。</li>
+            <li>锁屏或息屏期间有新结果，回来时会看到一条「离开期间」摘要。打开摘要，查看最近通知。</li>
             <li>「结果提示音」默认关闭。要听到提示，在「面板与交互」中打开它。连续多条只响一次，进度更新保持安静。</li>
           </ol>
         </div>
-        <figure class="recent-example">
+        <figure class="recent-example" data-os="mac">
           <a href="assets/mac-returned.png" target="_blank" rel="noopener" aria-label="放大查看离开期间的汇总提醒"><img src="assets/mac-returned.png" width="744" height="202" alt="离开期间有 2 条新提醒" loading="lazy"></a>
           <a href="assets/mac-recent.png" target="_blank" rel="noopener" aria-label="放大查看最近通知列表"><img src="assets/mac-recent.png" width="904" height="478" alt="最近通知按时间列出构建结果，未读项右侧可单独标为已读" loading="lazy"></a>
           <figcaption>Mac 示例。点一条结果后，另一条仍然保留未读圆点。</figcaption>
+        </figure>
+        <figure class="recent-example" data-os="windows" hidden>
+          <a href="assets/windows-returned.png" target="_blank" rel="noopener" aria-label="放大查看 Windows 离开期间的汇总提醒"><img src="assets/windows-returned.png" width="264" height="96" alt="离开期间有 2 条新提醒" loading="lazy"></a>
+          <a href="assets/windows-recent.png" target="_blank" rel="noopener" aria-label="放大查看 Windows 最近通知列表"><img src="assets/windows-recent.png" width="824" height="434" alt="最近通知列出专注结束和休息结束两条提醒，右侧都有标为已读的对勾" loading="lazy"></a>
+          <figcaption>Windows 示例。摘要出现时，照常唤醒面板，就能查看这两条计时提醒。</figcaption>
         </figure>
       </div>
     </details>
