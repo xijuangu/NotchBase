@@ -28,7 +28,8 @@ internal static class NativeWorkload
         var owned = new List<string>();
         try
         {
-            ReopenImports(pointer, exe, settings, plugins, owned);
+            ReopenImports(pointer, exe, settings, plugins, owned, legacy: true);
+            ReopenImports(pointer, exe, settings, plugins, owned, legacy: false);
             BundledImports(pointer, exe, settings, plugins, owned);
             var probes = Enumerable.Range(1, 12).Select(i => Package(temp.FullName, i)).ToArray();
             using (var file = new FileStream(settings, FileMode.CreateNew, FileAccess.Write))
@@ -39,14 +40,7 @@ internal static class NativeWorkload
             FullAppProbe.Launch(pointer, exe, "native imports", host =>
             {
                 FindControl(host.Id, "展开 NotchBase");
-                foreach (var probe in probes)
-                {
-                    var archive = Path.Combine(plugins, probe.Hash + ".notchplugin");
-                    Require(!File.Exists(archive), $"fresh import of {probe.Id}");
-                    owned.Add(archive);
-                    Install(pointer, exe, host.Id, probe, settings);
-                    Require(Digest(File.ReadAllBytes(archive)) == probe.Hash, $"verified installed copy of {probe.Id}");
-                }
+                foreach (var probe in probes) InstallAndVerify(pointer, exe, host.Id, probe, settings, plugins, owned);
             });
 
             // Keep the original per-package DPAPI receipts intact. Only vary the enabled
@@ -80,9 +74,9 @@ internal static class NativeWorkload
         }
     }
 
-    // The same 2.9 profile gets four separate SDK packages in one desktop session.
+    // Both layouts get the same four separate SDK packages in one desktop session.
     // Normal exit matters here: the old settings must not replace the new registrations.
-    private static void ReopenImports(Pointer pointer, string exe, string settings, string plugins, List<string> owned)
+    private static void ReopenImports(Pointer pointer, string exe, string settings, string plugins, List<string> owned, bool legacy)
     {
         Probe Get(string file)
         {
@@ -95,43 +89,73 @@ internal static class NativeWorkload
         }
         Probe[] cards = [Get("org.example.pages-1.1.0"), Get("DropCount"),
             Get("org.example.transfer-1.1.0"), Get("org.example.session-1.0.0")];
+        const string timer = "dev.notchbase.focus-timer";
+        string version = legacy ? "2.9 layout" : "2.10 layout";
+        string prefix = legacy ? "" : "dev.notchbase.";
         using (var file = new FileStream(settings, FileMode.CreateNew, FileAccess.Write))
         {
             owned.Add(settings);
-            JsonSerializer.Serialize(file, new
+            var layout = new Dictionary<string, object>
             {
-                Island = true, Hover = false, ClickThrough = false, ReduceMotion = true, Pages = 2, IslandOpacity = 50,
-                IslandModules = new[] { "quick-access", "system-monitor" }, FocusSeconds = 83,
-                Order = new[] { new { Id = "system-monitor", Page = 0 }, new { Id = "focus-timer", Page = 0 },
-                    new { Id = "quick-access", Page = 1 } }
-            });
+                ["Island"] = true, ["Hover"] = false, ["ClickThrough"] = false, ["ReduceMotion"] = true,
+                ["Pages"] = 2, ["IslandOpacity"] = 50,
+                ["IslandModules"] = new[] { prefix + "quick-access", prefix + "system-monitor" },
+                ["Order"] = new[] { new { Id = prefix + "system-monitor", Page = 0 },
+                    new { Id = prefix + "focus-timer", Page = 0 }, new { Id = prefix + "quick-access", Page = 1 } }
+            };
+            if (legacy) layout["FocusSeconds"] = 83;
+            else
+            {
+                layout["RememberPage"] = true;
+                layout["SavedBundles"] = new { };
+                layout["ExtensionData"] = new Dictionary<string, object> { [timer] = new { FocusSeconds = "83" } };
+            }
+            JsonSerializer.Serialize(file, layout);
         }
         using var input = new CardSource(text: "校对标题\n准备图片\n检查链接\n试读\n留档\n分发");
         foreach (bool first in new[] { true, false })
         {
             pointer.Move(input.Position);
-            FullAppProbe.Launch(pointer, exe, first ? "install four SDK examples" : "reload four approved examples", app =>
+            var action = first ? "install four SDK examples" : "reload four approved examples";
+            FullAppProbe.Launch(pointer, exe, version + " " + action, app =>
             {
-                pointer.Click(FindControl(app.Id, "查看常用入口", requireEnabled: true));
+                void Click(string name) => pointer.Click(FindControl(app.Id, name, requireEnabled: true));
+                Click("查看常用入口");
                 if (first)
                 {
                     FindControl(app.Id, "添加常用入口");
                     foreach (var card in cards)
                     {
-                        var archive = Path.Combine(plugins, card.Hash + ".notchplugin");
-                        Require(!File.Exists(archive), "fresh copy of " + card.Id);
-                        owned.Add(archive);
-                        Install(pointer, exe, app.Id, card, settings);
-                        Require(Digest(File.ReadAllBytes(archive)) == card.Hash, "installed " + card.Id);
+                        InstallAndVerify(pointer, exe, app.Id, card, settings, plugins, owned);
                         if (card != cards[0]) continue;
-                        var target = FindControl(app.Id, "待办 0 / 0");
+                        var target = FindControl(app.Id, "待办 0 / 0", requireEnabled: true);
                         input.DropOn(pointer, target, expandedHost: app.Id);
                         FindControl(app.Id, "待办 6 / 6");
-                        pointer.Click(FindControl(app.Id, "校对标题", requireEnabled: true));
+                        Click("校对标题");
+                        FindControl(app.Id, "待办 5 / 6");
+                    }
+                    if (!legacy)
+                    {
+                        Click("第 1 页");
+                        Click("开始");
+                        Click("暂停");
+                        FindControl(app.Id, "继续", requireEnabled: true);
+                        Click("第 2 页");
+                        FindControl(app.Id, "待办 5 / 6");
+                        Click("第 1 页");
+                        FindControl(app.Id, "继续", requireEnabled: true);
+                        // A paused round ends on exit. Reset it explicitly before saving the last page.
+                        Click("恢复本轮时长");
+                        FindControl(app.Id, "开始", requireEnabled: true);
+                        Click("第 2 页");
                         FindControl(app.Id, "待办 5 / 6");
                     }
                 }
-                else FindControl(app.Id, "待办 5 / 6");
+                else
+                {
+                    FindControl(app.Id, "待办 5 / 6");
+                    FindControl(app.Id, "校对标题");
+                }
                 pointer.Move(input.Position);
                 InstallerChecks.ExitFromSettings(exe, app);
             });
@@ -140,10 +164,19 @@ internal static class NativeWorkload
             var registrations = root.GetProperty("Plugins");
             var layout = root.GetProperty("Order").EnumerateArray().ToArray();
             Require(root.GetProperty("Pages").GetInt32() == 2 && root.GetProperty("IslandOpacity").GetInt32() == 50 &&
-                registrations.EnumerateObject().Count() == 4 && cards.All(card =>
-                    registrations.GetProperty(card.Id).GetProperty("Info").GetProperty("PackageHash").GetString() == card.Hash &&
-                    layout.Any(row => row.GetProperty("Id").GetString() == card.Id && row.GetProperty("Enabled").GetBoolean() &&
-                        row.GetProperty("Page").GetInt32() == 1)), "four approved examples remain enabled on the second page");
+                root.GetProperty("ExtensionData").GetProperty(timer).GetProperty("FocusSeconds").GetString() == "83" &&
+                root.GetProperty("IslandModules").EnumerateArray().Select(id => id.GetString())
+                    .SequenceEqual(["dev.notchbase.quick-access", "dev.notchbase.system-monitor"]) &&
+                registrations.EnumerateObject().Count() == cards.Length, version + " preserves layout, timer settings and four approvals");
+            foreach (var card in cards)
+            {
+                var slot = layout.Single(row => row.GetProperty("Id").GetString() == card.Id);
+                Require(Approved(registrations, slot, card, 1) &&
+                    Digest(File.ReadAllBytes(Path.Combine(plugins, card.Hash + ".notchplugin"))) == card.Hash,
+                    $"{version} retained {card.Id} approval, file and page after {action}");
+            }
+            if (!legacy) Require(root.GetProperty("RememberPage").GetBoolean() && root.GetProperty("LastPage").GetInt32() == 1,
+                "browsing back to page two is saved across a normal exit");
         }
         foreach (var path in owned) Require(Remove(() => File.Delete(path)), "removed verified import fixture");
         owned.Clear();
@@ -175,14 +208,7 @@ internal static class NativeWorkload
         FullAppProbe.Launch(pointer, exe, "bundled imports", app =>
         {
             FindControl(app.Id, "展开 NotchBase");
-            foreach (var card in cards)
-            {
-                var archive = Path.Combine(plugins, card.Hash + ".notchplugin");
-                Require(!File.Exists(archive), "fresh independent copy of " + card.Id);
-                owned.Add(archive);
-                Install(pointer, exe, app.Id, card, settings);
-                Require(Digest(File.ReadAllBytes(archive)) == card.Hash, "verified " + card.Title);
-            }
+            foreach (var card in cards) InstallAndVerify(pointer, exe, app.Id, card, settings, plugins, owned);
         });
         pointer.Move(new Point(pointer.Top.X, pointer.Top.Y + 140));
         FullAppProbe.Launch(pointer, exe, "reopen independently installed modules", app =>
@@ -220,6 +246,16 @@ internal static class NativeWorkload
         var source = Path.Combine(folder, $"Probe{slot}.notchplugin");
         File.WriteAllBytes(source, package);
         return new(id, title, source, Digest(package));
+    }
+
+    private static void InstallAndVerify(Pointer pointer, string exe, int process, Probe probe,
+        string settings, string plugins, List<string> owned)
+    {
+        var archive = Path.Combine(plugins, probe.Hash + ".notchplugin");
+        Require(!File.Exists(archive), "fresh import of " + probe.Id);
+        owned.Add(archive);
+        Install(pointer, exe, process, probe, settings);
+        Require(Digest(File.ReadAllBytes(archive)) == probe.Hash, "verified installed copy of " + probe.Id);
     }
 
     private static void Install(Pointer pointer, string exe, int process, Probe probe, string settings)
@@ -336,23 +372,24 @@ internal static class NativeWorkload
         return first;
     }
 
+    private static bool Approved(JsonElement imports, JsonElement placement, Probe probe, int page)
+    {
+        var receipt = imports.GetProperty(probe.Id);
+        return placement.GetProperty("Id").GetString() == probe.Id &&
+            placement.GetProperty("Imported").GetBoolean() && placement.GetProperty("Enabled").GetBoolean() &&
+            placement.GetProperty("Page").GetInt32() == page &&
+            receipt.GetProperty("Info").GetProperty("PackageHash").GetString() == probe.Hash &&
+            !string.IsNullOrEmpty(receipt.GetProperty("Proof").GetString()) &&
+            receipt.GetProperty("Diagnostic").GetProperty("Stage").GetInt32() == 0;
+    }
+
     private static void CheckProfile(string settings, Probe[] probes, int pages)
     {
         using var file = ReadSettings(settings);
         var root = file.RootElement;
         var imports = root.GetProperty("Plugins");
         var enabled = root.GetProperty("Order").EnumerateArray().Where(p => p.GetProperty("Enabled").GetBoolean());
-        bool Valid(JsonElement placement, int i)
-        {
-            var probe = probes[i];
-            var receipt = imports.GetProperty(probe.Id);
-            return placement.GetProperty("Id").GetString() == probe.Id &&
-                placement.GetProperty("Imported").GetBoolean() &&
-                placement.GetProperty("Page").GetInt32() == i * pages / probes.Length &&
-                receipt.GetProperty("Info").GetProperty("PackageHash").GetString() == probe.Hash &&
-                !string.IsNullOrEmpty(receipt.GetProperty("Proof").GetString()) &&
-                receipt.GetProperty("Diagnostic").GetProperty("Stage").GetInt32() == 0;
-        }
+        bool Valid(JsonElement placement, int i) => Approved(imports, placement, probes[i], i * pages / probes.Length);
         Require(root.GetProperty("Pages").GetInt32() == pages && imports.EnumerateObject().Count() == probes.Length &&
             enabled.Count() == probes.Length && enabled.Select(Valid).All(valid => valid),
             $"verified {probes.Length} active approvals across {pages} pages");
