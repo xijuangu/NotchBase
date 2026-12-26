@@ -22,6 +22,7 @@ internal static class Program
         NativePluginChecks.Run(Check);
         ModuleLayoutChecks.Run(Check);
         ModuleActionChecks.Run(Check);
+        CheckCardSettings();
         CheckExample(app);
         const string id = "test.roundtrip";
         var settings = new Preferences();
@@ -123,6 +124,46 @@ internal static class Program
         host.Dispose();
         Check(TestCard.Stopped == 2 && messages.Any(m => m.Contains("清理")), "release despite cleanup failure");
         Console.WriteLine($"PASS {passed} Windows SDK checks");
+    }
+
+    private static void CheckCardSettings()
+    {
+        const string id = "org.example.settings";
+        var settings = new Preferences();
+        using var host = new ExtensionCatalog(settings, () => { }, Console.WriteLine);
+        host.Bundle<SettingsFixture.SettingsCard>();
+        var workspace = new Workspace(settings, host.Descriptors, host.Bundles);
+        foreach (var module in host.Descriptors) workspace.SetEnabled(module.Id, false);
+        host.Sync(workspace);
+        string? presented = null;
+        host.OpenSettings = source =>
+        {
+            host.Configure(source, dialog =>
+            {
+                try { presented = Descendants(dialog).OfType<TextBlock>().Single().Text; }
+                finally { dialog.Close(); }
+            });
+            return presented != null;
+        };
+        var button = (Button)host.CreateView(id);
+        Click(button);
+        Check(button.Content is "暂不可用" && presented == null, "a hidden card cannot open settings");
+        host.Present([id]);
+        Click(button);
+        Check(button.Content is "已打开" && presented == "每日阅读目标", "a visible card opens its own settings");
+        presented = null;
+        workspace.SetEnabled(id, false);
+        host.Sync(workspace);
+        Click(button);
+        Check(button.Content is "暂不可用" && presented == null, "a disabled card cannot open settings");
+        workspace.SetEnabled(id, true);
+        host.Sync(workspace);
+        host.Present([id]);
+        Click(button);
+        Check(button.Content is "暂不可用" && presented == null, "an old card cannot open a replacement's settings");
+        var current = (Button)host.CreateView(id);
+        Click(current);
+        Check(current.Content is "已打开" && presented == "每日阅读目标", "re-enabled card owns its settings");
     }
 
     private static void CheckExample(Application app)

@@ -11,7 +11,8 @@
     <ProjectReference Include="../SDK/NotchBase.SDK.csproj" />
     <ProjectReference Include="Fixtures/Fixtures.csproj" />
     <ProjectReference Include="PluginFixture/PluginFixture.csproj" />
-    <Compile Remove="Fixtures/**/*.cs;PluginFixture/**/*.cs" />
+    <ProjectReference Include="SettingsFixture/SettingsFixture.csproj" />
+    <Compile Remove="Fixtures/**/*.cs;PluginFixture/**/*.cs;SettingsFixture/**/*.cs" />
     <Compile Include="../NotchBase/Panel/NoticeQueue.cs" LinkBase="Host" />
     <Compile Include="../NotchBase/Extensions/ExtensionCatalog.cs" LinkBase="Host" />
     <Compile Include="../NotchBase/Extensions/PluginRuntime.cs" LinkBase="Host" />

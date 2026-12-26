@@ -208,7 +208,7 @@ public sealed class PluginFile
 
     public static byte[] Pack(byte[] dll, string author, string version) => Pack(dll, author, version, null, null);
 
-    internal static byte[] Pack(byte[] dll, string author, string version, string? minimumHostVersion, string[]? capabilities)
+    public static byte[] Pack(byte[] dll, string author, string version, string? minimumHostVersion, string[]? capabilities)
     {
         if (minimumHostVersion == null && capabilities != null)
             throw new InvalidDataException("请在 module.json 中为 capabilities 填写 minimumHostVersion。");

@@ -144,12 +144,14 @@ internal static class Preview
         content.Children.Add(controls);
         if (module is IConfigurableModule configurable)
         {
-            content.Children.Add(new Expander
+            var settings = new Expander
             {
                 Header = "模块设置", IsExpanded = test, Padding = new Thickness(12),
                 Content = CheckView(configurable.CreateSettingsView(context)),
                 Background = Brushes.WhiteSmoke, Foreground = Brushes.Black
-            });
+            };
+            content.Children.Add(settings);
+            context.Settings = settings;
         }
         content.Children.Add(context.Message);
         var sizes = context.Layout is { } provider ? new PreviewSizes(provider, body) : null;
@@ -176,7 +178,7 @@ internal static class Preview
 }
 
 internal sealed class PreviewContext(INotchModule module, string title, string icon, Dictionary<string, string> values)
-    : IModuleContext, IModulePresentation, ICompactNoticeHost, ICompactIndicatorHost, IDisposable
+    : IModuleContext, IModulePresentation, ICompactNoticeHost, ICompactIndicatorHost, IModuleSettingsHost, IDisposable
 {
     // Inspect the exact space, side and ticket measured by the renderer, including in dev mode.
     private sealed class PreviewLayout(IModuleLayoutProvider provider, PreviewContext context) : IModuleLayoutProvider
@@ -457,6 +459,15 @@ internal sealed class PreviewContext(INotchModule module, string title, string i
         return IsVisible;
     }
 
+    internal Expander? Settings { private get; set; }
+    public bool RequestSettings()
+    {
+        if (!IsVisible || Settings == null) return false;
+        Settings.IsExpanded = true;
+        Settings.BringIntoView();
+        return true;
+    }
+
     internal void Present(bool shown)
     {
         if (shown == visible) return;
@@ -469,6 +480,7 @@ internal sealed class PreviewContext(INotchModule module, string title, string i
     {
         var previous = instance;
         instance = null;
+        Settings = null;
         indicator.Changed = refreshIndicator = null;
         layout = null;
         alarm.Stop();

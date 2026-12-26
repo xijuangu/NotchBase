@@ -25,6 +25,7 @@ internal sealed partial class ExtensionCatalog : IDisposable
     public IReadOnlyList<ModuleInfo> Descriptors => descriptors;
     public bool Contains(string id) => entries.ContainsKey(id);
     public IEnumerable<ModuleInfo> Bundles => bundles.Values.Select(item => item.Info);
+    public Func<string, bool>? OpenSettings { private get; set; }
     public NoticeQueue? Notices { private get; set; }
 
     public ExtensionCatalog(Preferences settings, Action commit, Action<string> notify,
@@ -189,7 +190,9 @@ internal sealed partial class ExtensionCatalog : IDisposable
     private void AttachContext(string id, Entry entry)
     {
         if (entry.Context is not { } context) return;
-        context.Attach(TryReveal);
+        context.Attach(TryReveal, entry.Instance is IConfigurableModule
+            ? () => !presenting && CurrentOwner(id, context) && OpenSettings?.Invoke(id) == true
+            : null);
         if (entry.Instance is ICompactNoticeProvider && Notices is { } queue)
             context.AttachNotices(queue, () => CurrentOwner(id, context));
     }
@@ -237,7 +240,7 @@ internal sealed partial class ExtensionCatalog : IDisposable
     }
 
     private sealed partial class Context(string id, Preferences settings, Action commit, Action<string> notify)
-        : IModuleContext, ICompactNoticeHost, IDisposable
+        : IModuleContext, ICompactNoticeHost, IModuleSettingsHost, IDisposable
     {
         private readonly int thread = Environment.CurrentManagedThreadId;
         private bool open = true;
@@ -248,11 +251,14 @@ internal sealed partial class ExtensionCatalog : IDisposable
         public Dictionary<string, string>? Draft { get; private set; }
         public bool Modified { get; private set; }
         public void Stage() => Draft = settings.ExtensionData.GetValueOrDefault(id) ?? [];
-        public void Attach(Func<string, bool> request)
+        private Func<bool>? openSettings;
+        public void Attach(Func<string, bool> request, Func<bool>? configure)
         {
             Draft = null;
             reveal = request;
+            openSettings = configure;
         }
+        public bool RequestSettings() => IsVisible && openSettings?.Invoke() == true;
         private Dictionary<string, string>? Values => Draft ?? settings.ExtensionData.GetValueOrDefault(id);
         public string? Read(string key) => Current ? Values?.GetValueOrDefault(key) : null;
 
@@ -311,6 +317,7 @@ internal sealed partial class ExtensionCatalog : IDisposable
         {
             open = false;
             reveal = null;
+            openSettings = null;
             if (ownsSource == null) notices?.Clear();
             else notices?.Remove(id);
             notices = null;
