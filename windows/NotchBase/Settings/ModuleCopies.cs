@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -35,41 +36,62 @@ public sealed partial class SettingsWindow
         {
             inspect.IsEnabled = false;
             inspect.Content = "正在核对…";
-            // A package can be 12 MiB. Read one at a time and retain only its public identity.
-            var rows = new List<FrameworkElement>();
-            foreach (var copy in copies.Take(Workspace.MaxPlugins))
+            // A package can be 12 MiB. Keep only its public metadata off the UI thread.
+            using var pending = new CancellationTokenSource();
+            void Stop(object sender, RoutedEventArgs args) => pending.Cancel();
+            list.Unloaded += Stop;
+            var results = await Task.Run(() => InspectCopies(copies, pending.Token)).ConfigureAwait(false);
+            await Dispatcher.InvokeAsync(() =>
             {
-                if (!list.IsLoaded) return;
-                PluginIdentity? info;
-                try { info = await Task.Run(copy.Inspect); }
-                catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException)
-                {
-                    info = null;
-                }
-                if (!list.IsLoaded) return;
-                var show = ButtonFor("", () => host.ShowCopy(copy), "\uE8B7", ButtonStyle.Quiet,
-                    $"在文件夹中显示{info?.Title ?? copy.Hash[..8]}");
-                var actions = Inline(show);
-                string detail = $"文件 {copy.Hash[..8]}…，请向作者获取原包。";
-                if (info != null)
-                {
-                    bool registered = host.IsPlugin(info.Id);
-                    detail = $"{info.Author}  ·  v{info.Version}" + (registered ? "  ·  已有安装记录" : "");
-                    if (!registered)
-                    {
-                        var review = ButtonFor("核对来源", () => host.ReviewCopy(copy), name: $"核对{info.Title}的来源");
-                        review.Margin = Gap;
-                        Identify(review, "ReviewCopy-" + copy.Hash);
-                        actions.Children.Add(review);
-                    }
-                }
-                rows.Add(Pair(Caption(info?.Title ?? "副本无法验证", detail, brief: true), actions));
-            }
-            if (copies.Count > rows.Count)
-                rows.Add(Pair(Label("更多副本可在文件夹中查看。"), ButtonFor("查看文件夹", () => host.ShowCopy(copies[Workspace.MaxPlugins]))));
-            list.Children.Clear();
-            list.Children.Add(Heading("本机副本"));
-            list.Children.Add(Group(rows));
+                list.Unloaded -= Stop;
+                if (list.IsLoaded && !pending.IsCancellationRequested) ShowCopies(list, copies, results);
+            });
         };
+    }
+
+    private static List<(PluginCopy, PluginIdentity?)> InspectCopies(
+        IReadOnlyList<PluginCopy> copies, CancellationToken cancellation)
+    {
+        var results = new List<(PluginCopy, PluginIdentity?)>();
+        foreach (var copy in copies.Take(Workspace.MaxPlugins))
+        {
+            if (cancellation.IsCancellationRequested) break;
+            try { results.Add((copy, copy.Inspect())); }
+            catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException)
+            {
+                results.Add((copy, null));
+            }
+        }
+        return results;
+    }
+
+    private void ShowCopies(StackPanel list, IReadOnlyList<PluginCopy> copies, List<(PluginCopy, PluginIdentity?)> results)
+    {
+        var rows = new List<FrameworkElement>();
+        foreach (var (copy, info) in results)
+        {
+            var show = ButtonFor("", () => host.ShowCopy(copy), "\uE8B7", ButtonStyle.Quiet,
+                $"在文件夹中显示{info?.Title ?? copy.Hash[..8]}");
+            var actions = Inline(show);
+            string detail = $"文件 {copy.Hash[..8]}…，请向作者获取原包。";
+            if (info != null)
+            {
+                bool registered = host.IsPlugin(info.Id);
+                detail = $"{info.Author}  ·  v{info.Version}" + (registered ? "  ·  已有安装记录" : "");
+                if (!registered)
+                {
+                    var review = ButtonFor("核对来源", () => host.ReviewCopy(copy), name: $"核对{info.Title}的来源");
+                    review.Margin = Gap;
+                    Identify(review, "ReviewCopy-" + copy.Hash);
+                    actions.Children.Add(review);
+                }
+            }
+            rows.Add(Pair(Caption(info?.Title ?? "副本无法验证", detail, brief: true), actions));
+        }
+        if (copies.Count > Workspace.MaxPlugins)
+            rows.Add(Pair(Label("更多副本可在文件夹中查看。"), ButtonFor("查看文件夹", () => host.ShowCopy(copies[rows.Count]))));
+        list.Children.Clear();
+        list.Children.Add(Heading("本机副本"));
+        list.Children.Add(Group(rows));
     }
 }
