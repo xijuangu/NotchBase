@@ -1,8 +1,34 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using System.Text;
 using NotchBase.SDK;
 
 namespace NotchBase.Desktop;
+
+// Validate the exact snapshot used by the host and preview. JSON would replace unpaired surrogates.
+internal static class ModuleListInput
+{
+    private static readonly UTF8Encoding StrictUtf8 = new(false, true);
+
+    public static string[]? Snapshot(string key, IReadOnlyList<string> items)
+    {
+        if (string.IsNullOrWhiteSpace(key) || key.Length > IModuleListStorage.MaxKeyLength || items == null)
+            return null;
+        var snapshot = items.ToArray();
+        try
+        {
+            _ = StrictUtf8.GetByteCount(key);
+            foreach (var item in snapshot)
+            {
+                if (item == null || item.Length > IModuleListStorage.MaxItemLength) return null;
+                _ = StrictUtf8.GetByteCount(item);
+            }
+            return snapshot;
+        }
+        catch (EncoderFallbackException) { return null; }
+    }
+}
 
 // The host and Kit preview keep the same field edits private until the user saves.
 // Merge only edited keys so a background update cannot be lost while a dialog is open.

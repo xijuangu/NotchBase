@@ -17,6 +17,9 @@ internal static class PluginChecks
 
         var legacyBytes = File.ReadAllBytes("Tests/Compatibility/Counter-222-Windows.notchplugin");
         var legacy = PluginFile.Parse(legacyBytes);
+        ProfileRecovery(check, legacy);
+        RestoreNamesakes(check, legacy);
+        UnregisteredCopies(check, legacy, legacyBytes);
         Requirements(check, legacyBytes);
         var modern = JsonNode.Parse(legacyBytes)!.AsObject();
         modern["format"] = 2;
@@ -217,6 +220,36 @@ internal static class PluginChecks
         model.Settings.SetSystemNotification(Id, false);
         model.Assign(Id, 1);
         disk.Save(model.Settings);
+        foreach (bool enabled in new[] { false, true })
+        {
+            // Simulate lost approval for a package that replaced an identically named bundled card.
+            var folder = Path.Combine(disk.DirectoryPath, $"unapproved-{enabled}");
+            Directory.CreateDirectory(folder);
+            var copy = new StateStore(folder);
+            var input = disk.Load();
+            input.Plugins.Remove(Id);
+            input.Order.Single(row => row.Id == Id).Enabled = enabled;
+            File.WriteAllBytes(Path.Combine(folder, "settings.json"), JsonSerializer.SerializeToUtf8Bytes(input));
+            var awaiting = new Workspace(copy.Load(), bundled: [bundle]);
+            check(awaiting.CanImportBundle(Id) && !awaiting.Active(Id) &&
+                awaiting.Settings.ExtensionData[Id]["value"] == "bundle",
+                "missing approval leaves both sources off and offers a choice without mixing their settings");
+            copy.Save(awaiting.Settings);
+            var again = new Workspace(copy.Load(), bundled: [bundle]);
+            check(again.RetainedImport(Id) == (1, enabled), "the recovery preview matches the imported slot");
+            again.SavePlugin(Id, approval, package, enabled, copy);
+            var repaired = new Workspace(copy.Load(), [approval.Descriptor], [bundle]);
+            check(repaired.Find(Id) is { Page: 1, Imported: true } row && row.Active == enabled &&
+                repaired.Settings.ExtensionData[Id]["value"] == "package" &&
+                repaired.Settings.ExtensionLists[Id]["items"] is ["imported"] &&
+                repaired.Settings.NoticeEnabled(Id) && !repaired.Settings.SystemNotificationEnabled(Id),
+                "reapproval restores the separate package data, page and notice switches after another launch");
+            repaired.SavePlugin(Id, null, null, false, copy);
+            var original = copy.Load();
+            check(original.ExtensionData[Id]["value"] == "bundle" && original.ExtensionLists[Id]["items"] is ["saved"] &&
+                original.Order.Single(s => s.Id == Id).Page == 0 && original.SystemNotificationEnabled(Id) && !original.NoticeEnabled(Id),
+                "explicit removal still recovers the original source after reapproval");
+        }
         var stale = new Workspace(disk.Load(), [approval.Descriptor], [bundle]);
         model = new Workspace(disk.Load(), [approval.Descriptor], [bundle]);
         model.SavePlugin(Id, null, null, false, disk);
@@ -240,6 +273,178 @@ internal static class PluginChecks
             recovered.Settings.ExtensionLists[Id]["items"] is ["saved"],
             "lost approval cannot start either source or leak imported data into the recovered bundled profile");
         model.SavePlugin(Id, approval, package, true, disk, page: 2);
+    }
+
+    private static void UnregisteredCopies(Action<bool, string> check, PluginFile package, byte[] original)
+    {
+        var root = Directory.CreateDirectory(Path.GetFullPath($"build/checks/nb-unregistered-{Guid.NewGuid():N}"));
+        try
+        {
+            var disk = new StateStore(root.FullName);
+            var initial = disk.Load();
+            var folder = root.CreateSubdirectory("Plugins").FullName;
+            var file = Path.Combine(folder, package.Info.PackageHash + ".notchplugin");
+            File.WriteAllBytes(file, original);
+            File.WriteAllText(Path.Combine(folder, "unrelated.notchplugin"), "skip");
+            File.WriteAllText(Path.Combine(folder, ".write.tmp"), "writing");
+            if (!OperatingSystem.IsWindows())
+                File.CreateSymbolicLink(Path.Combine(folder, new string('b', 64) + ".notchplugin"), file);
+            var copy = disk.UnregisteredCopies(initial).Single();
+            check(copy.Path == file && copy.Inspect() == package.Info && initial.Plugins.Count == 0 &&
+                !File.Exists(Path.Combine(root.FullName, "settings.json")), "discover a local package without granting approval");
+            var other = JsonNode.Parse(original)!;
+            other["version"] = "1.2.0";
+            File.WriteAllBytes(file, JsonSerializer.SerializeToUtf8Bytes(other));
+            check(Rejects(() => copy.Inspect()), "reject a different valid package substituted under the old fingerprint");
+            File.WriteAllBytes(file, original);
+            var newer = PluginFile.Parse(JsonSerializer.SerializeToUtf8Bytes(other));
+            var receipt = new PluginReceipt(package.Info, "Counter.notchplugin", "test");
+            var workspace = ModuleFixtures.Open(initial);
+            workspace.SavePlugin(Id, receipt, package, true, disk);
+            check(!disk.UnregisteredCopies(disk.Load()).Any(), "an approved package leaves the recovery list");
+            workspace.SavePlugin(Id, new(newer.Info, "Update.notchplugin", "test", receipt), newer, false, disk);
+            check(!disk.UnregisteredCopies(disk.Load()).Any() && File.Exists(file), "skip the pending update and its rollback");
+            workspace.SavePlugin(Id, null, null, false, disk);
+            check(!disk.UnregisteredCopies(disk.Load()).Any() && !File.Exists(file), "removed copies are not proposed again");
+            workspace.SavePlugin(Id, receipt, package, true, disk);
+            // Windows denies deletion under a non-sharing handle. On Unix keep the original
+            // aside and put a directory at the name so deletion also fails deterministically.
+            if (!OperatingSystem.IsWindows())
+            {
+                File.Move(file, file + ".busy");
+                Directory.CreateDirectory(file);
+            }
+            using (var taken = OperatingSystem.IsWindows()
+                ? File.Open(file, FileMode.Open, FileAccess.Read, FileShare.None) : null)
+                check(!workspace.SavePlugin(Id, null, null, false, disk), "busy removal revokes approval and reports deferred cleanup");
+            if (!OperatingSystem.IsWindows())
+            {
+                Directory.Delete(file);
+                File.Move(file + ".busy", file);
+            }
+            var reopened = disk.Load();
+            check(!reopened.Plugins.ContainsKey(Id) && !disk.UnregisteredCopies(reopened).Any(),
+                "an explicitly removed but still occupied copy stays out of recovery on restart");
+            workspace = ModuleFixtures.Open(reopened);
+            workspace.SavePlugin(Id, receipt, package, true, disk);
+            var noApproval = disk.Load();
+            noApproval.Plugins.Clear();
+            check(disk.UnregisteredCopies(noApproval).Single().Hash == package.Info.PackageHash,
+                "an explicit reinstall makes this copy recoverable again");
+        }
+        finally { root.Delete(true); }
+    }
+
+    private static void ProfileRecovery(Action<bool, string> check, PluginFile package)
+    {
+        var root = Directory.CreateDirectory(Path.GetFullPath($"build/checks/nb-profile-{Guid.NewGuid():N}"));
+        try
+        {
+            // The first create succeeds, but another process has the committed file
+            // open exclusively by the time we can verify it.
+            var busy = root.CreateSubdirectory("readback").FullName;
+            var locked = new StateStore(busy, path =>
+            {
+                using var lease = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.None);
+                return File.OpenRead(path);
+            });
+            var fresh = ModuleFixtures.Open(locked.Load());
+            var expected = new PluginReceipt(package.Info, "Counter.notchplugin", "test");
+            bool warned = false;
+            try { fresh.SavePlugin(Id, expected, package, true, locked); }
+            catch (ProfileConfirmationException e) { warned = e.Message.Contains("重新打开"); }
+            check(warned && !fresh.Active(Id), "a busy readback asks to reopen without announcing success");
+            var reopened = new StateStore(busy);
+            check(reopened.Load().Plugins[Id] == expected && reopened.ReadPlugin(expected.Info).Info == package.Info,
+                "an unconfirmed write preserves the approved copy for a clean restart");
+            var path = Path.Combine(root.FullName, "settings.json");
+            var backup = Path.Combine(root.FullName, "settings.recovered.json");
+            var store = new StateStore(root.FullName);
+            var workspace = ModuleFixtures.Open(store.Load());
+            workspace.Resize(2);
+            var receipt = new PluginReceipt(package.Info, "Counter.notchplugin", "test");
+            store.Save(workspace.Settings);
+            var layout = File.ReadAllBytes(path);
+            using (File.Open(Path.Combine(root.FullName, "profile.lock"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                bool retry = false;
+                try { workspace.SavePlugin(Id, receipt, package, true, store, page: 1); }
+                catch (IOException error) { retry = error.Message.Contains("重试"); }
+                check(retry && !workspace.Active(Id) && !workspace.Settings.Plugins.Any() &&
+                    File.ReadAllBytes(path).SequenceEqual(layout), "a busy profile explains how to retry without claiming installation");
+            }
+            if (!OperatingSystem.IsWindows())
+            {
+                var moved = Path.Combine(root.FullName, "moved.json");
+                File.Move(path, moved);
+                File.CreateSymbolicLink(path, moved);
+                bool blocked = false;
+                try { workspace.SavePlugin(Id, receipt, package, true, store, page: 1); }
+                catch (IOException error) { blocked = error.Message.Contains("链接"); }
+                check(blocked && !workspace.Active(Id) && File.ResolveLinkTarget(path, false) != null &&
+                    File.ReadAllBytes(moved).SequenceEqual(layout), "avoid split writes when a profile has been redirected");
+                File.Delete(path);
+                File.Move(moved, path);
+            }
+            workspace.SavePlugin(Id, receipt, package, true, store, page: 1,
+                stagedData: new() { ["elapsed"] = "16" }, stagedLists: new() { ["items"] = ["A", "B"] });
+            var original = JsonNode.Parse(File.ReadAllBytes(path))!;
+            foreach (var section in new[] { "ExtensionData", "ExtensionLists", "Plugins", "SavedBundles", "Cards" })
+            foreach (var damaged in new[] { """ "org.example.damaged":[{"unreadable":21}] """, """ "\uD800":{} """ })
+            {
+                var copy = original.DeepClone();
+                copy[section]!["org.example.damaged"] = false;
+                var input = Encoding.UTF8.GetBytes(copy.ToJsonString().Replace("\"org.example.damaged\":false", damaged));
+                File.WriteAllBytes(path, input);
+                var disk = new StateStore(root.FullName);
+                var settings = disk.Load();
+                check(settings.Pages == 2 && settings.Plugins.Count == 1 && settings.Plugins[Id] == receipt &&
+                    settings.ExtensionData[Id]["elapsed"] == "16" && settings.ExtensionLists[Id]["items"] is ["A", "B"] &&
+                    settings.Order.Any(slot => slot.Id == Id && slot.Page == 1),
+                    $"a malformed {section} entry leaves the other modules, layout and approvals intact");
+                check(disk.RecoveryNotices.Count == 1 && File.ReadAllBytes(backup).SequenceEqual(input),
+                    $"record recovery preserves the original {section} before the next write");
+                disk.Save(settings);
+                check(new StateStore(root.FullName).Load().Plugins[Id] == receipt, "repaired profile reopens");
+            }
+        }
+        finally { root.Delete(true); }
+    }
+
+    private static void RestoreNamesakes(Action<bool, string> check, PluginFile first)
+    {
+        var second = PluginFile.Parse(File.ReadAllBytes("Tests/Compatibility/Transfer-260-Windows.notchplugin"));
+        var anchor = new ModuleInfo("org.example.middle", "Middle", "", "");
+        var packages = new[] { first, second };
+        var originals = packages.Select(p => new ModuleInfo(p.Info.Id, p.Info.Title, "", "")).Append(anchor).ToArray();
+        foreach (var ids in new[] { new[] { first.Info.Id, second.Info.Id, anchor.Id }, new[] { second.Info.Id, anchor.Id, first.Info.Id } })
+        foreach (var order in new[] { packages, packages.Reverse().ToArray() })
+        {
+            var root = Directory.CreateTempSubdirectory("nb-positions-");
+            try
+            {
+                var store = new StateStore(root.FullName);
+                var settings = new Preferences
+                {
+                    Order = ids.Select(id => new Placement { Id = id, Imported = id != anchor.Id }).ToList(),
+                    SavedBundles = new() { [first.Info.Id] = new(0, 0, null, null, false, false),
+                        [second.Info.Id] = new(0, 1, null, null, false, false) }
+                };
+                var current = new Workspace(settings, bundled: originals);
+                foreach (var package in order)
+                {
+                    current.SavePlugin(package.Info.Id, new(package.Info, "Demo.notchplugin", "test"), package, true, store);
+                    var saved = store.Load();
+                    current = new Workspace(saved, saved.Plugins.Values.Select(p => p.Descriptor), originals);
+                }
+                check(current.Modules.Select(m => m.Id).SequenceEqual(ids),
+                    "reapproving two namesakes in either order keeps their original positions");
+                foreach (var package in order) current.SavePlugin(package.Info.Id, null, null, false, store);
+                check(current.Modules.Select(m => m.Id).SequenceEqual(originals.Select(b => b.Id)),
+                    "switching back restores each original bundled position");
+            }
+            finally { root.Delete(true); }
+        }
     }
 
     private static void RestoreLegacyOrder(Action<bool, string> check, DirectoryInfo root, PluginReceipt receipt)

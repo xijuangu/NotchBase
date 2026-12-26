@@ -24,7 +24,7 @@ public sealed class PluginFile
 {
     public const string Platform = "windows-x64";
     // The extracted Module Kit builds this reader without the repository's VERSION file.
-    public const string CurrentHostVersion = "2.10.0";
+    public const string CurrentHostVersion = "2.10.1";
     private const PluginCapabilities AddedIn260 = PluginCapabilities.CompactNotices | PluginCapabilities.ModuleLayout;
     private static readonly Version FirstVersionWithCapabilities = new(2, 5, 0);
     public const int MaxBytes = 12 * 1024 * 1024;
@@ -177,7 +177,7 @@ public sealed class PluginFile
 
     internal static bool Valid(PluginIdentity info) => !string.IsNullOrEmpty(info.Id) &&
         CardFile.ValidId(info.Id) && !info.Id.StartsWith("shared.", StringComparison.Ordinal) &&
-        Label(info.Title, 40) && Label(info.Author, 60) && (info.Summary == "" || Label(info.Summary, 160)) &&
+        InvalidLabel(info.Title, info.Author, info.Summary) == null &&
         ValidVersion(info.Version) && IsHash(info.Sha256) && IsHash(info.PackageHash) &&
         (info.MinimumHostVersion == null ? info.Capabilities == PluginCapabilities.None :
             ValidMinimum(info.MinimumHostVersion) && ValidRequirements(info.MinimumHostVersion, info.Capabilities));
@@ -197,6 +197,10 @@ public sealed class PluginFile
     private static bool Part(string value) => value.Length is >= 1 and <= 5 &&
         (value.Length == 1 || value[0] != '0') && value.All(char.IsAsciiDigit) &&
         ushort.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out _);
+    internal static string? InvalidLabel(string? title, string? author, string? summary) =>
+        !Label(title, 40) ? "title" : !Label(author, 60) ? "author" :
+        summary != "" && !Label(summary, 160) ? "summary" : null;
+
     private static bool Label(string? value, int max) => !string.IsNullOrWhiteSpace(value) &&
         value.Length <= max * 2 && value == value.Trim() && value.EnumerateRunes().Count() <= max && CardFile.Plain(value);
 

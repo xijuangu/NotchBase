@@ -124,6 +124,7 @@ internal static class Program
         host.Dispose();
         host.Dispose();
         Check(TestCard.Stopped == 2 && messages.Any(m => m.Contains("清理")), "release despite cleanup failure");
+        ModuleListChecks.Run(Check);
         Console.WriteLine($"PASS {passed} Windows SDK checks");
     }
 

@@ -205,6 +205,7 @@ private final class PreviewHost: NSObject, ObservableObject, NSApplicationDelega
     private var visible = false
     private var editor: NSWindow?
     private var acting = false
+    private var pendingDrop: (sequence: Int, kind: DropKind)?
     private(set) var activation = UUID()
 
     var boundAction: @MainActor @Sendable (String) -> Bool {
@@ -270,6 +271,7 @@ private final class PreviewHost: NSObject, ObservableObject, NSApplicationDelega
     }
 
     private func updateVisibility() {
+        pendingDrop = nil
         // Only module-provided views need updates. A fallback icon belongs to the host.
         compact = active && mode == .compact
             ? (module.makeCompactLeadingView(), module.makeCompactTrailingView())
@@ -381,6 +383,67 @@ private final class PreviewHost: NSObject, ObservableObject, NSApplicationDelega
         show(.hidden)
         show(.expanded)
         enable(false)
+    }
+}
+
+// One preview window represents one expanded destination. Use the same file-first
+// decoder as the app, including its local URL, text size and single-item checks.
+extension PreviewHost: NSDraggingDestination {
+    private func target(_ board: NSPasteboard) -> DropKind? {
+        guard active, mode == .expanded, let kind = DropKind(types: board.types) else { return nil }
+        switch kind {
+        case .files: return module is any FileDropReceiving ? kind : nil
+        case .text: return module is any TextDropReceiving ? kind : nil
+        }
+    }
+
+    func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        pendingDrop = nil
+        guard sender.draggingSourceOperationMask.contains(.copy), let kind = target(sender.draggingPasteboard)
+        else { return [] }
+        pendingDrop = (sender.draggingSequenceNumber, kind)
+        return .copy
+    }
+
+    func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        guard let pendingDrop, pendingDrop.sequence == sender.draggingSequenceNumber,
+              sender.draggingSourceOperationMask.contains(.copy),
+              target(sender.draggingPasteboard) == pendingDrop.kind else { return [] }
+        return .copy
+    }
+
+    func draggingExited(_ sender: NSDraggingInfo?) {
+        if sender == nil || sender?.draggingSequenceNumber == pendingDrop?.sequence { pendingDrop = nil }
+    }
+
+    func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        guard draggingUpdated(sender) == .copy, let kind = pendingDrop?.kind else { return false }
+        pendingDrop = nil
+        guard kind.deliver(from: sender.draggingPasteboard, to: module) else { return false }
+        objectWillChange.send()
+        return true
+    }
+
+    func checkDrop(_ sample: String, in folder: URL) {
+        // Test receiver callbacks even in sessions without the AppKit pasteboard service.
+        let accepted: Bool
+        switch sample {
+        case "files":
+            guard let receiver = module as? any FileDropReceiving else { fail("此模块未实现 fileDrop。") }
+            let files = ["示例 1.txt", "示例 2.txt"].map { folder.appendingPathComponent($0) }
+            do {
+                for file in files {
+                    try Data(file.lastPathComponent.utf8).write(to: file, options: .withoutOverwriting)
+                }
+            } catch { fail("创建投放样例失败 · \(error.localizedDescription)") }
+            accepted = receiver.receiveFiles(FileTransfer.localURLs(files))
+        case "text":
+            guard let receiver = module as? any TextDropReceiving else { fail("此模块未实现 textDrop。") }
+            accepted = receiver.receiveText("整理资料\n发送报告")
+        default: fail("请选择 files 或 text。")
+        }
+        guard accepted else { fail("模块拒绝了 \(sample) 投放样例。请检查接收回调和支持的格式。") }
+        print("PASS drop \(sample)")
     }
 }
 
@@ -518,7 +581,7 @@ private enum Preview {
 
     static func main() {
         let args = CommandLine.arguments
-        guard args.count >= 4, ["dev", "test"].contains(args[1]),
+        guard args.count >= 5, ["dev", "test"].contains(args[1]),
               let manifest = try? JSONDecoder().decode(Manifest.self, from: Data(args[3].utf8))
         else { fail("请通过 module.py 启动预览。") }
         let app = NSApplication.shared
@@ -534,8 +597,10 @@ private enum Preview {
         let host = PreviewHost(module: module)
         host.enable(true)
         if args[1] == "test" {
-            host.check(Array(args.dropFirst(4)))
-            let receipt = URL(fileURLWithPath: args[2]).deletingPathExtension().appendingPathExtension("tested")
+            let binary = URL(fileURLWithPath: args[2])
+            if !args[4].isEmpty { host.checkDrop(args[4], in: binary.deletingLastPathComponent()) }
+            host.check(Array(args.dropFirst(5)))
+            let receipt = binary.deletingPathExtension().appendingPathExtension("tested")
             guard FileManager.default.createFile(atPath: receipt.path, contents: nil) else {
                 fail("无法保存临时测试结果。")
             }
@@ -551,8 +616,17 @@ private enum Preview {
         window.isReleasedWhenClosed = false
         window.title = "\(module.title) · 模块预览"
         window.contentView = NSHostingView(rootView: PreviewWindow(host: host))
+        if module is any FileDropReceiving || module is any TextDropReceiving {
+            window.delegate = host
+            window.registerForDraggedTypes([.fileURL, .string])
+        }
         window.center()
         window.makeKeyAndOrderFront(nil)
+        window.displayIfNeeded()
+        let shown = URL(fileURLWithPath: args[2]).deletingPathExtension().appendingPathExtension("shown")
+        guard window.isVisible, FileManager.default.createFile(atPath: shown.path, contents: nil) else {
+            fail("无法确认预览窗口已显示。")
+        }
         app.activate(ignoringOtherApps: true)
         app.run()
     }

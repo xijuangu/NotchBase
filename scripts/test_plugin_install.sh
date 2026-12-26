@@ -43,6 +43,8 @@ build_host() (
     mkdir -p "$out"
     cd "$source"
     local notices=()
+    local drop=()
+    if [[ -f Sources/NotchBase/Core/DropPayload.swift ]]; then drop=(Sources/NotchBase/Core/DropPayload.swift); fi
     if [[ -f Sources/NotchBase/Modules/NoticeQueue.swift ]]; then
         notices=(-D WITH_NOTICES Sources/NotchBase/Modules/NoticeQueue.swift)
     fi
@@ -59,7 +61,7 @@ build_host() (
     swiftc "${target[@]}" -I "$out" "$out/NotchBaseSDK.o" \
         -Xlinker -exported_symbol -Xlinker '_$s12NotchBaseSDK*' \
         -Xlinker -exported_symbol -Xlinker '_$s*SwiftUI*12NotchBaseSDKE*' -Xlinker -dead_strip \
-        Sources/NotchBase/Core/{Log,IslandMotion,PanelSession,ScreenGeometry,FileTransfer,FileDropController}.swift \
+        ${drop[@]+"${drop[@]}"} Sources/NotchBase/Core/{Log,IslandMotion,PanelSession,ScreenGeometry,FileTransfer,FileDropController}.swift \
         Sources/NotchBase/UI/PanelFileDrop.swift Sources/NotchBase/App/ModuleEditor.swift "$root/Tests/TestDrag.swift" \
         Sources/NotchBase/Modules/{NotchModule,ModuleSettings,PageLayout,ModuleRegistry,SharedCard,SharedCardModule}.swift \
         Sources/NotchBase/Modules/{PluginPackage,NativePluginLoader,PluginStore,ModuleLibrary,ModuleRuntime}.swift \

@@ -8,11 +8,19 @@ param(
     [string] $Id,
     [string] $Title,
     [string] $Author,
-    [ValidateLength(1, 80)] [string[]] $InvokeAction = @()
+    [ValidateLength(1, 80)] [string[]] $InvokeAction = @(),
+    [ValidateSet('files', 'text')] [string] $Drop
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+# A PowerShell 7 parent can pass a module path without Windows PowerShell's built-ins.
+# Import from this shell only and leave the caller's environment and policy intact.
+foreach ($name in 'Microsoft.PowerShell.Management', 'Microsoft.PowerShell.Utility') {
+    Import-Module -Name ([IO.Path]::Combine($PSHOME, 'Modules', $name, "$name.psd1")) -Scope Local
+}
+
+if ($Drop -and $Action -ne 'test') { throw 'Use -Drop only with test.' }
 if ($InvokeAction.Count -and $Action -ne 'test') { throw 'Use -InvokeAction only with test.' }
 if ($Trust -and $Action -notin 'dev', 'test') { throw 'Use -Trust only with dev or test.' }
 $custom = $PSBoundParameters.ContainsKey('Id') -or $PSBoundParameters.ContainsKey('Title') -or $PSBoundParameters.ContainsKey('Author')
@@ -31,10 +39,21 @@ if ($Action -eq 'doctor') {
     Write-Output ".NET 10 SDK $($Matches[1])"
     $packs = Join-Path (Split-Path -Parent $Matches[2]) 'packs/Microsoft.WindowsDesktop.App.Ref'
     $cache = if ($env:NUGET_PACKAGES) { $env:NUGET_PACKAGES } else { Join-Path $HOME '.nuget/packages' }
-    $refs = Get-ChildItem -LiteralPath $packs, (Join-Path $cache 'microsoft.windowsdesktop.app.ref') -Directory -Filter '10.0.*' -ErrorAction SilentlyContinue |
-        Where-Object { [IO.File]::Exists((Join-Path $_.FullName 'ref/net10.0/PresentationFramework.dll')) }
-    if (!$refs) {
-        throw 'Missing WPF targeting pack. Repair the .NET 10 SDK on Windows x64 or provide Microsoft.WindowsDesktop.App.Ref 10.0 in the offline NuGet cache.'
+    # The offline build needs the targeting pack pinned by this SDK, including the patch version.
+    $versions = Join-Path $Matches[2] "$($Matches[1])/Microsoft.NETCoreSdk.BundledVersions.props"
+    $wpf = Select-Xml -LiteralPath $versions -XPath "//*[local-name()='KnownFrameworkReference' and @Include='Microsoft.WindowsDesktop.App.WPF' and @TargetFramework='net10.0']" |
+        Select-Object -First 1
+    if (!$wpf -or $wpf.Node.TargetingPackVersion -notmatch '^10\.0\.\d+$') {
+        throw 'Cannot identify the WPF targeting pack. Check the .NET 10 SDK installation.'
+    }
+    $required = $wpf.Node.TargetingPackVersion
+    $ref = "$required/ref/net10.0/PresentationFramework.dll"
+    if ([IO.File]::Exists((Join-Path $packs $ref))) { Write-Output "WPF targeting pack $required (SDK)" }
+    elseif ([IO.File]::Exists((Join-Path $cache "microsoft.windowsdesktop.app.ref/$ref"))) {
+        Write-Output "WPF targeting pack $required (NuGet cache)"
+    }
+    else {
+        throw "Missing WPF targeting pack. Provide Microsoft.WindowsDesktop.App.Ref $required in the offline NuGet cache or repair the .NET 10 SDK on Windows x64."
     }
     if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) {
         Write-Output 'WPF cross-compile only (check, pack). Run dev and test on Windows 11 x64 with the .NET 10 Desktop Runtime.'
@@ -65,6 +84,10 @@ if ($run -and !$Trust) {
     throw 'Review Module.cs and any files named in sources, then pass -Trust to run its code with your account permissions. Use check for a build-only inspection.'
 }
 
+if ($run -and [Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) {
+    throw 'Run dev and test on Windows 11 x64 with the .NET 10 Desktop Runtime. Use check and pack for cross-compilation.'
+}
+
 if ($Action -eq 'init') {
     if ($custom) {
         $parts = $Id.Split('.')
@@ -74,7 +97,7 @@ if ($Action -eq 'init') {
         }
         # Follow the host's single-line label limits, counting Unicode scalars on PowerShell 5.1 and 7.
         function Assert-Label([string] $Name, [string] $Text, [int] $Limit) {
-            $message = "Use 1 to $Limit visible characters on one line for -$Name, without surrounding whitespace."
+            $message = "Use 1 to $Limit visible characters on one line for -$Name. Remove surrounding spaces, variation selectors and zero-width characters."
             if ($Text.Length -gt 2 * $Limit -or $Text.Trim().Length -ne $Text.Length -or
                 $Text -match '[\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u3164\ufe00-\ufe0f\uffa0]') { throw $message }
             $count = 0
@@ -151,19 +174,30 @@ try {
         Write-Host 'Running trusted module code in a separate process with temporary settings and your account permissions.'
         # Launch the app host so Windows applies the desktop's PerMonitorV2 manifest.
         $arguments = @('--trust', $Action.ToLowerInvariant(), 'Module.notchplugin')
-        # Start-Process joins ArgumentList with spaces. Preserve Unicode and spaces within an action ID.
+        if ($Drop) { $arguments += '--drop=' + $Drop.ToLowerInvariant() }
+        # All arguments are fixed tokens or base64, including action IDs with spaces and Unicode.
         foreach ($name in $InvokeAction) {
             $arguments += [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($name))
         }
         $preview = Join-Path $stage 'Preview/Preview.exe'
-        $child = Start-Process -FilePath $preview -ArgumentList $arguments -WorkingDirectory $stage -PassThru -NoNewWindow
+        # Keep the original process handle so fast exits can be read on Windows PowerShell 5.1.
+        $start = [Diagnostics.ProcessStartInfo]::new($preview, ($arguments -join ' '))
+        $start.WorkingDirectory = $stage
+        $start.UseShellExecute = $false
+        try { $child = [Diagnostics.Process]::Start($start) }
+        catch { throw "Cannot start the $Action preview. Run Module.ps1 doctor. $($_.Exception.Message)" }
         try {
             if ($Action -eq 'test' -and !$child.WaitForExit(30000)) { throw 'Module test timed out after 30 seconds.' }
             $child.WaitForExit()
-            if ($child.ExitCode -ne 0) { throw "Module $Action failed. Review the preview output." }
-            if ($Action -eq 'test' -and ![IO.File]::Exists([IO.Path]::ChangeExtension($package, '.tested'))) {
-                throw 'Module test exited before completing the preview. Check startup and lifecycle callbacks.'
+            $code = $child.ExitCode
+            if ($code -ne 0) { throw "Module $Action failed. Preview exit code $code. Review the preview output." }
+            if ($Action -eq 'dev' -and ![IO.File]::Exists([IO.Path]::ChangeExtension($package, '.shown'))) {
+                throw 'Module dev exited before showing the preview (exit code 0, no first frame). Check startup and activation callbacks.'
             }
+            if ($Action -eq 'test' -and ![IO.File]::Exists([IO.Path]::ChangeExtension($package, '.tested'))) {
+                throw 'Module test exited before completing the preview (exit code 0, no completion record). Check startup and lifecycle callbacks.'
+            }
+            Write-Output "PASS module $Action (preview exit code $code)"
         }
         finally {
             if (!$child.HasExited) { $child.Kill(); $child.WaitForExit() }

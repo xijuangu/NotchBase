@@ -44,7 +44,7 @@ build/check-card build/desktop-checks/contracts/Counterpart.notchmodule
 
 ## 随附模块的独立安装
 
-准备旧宿主源码和 [2.10.0 对应的开发包](SDK-PARITY.md#在仓库根目录复验)。将 [2.2.2](https://github.com/xijuangu/NotchBase/tree/v2.2.2)、[2.6.0](https://github.com/xijuangu/NotchBase/tree/v2.6.0) 和 [2.9.0](https://github.com/xijuangu/NotchBase/tree/v2.9.0) 分别放到 `build/v222`、`build/v260` 和 `build/v290`。在有图形桌面的 Mac 上构建标准版后执行：
+准备旧宿主源码和 [当前版本的开发包](SDK-PARITY.md#在仓库根目录复验)。将 [2.2.2](https://github.com/xijuangu/NotchBase/tree/v2.2.2)、[2.6.0](https://github.com/xijuangu/NotchBase/tree/v2.6.0) 和 [2.9.0](https://github.com/xijuangu/NotchBase/tree/v2.9.0) 分别放到 `build/v222`、`build/v260` 和 `build/v290`。在有图形桌面的 Mac 上构建标准版后执行：
 
 ```bash
 python3 scripts/package_module_kit.py

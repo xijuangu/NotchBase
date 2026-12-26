@@ -1,4 +1,3 @@
-using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace NotchBase.Core;
@@ -20,35 +19,8 @@ public sealed record PluginReceipt(PluginIdentity Info, string FileName, string 
             Previous.Info.PackageHash != Info.PackageHash);
 }
 
-// Corruption in one approval must not reset the timer, placement or other modules.
-internal sealed class PluginReceipts : JsonConverter<Dictionary<string, PluginReceipt>>
-{
-    public override Dictionary<string, PluginReceipt> Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options)
-    {
-        var receipts = new Dictionary<string, PluginReceipt>();
-        if (reader.TokenType != JsonTokenType.StartObject) { reader.Skip(); return receipts; }
-        while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
-        {
-            string id = reader.GetString()!;
-            if (!reader.Read()) throw new JsonException();
-            if (receipts.Count >= Workspace.MaxPlugins || !CardFile.ValidId(id)) { reader.Skip(); continue; }
-            using var doc = JsonDocument.ParseValue(ref reader);
-            try
-            {
-                if (doc.RootElement.Deserialize<PluginReceipt>(options) is { } receipt)
-                    receipts.TryAdd(id, receipt);
-            }
-            catch (JsonException) { /* Skip this unreadable record. */ }
-        }
-        return receipts;
-    }
-
-    public override void Write(Utf8JsonWriter writer, Dictionary<string, PluginReceipt> value, JsonSerializerOptions options) =>
-        JsonSerializer.Serialize(writer, value, options);
-}
-
 public sealed record BundleProfile(int Page, int Index, Dictionary<string, string>? Values,
-    Dictionary<string, string[]>? Lists, bool Muted, bool SystemNotifications);
+    Dictionary<string, string[]>? Lists, bool Muted, bool SystemNotifications, bool Enabled = true);
 
 public sealed partial class Workspace
 {
@@ -65,12 +37,39 @@ public sealed partial class Workspace
         catalog[id] = loaded.Descriptor;
     }
 
+    public (int Page, bool Active)? RetainedImport(string id)
+    {
+        if (Settings.Plugins.ContainsKey(id)) return null;
+        if (CanImportBundle(id) && Settings.PendingImports.TryGetValue(id, out var pending))
+            return (Math.Clamp(pending.Page, 0, Settings.Pages - 1), pending.Enabled);
+        return Settings.Order.Find(slot => slot.Id == id && slot.Imported) is { } retained
+            ? (retained.Page, retained.Active) : null;
+    }
+
+    private void HoldUnapprovedImport(Placement slot)
+    {
+        string id = slot.Id;
+        Settings.PendingImports[id] = new(slot.Page, Settings.ProfileIndex(slot, Settings.PendingImports),
+            Settings.ExtensionData.GetValueOrDefault(id), Settings.ExtensionLists.GetValueOrDefault(id),
+            !Settings.NoticeEnabled(id), Settings.SystemNotificationEnabled(id), slot.Active);
+        RestoreBundle(slot);
+        slot.Imported = slot.Enabled = false;
+        slot.Removed = true;
+    }
+
     // A reviewed replacement can change both placement and settings. Keep
     // the original profile separate until the user removes the imported copy.
     private void RestoreBundle(Placement slot)
     {
         string id = slot.Id;
-        if (!Settings.SavedBundles.Remove(id, out var saved)) return;
+        if (!Settings.SavedBundles.Remove(id, out var saved))
+        {
+            Settings.ExtensionData.Remove(id);
+            Settings.ExtensionLists.Remove(id);
+            Settings.SetNoticeEnabled(id, true);
+            Settings.SetSystemNotification(id, false);
+            return;
+        }
         if (saved.Values is { Count: > 0 }) Settings.ExtensionData[id] = saved.Values;
         else Settings.ExtensionData.Remove(id);
         if (saved.Lists is { Count: > 0 }) Settings.ExtensionLists[id] = saved.Lists;
@@ -78,11 +77,17 @@ public sealed partial class Workspace
         Settings.SetNoticeEnabled(id, !saved.Muted);
         Settings.SetSystemNotification(id, saved.SystemNotifications);
         slot.Page = Math.Clamp(saved.Page, 0, Settings.Pages - 1);
+        RestorePosition(slot, saved, Settings.SavedBundles);
+    }
+
+    // A pending replacement can currently sit elsewhere. Restore the order relative
+    // to entries that have already returned to the selected source.
+    private void RestorePosition(Placement slot, BundleProfile saved, Dictionary<string, BundleProfile> reserved)
+    {
         Settings.Order.Remove(slot);
-        // Other replacements still occupy their own independent positions.
         int rank = Math.Clamp(saved.Index, 0, Settings.Order.Count)
-            - Settings.SavedBundles.Values.Count(b => b.Index < saved.Index);
-        int index = Settings.Order.FindIndex(m => !Settings.SavedBundles.ContainsKey(m.Id) && rank-- <= 0);
+            - reserved.Values.Count(b => b.Index < saved.Index);
+        int index = Settings.Order.FindIndex(m => !reserved.ContainsKey(m.Id) && rank-- <= 0);
         Settings.Order.Insert(index < 0 ? Settings.Order.Count : index, slot);
     }
 
@@ -97,6 +102,7 @@ public sealed partial class Workspace
         bool system = Settings.SystemNotificationEnabled(id);
         bool muted = !Settings.NoticeEnabled(id);
         var saved = Settings.SavedBundles.GetValueOrDefault(id);
+        var pending = Settings.PendingImports.GetValueOrDefault(id);
         var slot = Settings.Order.Find(m => m.Id == id);
         bool blocked = (slot is { Imported: false } || catalog.ContainsKey(id)) && !CanImportBundle(id);
         if (previous == null && (next == null || package == null || blocked ||
@@ -139,9 +145,18 @@ public sealed partial class Workspace
                 // An imported slot with a damaged receipt keeps its original placement.
                 else if (previous == null && !slot.Imported)
                 {
-                    Settings.SavedBundles[id] = new(slot.Page, Settings.BundleIndex(slot),
+                    Settings.SavedBundles[id] = new(slot.Page, Settings.ProfileIndex(slot, Settings.SavedBundles),
                         data, lists, muted, system);
-                    slot.Page = Math.Clamp(page, 0, Settings.Pages - 1);
+                    if (pending != null)
+                    {
+                        Settings.PendingImports.Remove(id);
+                        RestorePosition(slot, pending, Settings.PendingImports);
+                        stagedData ??= pending.Values ?? [];
+                        stagedLists ??= pending.Lists ?? [];
+                        Settings.SetNoticeEnabled(id, !pending.Muted);
+                        Settings.SetSystemNotification(id, pending.SystemNotifications);
+                    }
+                    slot.Page = Math.Clamp(pending?.Page ?? page, 0, Settings.Pages - 1);
                     slot.Imported = true;
                     slot.Removed = false;
                 }
@@ -162,12 +177,18 @@ public sealed partial class Workspace
             else Settings.ExtensionLists[id] = lists;
             Settings.SetSystemNotification(id, system);
             Settings.SetNoticeEnabled(id, !muted);
+            if (pending != null) Settings.PendingImports[id] = pending;
             if (saved == null) Settings.SavedBundles.Remove(id);
             else Settings.SavedBundles[id] = saved;
             throw;
         }
         return cleaned;
     }
+}
+
+public sealed record PluginCopy(string Path, string Hash)
+{
+    public PluginIdentity Inspect() => PluginFile.Read(Path, Hash).Info;
 }
 
 public sealed partial class StateStore
@@ -178,6 +199,24 @@ public sealed partial class StateStore
     {
         if (!PluginFile.IsHash(hash)) throw new InvalidDataException("请重新导入模块。");
         return Path.Combine(PluginDirectory, hash + ".notchplugin");
+    }
+
+    // Only enumerate names while building settings. Read the packages themselves
+    // on request, and never treat an installed filename as approval.
+    public IReadOnlyList<PluginCopy> UnregisteredCopies(Preferences settings)
+    {
+        if (!Directory.Exists(PluginDirectory) || IsLink(DirectoryPath) || IsLink(PluginDirectory)) return [];
+        var known = new HashSet<string>(settings.RetiredCopies ?? []);
+        foreach (var receipt in settings.Plugins.Values)
+        {
+            known.Add(receipt.Info.PackageHash);
+            if (receipt.Previous is { } previous) known.Add(previous.Info.PackageHash);
+        }
+        var options = new EnumerationOptions { AttributesToSkip = FileAttributes.ReparsePoint };
+        return Directory.EnumerateFiles(PluginDirectory, "*.notchplugin", options)
+            .Select(path => new PluginCopy(path, Path.GetFileNameWithoutExtension(path)))
+            .Where(copy => PluginFile.IsHash(copy.Hash) && !known.Contains(copy.Hash))
+            .OrderBy(copy => copy.Hash, StringComparer.Ordinal).ToArray();
     }
 
     public PluginFile ReadPlugin(PluginIdentity installed)
@@ -195,20 +234,30 @@ public sealed partial class StateStore
         Update(() =>
         {
             CheckRevision(settings.Revision);
-            bool added = package != null && StoreCopy(package);
-            try { SaveSettings(settings); }
-            catch
-            {
-                if (added) DeleteCopy(package!.Info.PackageHash);
-                throw;
-            }
-            // Once settings are committed a stale copy can never authorize execution.
+            var previousRetirements = settings.RetiredCopies;
+            var retired = (previousRetirements ?? []).Where(hash =>
+                PluginFile.IsHash(hash) && File.Exists(PluginPath(hash))).ToHashSet();
+            var obsolete = new List<string>();
             for (var old = previous; old != null; old = old.Previous)
             {
                 var hash = old.Info.PackageHash;
                 if (!settings.Plugins.Values.Any(p => p.Info.PackageHash == hash || p.Previous?.Info.PackageHash == hash))
-                    cleaned &= DeleteCopy(hash);
+                    obsolete.Add(hash);
             }
+            retired.UnionWith(obsolete);
+            if (package != null) retired.Remove(package.Info.PackageHash);
+            bool added = package != null && StoreCopy(package);
+            settings.RetiredCopies = retired.Count == 0 ? null : [.. retired];
+            try { SaveSettings(settings, confirm: true); }
+            catch (ProfileConfirmationException) { throw; } // The committed profile may already refer to this copy.
+            catch
+            {
+                settings.RetiredCopies = previousRetirements;
+                if (added) DeleteCopy(package!.Info.PackageHash);
+                throw;
+            }
+            // Revoke before deletion. A blocked copy remains inert and hidden on restart.
+            foreach (string hash in obsolete) cleaned &= DeleteCopy(hash);
         });
         return cleaned;
     }

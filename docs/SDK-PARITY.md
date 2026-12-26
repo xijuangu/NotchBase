@@ -54,6 +54,6 @@
 
 ### 底座和模块各负责什么
 
-- **Mac**　[Draft](../SDK/Examples/Draft) 演示编辑器、工作保护和暂存清理。[Pages](../SDK/Examples/Pages) 演示多文件项目。模块可分别处理停用、退出、关闭编辑器和替换实例。窗口入口与是否允许替换由底座统一执行。未加载的安装记录保持静止。
+- **Mac**　[Draft](../SDK/Examples/Draft) 演示编辑器、工作保护和暂存清理。[Pages](../SDK/Examples/Pages) 演示多文件清单、翻页与重开。Windows 也有[同名清单](../windows/Examples/Pages)，可对照两个平台的实现。模块可分别处理停用、退出、关闭编辑器和替换实例。窗口入口与是否允许替换由底座统一执行。未加载的安装记录保持静止。
 - **Windows**　[Session](../windows/Examples/Session) 演示可见性、自定义紧凑内容、快捷操作、设置与任务。模块使用公开的列表存储和系统提醒请求。宿主按当前实例、权限和用户选择执行，停用后撤回。
 - **来源与兼容**　[Mac 登记入口](../Sources/NotchBase/App/AppEnvironment.swift)与 [Windows 登记入口](../windows/NotchBase/DesktopHost.cs)保留标准版的启动行为和安全模式。九份迁移实现使用 2.10.0 的接口，清单要求最低版本 2.10.0。AI 额度独立包 1.2.0 沿用 Mac 2.6.0 和 Windows 2.9.0 的最低版本。[旧版交接](../Tests/Compatibility/README.md)覆盖历史安装包。

@@ -25,8 +25,10 @@ try
     var dll = new byte[(int)stream.Length];
     stream.ReadExactly(dll);
     if (stream.ReadByte() != -1) throw new IOException("Source changed during packaging. Please retry.");
-    var package = args.Length == 3 ? PackProject(args[1], dll) : PluginFile.Pack(dll, args[1], args[2]);
+    var declaration = PluginMetadata.Read(dll, inspectCapabilities: true);
+    var package = args.Length == 3 ? PackProject(args[1], dll, declaration) : PluginFile.Pack(dll, args[1], args[2]);
     var info = PluginFile.Parse(package).Info;
+    CheckCapabilities(declaration, info);
     if (publish)
     {
         // Both path components have already passed the same ID and version checks as the desktop app.
@@ -45,6 +47,22 @@ catch (Exception e) when (e is InvalidDataException or IOException or ArgumentEx
 {
     Console.Error.WriteLine(e.Message);
     return 1;
+}
+
+static void CheckCapabilities(PluginMetadata declaration, PluginIdentity info)
+{
+    var (implemented, complete) = declaration.Capabilities;
+    var missing = PluginFile.CapabilityNames(implemented & ~info.Capabilities);
+    var extra = complete ? PluginFile.CapabilityNames(info.Capabilities & ~implemented) : [];
+    if (missing.Length == 0 && extra.Length == 0) return;
+    var minimum = (implemented & (PluginCapabilities.CompactNotices | PluginCapabilities.ModuleLayout)) != 0
+        ? "2.6.0" : "2.5.0";
+    string version = info.MinimumHostVersion == null || Version.Parse(info.MinimumHostVersion) < Version.Parse(minimum)
+        ? $" set minimumHostVersion to {minimum} or later and" : "";
+    string add = missing.Length > 0 ? $" Add {string.Join(", ", missing)}." : "";
+    string remove = extra.Length > 0 ? $" Remove {string.Join(", ", extra)}." : "";
+    string suggested = complete ? $" Use {JsonSerializer.Serialize(PluginFile.CapabilityNames(implemented))}." : "";
+    throw new InvalidDataException($"In module.json,{version} update capabilities.{add}{remove}{suggested}");
 }
 
 static void Save(string path, byte[] bytes)
@@ -75,7 +93,7 @@ static IReadOnlyList<string> Sources(JsonElement root)
 {
     if (root.ValueKind != JsonValueKind.Object) throw new InvalidDataException("Expected an object in module.json.");
     if (!root.TryGetProperty("sources", out var sources)) return [];
-    const string error = "module.json sources must list distinct local .cs names including Module.cs.";
+    const string error = "module.json sources must list 1 to 128 distinct local .cs files including Module.cs.";
     if (sources.ValueKind != JsonValueKind.Array || sources.GetArrayLength() is 0 or > 128)
         throw new InvalidDataException(error);
     var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -84,16 +102,20 @@ static IReadOnlyList<string> Sources(JsonElement root)
         if (source.ValueKind != JsonValueKind.String || source.GetString() is not { Length: >= 4 and <= 128 } name ||
             !name.EndsWith(".cs", StringComparison.Ordinal) || !char.IsAsciiLetterOrDigit(name[0]) ||
             !name.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.') ||
-            name.Contains("..") || !names.Add(name) ||
-            System.Text.RegularExpressions.Regex.IsMatch(name, @"^(CON|AUX|PRN|NUL|LPT[0-9]|COM[0-9])\.",
+            name.Contains(".."))
+            throw new InvalidDataException($"module.json sources[{names.Count}] needs a local ASCII file name like TaskList.cs. " +
+                "Start with a letter or digit. Use letters, digits, '-', '_' or single dots, up to 128 characters.");
+        if (System.Text.RegularExpressions.Regex.IsMatch(name, @"^(CON|AUX|PRN|NUL|LPT[0-9]|COM[0-9])\.",
                 System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant))
-            throw new InvalidDataException(error);
+            throw new InvalidDataException($"module.json sources[{names.Count}] uses a reserved Windows file name. Rename the file and its entry.");
+        if (!names.Add(name))
+            throw new InvalidDataException($"module.json sources[{names.Count}] repeats a file name. List each file once, ignoring case.");
     }
     if (!names.Contains("Module.cs")) throw new InvalidDataException(error);
     return names.ToArray();
 }
 
-static byte[] PackProject(string path, byte[] dll)
+static byte[] PackProject(string path, byte[] dll, PluginMetadata declaration)
 {
     using var document = Project(path);
     var root = document.RootElement;
@@ -114,8 +136,6 @@ static byte[] PackProject(string path, byte[] dll)
     }
     string Field(string name) => Text(root.TryGetProperty(name, out var value) ? value : default, name);
 
-    // Read PE metadata only. Loading the assembly is reserved for trusted dev and test runs.
-    var declaration = PluginMetadata.Read(dll);
     void Match(string name, string expected)
     {
         if (Field(name) != expected)
@@ -133,7 +153,11 @@ static byte[] PackProject(string path, byte[] dll)
             throw new InvalidDataException("Expected a string array for 'capabilities' in module.json.");
         capabilities = list.EnumerateArray().Select(item => Text(item, "capabilities")).ToArray();
     }
-    return PluginFile.Pack(dll, Field("author"), Field("version"), minimum, capabilities);
+    var author = Field("author");
+    if (PluginFile.InvalidLabel(declaration.Title, author, declaration.Summary) is { } label)
+        throw new InvalidDataException($"Check the length of module.json field '{label}'. " +
+            "Remove surrounding spaces, line breaks, variation selectors and zero-width characters.");
+    return PluginFile.Pack(dll, author, Field("version"), minimum, capabilities);
 }
 
 static JsonDocument ReadManifest(ReadOnlyMemory<byte> json)

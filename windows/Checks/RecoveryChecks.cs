@@ -113,7 +113,9 @@ internal static class RecoveryChecks
         foreach (var changed in new Action<Preferences>[] {
             p => p.Order[2].Page = 1, p => p.Order[1].Removed = true,
             p => p.Order[3].Enabled = false, p => p.Order.Reverse(),
-            p => p.RememberPage = true, p => p.Order.Add(new() { Id = "org.example.more" })
+            p => p.RememberPage = true, p => p.Order.Add(new() { Id = "org.example.more" }),
+            p => p.IslandModules = ["focus-timer", "quick-access"],
+            p => p.ExtensionLists[Workspace.Links] = new() { ["Shortcuts"] = ["example"] }
         })
         {
             var settings = JsonSerializer.Deserialize<Preferences>(oldLayout)!;

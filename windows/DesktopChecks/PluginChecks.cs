@@ -30,11 +30,15 @@ internal static partial class PluginChecks
     {
         Directory.CreateDirectory(folder);
         QuotaPackage(Path.Combine(folder, "quota"));
+        RecoverNamesake(Path.Combine(folder, "unregistered-timer"));
         foreach (string id in new[] { Workspace.Monitor, Workspace.Timer, Workspace.Links })
             BundledPackage(Path.Combine(folder, id), id);
         Require(!Application.Current.Windows.OfType<SettingsWindow>().Any(w => w.IsVisible),
             "the quota installation check closes its settings window");
         var first = Path.GetFullPath("Tests/Compatibility/Counter-222-Windows.notchplugin");
+        RecoverCopy(Path.Combine(folder, "unregistered"), first, enabled: true);
+        RecoverCopy(Path.Combine(folder, "unregistered-disabled"), first, enabled: false);
+        MoreCopies(Path.Combine(folder, "overflow"));
         string WithRequirements(string source, params string[] capabilities)
         {
             var output = Path.Combine(folder, Path.GetFileName(source));
@@ -53,6 +57,7 @@ internal static partial class PluginChecks
             app.OpenSettings();
             Pump();
             FailedFirstInstall(app, folder);
+            FailedSave(app, folder, first);
             Review(() => app.ImportModule(first), window =>
             {
                 var cancel = Control<Button>(window, "DismissPlugin")!;
@@ -225,6 +230,102 @@ internal static partial class PluginChecks
         Require(app.Options.ExtensionData[Counter]["count"] == count, "SDK interaction " + count);
     }
 
+    private static void MoreCopies(string folder)
+    {
+        string? selected = null;
+        var files = Directory.CreateDirectory(Path.Combine(folder, "Plugins"));
+        for (int i = 0; i <= Workspace.MaxPlugins; ++i)
+            File.WriteAllText(Path.Combine(files.FullName, $"{i:x64}.notchplugin"), "incomplete");
+        using var host = new DesktopHost(new StateStore(folder), testing: true) { RevealRecord = path => selected = path };
+        host.Start(false);
+        host.OpenSettings();
+        Pump();
+        var settings = host.VisibleSettings!;
+        Click(Control<Button>(settings, "InspectCopies")!);
+        Button? More() => SettingsChecks.Find<Button>(settings).SingleOrDefault(b => Equals(b.Content, "查看文件夹"));
+        for (int i = 0; i < 60 && More() == null; ++i) PumpFor(50);
+        Require(More() != null, "a full list offers access to the first extra file");
+        Click(More()!);
+        Require(selected == Path.Combine(files.FullName, $"{Workspace.MaxPlugins:x64}.notchplugin") &&
+            !host.Options.Plugins.Any(), "the link selects the first extra copy without importing it");
+        settings.Close();
+    }
+
+    private static void RecoverCopy(string folder, string source, bool enabled)
+    {
+        var disk = new StateStore(folder);
+        using (var original = new DesktopHost(disk, testing: true))
+        {
+            original.Workspace.Resize(2);
+            var review = original.Extensions.Preview(original.Workspace, source);
+            original.Extensions.Install(original.Workspace, review, 1);
+            if (!enabled) original.Extensions.Change(original.Workspace, Counter, false);
+        }
+        var profile = disk.Load();
+        var hash = profile.Plugins[Counter].Info.PackageHash;
+        profile.Plugins.Clear();
+        profile.ExtensionData[Counter] = new() { ["count"] = "6" };
+        disk.Save(profile);
+        using (var safe = new DesktopHost(disk, testing: true, safeMode: true))
+            Require(safe.UnregisteredCopies.Count == 0 && !safe.IsPlugin(Counter), "safe mode offers no recovery install");
+        using (var app = new DesktopHost(disk, testing: true))
+        {
+            app.Start(false);
+            app.OpenSettings();
+            Pump();
+            var settings = app.VisibleSettings!;
+            var copy = app.UnregisteredCopies.Single();
+            Require(!app.IsPlugin(Counter) && copy.Hash == hash, "missing approval stays inactive");
+            Click(Control<Button>(settings, "InspectCopies")!);
+            Button? ReviewAction() => Control<Button>(settings, "ReviewCopy-" + hash);
+            for (int i = 0; i < 60 && ReviewAction() == null; ++i) PumpFor(50);
+            Require(ReviewAction() != null, "an unregistered package is available for review");
+            if (enabled) Snapshot((FrameworkElement)settings.Content, "unregistered-copy.png");
+            Review(() => Click(ReviewAction()!), window =>
+            {
+                Require(!window.Trusted && !Control<Button>(window, "ConfirmPlugin")!.IsEnabled &&
+                    Control<ComboBox>(window, "ImportPage") == null, "the saved position is retained, approval is renewed");
+                Click(Control<Button>(window, "DismissPlugin")!);
+            });
+            Require(!app.IsPlugin(Counter) && disk.Load().Plugins.Count == 0 &&
+                disk.Load().Order.Any(m => m.Id == Counter && m.Page == 1 && m.Enabled == enabled),
+                "cancel preserves the layout and switch without authorizing code");
+            Review(() => Click(ReviewAction()!), window => Approve(window, enabled ? "安装并启用" : "安装并保持停用"));
+            Require(app.Workspace.Find(Counter) is { Page: 1, Removed: false } slot && slot.Enabled == enabled &&
+                app.HasCustomSettings(Counter) == enabled && app.UnregisteredCopies.Count == 0,
+                "approved copy rejoins its page with the announced switch state");
+            settings.Close();
+        }
+        using var reopened = new DesktopHost(new StateStore(folder), testing: true, confirm: (_, _) => true);
+        reopened.Start(false);
+        Require(reopened.IsPlugin(Counter) && reopened.Workspace.Find(Counter) is { Page: 1, Removed: false } restored &&
+            restored.Enabled == enabled && reopened.HasCustomSettings(Counter) == enabled &&
+            reopened.Options.ExtensionData[Counter]["count"] == "6",
+            "reopen keeps the approved module's switch, page and surviving data");
+        Require(reopened.ChangeModule(Counter, null) && reopened.UnregisteredCopies.Count == 0 &&
+            !disk.Load().Plugins.ContainsKey(Counter), "intentional removal does not become a recovery suggestion");
+    }
+
+    private static void FailedSave(DesktopHost app, string folder, string path)
+    {
+        var review = app.Extensions.Preview(app.Workspace, path);
+        var before = File.ReadAllBytes(Path.Combine(folder, "settings.json"));
+        using (File.Open(Path.Combine(folder, "profile.lock"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            try { app.Extensions.Install(app.Workspace, review); }
+            catch (IOException) { }
+        }
+        Require(review.InstallFailed && review.Diagnostic.Stage == PluginStage.Save &&
+            !app.IsPlugin(Counter) && before.SequenceEqual(File.ReadAllBytes(Path.Combine(folder, "settings.json"))),
+            "busy storage keeps the original profile and reports a failed installation");
+        Review(() => new PluginReviewWindow(review).ShowDialog(), window =>
+        {
+            Require(SettingsChecks.Find<TextBlock>(window).Any(t => t.Text.Contains("重试")) &&
+                !review.DiagnosticText!.Contains(folder), "the failed install offers a retry path and a shareable diagnostic");
+            Click(Control<Button>(window, "DismissPlugin")!);
+        });
+    }
+
     private static void FailedFirstInstall(DesktopHost app, string folder)
     {
         const string mode = "NOTCHBASE_TEST_PLUGIN_MODE";
@@ -273,6 +374,38 @@ internal static partial class PluginChecks
         Require(Control<CheckBox>(window, "TrustPlugin") == null && Control<Button>(window, "ConfirmPlugin") == null,
             "installed package is informational");
         Click(Control<Button>(window, "DismissPlugin")!);
+    }
+
+    private static void RecoverNamesake(string folder)
+    {
+        const string id = Workspace.Timer;
+        string package = Path.GetFullPath($"build/windows/plugins/{id}-1.0.0.notchplugin");
+        var disk = new StateStore(folder);
+        using (var app = new DesktopHost(disk, testing: true))
+        {
+            app.Workspace.Resize(3);
+            app.Options.ExtensionData[id] = new() { ["FocusSeconds"] = "99" };
+            app.Workspace.Change(id, null, disk);
+            var review = app.Extensions.Preview(app.Workspace, package);
+            app.Extensions.Install(app.Workspace, review, 2);
+        }
+        var profile = disk.Load();
+        profile.Plugins.Remove(id);
+        profile.ExtensionData[id] = new() { ["FocusSeconds"] = "77" };
+        disk.Save(profile);
+        using var recovered = new DesktopHost(new StateStore(folder), testing: true);
+        recovered.Start(false);
+        var model = recovered.Workspace;
+        var copy = recovered.UnregisteredCopies.Single();
+        var preview = recovered.Extensions.Preview(model, copy.Path, copy.Hash);
+        Require(!model.Active(id) && !recovered.IsPlugin(id) && preview.RetainedPlacement is (2, true) &&
+            recovered.Options.ExtensionData[id]["FocusSeconds"] == "99", "choose a source before reusing either profile");
+        recovered.Extensions.Install(model, preview);
+        Require(model.Find(id) is { Active: true, Page: 2, Imported: true } &&
+            disk.Load().ExtensionData[id]["FocusSeconds"] == "77", "reapproval stages the previous import's settings");
+        recovered.Extensions.Change(model, id, null);
+        Require(!model.Active(id) && disk.Load().ExtensionData[id]["FocusSeconds"] == "99",
+            "removing the import still restores its bundled namesake's settings");
     }
 
     private static void QuotaPackage(string folder)

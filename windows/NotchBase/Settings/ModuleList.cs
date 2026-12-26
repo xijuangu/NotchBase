@@ -44,6 +44,7 @@ public sealed partial class SettingsWindow
         var intake = Group([Pair(destination, import)]);
         intake.SetResourceReference(Border.BackgroundProperty, "Wash");
         Body.Children.Add(intake);
+        OfferLocalCopies();
         var hint = Label(OpenHint + "用「…」调整顺序或移除模块。", 13, Tone.Muted);
         hint.Margin = new(0, 0, 0, 15);
         Body.Children.Add(hint);

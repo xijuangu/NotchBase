@@ -59,7 +59,8 @@ with ZipFile(package) as z:
         for entry in ("README.md", skill + "SKILL.md"):
             if ref not in links[entry]:
                 raise SystemExit(f"{entry} must link to the offline {guide} guide")
-    for item in ("macOS/module.py", "Windows/Module.ps1", "macOS/Tools/Preview.swift", "Windows/Tools/Preview.cs",
+    for item in ("macOS/module.py", "Windows/Module.ps1", "macOS/Tools/Preview.swift", "macOS/Tools/DropPayload.swift",
+                 "Windows/Tools/Preview.cs",
                  "Windows/NotchBase/Platform/ModuleDrop.cs", "Windows/Core/DropText.cs", "Windows/Core/PageMeasurement.cs",
                  "skills/notchbase-module-dev/SKILL.md", "skills/notchbase-module-dev/agents/openai.yaml"):
         read(item)
@@ -82,6 +83,7 @@ with ZipFile(package) as z:
         ("macOS", "Pages", "swift", ["Module.swift", "ListCard.swift"]),
         ("macOS", "Draft", "swift", ["Module.swift"]),
         ("Windows", "Session", "cs", ["Module.cs"]),
+        ("Windows", "Pages", "cs", ["Module.cs", "Checklist.cs"]),
     ):
         project = f"{platform}/Examples/{sample}"
         info = json.loads(read(f"{project}/module.json"))
@@ -89,12 +91,17 @@ with ZipFile(package) as z:
             raise SystemExit(f"Check the SDK 2.10.0 example project {sample}")
         for source in files:
             read(f"{project}/{source}")
-    for sample in ("FocusLab", "LocalStatus", "DropCount", "Transfer"):
+    for sample in ("FocusLab", "LocalStatus", "DropCount", "Transfer", "Pages"):
         manifests = []
         for os, src in (("macOS", "swift"), ("Windows", "cs")):
             folder = f"{os}/Examples/{sample}"
             read(f"{folder}/Module.{src}")
             manifests.append(json.loads(read(f"{folder}/module.json")))
+        if sample == "Pages":
+            for manifest in manifests:
+                manifest.pop("sources")
+            if manifests[0]["capabilities"] != ["actions", "textDrop", "compactNotices", "moduleLayout"]:
+                raise SystemExit("Check the host features of the multi-page checklist")
         if manifests[0] != manifests[1]:
             raise SystemExit(f"{sample} has different identities on macOS and Windows")
         if sample == "DropCount" and (manifests[0].get("minimumHostVersion") != "2.5.0" or

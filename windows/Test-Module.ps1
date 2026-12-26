@@ -39,6 +39,11 @@ function Assert-Rejected([scriptblock] $Operation, [string] $Message) {
 
 function Assert-Requirements([string] $Template, [string] $Archive) {
     $contracts = Join-Path $PSScriptRoot '../Tests/Contracts/plugin-requirements.json'
+    $originalCode = [IO.File]::ReadAllText($source)
+    $interfaces = @{
+        actions = 'IModuleActionProvider'; fileDrop = 'IFileDropReceiver'; textDrop = 'ITextDropReceiver'
+        compactNotices = 'ICompactNoticeProvider'; moduleLayout = 'IModuleLayoutProvider'
+    }
     foreach ($case in ([IO.File]::ReadAllText($contracts) | ConvertFrom-Json)) {
         $result = if ($case.PSObject.Properties['projectResult']) { $case.projectResult } else { $case.result }
         if ($result -eq 'skip') { continue }
@@ -50,6 +55,23 @@ function Assert-Requirements([string] $Template, [string] $Archive) {
         }
         [IO.File]::WriteAllText($manifest, ($project | ConvertTo-Json -Depth 5))
         if ($result -eq 'accept') {
+            # Exercise each valid declaration on a module implementing its public SDK interfaces.
+            $code = $originalCode
+            if ($project.PSObject.Properties['capabilities'] -and $project.capabilities.Count) {
+                $contractsToImplement = ($project.capabilities | ForEach-Object { $interfaces[$_] }) -join ', '
+                $code = $code.Replace('class HydrationModule', 'partial class HydrationModule') + @"
+
+partial class HydrationModule : $contractsToImplement
+{
+    public IReadOnlyList<ModuleAction> ModuleActions => [];
+    public bool ReceiveFiles(IReadOnlyList<string> paths) => true;
+    public bool ReceiveText(string text) => true;
+    public ModuleSize IdealSize(ModuleSpace space) => default;
+    public void LayoutDidChange(ModuleAllocation allocation) { }
+}
+"@
+            }
+            [IO.File]::WriteAllText($source, $code)
             & $cli pack $folder
             $packed = [IO.File]::ReadAllText($Archive) | ConvertFrom-Json
             $expected = if ($case.fields.PSObject.Properties['capabilities']) { $case.fields.capabilities -join ',' } else { '' }
@@ -66,17 +88,34 @@ function Assert-Requirements([string] $Template, [string] $Archive) {
             Assert-Rejected { & $cli pack $folder } ([regex]::Escape($message))
         }
     }
+    [IO.File]::WriteAllText($source, $originalCode)
 }
 
 Push-Location -LiteralPath $root
 try {
     Assert-Rejected { & $cli test $folder -InvokeAction clear } 'pass -Trust'
     Assert-Rejected { & $cli pack $folder -InvokeAction clear } 'only with test'
+    Assert-Rejected { & $cli test $folder -Drop text } 'pass -Trust'
+    Assert-Rejected { & $cli check $folder -Drop files } 'only with test'
+    if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) {
+        Assert-Rejected { & $cli test $folder -Trust } 'Windows 11 x64'
+    }
     $report = & $cli doctor | Out-String
     if ($report -notmatch '\.NET 10 SDK' -or $report -notmatch 'WPF' -or
         ($report -match 'cross-compile') -eq ([Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT) -or
         @(Get-ChildItem -LiteralPath $root -Force).Count) {
         throw "Expected project-free toolchain and preview diagnostics. $report"
+    }
+    if ($report -notmatch 'WPF targeting pack 10\.0\.\d+') { throw 'Expected the SDK-specific WPF reference version.' }
+    if ($report -match 'NuGet cache') {
+        $originalPackages = $env:NUGET_PACKAGES
+        try {
+            $env:NUGET_PACKAGES = Join-Path $root 'old-cache'
+            $old = Join-Path $env:NUGET_PACKAGES 'microsoft.windowsdesktop.app.ref/10.0.99999/ref/net10.0'
+            $null = [IO.Directory]::CreateDirectory($old)
+            [IO.File]::WriteAllText((Join-Path $old 'PresentationFramework.dll'), '')
+            Assert-Rejected { & $cli doctor } 'Microsoft.WindowsDesktop.App.Ref 10\.0\.'
+        } finally { $env:NUGET_PACKAGES = $originalPackages }
     }
     $originalPath = $env:PATH
     try {
@@ -85,6 +124,29 @@ try {
     }
     finally { $env:PATH = $originalPath }
     Write-Host 'PASS doctor reports the SDK and platform-specific WPF support without a project'
+    & (Join-Path $PSScriptRoot 'Test-AuthorShell.ps1') -Kit ([IO.Path]::GetDirectoryName($cli)) -Root $root
+
+    $drop = Join-Path $root 'DropCount'
+    Copy-Item -LiteralPath (Join-Path ([IO.Path]::GetDirectoryName($cli)) 'Examples/DropCount') -Destination $drop -Recurse
+    $dropManifest = Join-Path $drop 'module.json'
+    $dropJson = [IO.File]::ReadAllText($dropManifest)
+    $incomplete = $dropJson | ConvertFrom-Json
+    foreach ($declared in @('actions', 'fileDrop'), @('actions', 'textDrop'),
+                          @('actions', 'fileDrop', 'textDrop', 'moduleLayout')) {
+        $incomplete.capabilities = $declared
+        if ($declared -contains 'moduleLayout') { $incomplete.minimumHostVersion = '2.6.0' }
+        [IO.File]::WriteAllText($dropManifest, ($incomplete | ConvertTo-Json))
+        foreach ($command in 'check', 'pack') {
+            Assert-Rejected { & $cli $command $drop } 'module\.json.*capabilities.*\["actions","fileDrop","textDrop"\]'
+        }
+    }
+    $incomplete.PSObject.Properties.Remove('capabilities')
+    $incomplete.PSObject.Properties.Remove('minimumHostVersion')
+    [IO.File]::WriteAllText($dropManifest, ($incomplete | ConvertTo-Json))
+    Assert-Rejected { & $cli pack $drop } 'module\.json.*minimumHostVersion.*2\.5\.0.*capabilities.*textDrop'
+    if (Get-ChildItem -LiteralPath $drop -Filter '*.notchplugin*') { throw 'Published a module with incomplete capabilities.' }
+    [IO.File]::WriteAllText($dropManifest, $dropJson)
+    Write-Host 'PASS check and pack identify missing and extra drop capabilities before publishing'
 
     $invalid = Join-Path $root 'Invalid'
     Assert-Rejected { & $cli init $invalid -Title Note }
@@ -93,6 +155,7 @@ try {
         Assert-Rejected { & $cli init $invalid -Id $badId -Title Note -Author Example }
     }
     Assert-Rejected { & $cli init $invalid -Id dev.sample.card -Title "a$([char]10)b" -Author Example }
+    Assert-Rejected { & $cli init $invalid -Id dev.sample.card -Title "A$([char]0xFE0F)" -Author Example } 'Title.*variation selectors'
     Assert-Rejected { & $cli init $invalid -Id dev.sample.card -Title Note -Author ('x' * 61) }
     if ([IO.Directory]::Exists($invalid)) { throw 'Invalid input created a project.' }
     Write-Host 'PASS invalid or incomplete identity is rejected before writing'
@@ -113,6 +176,39 @@ try {
         throw 'Custom project identity changed between init and pack.'
     }
     Write-Host 'PASS custom project packs without manual edits, including literal quotes, Unicode and backslashes'
+
+    $originalAuthor = $custom.author
+    $custom.author = "A$([char]0xFE0F)"
+    [IO.File]::WriteAllText((Join-Path $card 'module.json'), ($custom | ConvertTo-Json))
+    Assert-Rejected { & $cli check $card } 'module\.json.*author.*variation selectors'
+    $custom.author = $originalAuthor
+
+    $starter = Join-Path $card 'Module.cs'
+    $starterCode = [IO.File]::ReadAllText($starter)
+    $code = $starterCode.Replace(': INotchModule', ': INotchModule, IFileDropReceiver')
+    [IO.File]::WriteAllText($starter, "#pragma warning disable CS0436 // Deliberate SDK namesake.`n" + $code + @'
+
+namespace NotchBase.SDK { public interface IFileDropReceiver { } }
+public interface Unrelated : ITextDropReceiver { }
+'@)
+    $custom.capabilities = @('fileDrop', 'textDrop')
+    [IO.File]::WriteAllText((Join-Path $card 'module.json'), ($custom | ConvertTo-Json))
+    Assert-Rejected { & $cli pack $card } 'module\.json.*capabilities.*fileDrop.*textDrop.*\[\]'
+    Write-Host 'PASS pack ignores an SDK namesake and capabilities of unrelated types'
+
+    $code = $starterCode.Replace(': INotchModule', ': Base<int>, INotchModule')
+    [IO.File]::WriteAllText($starter, $code + @'
+
+public interface INotices : ICompactNoticeProvider { }
+public abstract class Base<T> : INotices
+{
+    FrameworkElement INotchModule.CreateView(IModuleContext context) => ModuleUI.Status("Base");
+}
+'@)
+    $custom.PSObject.Properties.Remove('capabilities')
+    [IO.File]::WriteAllText((Join-Path $card 'module.json'), ($custom | ConvertTo-Json))
+    Assert-Rejected { & $cli check $card } 'module\.json.*minimumHostVersion.*2\.6\.0.*capabilities.*\["compactNotices"\]'
+    Write-Host 'PASS check identifies inherited SDK capabilities and their minimum version'
 
     & $cli init $folder
     $info = [IO.File]::ReadAllText($manifest) | ConvertFrom-Json
@@ -206,7 +302,10 @@ static class LoadProbe {
         Write-Host 'PASS premature zero-exit is not a successful test'
 
         [IO.File]::WriteAllText("$marker.dev", '')
-        & $cli dev $folder -Trust
+        $devLog = & $cli dev $folder -Trust
+        if (!($devLog -match '^PASS module dev \(preview exit code 0\)$')) {
+            throw "Expected a successful developer preview after the window closed. $devLog"
+        }
         $events = [IO.File]::ReadAllLines($marker)
         if ($events[1] -ne 'settings' -or $events[2] -ne 'window' -or [IO.Directory]::Exists($events[0])) {
             throw 'Expected an independent preview window with fresh temporary settings.'
@@ -222,6 +321,21 @@ static class LoadProbe {
 
     & $cli pack $folder
     Assert-Archive '1.0.0' 'Hydration-v1.notchplugin'
+    $before = (Get-FileHash -Algorithm SHA256 -LiteralPath $path).Hash
+    $revision = $env:SourceRevisionId
+    $repository = $env:RepositoryUrl
+    try {
+        $env:SourceRevisionId = '0123456789012345678901234567890123456789'
+        $env:RepositoryUrl = 'https://example.invalid/unrelated'
+        & $cli pack $folder
+        if ((Get-FileHash -Algorithm SHA256 -LiteralPath $path).Hash -ne $before) {
+            throw 'Rebuilding a module must ignore source control metadata from the temporary directory.'
+        }
+    } finally {
+        $env:SourceRevisionId = $revision
+        $env:RepositoryUrl = $repository
+    }
+    Write-Host 'PASS module build ignores parent repository metadata'
     [IO.File]::WriteAllText($source, $original.Replace('SupportsUndo = false', 'SupportsUndo = true'))
     [IO.File]::WriteAllText($manifest, $json.Replace('1.0.0', '1.1.0'))
     & $cli pack $folder
@@ -244,6 +358,9 @@ static class LoadProbe {
     Assert-Rejected { & $cli pack $transfer } 'minimumHostVersion.*2\.9\.0'
     [IO.File]::WriteAllText($transferManifest, $originalTransfer)
     if ($env:OS -eq 'Windows_NT') {
+        & $cli test $drop -Trust -Drop files -InvokeAction clear
+        & $cli test $drop -Trust -Drop text -InvokeAction clear
+        Assert-Rejected { & $cli test $transfer -Trust -Drop text } 'Module test failed'
         & $cli test $transfer -Trust
         & $cli test $notices -Trust -InvokeAction announce
     }
@@ -263,7 +380,7 @@ static class LoadProbe {
     [IO.File]::WriteAllText($sessionManifest, $sessionJson.Replace('2.10.0', '2.9.0'))
     Assert-Rejected { & $cli pack $session } 'minimumHostVersion.*2\.10\.0'
     [IO.File]::WriteAllText($sessionManifest, $sessionJson)
-    if ($env:OS -eq 'Windows_NT') { & $cli test $session -Trust -InvokeAction 'task-6', 'start', 'stop' }
+    if ($env:OS -eq 'Windows_NT') { & $cli test $session -Trust -InvokeAction 'task-6', 'start', 'stop', 'start' }
     & $cli pack $session
     if ($Output) { Copy-Item -LiteralPath (Join-Path $session 'org.example.session-1.0.0.notchplugin') -Destination $Output }
     $entry = Join-Path $session 'Module.cs'
@@ -277,12 +394,21 @@ static class LoadProbe {
     & $cli check $session
     [IO.File]::WriteAllText($helper, '#error rejected at original file')
     Assert-Rejected { & $cli check $session } ([regex]::Escape($helper) + '\(1,\d+\).*CS1029')
-    foreach ($bad in '../Duration.cs','*.cs','MODULE.cs','NUL.cs','dir/Duration.cs') {
+    $invalidNames = @{
+        '../Duration.cs' = 'ASCII'; '*.cs' = 'ASCII'; 'dir/Duration.cs' = 'ASCII'
+        '时长.cs' = 'ASCII.*\.cs'; 'MODULE.cs' = 'repeats'; 'NUL.cs' = 'reserved'
+    }
+    foreach ($bad in $invalidNames.Keys) {
         $project.sources = @('Module.cs',$bad)
         [IO.File]::WriteAllText($sessionManifest, ($project | ConvertTo-Json))
-        Assert-Rejected { & $cli check $session } 'module.json sources'
+        Assert-Rejected { & $cli check $session } ('module\.json sources\[1\].*' + $invalidNames[$bad])
     }
     Write-Host 'PASS session SDK minimum, eight actions and explicit project sources'
+    $pages = Join-Path $root 'Pages'
+    Copy-Item -LiteralPath (Join-Path ([IO.Path]::GetDirectoryName($cli)) 'Examples/Pages') -Destination $pages -Recurse
+    if ($env:OS -eq 'Windows_NT') { & $cli test $pages -Trust -Drop text -InvokeAction 'complete', 'complete', 'clear' }
+    & $cli pack $pages
+    if ($Output) { Copy-Item -LiteralPath (Join-Path $pages 'org.example.pages-1.1.0.notchplugin') -Destination $Output }
     $quota = Join-Path $root 'Quota'
     Copy-Item -LiteralPath (Join-Path ([IO.Path]::GetDirectoryName($cli)) 'Examples/Quota') -Destination $quota -Recurse
     $quotaManifest = Join-Path $quota 'module.json'

@@ -18,7 +18,7 @@ project="$temp/喝水 记录"
 mkdir "$sdk"
 cp -R "$kit"/{module.py,Examples,Sources,Tools,build_plugin.sh} "$sdk/"
 if [[ "$kit" == "$root/SDK" ]]; then
-    cp "$root"/Sources/NotchBase/{Modules/NoticeQueue,Core/NoticePresentation,UI/CompactNoticeView}.swift "$sdk/Tools/"
+    cp "$root"/Sources/NotchBase/{Modules/NoticeQueue,Core/NoticePresentation,UI/CompactNoticeView,Core/DropPayload}.swift "$sdk/Tools/"
 fi
 
 tool() { python3 "$sdk/module.py" "$@"; }
@@ -36,6 +36,21 @@ test -f "$project/module.json"
 reject init "$project"
 echo "PASS standalone module project"
 
+# Validate the entry type before authorizing a preview or replacing a previous release.
+drops="$sdk/Examples/DropCount"
+cp -R "$drops" "$temp/incomplete"
+tool pack "$temp/incomplete"
+archive=org.example.drop-count-1.0.0.notchplugin
+cp "$temp/incomplete/$archive.sha256" "$temp/published.sha256"
+sed -i '' 's/, "textDrop"//' "$temp/incomplete/module.json"
+for command in check pack; do
+    reject "$command" "$temp/incomplete"
+    grep -q 'module.json.*capabilities.*textDrop' "$temp/rejected.log"
+    grep -Fq '["actions", "fileDrop", "textDrop"]' "$temp/rejected.log"
+done
+(cd "$temp/incomplete" && cmp "$archive.sha256" "$temp/published.sha256" && shasum -a 256 -c "$archive.sha256")
+echo "PASS missing textDrop rejected by check and pack without replacing the last package"
+
 # 多文件项目只编译清单明确列出的本地源码，保留单文件项目的默认入口。
 cp -R "$sdk/Examples/Pages" "$temp/pages"
 printf 'this helper must stay outside the build\n' > "$temp/pages/Other.swift"
@@ -48,20 +63,35 @@ cp "$sdk/Examples/Pages/module.json" "$temp/pages/module.json"
 mv "$temp/pages/ListCard.swift" "$temp/ListCard.swift"
 ln -s "$temp/ListCard.swift" "$temp/pages/ListCard.swift"
 reject pack "$temp/pages"
-(cd "$temp/pages" && shasum -a 256 -c org.example.pages-1.0.0.notchplugin.sha256)
+(cd "$temp/pages" && shasum -a 256 -c org.example.pages-1.1.0.notchplugin.sha256)
 echo "PASS explicit multi-source project and rejected source paths"
+
+tool test "$sdk/Examples/Pages" --trust --drop text --action complete --action complete --action clear > "$temp/pages.log"
+grep -q 'PASS drop text' "$temp/pages.log"
+grep -q 'PASS compactNotices · 1 ·' "$temp/pages.log"
+grep -q '已执行操作 · clear' "$temp/pages.log"
+echo "PASS checklist · two text rows, one result, then cleanup"
 
 # Check and pack must compile the project without running its initializer.
 cp "$project/Module.swift" "$temp/template"
 cp "$root/Tests/AuthorTools/Probe.swift" "$project/Module.swift"
 export PROBE_MARKER="$temp/ran" ORIGINAL_HOME="$HOME"
-tool check "$project"
+TMPDIR="$sdk/" TMP="$sdk/" TEMP="$sdk/" tool check "$project"
 test ! -e "$PROBE_MARKER"
 test ! -e "$project/org.example.hydration-1.0.0.notchplugin"
 tool pack "$project"
 test ! -e "$PROBE_MARKER"
 (cd "$project" && shasum -a 256 -c org.example.hydration-1.0.0.notchplugin.sha256)
 echo "PASS check and pack keep module code dormant"
+cp "$project/module.json" "$temp/legacy"
+sed 's/^{$/{"minimumHostVersion":"2.6.0","capabilities":["textDrop"],/' "$temp/legacy" > "$project/module.json"
+for command in check pack; do
+    reject "$command" "$project"
+    grep -q 'module.json.*capabilities.*textDrop.*\[\]' "$temp/rejected.log"
+done
+test ! -e "$PROBE_MARKER"
+mv "$temp/legacy" "$project/module.json"
+echo "PASS unimplemented textDrop rejected without running the initializer"
 reject dev "$project"
 grep -q -- '--trust' "$temp/rejected.log"
 reject test "$project"
@@ -94,6 +124,8 @@ check_visibility icon 2
 for side in leading trailing both; do check_visibility "$side" 4; done
 PROBE_QUIT=1 reject test "$project" --trust
 grep -q "测试提前结束" "$temp/rejected.log"
+PROBE_QUIT=1 reject dev "$project" --trust
+grep -q "预览提前结束" "$temp/rejected.log"
 PROBE_WINDOW=1 tool dev "$project" --trust
 grep -qx window "$PROBE_MARKER"
 check_isolation
@@ -156,20 +188,35 @@ data.update(minimumHostVersion=sys.argv[2], capabilities=json.loads(sys.argv[3])
 path.write_text(json.dumps(data, ensure_ascii=False), encoding='utf-8')
 PY
 }
-# Project manifests omit the package format and can default an omitted capability list to [].
-python3 - "$root/Tests/Contracts/plugin-requirements.json" "$sdk/module.py" "$project" <<'PY'
+# Match each accepted contract case to a real entry with exactly the requested capabilities.
+mkdir "$temp/requirements"
+cp "$root/Tests/AuthorTools/Capabilities.swift" "$temp/requirements/Module.swift"
+cp "$project/module.json" "$temp/requirements/"
+python3 - "$root/Tests/Contracts/plugin-requirements.json" "$sdk/module.py" "$temp/requirements" <<'PY'
 import json, pathlib, subprocess, sys
 cases, tool, project = map(pathlib.Path, sys.argv[1:])
 manifest = project / "module.json"
 base = json.loads(manifest.read_bytes())
 archive = project / f"{base['id']}-{base['version']}.notchplugin"
+features = ["actions", "fileDrop", "textDrop", "compactNotices", "moduleLayout"]
+entries = {
+    frozenset(): "BasicCard",
+    frozenset(["actions"]): "ActionCard",
+    frozenset(["actions", "fileDrop", "textDrop"]): "DropCard",
+    frozenset(["compactNotices"]): "NoticeCard",
+    frozenset(["moduleLayout"]): "LayoutCard",
+    frozenset(features): "FullCard",
+}
 for case in json.loads(cases.read_bytes()):
     expected = case.get("projectResult", case["result"])
     if expected == "skip":
         continue
     fields = case["fields"].copy()
     package_format = fields.pop("format")
-    manifest.write_text(json.dumps({**base, **fields}), encoding="utf-8")
+    entry = "DropCard" if package_format == 1 else "BasicCard"
+    if expected == "accept" and package_format == 2:
+        entry = entries[frozenset(fields.get("capabilities", []))]
+    manifest.write_text(json.dumps({**base, "type": entry, **fields}), encoding="utf-8")
     run = subprocess.run([sys.executable, tool, "pack", project], text=True, capture_output=True)
     if expected == "accept":
         assert run.returncode == 0, (case["name"], run.stderr)
@@ -183,7 +230,19 @@ for case in json.loads(cases.read_bytes()):
     else:
         message = fields["minimumHostVersion"] if expected == "upgrade" else case.get("errorField", "module.json")
         assert run.returncode and message in run.stderr and "Traceback" not in run.stderr, (case["name"], run.stderr)
-manifest.write_text(json.dumps(base, ensure_ascii=False), encoding="utf-8")
+
+# Only the entry counts. FullCard gets its five capabilities from parent classes,
+# an extension and protocol inheritance. Other types in the same module never count.
+for entry, fields, correction in [
+    ("BasicCard", dict(minimumHostVersion="2.6.0", capabilities=features), "[]"),
+    ("FullCard", dict(minimumHostVersion="2.5.0"), json.dumps(features)),
+    ("FullCard", {}, "minimumHostVersion 2.6.0"),
+]:
+    manifest.write_text(json.dumps({**base, "type": entry, **fields}), encoding="utf-8")
+    run = subprocess.run([sys.executable, tool, "check", project], text=True, capture_output=True)
+    assert run.returncode and correction in run.stderr and "Traceback" not in run.stderr, (entry, run.stderr)
+    if entry == "FullCard":
+        assert "minimumHostVersion" in run.stderr and "2.6.0" in run.stderr, run.stderr
 PY
 (cd "$project" && shasum -a 256 -c org.example.hydration-*.sha256)
 echo "PASS standalone host features and compatibility"
@@ -195,15 +254,47 @@ set_requirements 2.5.0 '["actions"]'
 tool test "$project" --trust
 echo "PASS declared and actual features agree"
 
+# A test drop must reach the newly activated receiver before the requested quick action.
+reject check "$drops" --drop files
+reject test "$drops" --drop files
+grep -q -- '--trust' "$temp/rejected.log"
+for kind in files text; do
+    tool test "$drops" --trust --drop "$kind" --action clear > "$temp/drop.log"
+    grep -q "PASS drop $kind" "$temp/drop.log"
+    grep -q '已执行操作 · clear' "$temp/drop.log"
+done
+reject test "$sdk/Examples/FocusLab" --trust --drop text
+grep -q 'textDrop' "$temp/rejected.log"
+echo "PASS trusted file and text input, unsupported receiver and action"
+cp -R "$drops" "$temp/drag"
+cat "$root/Tests/TestDrag.swift" "$root/Tests/AuthorTools/PreviewDrop.swift" >> "$temp/drag/Module.swift"
+tool dev "$temp/drag" --trust | tee "$temp/preview-drop.log"
+grep -q "PASS preview window" "$temp/preview-drop.log"
+
 # Environment checks work without a project, and never create one.
-tool doctor > "$temp/doctor.log"
+TMPDIR="$sdk/" TMP="$sdk/" TEMP="$sdk/" tool doctor > "$temp/doctor.log"
 grep -q 'Swift' "$temp/doctor.log"
 grep -q 'macOS SDK' "$temp/doctor.log"
 DEVELOPER_DIR="$temp/missing" reject doctor
+grep -q 'xcrun' "$temp/rejected.log"
 grep -q 'Xcode' "$temp/rejected.log"
 reject doctor "$project"
 test ! -e "$temp/Module.swift" && test ! -e "$temp/module.json"
 echo "PASS standalone doctor"
+
+# A compiler signal and a failed SDK lookup need different recovery hints.
+mkdir "$temp/compiler-crash"
+cat > "$temp/compiler-crash/xcrun" <<'SH'
+#!/bin/bash
+echo 'SmallVector unable to grow' >&2
+echo 'While evaluating request IRGenRequest' >&2
+kill -TERM "$$"
+SH
+chmod +x "$temp/compiler-crash/xcrun"
+PATH="$temp/compiler-crash:$PATH" reject check "$project"
+grep -q 'set: { model.update(' "$temp/rejected.log"
+grep -q 'xcrun swiftc 收到信号' "$temp/rejected.log"
+echo "PASS compiler signal, original crash diagnostic and actionable SwiftUI hint"
 
 # Custom identities must never interpolate Swift or overwrite an existing project.
 starter="$temp/我的 卡片"

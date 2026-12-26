@@ -29,13 +29,28 @@ internal sealed class PluginReview(ExtensionCatalog owner, PluginIdentity info, 
     public string? PreviousVersion => Previous?.Info.Version;
     public bool Installed { get; } = installed;
     public bool Restoring { get; } = restoring;
+    internal (int Page, bool Active)? RetainedPlacement { get; init; }
     public PluginDiagnostic Diagnostic { get; private set; } = installed ? previous?.Diagnostic ?? default : default;
     internal bool InstallFailed => !Installed && Diagnostic.Stage != PluginStage.None;
 
     // A failed first install has no receipt. Its report lives only until this dialog closes.
-    internal void FirstFailure(PluginStage stage)
+    internal string? SaveHint { get; private set; }
+    private bool unconfirmed;
+
+    internal void FirstFailure(PluginStage stage, Exception? error = null)
     {
-        if (Previous == null) Diagnostic = new(null, stage);
+        if (Previous != null) return;
+        Diagnostic = new(null, stage);
+        if (stage != PluginStage.Save) return;
+        unconfirmed = error is ProfileConfirmationException;
+        SaveHint = error switch
+        {
+            ProfileConfirmationException => error.Message,
+            UnauthorizedAccessException => "请检查当前账户对 NotchBase 数据文件夹的写入权限，重试导入。",
+            InvalidDataException => "请核对模块列表和已保存内容的大小，调整后重试。",
+            IOException => "请检查磁盘空间和文件占用。如在其他会话中改过设置，请重新打开 NotchBase 后重试。",
+            _ => "无法保存当前账户的授权。请检查 Windows 账户后重试。"
+        };
     }
     public string LastGood => Diagnostic.LastGood ?? "暂无记录";
     public string? Problem => Diagnostic.Stage == PluginStage.None ? null :
@@ -53,7 +68,7 @@ internal sealed class PluginReview(ExtensionCatalog owner, PluginIdentity info, 
         PluginStage.View => "创建界面", PluginStage.Save => "保存模块", _ => "暂无记录"
     };
 
-    private string Recovery => InstallFailed ? "未安装" : Diagnostic.Recovery switch
+    private string Recovery => unconfirmed ? "请重开核对" : InstallFailed ? "未安装" : Diagnostic.Recovery switch
     {
         PluginRecovery.Kept => "已保留原版", PluginRecovery.Restored => "已恢复原版",
         PluginRecovery.Paused => "已暂停加载", PluginRecovery.Reimport => "请重新导入",
@@ -111,12 +126,14 @@ internal sealed partial class ExtensionCatalog
         }
     }
 
-    public PluginReview Preview(Workspace workspace, string path)
+    public PluginReview Preview(Workspace workspace, string path, string? copyHash = null)
     {
         RequireAvailable(workspace);
-        var package = PluginFile.Read(path);
+        var package = PluginFile.Read(path, copyHash);
         var info = package.Info;
         var previous = entries.GetValueOrDefault(info.Id)?.Plugin;
+        if (copyHash != null && previous != null)
+            throw new InvalidDataException("此模块已有安装记录。要更新，请导入作者提供的新版。");
         bool installed = false, restoring = false;
         if (previous == null)
         {
@@ -146,7 +163,10 @@ internal sealed partial class ExtensionCatalog
                 throw new InvalidDataException("已安装相同或更高版本的模块。请向作者获取更新的版本。");
         }
         var name = Path.GetFileName(path);
-        return new(this, info, name, package, previous, installed, restoring);
+        return new(this, info, name, package, previous, installed, restoring)
+        {
+            RetainedPlacement = workspace.RetainedImport(info.Id)
+        };
     }
 
     // Called only by the explicit trust action. Never derive approval from a path,
@@ -161,7 +181,10 @@ internal sealed partial class ExtensionCatalog
             throw new InvalidDataException("模块列表已变化，请重新预览。");
         if (review.Previous == null && workspace.HasBundle(review.Id) && !workspace.CanImportBundle(review.Id))
             throw new InvalidDataException("模块列表已变化，请重新预览。");
-        bool enabled = workspace.CanImportBundle(review.Id) || (settings.Order.Find(m => m.Id == review.Id)?.Active ?? true);
+        if (review.RetainedPlacement != workspace.RetainedImport(review.Id))
+            throw new InvalidDataException("模块位置或开关已变化，请重新预览。");
+        bool enabled = review.RetainedPlacement?.Active ??
+            (workspace.CanImportBundle(review.Id) || (settings.Order.Find(m => m.Id == review.Id)?.Active ?? true));
         // Repairing the same disabled package renews trust without treating the
         // damaged copy as an earlier version.
         var fallback = enabled ? null : review.Previous?.Previous ?? review.Previous;
@@ -175,7 +198,7 @@ internal sealed partial class ExtensionCatalog
         }
         catch (CryptographicException e)
         {
-            review.FirstFailure(PluginStage.Save);
+            review.FirstFailure(PluginStage.Save, e);
             throw new InvalidDataException("无法为当前 Windows 账户保存授权。", e);
         }
         var prior = review.Previous?.Diagnostic ?? default;
@@ -200,7 +223,7 @@ internal sealed partial class ExtensionCatalog
         }
         catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException)
         {
-            review.FirstFailure(PluginStage.Save);
+            review.FirstFailure(PluginStage.Save, e);
             throw;
         }
     }

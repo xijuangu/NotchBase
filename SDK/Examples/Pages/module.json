@@ -1,11 +1,11 @@
 {
   "id": "org.example.pages",
   "title": "分组清单",
-  "summary": "每次查看两项，切换分组时保持按钮位置",
+  "summary": "按页勾选待办，全部完成后提醒",
   "author": "Example",
   "type": "PagesModule",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "minimumHostVersion": "2.10.0",
-  "capabilities": ["moduleLayout"],
+  "capabilities": ["actions", "textDrop", "compactNotices", "moduleLayout"],
   "sources": ["Module.swift", "ListCard.swift"]
 }

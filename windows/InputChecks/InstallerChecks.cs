@@ -25,35 +25,40 @@ internal static class InstallerChecks
                 Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))) == digest,
                 "only the installer's own process and unmodified test profile");
 
-            using var second = Process.Start(new ProcessStartInfo(program) { UseShellExecute = false })!;
-            try
-            {
-                Require(second.WaitForExit(15000) && second.ExitCode == 0 && !app.HasExited,
-                    "the installed program opens settings in its existing instance");
-            }
-            finally { if (!second.HasExited) second.Kill(); }
-
-            var owner = new AndCondition(new PropertyCondition(AutomationElement.ProcessIdProperty, app.Id),
-                new PropertyCondition(AutomationElement.NameProperty, "NotchBase 设置"));
-            var exit = new AndCondition(new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button),
-                new PropertyCondition(AutomationElement.NameProperty, "退出 NotchBase"));
-            InvokePattern? command = null;
-            Require(SpinWait.SpinUntil(() =>
-            {
-                try
-                {
-                    var window = AutomationElement.RootElement.FindFirst(TreeScope.Children, owner);
-                    var button = window?.FindFirst(TreeScope.Descendants, exit);
-                    if (button == null || !button.Current.IsEnabled) return false;
-                    command = button.GetCurrentPattern(InvokePattern.Pattern) as InvokePattern;
-                    return command != null;
-                }
-                catch (ElementNotAvailableException) { return false; }
-            }, 15000), "the installed settings window has an enabled Exit action");
-            command!.Invoke();
-            Require(app.WaitForExit(15000), "a normal exit saves the installed profile");
+            ExitFromSettings(program, app);
             return 0;
         }
         catch (Exception error) { Console.Error.WriteLine(error); return 1; }
+    }
+
+    internal static void ExitFromSettings(string program, Process app)
+    {
+        using var second = Process.Start(new ProcessStartInfo(program) { UseShellExecute = false })!;
+        try
+        {
+            Require(second.WaitForExit(15000) && second.ExitCode == 0 && !app.HasExited,
+                "the installed program opens settings in its existing instance");
+        }
+        finally { if (!second.HasExited) second.Kill(); }
+
+        var owner = new AndCondition(new PropertyCondition(AutomationElement.ProcessIdProperty, app.Id),
+            new PropertyCondition(AutomationElement.NameProperty, "NotchBase 设置"));
+        var exit = new AndCondition(new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button),
+            new PropertyCondition(AutomationElement.NameProperty, "退出 NotchBase"));
+        InvokePattern? command = null;
+        Require(SpinWait.SpinUntil(() =>
+        {
+            try
+            {
+                var window = AutomationElement.RootElement.FindFirst(TreeScope.Children, owner);
+                var button = window?.FindFirst(TreeScope.Descendants, exit);
+                if (button == null || !button.Current.IsEnabled) return false;
+                command = button.GetCurrentPattern(InvokePattern.Pattern) as InvokePattern;
+                return command != null;
+            }
+            catch (ElementNotAvailableException) { return false; }
+        }, 15000), "the installed settings window has an enabled Exit action");
+        command!.Invoke();
+        Require(app.WaitForExit(15000), "a normal exit saves the installed profile");
     }
 }

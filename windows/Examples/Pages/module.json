@@ -1,0 +1,11 @@
+{
+  "id": "org.example.pages",
+  "title": "分组清单",
+  "summary": "按页勾选待办，全部完成后提醒",
+  "author": "Example",
+  "version": "1.1.0",
+  "type": "PagesModule",
+  "minimumHostVersion": "2.10.0",
+  "capabilities": ["actions", "textDrop", "compactNotices", "moduleLayout"],
+  "sources": ["Module.cs", "Checklist.cs"]
+}

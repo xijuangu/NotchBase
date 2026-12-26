@@ -83,8 +83,23 @@ public interface IModuleSettingsDraft
 /// <summary>Optional since 2.10.0. Module-local lists are stored separately from short string preferences.</summary>
 public interface IModuleListStorage
 {
+    /// <summary>Maximum number of nonempty lists per module, independent of the number of items.</summary>
+    const int MaxLists = 32;
+    /// <summary>Maximum UTF-16 code units in a key. Empty and whitespace-only keys are invalid.</summary>
+    const int MaxKeyLength = 64;
+    /// <summary>Maximum UTF-16 code units (string.Length) in each non-null item.
+    /// A text drop can fit the 64 KiB UTF-8 limit and still exceed this length.</summary>
+    const int MaxItemLength = 32_767;
+
     /// <summary>Get a snapshot or an empty list when no value exists.</summary>
     IReadOnlyList<string> ReadList(string key);
-    /// <summary>Replace a list atomically. An empty list removes it. Check for failed saves.</summary>
+    /// <summary>Replace a list atomically. An empty list removes it.
+    /// Supply well-formed UTF-16 for both keys and items. Avoid splitting surrogate pairs.</summary>
+    /// <returns>True if the context accepted the list, including an unchanged value.
+    /// Preview keeps it in memory. During installation, writes are staged until the module is accepted.
+    /// False leaves the previous list intact. Check input limits first, then handle an unavailable
+    /// context, a full set of keys or a failed save.</returns>
+    /// <remarks>There is no separate item count or byte limit per list. All modules share the host's
+    /// 8 MiB limit for the complete serialized settings file, including JSON escaping.</remarks>
     bool WriteList(string key, IReadOnlyList<string> values);
 }

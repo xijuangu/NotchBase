@@ -20,6 +20,9 @@ public interface ISettingsHost
     void PreviewIslandOpacity();
     bool ChangeModule(string id, bool? enabled);
     void ImportModule(string? path);
+    IReadOnlyList<PluginCopy> UnregisteredCopies { get; }
+    void ReviewCopy(PluginCopy copy);
+    void ShowCopy(PluginCopy copy);
     void RevealModule(string id);
     bool SafeMode { get; }
     bool IsPlugin(string id);

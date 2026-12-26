@@ -34,7 +34,8 @@ internal static class Preview
                 throw new InvalidDataException($"请在 module.json 中{version}把 capabilities 改为 {features}。");
             }
             bool tested = false;
-            int status = Run(app, type, package.Info.Title, package.Icon, args.Skip(3), args[1] == "test" ? () => tested = true : null);
+            int status = Run(app, type, package.Info.Title, package.Icon, packagePath, args.Skip(3),
+                args[1] == "test" ? () => tested = true : null);
             // A module may terminate the process with code zero before these checks run.
             if (tested && status == 0)
             {
@@ -50,7 +51,35 @@ internal static class Preview
         }
     }
 
-    private static int Run(Application app, Type type, string title, string icon, IEnumerable<string> requested, Action? completeTest)
+    // The trusted test process owns the temporary working directory. Exercise the
+    // receiver and the same validation as the desktop, without reading user data.
+    private static void CheckDrop(INotchModule module, string sample)
+    {
+        bool accepted;
+        switch (sample)
+        {
+            case "files" when module is IFileDropReceiver files:
+                var paths = new[] { Path.Join(AppContext.BaseDirectory, "示例 1.txt"),
+                                    Path.Join(AppContext.BaseDirectory, "示例 2.txt") };
+                foreach (var path in paths)
+                {
+                    using var stream = new FileStream(path, FileMode.CreateNew);
+                    stream.Write(System.Text.Encoding.UTF8.GetBytes(Path.GetFileName(path)));
+                }
+                accepted = files.ReceiveFiles(LocalPaths.DroppedFiles(paths));
+                break;
+            case "text" when module is ITextDropReceiver text:
+                const string value = "整理资料\n发送报告";
+                accepted = DropText.IsAccepted(value) && text.ReceiveText(value);
+                break;
+            default: throw new InvalidOperationException($"此模块未实现 {(sample == "files" ? "fileDrop" : "textDrop")}。");
+        }
+        if (!accepted) throw new InvalidOperationException($"模块拒绝了 {sample} 投放样例。请检查接收回调和支持的格式。");
+        Console.WriteLine($"PASS drop {sample}");
+    }
+
+    private static int Run(Application app, Type type, string title, string icon, string packagePath,
+        IEnumerable<string> requested, Action? completeTest)
     {
         bool test = completeTest != null;
         var panel = new StackPanel { Margin = new Thickness(18) };
@@ -80,6 +109,11 @@ internal static class Preview
             module.Activate(active);
             foreach (var encoded in actions)
             {
+                if (encoded.StartsWith("--drop=", StringComparison.Ordinal))
+                {
+                    CheckDrop(module, encoded["--drop=".Length..]);
+                    continue;
+                }
                 string id = System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(encoded));
                 active.RunAction(id, required: true);
                 Console.WriteLine($"PASS action {id}");
@@ -118,6 +152,10 @@ internal static class Preview
             window.UpdateLayout();
             completeTest();
             window.Close();
+        };
+        else window.ContentRendered += (_, _) =>
+        {
+            if (window.IsVisible) File.WriteAllText(Path.ChangeExtension(packagePath, ".shown"), "");
         };
         try
         {
@@ -495,11 +533,10 @@ internal sealed class PreviewContext(INotchModule module, string title, string i
 
     public bool WriteList(string key, IReadOnlyList<string> items)
     {
-        if (!Current || string.IsNullOrWhiteSpace(key) || key.Length > 64 || items == null ||
-            items.Any(item => item == null || item.Length > 32767)) return false;
-        if (items.Count == 0) lists.Remove(key);
-        else if (lists.Count >= 32 && !lists.ContainsKey(key)) return false;
-        else lists[key] = items.ToArray();
+        if (!Current || ModuleListInput.Snapshot(key, items) is not { } snapshot) return false;
+        if (snapshot.Length == 0) lists.Remove(key);
+        else if (lists.Count >= IModuleListStorage.MaxLists && !lists.ContainsKey(key)) return false;
+        else lists[key] = snapshot;
         return true;
     }
 

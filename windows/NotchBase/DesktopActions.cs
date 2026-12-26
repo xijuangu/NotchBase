@@ -34,7 +34,14 @@ internal sealed partial class DesktopHost
         finally { editor = null; }
     }
 
-    public void ImportModule(string? path)
+    public System.Collections.Generic.IReadOnlyList<PluginCopy> UnregisteredCopies =>
+        SafeMode ? [] : disk.UnregisteredCopies(Options);
+
+    public void ShowCopy(PluginCopy copy) => Guard(() => RevealRecord(copy.Path));
+    public void ReviewCopy(PluginCopy copy) => ImportModule(copy.Path, copy);
+    public void ImportModule(string? path) => ImportModule(path, null);
+
+    private void ImportModule(string? path, PluginCopy? copy)
     {
         if (Busy || editor != null)
         {
@@ -60,7 +67,9 @@ internal sealed partial class DesktopHost
             if (PluginFile.IsPluginPath(path))
             {
                 if (SafeMode) throw new InvalidOperationException("安全模式下，原生模块已暂停。请正常启动 NotchBase 后再安装。");
-                var review = Extensions.Preview(Workspace, path);
+                if (copy != null && !UnregisteredCopies.Contains(copy))
+                    throw new InvalidDataException("本机副本已变化，请重新打开模块列表。");
+                var review = Extensions.Preview(Workspace, path, copy?.Hash);
                 var preview = new PluginReviewWindow(review, Options.Pages, Panel.Session.Page);
                 if (!Prompt(preview) || review.Installed || !preview.Trusted) return;
                 if (Extensions.PendingWork(review.Id) is { } pending &&
@@ -148,7 +157,9 @@ internal sealed partial class DesktopHost
         });
     }
 
-    private static void RevealRecord(string path)
+    internal Action<string> RevealRecord { private get; init; } = OpenInExplorer;
+
+    private static void OpenInExplorer(string path)
     {
         var args = new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"))
         {

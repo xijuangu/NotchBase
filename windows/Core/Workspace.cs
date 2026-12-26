@@ -120,18 +120,30 @@ public sealed partial class Preferences : IJsonOnDeserializing
     public PanelWidth PanelWidth { get; set; }
     public bool ReduceMotion { get; set; }
     public List<Placement> Order { get; set; } = [];
-    [JsonConverter(typeof(PluginReceipts))]
+    [JsonConverter(typeof(ProfileRecords<PluginReceipt>))]
     public Dictionary<string, PluginReceipt> Plugins { get; set; } = [];
+    // Keep a revoked copy out of recovery even when another program prevents deletion.
+    [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonConverter(typeof(InteractionValue<string[]?>))]
+    internal string[]? RetiredCopies { get; set; }
+    [JsonConverter(typeof(ProfileRecords<string>))]
     public Dictionary<string, string> Cards { get; set; } = [];
+    [JsonConverter(typeof(ProfileRecords<Dictionary<string, string>>))]
     public Dictionary<string, Dictionary<string, string>> ExtensionData { get; set; } = [];
+    [JsonConverter(typeof(ProfileRecords<Dictionary<string, string[]>>))]
     public Dictionary<string, Dictionary<string, string[]>> ExtensionLists { get; set; } = [];
     // Since 2.10 even a profile with no bundled slots writes an empty SavedBundles object.
     private bool legacyBundleLayout;
+    [JsonConverter(typeof(ProfileRecords<BundleProfile>))]
     public Dictionary<string, BundleProfile> SavedBundles
     {
         get;
         set { field = value; legacyBundleLayout = false; }
     } = [];
+
+    // A namesake with a missing receipt waits separately while the bundled card is available.
+    [JsonConverter(typeof(ProfileRecords<BundleProfile>))]
+    public Dictionary<string, BundleProfile> PendingImports { get; set; } = [];
 
     // Validate IDs independently of the installed catalog. A personal build or a
     // reinstalled shared card can make a saved choice available again.
@@ -193,22 +205,26 @@ public sealed partial class Preferences : IJsonOnDeserializing
     internal bool Normalize()
     {
         if (Schema != 1) throw new InvalidDataException("请使用兼容此配置的 NotchBase 版本。");
-        bool repaired = Order == null || Cards == null || ExtensionData == null || ExtensionLists == null || SavedBundles == null;
+        bool repaired = Order == null || Cards is null or IRecoveredRecords || Plugins is null or IRecoveredRecords ||
+            ExtensionData is null or IRecoveredRecords || ExtensionLists is null or IRecoveredRecords ||
+            SavedBundles is null or IRecoveredRecords || PendingImports is null or IRecoveredRecords;
         Order ??= [];
         Cards ??= [];
         ExtensionData ??= [];
         Plugins ??= [];
         ExtensionLists ??= [];
         SavedBundles ??= [];
+        PendingImports ??= [];
         void RemoveInvalidLists(Dictionary<string, string[]> lists)
         {
             foreach (var (key, values) in lists.ToArray())
                 if (values == null || values.Any(v => v == null)) repaired |= lists.Remove(key);
         }
 
-        foreach (var (id, profile) in SavedBundles.ToArray())
+        foreach (var profiles in new[] { SavedBundles, PendingImports })
+        foreach (var (id, profile) in profiles.ToArray())
         {
-            if (profile == null || !CardFile.ValidId(id)) repaired |= SavedBundles.Remove(id);
+            if (profile == null || !CardFile.ValidId(id)) repaired |= profiles.Remove(id);
             else
             {
                 if (profile.Values != null)
@@ -224,7 +240,8 @@ public sealed partial class Preferences : IJsonOnDeserializing
         }
         // Fold only the original untouched two-page layout. Page indices
         // of custom layouts (including intentionally empty pages) stay as assigned.
-        if (Pages == 2 && LastPage == 0 && !RememberPage && Cards.Count == 0 && ExtensionData.Count == 0 &&
+        if (!repaired && Pages == 2 && LastPage == 0 && !RememberPage && Cards.Count == 0 && ExtensionData.Count == 0 &&
+            IslandModules.Length == 0 && ExtensionLists.Count == 0 && Plugins.Count == 0 && SavedBundles.Count == 0 &&
             Order is [
                 { Id: "system-monitor", Page: 0, Active: true },
                 { Id: "file-shelf", Page: 0, Active: true },
@@ -240,6 +257,8 @@ public sealed partial class Preferences : IJsonOnDeserializing
             if (!receipt.Valid(id)) repaired |= Plugins.Remove(id);
             else if (!ids.Contains(id)) Order.Add(new() { Id = id, Enabled = false, Imported = true });
         }
+        foreach (string id in PendingImports.Keys.ToArray())
+            if (Plugins.ContainsKey(id) || !ids.Contains(id)) repaired |= PendingImports.Remove(id);
         foreach (var (id, data) in ExtensionData.ToArray())
         {
             if (data == null) repaired |= ExtensionData.Remove(id);
@@ -293,9 +312,8 @@ public sealed partial class Workspace
             bool missing = !settings.Order.Exists(p => p.Id == module.Id);
             Register(module);
             var slot = Find(module.Id)!;
-            if (slot.Imported) RestoreBundle(slot);
-            if (missing && !fresh || slot.Imported) slot.Enabled = false;
-            slot.Imported = false;
+            if (slot.Imported) HoldUnapprovedImport(slot);
+            else if (missing && !fresh) slot.Enabled = false;
         }
         foreach (var (id, json) in settings.Cards)
         {
