@@ -163,6 +163,18 @@ struct RuntimeChecks {
     }
 
     @MainActor
+    private static func restoredLayout(_ defaults: UserDefaults) -> (ModuleRegistry, PageLayout, AppSettings) {
+        let registry = ModuleRegistry(defaults: defaults)
+        let layout = PageLayout(defaults: defaults)
+        let settings = AppSettings(defaults: defaults)
+        registry.didReleaseLegacySlot = { old, id in
+            layout.restoreSlot(old, as: id)
+            settings.restoreSlot(old, as: id)
+        }
+        return (registry, layout, settings)
+    }
+
+    @MainActor
     private static func checkExistingPackage(defaults: UserDefaults) {
         let old = "focus-timer", full = "dev.notchbase.focus-timer", other = "org.example.keep"
         defaults.set([old, other, full], forKey: "modules.order")
@@ -172,13 +184,7 @@ struct RuntimeChecks {
         defaults.set([old], forKey: "settings.mutedNotices")
         defaults.set(full, forKey: "settings.trailing")
         for pass in 0..<2 {
-            let registry = ModuleRegistry(defaults: defaults)
-            let layout = PageLayout(defaults: defaults)
-            let settings = AppSettings(defaults: defaults)
-            registry.didReleaseLegacySlot = { old, id in
-                layout.restoreSlot(old, as: id)
-                settings.restoreSlot(old, as: id)
-            }
+            let (registry, layout, settings) = restoredLayout(defaults)
             registry.bundle(full, full, package: .installed) { Card(full) }
             let package = Card(full)
             precondition(registry.shouldLoadPlugin(full), "随附模块的停用值覆盖了独立安装的隐式启用")
@@ -204,11 +210,36 @@ struct RuntimeChecks {
     }
 
     @MainActor
+    private static func checkMissingPackage(defaults: UserDefaults) {
+        let old = "system-monitor", full = "dev.notchbase.system-monitor", other = "org.example.keep"
+        defaults.set([full, other, old], forKey: "modules.order")
+        defaults.set([old: false], forKey: "modules.enabledOverrides")
+        defaults.set([old: 2, full: 1], forKey: "pages.assignments")
+        defaults.set(3, forKey: "pages.count")
+        defaults.set([old], forKey: "settings.mutedNotices")
+        defaults.set(old, forKey: "settings.leading")
+        defaults.set(full, forKey: "settings.trailing")
+        for _ in 0..<2 {
+            let (registry, layout, settings) = restoredLayout(defaults)
+            registry.bundle(full, full, installedPackages: []) { Card(full) }
+            precondition(registry.registerPlugin(Card(other)))
+            precondition(!registry.enabledIDs.contains(full), "缺失的独立包不能重新启用旧版已停用的随附模块")
+            precondition(registry.modules.map(\.id) == [other, full])
+            precondition(layout.pageIndex(forModuleID: full) == 2)
+            precondition(settings.leading == full && settings.trailing == nil && !settings.allowsNotices(from: full))
+            registry.shutdown()
+        }
+        print("同标识但未安装通过 · 两次启动保留随附版的停用、排序、页码、指示和静音")
+    }
+
+    @MainActor
     static func main() {
         let suite = "dev.notchbase.runtime." + UUID().uuidString
         let store = UserDefaults(suiteName: suite)!
         defer { store.removePersistentDomain(forName: suite) }
         checkExistingPackage(defaults: store)
+        store.removePersistentDomain(forName: suite)
+        checkMissingPackage(defaults: store)
         store.removePersistentDomain(forName: suite)
         checkUpgrade(defaults: store)
         store.removePersistentDomain(forName: suite)

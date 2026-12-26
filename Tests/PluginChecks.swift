@@ -25,6 +25,50 @@ private final class Editor: ModuleEditorPresenting {
 
 @main @MainActor
 enum PluginChecks {
+    private static func checkLegacyPackages(defaults: UserDefaults, folder: URL, approved: PluginPackage) throws {
+        let timer = approved.info.id, monitor = "dev.notchbase.system-monitor", links = "dev.notchbase.quick-access"
+        var loads = 0
+        let backend = PluginStore.Backend(verify: { _ in }, load: { _ in
+            loads += 1
+            return ExamplePlugin(timer)
+        })
+        let prior = ModuleRegistry(defaults: defaults)
+        let store = ModuleLibrary(registry: prior, defaults: defaults, pluginDirectory: folder, backend: backend)
+        let review = try store.plugins.inspect(approved, filename: "Timer.notchplugin")
+        review.trusted = true
+        try store.plugins.install(review)
+        prior.shutdown()
+        // 旧排序还包含一份损坏的安装记录和一个已经移除的随附模块。
+        let key = "modules.nativePlugins.v1"
+        var records = defaults.dictionary(forKey: key)!
+        records[monitor] = Data("broken".utf8)
+        defaults.set(records, forKey: key)
+        defaults.set([monitor, "quick-access", "focus-timer", "system-monitor", timer, links], forKey: "modules.order")
+        defaults.set(["system-monitor": false, "focus-timer": false], forKey: "modules.enabledOverrides")
+        defaults.set(["quick-access"], forKey: "modules.removed")
+        for pass in 0..<3 {
+            let registry = ModuleRegistry(defaults: defaults)
+            let library = ModuleLibrary(registry: registry, defaults: defaults, pluginDirectory: folder,
+                                        safeMode: pass == 0, backend: backend)
+            for id in [monitor, timer, links] {
+                registry.bundle(id, "随手计数", installedPackages: library.plugins.installedIDs) { ExamplePlugin(id) }
+            }
+            library.restore()
+            precondition(registry.modules.map(\.id) == [monitor, timer] && registry.removedBundles.map(\.id) == [links])
+            precondition(registry.isBundled(registry.modules[0]) && !registry.isEnabled(registry.modules[0]),
+                         "损坏的独立包收据不应覆盖随附版的停用选择")
+            let package = registry.modules[1]
+            precondition(registry.isPlugin(package) && registry.isEnabled(package) == (pass == 1))
+            precondition(loads == (pass == 0 ? 1 : 2), "安全模式和停用后的重启都不能加载独立代码")
+            if pass == 1 { registry.setEnabled(false, for: package) }
+            if pass == 2 {
+                precondition(registry.restore(links) && registry.modules.map(\.id) == [links, monitor, timer])
+            }
+            registry.shutdown()
+        }
+        print("多份同标识安装通过 · 有效收据、损坏收据、已移除、首次安全模式与停用后重启")
+    }
+
     static func main() async throws {
         let token = "dev.notchbase.plugin-checks." + UUID().uuidString
         let defaults = UserDefaults(suiteName: token)!
@@ -380,6 +424,9 @@ enum PluginChecks {
         redirected.pluginReview!.trusted = true
         precondition(!redirected.confirm(redirected.pluginReview!) && targetRegistry.modules.isEmpty)
         precondition(!FileManager.default.fileExists(atPath: target.appending(path: "Plugins").path))
+        defaults.removePersistentDomain(forName: token)
+        try checkLegacyPackages(defaults: defaults, folder: folder,
+            approved: PluginPackage.parse(sample("1.0.0", ["id": "dev.notchbase.focus-timer"])))
         print("原生模块通过 · 文件校验、预览不执行、同意快照、停用更新回滚、加载中断、安全模式、重启、异常诊断、备用副本丢失后重选原件、篡改与移除")
     }
 }

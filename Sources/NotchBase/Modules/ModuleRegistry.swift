@@ -66,8 +66,11 @@ final class ModuleRegistry: ObservableObject {
         guard !catalog.contains(where: { $0.id == id }), !modules.contains(where: { $0.id == id }) else { return }
         catalog.append(BundleEntry(id: id, title: title, acceptsPackage: package != .none, make: make))
         // 升级前已有独立安装时，继续交给原生模块加载器核验和恢复。
-        if package == .installed, removed.insert(id).inserted {
-            defaults.set(removed.sorted(), forKey: Key.removed)
+        if package == .installed {
+            if removed.insert(id).inserted { defaults.set(removed.sorted(), forKey: Key.removed) }
+        } else {
+            // 排序中可能还留有未安装的个人模块，或一份无法读取的旧安装记录。
+            restoreLegacySlot(id)
         }
         guard !removed.contains(id) else { return }
         let module = make()
@@ -76,6 +79,17 @@ final class ModuleRegistry: ObservableObject {
     }
 
     func hasBundle(_ id: String) -> Bool { catalog.contains { $0.id == id } }
+
+    // 2.9 曾同时记录两个来源。独立包不在时沿用随附版自己的位置和开关。
+    private func restoreLegacySlot(_ id: String) {
+        guard let old = order.first(where: { $0 != id && ModuleIdentity.current($0) == id }) else { return }
+        order.removeAll { $0 == id }
+        order = order.map { $0 == old ? id : $0 }
+        enabledOverrides[id] = enabledOverrides.removeValue(forKey: old)
+        defaults.set(order, forKey: Key.order)
+        defaults.set(enabledOverrides, forKey: Key.enabledOverrides)
+        didReleaseLegacySlot?(old, id)
+    }
 
     func isBundled(_ module: any NotchModule) -> Bool {
         !pluginIDs.contains(module.id) && hasBundle(module.id)
@@ -154,15 +168,9 @@ final class ModuleRegistry: ObservableObject {
             modules.remove(at: index)
             pluginIDs.remove(module.id)
             // 同一标识还可切回随附来源，保留它在用户布局里的位置。
-            if hasBundle(module.id), let old = order.first(where: { $0 != module.id && ModuleIdentity.current($0) == module.id }) {
-                // 2.9 曾经同时安装这两个来源。释放独立包的位置，把随附版放回它自己的位置。
-                order.removeAll { $0 == module.id }
-                order = order.map { $0 == old ? module.id : $0 }
-                enabledOverrides[old] = nil
-                defaults.set(order, forKey: Key.order)
-                defaults.set(enabledOverrides, forKey: Key.enabledOverrides)
-                didReleaseLegacySlot?(old, module.id)
-            } else if !hasBundle(module.id) {
+            if hasBundle(module.id) {
+                restoreLegacySlot(module.id)
+            } else {
                 order.removeAll { $0 == module.id }
                 enabledOverrides[module.id] = nil
                 defaults.set(order, forKey: Key.order)
