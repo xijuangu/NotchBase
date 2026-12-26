@@ -155,6 +155,7 @@ try {
         Assert-Rejected { & $cli init $invalid -Id $badId -Title Note -Author Example }
     }
     Assert-Rejected { & $cli init $invalid -Id dev.sample.card -Title "a$([char]10)b" -Author Example }
+    Assert-Rejected { & $cli init $invalid -Id dev.sample.card -Title "A$([char]0xFE0F)" -Author Example } 'Title.*variation selectors'
     Assert-Rejected { & $cli init $invalid -Id dev.sample.card -Title Note -Author ('x' * 61) }
     if ([IO.Directory]::Exists($invalid)) { throw 'Invalid input created a project.' }
     Write-Host 'PASS invalid or incomplete identity is rejected before writing'
@@ -175,6 +176,12 @@ try {
         throw 'Custom project identity changed between init and pack.'
     }
     Write-Host 'PASS custom project packs without manual edits, including literal quotes, Unicode and backslashes'
+
+    $originalAuthor = $custom.author
+    $custom.author = "A$([char]0xFE0F)"
+    [IO.File]::WriteAllText((Join-Path $card 'module.json'), ($custom | ConvertTo-Json))
+    Assert-Rejected { & $cli check $card } 'module\.json.*author.*variation selectors'
+    $custom.author = $originalAuthor
 
     $starter = Join-Path $card 'Module.cs'
     $starterCode = [IO.File]::ReadAllText($starter)
@@ -387,10 +394,14 @@ static class LoadProbe {
     & $cli check $session
     [IO.File]::WriteAllText($helper, '#error rejected at original file')
     Assert-Rejected { & $cli check $session } ([regex]::Escape($helper) + '\(1,\d+\).*CS1029')
-    foreach ($bad in '../Duration.cs','*.cs','MODULE.cs','NUL.cs','dir/Duration.cs') {
+    $invalidNames = @{
+        '../Duration.cs' = 'ASCII'; '*.cs' = 'ASCII'; 'dir/Duration.cs' = 'ASCII'
+        '时长.cs' = 'ASCII.*\.cs'; 'MODULE.cs' = 'repeats'; 'NUL.cs' = 'reserved'
+    }
+    foreach ($bad in $invalidNames.Keys) {
         $project.sources = @('Module.cs',$bad)
         [IO.File]::WriteAllText($sessionManifest, ($project | ConvertTo-Json))
-        Assert-Rejected { & $cli check $session } 'module.json sources'
+        Assert-Rejected { & $cli check $session } ('module\.json sources\[1\].*' + $invalidNames[$bad])
     }
     Write-Host 'PASS session SDK minimum, eight actions and explicit project sources'
     $pages = Join-Path $root 'Pages'

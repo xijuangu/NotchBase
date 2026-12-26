@@ -93,7 +93,7 @@ static IReadOnlyList<string> Sources(JsonElement root)
 {
     if (root.ValueKind != JsonValueKind.Object) throw new InvalidDataException("Expected an object in module.json.");
     if (!root.TryGetProperty("sources", out var sources)) return [];
-    const string error = "module.json sources must list distinct local .cs names including Module.cs.";
+    const string error = "module.json sources must list 1 to 128 distinct local .cs files including Module.cs.";
     if (sources.ValueKind != JsonValueKind.Array || sources.GetArrayLength() is 0 or > 128)
         throw new InvalidDataException(error);
     var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -102,10 +102,14 @@ static IReadOnlyList<string> Sources(JsonElement root)
         if (source.ValueKind != JsonValueKind.String || source.GetString() is not { Length: >= 4 and <= 128 } name ||
             !name.EndsWith(".cs", StringComparison.Ordinal) || !char.IsAsciiLetterOrDigit(name[0]) ||
             !name.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.') ||
-            name.Contains("..") || !names.Add(name) ||
-            System.Text.RegularExpressions.Regex.IsMatch(name, @"^(CON|AUX|PRN|NUL|LPT[0-9]|COM[0-9])\.",
+            name.Contains(".."))
+            throw new InvalidDataException($"module.json sources[{names.Count}] needs a local ASCII file name like TaskList.cs. " +
+                "Start with a letter or digit. Use letters, digits, '-', '_' or single dots, up to 128 characters.");
+        if (System.Text.RegularExpressions.Regex.IsMatch(name, @"^(CON|AUX|PRN|NUL|LPT[0-9]|COM[0-9])\.",
                 System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant))
-            throw new InvalidDataException(error);
+            throw new InvalidDataException($"module.json sources[{names.Count}] uses a reserved Windows file name. Rename the file and its entry.");
+        if (!names.Add(name))
+            throw new InvalidDataException($"module.json sources[{names.Count}] repeats a file name. List each file once, ignoring case.");
     }
     if (!names.Contains("Module.cs")) throw new InvalidDataException(error);
     return names.ToArray();
@@ -149,7 +153,11 @@ static byte[] PackProject(string path, byte[] dll, PluginMetadata declaration)
             throw new InvalidDataException("Expected a string array for 'capabilities' in module.json.");
         capabilities = list.EnumerateArray().Select(item => Text(item, "capabilities")).ToArray();
     }
-    return PluginFile.Pack(dll, Field("author"), Field("version"), minimum, capabilities);
+    var author = Field("author");
+    if (PluginFile.InvalidLabel(declaration.Title, author, declaration.Summary) is { } label)
+        throw new InvalidDataException($"Check the length of module.json field '{label}'. " +
+            "Remove surrounding spaces, line breaks, variation selectors and zero-width characters.");
+    return PluginFile.Pack(dll, author, Field("version"), minimum, capabilities);
 }
 
 static JsonDocument ReadManifest(ReadOnlyMemory<byte> json)

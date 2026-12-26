@@ -97,7 +97,7 @@ if ($Action -eq 'init') {
         }
         # Follow the host's single-line label limits, counting Unicode scalars on PowerShell 5.1 and 7.
         function Assert-Label([string] $Name, [string] $Text, [int] $Limit) {
-            $message = "Use 1 to $Limit visible characters on one line for -$Name, without surrounding whitespace."
+            $message = "Use 1 to $Limit visible characters on one line for -$Name. Remove surrounding spaces, variation selectors and zero-width characters."
             if ($Text.Length -gt 2 * $Limit -or $Text.Trim().Length -ne $Text.Length -or
                 $Text -match '[\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u3164\ufe00-\ufe0f\uffa0]') { throw $message }
             $count = 0
