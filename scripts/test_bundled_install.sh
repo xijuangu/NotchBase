@@ -41,7 +41,7 @@ swiftc "${target[@]}" -I "$stage" "$stage/NotchBaseSDK.o" \
     -Xlinker -exported_symbol -Xlinker '_$s12NotchBaseSDK*' \
     -Xlinker -exported_symbol -Xlinker '_$s*SwiftUI*12NotchBaseSDKE*' -Xlinker -dead_strip \
     Sources/NotchBase/{Modules,BuiltIn,Extras,SystemMonitor,FileShelf,QuickAccess,TextShelf,FocusTimer,Calendar,AIQuota}/*.swift \
-    Sources/NotchBase/Core/{Log,FileTransfer,IslandMotion,PanelSession}.swift \
+    Sources/NotchBase/Core/{Log,DropPayload,FileTransfer,IslandMotion,PanelSession}.swift \
     Sources/NotchBase/App/{AppSettings,InitialLayout,ModuleEditor}.swift \
     Tests/AuthorTools/{InstalledBundledChecks,InstalledShelfChecks,InstalledAppChecks}.swift -o "$host"
 for phase in install safe reopen enable restored; do

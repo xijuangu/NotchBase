@@ -72,6 +72,8 @@ Push-Location -LiteralPath $root
 try {
     Assert-Rejected { & $cli test $folder -InvokeAction clear } 'pass -Trust'
     Assert-Rejected { & $cli pack $folder -InvokeAction clear } 'only with test'
+    Assert-Rejected { & $cli test $folder -Drop text } 'pass -Trust'
+    Assert-Rejected { & $cli check $folder -Drop files } 'only with test'
     if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) {
         Assert-Rejected { & $cli test $folder -Trust } 'Windows 11 x64'
     }
@@ -273,6 +275,10 @@ static class LoadProbe {
     Assert-Rejected { & $cli pack $transfer } 'minimumHostVersion.*2\.9\.0'
     [IO.File]::WriteAllText($transferManifest, $originalTransfer)
     if ($env:OS -eq 'Windows_NT') {
+        $drop = Join-Path ([IO.Path]::GetDirectoryName($cli)) 'Examples/DropCount'
+        & $cli test $drop -Trust -Drop files -InvokeAction clear
+        & $cli test $drop -Trust -Drop text -InvokeAction clear
+        Assert-Rejected { & $cli test $transfer -Trust -Drop text } 'Module test failed'
         & $cli test $transfer -Trust
         & $cli test $notices -Trust -InvokeAction announce
     }

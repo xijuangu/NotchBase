@@ -13,6 +13,7 @@ SOURCES = {
     'README.md': 'SDK/README.md',
     'LICENSE': 'LICENSE',
     'VERSION': 'VERSION',
+    'macOS/Tools/DropPayload.swift': 'Sources/NotchBase/Core/DropPayload.swift',
     'macOS/Tools/NoticeQueue.swift': 'Sources/NotchBase/Modules/NoticeQueue.swift',
     'macOS/Tools/NoticePresentation.swift': 'Sources/NotchBase/Core/NoticePresentation.swift',
     'macOS/Tools/CompactNoticeView.swift': 'Sources/NotchBase/UI/CompactNoticeView.swift',

@@ -1,0 +1,47 @@
+import AppKit
+#if canImport(NotchBaseSDK)
+import NotchBaseSDK
+#endif
+
+enum FileTransfer {
+    static func localURLs(_ urls: [URL]) -> [URL] { FileDragHandle.localURLs(urls) }
+
+    @MainActor
+    static func read(_ pasteboard: NSPasteboard) -> [URL] {
+        guard pasteboard.types?.contains(.fileURL) == true else { return [] }
+        let values = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true])
+        return localURLs(values as? [URL] ?? [])
+    }
+}
+
+/// 根据声明的类型预选接收方。文件常同时提供路径字符串，所以文件 URL 优先。
+enum DropKind {
+    case files, text
+    static let maxTextBytes = 64 * 1024
+
+    init?(types: [NSPasteboard.PasteboardType]?) {
+        guard let types else { return nil }
+        if types.contains(.fileURL) { self = .files }
+        else if types.contains(.string) { self = .text }
+        else { return nil }
+    }
+
+    @MainActor
+    func deliver(from board: NSPasteboard, to module: any NotchModule) -> Bool {
+        guard DropKind(types: board.types) == self else { return false }
+        switch self {
+        case .files:
+            guard let receiver = module as? any FileDropReceiving else { return false }
+            let files = FileTransfer.read(board)
+            return !files.isEmpty && receiver.receiveFiles(files)
+        case .text:
+            // 校验单条纯文本的大小和内容，交给模块决定如何保存。
+            guard let receiver = module as? any TextDropReceiving,
+                  let items = board.pasteboardItems, items.count == 1,
+                  let value = items[0].string(forType: .string),
+                  value.utf8.count <= Self.maxTextBytes,
+                  !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+            return receiver.receiveText(value)
+        }
+    }
+}

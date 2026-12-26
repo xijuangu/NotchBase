@@ -65,6 +65,15 @@ Windows 的 `check` 还会读取程序集元数据，将标识、标题、简介
 
 预览和测试使用临时配置。原生代码以你当前账户的权限运行，可以访问文件和网络。请先审阅代码和来源，再传入 `--trust` 或 `-Trust`。
 
+## 试一次投放
+
+在上面所选的平台目录里，先读 `Examples/DropCount`。下列命令会送入两份本地临时文件，再调用「清除结果」。把 `files` 换成 `text` 可以试两行中文。
+
+- Mac　`python3 module.py test Examples/DropCount --trust --drop files --action clear`
+- Windows　`.\Module.ps1 test .\Examples\DropCount -Trust -Drop files -InvokeAction clear`
+
+看到 `PASS drop files` 表示模块已接收样例。再用 `dev` 打开展开预览，在 Mac 拖入预览窗口，在 Windows 拖到卡片上，核对显示的数量和清除结果。换成自己的模块时，把 `clear` 改为已注册的操作标识，或省略操作参数。只收特定文件的模块，可以在预览中拖入符合条件的样例。
+
 ## 从自己的卡片开始
 
 在平台目录运行一条命令，用自己的标识、标题和署名创建项目。把示例里的标识和作者换成自己的。命令会检查这三项并生成最小卡片，保留已有目录里的内容。

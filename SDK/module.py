@@ -175,7 +175,7 @@ def publish(folder, info, package):
     print(f"已打包 · {target} · Apple 芯片 · 本机临时签名\nSHA-256  {digest}")
 
 
-def preview(command, package, actions):
+def preview(command, package, actions, drop):
     temp = package.parent
     binary = temp / "module.dylib"
     manifest = json.loads(package.read_bytes())
@@ -191,10 +191,12 @@ def preview(command, package, actions):
                     *sorted((KIT / "Sources/NotchBaseSDK").glob("*.swift"))], cwd=KIT, env=compiler_environment(), check=True)
     # The archive carries the same queue and renderer as the app. In a checkout read them in place.
     tools = KIT / "Tools"
-    shared = [tools / name for name in ("NoticeQueue.swift", "NoticePresentation.swift", "CompactNoticeView.swift")]
+    shared = [tools / name for name in ("NoticeQueue.swift", "NoticePresentation.swift", "CompactNoticeView.swift",
+                                        "DropPayload.swift")]
     if not shared[0].is_file() and (KIT.parent / "SDK/module.py").resolve() == Path(__file__).resolve():
         base = KIT.parent / "Sources/NotchBase"
-        shared = [base / "Modules/NoticeQueue.swift", base / "Core/NoticePresentation.swift", base / "UI/CompactNoticeView.swift"]
+        shared = [base / "Modules/NoticeQueue.swift", base / "Core/NoticePresentation.swift",
+                  base / "UI/CompactNoticeView.swift", base / "Core/DropPayload.swift"]
     # Pass the object directly to ld. Older Swift drivers otherwise parse it as source under -wmo.
     subprocess.run([*compiler, "-I", temp, "-Xlinker", sdk, tools / "Preview.swift", *shared, "-o", host,
                     "-Xlinker", "-exported_symbol", "-Xlinker", "_$s12NotchBaseSDK*",
@@ -203,7 +205,7 @@ def preview(command, package, actions):
     home.mkdir()
     env = dict(os.environ, HOME=str(home), CFFIXED_USER_HOME=str(home), TMPDIR=str(temp))
     try:
-        invocation = [host, command, binary, json.dumps(manifest, ensure_ascii=False), *actions]
+        invocation = [host, command, binary, json.dumps(manifest, ensure_ascii=False), drop or "", *actions]
         subprocess.run(invocation, cwd=home, env=env, check=True,
                        timeout=30 if command == "test" else None)
     finally:
@@ -228,8 +230,11 @@ pack   在项目目录生成 .notchplugin 和 .sha256""")
     parser.add_argument("--id", help="反向域名，例如 org.example.notes")
     parser.add_argument("--title", help="卡片标题")
     parser.add_argument("--author", help="作者署名")
+    parser.add_argument("--drop", choices=["files", "text"], help="在 test 执行操作前投放两份临时文件或两行示例文字")
     parser.add_argument("--action", action="append", default=[], help="在受信任的 test 里执行指定操作，可按顺序重复")
     args = parser.parse_args()
+    if args.drop and args.command != "test":
+        parser.error("--drop 仅用于 test。")
     if args.action and args.command != "test":
         parser.error("--action 仅用于 test。")
     identity = (args.id, args.title, args.author)
@@ -258,7 +263,7 @@ pack   在项目目录生成 .notchplugin 和 .sha256""")
         if args.command == "pack":
             publish(args.folder, info, package)
         elif args.trust:
-            preview(args.command, package, args.action)
+            preview(args.command, package, args.action, args.drop)
         else:
             print(f"编译检查通过 · {info['title']} {info['version']} · 未运行模块")
 

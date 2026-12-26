@@ -14,7 +14,7 @@ target=(-swift-version 6 -target "$(uname -m)-apple-macos14.0")
 base=(SDK/Sources/NotchBaseSDK/*.swift Sources/NotchBase/Modules/{NotchModule,ModuleIdentity,ModuleRegistry,ModuleSettings,PageLayout,NoticeQueue}.swift)
 settings=(Sources/NotchBase/App/AppSettings.swift)
 builtins=(
-    Sources/NotchBase/Core/{Log,IslandMotion,PanelSession,ScreenGeometry,FileTransfer,FileDropController}.swift
+    Sources/NotchBase/Core/{Log,IslandMotion,PanelSession,ScreenGeometry,DropPayload,FileTransfer,FileDropController}.swift
     Sources/NotchBase/{BuiltIn,SystemMonitor,FileShelf}/*.swift
     Sources/NotchBase/UI/{PanelFileDrop,ModuleSettingsButton}.swift
 )
@@ -31,7 +31,7 @@ run_check LayoutChecks "${base[@]}" "${settings[@]}" Sources/NotchBase/Core/{Isl
     Sources/NotchBase/UI/{NotchMark,CompactSlotView,ModuleCardView}.swift
 run_check DisplayChecks Sources/NotchBase/Modules/ModuleIdentity.swift "${settings[@]}" Sources/NotchBase/Core/{ScreenGeometry,PanelPolicy}.swift
 run_check RuntimeChecks "${base[@]}" "${settings[@]}" \
-    Sources/NotchBase/{Core/FileTransfer,Modules/ModuleRuntime}.swift
+    Sources/NotchBase/{Core/DropPayload,Core/FileTransfer,Modules/ModuleRuntime}.swift
 run_check ModuleChecks "${base[@]}" "${builtins[@]}"
 run_check BuiltInChecks "${base[@]}" "${builtins[@]}"
 if [[ "${1:-}" != "--core" ]]; then ./scripts/test_sdk.sh; fi

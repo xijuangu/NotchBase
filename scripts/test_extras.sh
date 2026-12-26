@@ -20,6 +20,6 @@ swiftc "${common[@]}" Sources/NotchBase/App/InitialLayout.swift \
     Sources/NotchBase/Modules/{ModuleIdentity,ModuleRegistry,ModuleRuntime,NoticeQueue,PageLayout}.swift \
     Sources/NotchBase/{Extras,FocusTimer,QuickAccess,Calendar,TextShelf}/*.swift Sources/NotchBase/{BuiltIn,SystemMonitor,FileShelf}/*.swift \
     Sources/NotchBase/AIQuota/*.swift \
-    Sources/NotchBase/Core/{Log,FileTransfer}.swift \
+    Sources/NotchBase/Core/{Log,DropPayload,FileTransfer}.swift \
     Tests/ExtraChecks.swift -o "$stage/extras"
 "$stage/extras"

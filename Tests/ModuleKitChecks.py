@@ -59,7 +59,8 @@ with ZipFile(package) as z:
         for entry in ("README.md", skill + "SKILL.md"):
             if ref not in links[entry]:
                 raise SystemExit(f"{entry} must link to the offline {guide} guide")
-    for item in ("macOS/module.py", "Windows/Module.ps1", "macOS/Tools/Preview.swift", "Windows/Tools/Preview.cs",
+    for item in ("macOS/module.py", "Windows/Module.ps1", "macOS/Tools/Preview.swift", "macOS/Tools/DropPayload.swift",
+                 "Windows/Tools/Preview.cs",
                  "Windows/NotchBase/Platform/ModuleDrop.cs", "Windows/Core/DropText.cs", "Windows/Core/PageMeasurement.cs",
                  "skills/notchbase-module-dev/SKILL.md", "skills/notchbase-module-dev/agents/openai.yaml"):
         read(item)

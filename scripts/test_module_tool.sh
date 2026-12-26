@@ -18,7 +18,7 @@ project="$temp/喝水 记录"
 mkdir "$sdk"
 cp -R "$kit"/{module.py,Examples,Sources,Tools,build_plugin.sh} "$sdk/"
 if [[ "$kit" == "$root/SDK" ]]; then
-    cp "$root"/Sources/NotchBase/{Modules/NoticeQueue,Core/NoticePresentation,UI/CompactNoticeView}.swift "$sdk/Tools/"
+    cp "$root"/Sources/NotchBase/{Modules/NoticeQueue,Core/NoticePresentation,UI/CompactNoticeView,Core/DropPayload}.swift "$sdk/Tools/"
 fi
 
 tool() { python3 "$sdk/module.py" "$@"; }
@@ -194,6 +194,24 @@ grep -q 'module.json.*capabilities.*actions' "$temp/rejected.log"
 set_requirements 2.5.0 '["actions"]'
 tool test "$project" --trust
 echo "PASS declared and actual features agree"
+
+# A test drop must reach the newly activated receiver before the requested quick action.
+drops="$sdk/Examples/DropCount"
+reject check "$drops" --drop files
+reject test "$drops" --drop files
+grep -q -- '--trust' "$temp/rejected.log"
+for kind in files text; do
+    tool test "$drops" --trust --drop "$kind" --action clear > "$temp/drop.log"
+    grep -q "PASS drop $kind" "$temp/drop.log"
+    grep -q '已执行操作 · clear' "$temp/drop.log"
+done
+reject test "$sdk/Examples/FocusLab" --trust --drop text
+grep -q 'textDrop' "$temp/rejected.log"
+echo "PASS trusted file and text input, unsupported receiver and action"
+cp -R "$drops" "$temp/drag"
+cat "$root/Tests/TestDrag.swift" "$root/Tests/AuthorTools/PreviewDrop.swift" >> "$temp/drag/Module.swift"
+tool dev "$temp/drag" --trust | tee "$temp/preview-drop.log"
+grep -q "PASS preview window" "$temp/preview-drop.log"
 
 # Environment checks work without a project, and never create one.
 TMPDIR="$sdk/" TMP="$sdk/" TEMP="$sdk/" tool doctor > "$temp/doctor.log"

@@ -8,11 +8,13 @@ param(
     [string] $Id,
     [string] $Title,
     [string] $Author,
-    [ValidateLength(1, 80)] [string[]] $InvokeAction = @()
+    [ValidateLength(1, 80)] [string[]] $InvokeAction = @(),
+    [ValidateSet('files', 'text')] [string] $Drop
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+if ($Drop -and $Action -ne 'test') { throw 'Use -Drop only with test.' }
 if ($InvokeAction.Count -and $Action -ne 'test') { throw 'Use -InvokeAction only with test.' }
 if ($Trust -and $Action -notin 'dev', 'test') { throw 'Use -Trust only with dev or test.' }
 $custom = $PSBoundParameters.ContainsKey('Id') -or $PSBoundParameters.ContainsKey('Title') -or $PSBoundParameters.ContainsKey('Author')
@@ -166,12 +168,17 @@ try {
         Write-Host 'Running trusted module code in a separate process with temporary settings and your account permissions.'
         # Launch the app host so Windows applies the desktop's PerMonitorV2 manifest.
         $arguments = @('--trust', $Action.ToLowerInvariant(), 'Module.notchplugin')
-        # Start-Process joins ArgumentList with spaces. Preserve Unicode and spaces within an action ID.
+        if ($Drop) { $arguments += '--drop=' + $Drop.ToLowerInvariant() }
+        # All arguments are fixed tokens or base64, including action IDs with spaces and Unicode.
         foreach ($name in $InvokeAction) {
             $arguments += [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($name))
         }
         $preview = Join-Path $stage 'Preview/Preview.exe'
-        $child = Start-Process -FilePath $preview -ArgumentList $arguments -WorkingDirectory $stage -PassThru -NoNewWindow
+        # Keep the original process handle so fast exits can be read on Windows PowerShell 5.1.
+        $start = [Diagnostics.ProcessStartInfo]::new($preview, ($arguments -join ' '))
+        $start.WorkingDirectory = $stage
+        $start.UseShellExecute = $false
+        $child = [Diagnostics.Process]::Start($start)
         try {
             if ($Action -eq 'test' -and !$child.WaitForExit(30000)) { throw 'Module test timed out after 30 seconds.' }
             $child.WaitForExit()

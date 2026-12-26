@@ -62,6 +62,7 @@ python3 module.py check ../MyModule
 | 交互预览 | `python3 module.py dev ../MyModule --trust` | `.\Module.ps1 dev ..\MyModule -Trust` |
 | 生成安装文件 | `python3 module.py pack ../MyModule` | `.\Module.ps1 pack ..\MyModule` |
 
+- 拖放模块先用 `test` 送入样例，再用 `dev` 实际拖入。Mac 加 `--drop files` 或 `--drop text`，Windows 加 `-Drop files` 或 `-Drop text`。一次送入两份临时文本文件或两行文字，在快捷操作前执行。旧包请先看 `module.py --help` 或 `Get-Command .\Module.ps1 -Syntax` 是否列出该选项。
 - 对已注册的快捷操作，在 `test` 末尾加 `--action 操作标识` 或 `-InvokeAction 操作标识`。普通按钮在 `dev` 中点击。涉及通知时核对实际消息条数、静音和失效后的业务状态。在标准版里检查点提醒回源、未读、返回摘要、模块设置和停用撤回。涉及尺寸时验证三档、420 窄屏、指示和标题，Mac 加测刘海分侧。
 - 分开报告编译、自动检查、预览互动、标准版安装的证据。交叉编译后列出目标桌面的待验步骤。安装、更新日常模块和公开分享按用户授权执行。
 - 交付源码目录、平台、最低版本、`.notchplugin`、对应 `.sha256`、安装步骤与数据说明。更新用更高的三段版本号，检查原来的开关、分页和数据。
