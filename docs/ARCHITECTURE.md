@@ -4,9 +4,9 @@
 
 NotchBase 在所有屏幕间共用一组模块，同一时间显示一个面板。宿主管理窗口、指针、动画和投放。换页或隐藏时可以丢弃视图，数据由模块和宿主持有。
 
-## 2.6 的跨平台边界
+## 跨平台边界
 
-两个客户端各用系统原生窗口。Mac 沿用 SwiftUI、AppKit 和 DynamicNotchKit 的动画、刘海几何与日历授权。Windows 采用 .NET 10、WPF 和 Win32，直接接入系统托盘、前台窗口与显示器缩放。两个平台共享 CPU 与内存、专注计时和常用入口。macOS 另有文件中转、文字暂存和日历日程。
+两个客户端各用系统原生窗口。Mac 沿用 SwiftUI、AppKit 和 DynamicNotchKit 的动画、刘海几何与日历授权。Windows 采用 .NET 10、WPF 和 Win32，直接接入系统托盘、前台窗口与显示器缩放。两端都随附 CPU 与内存、专注计时、常用入口和 AI 额度。macOS 另有文件中转、文字暂存和日历日程。
 
 | 可以共用的部分 | 实现与验证 |
 | --- | --- |
@@ -23,7 +23,7 @@ NotchBase 在所有屏幕间共用一组模块，同一时间显示一个面板�
 
 实际可读时开始计时，进度显示约 3 秒，结果约 6 秒。长消息根据字宽计算时长。暂停时保留已读位置，恢复后等待可读窗口。面板展开与收起时沿用同一标识。用户主动打开来源后，按当前页码与模块位置滚动到卡片。[内容与播放决策](adr/0004-compact-notification-content.md)定义组合方式。[展示与已读决策](adr/0008-notice-receipts.md)补充了最近 50 条结果、返回摘要与暂停规则。锁屏与息屏按原因分别解除，汇总使用独立标识，保留被暂停条目的阅读进度。界面通过来源标识与本次启用状态核对可跳转目标。
 
-新增或重写的官方模块从[独立开发包](SDK-PARITY.md)构建。底座统一处理设置窗口和提醒展示。公开能力缺口先通过独立模块复现和补齐，随后再在官方模块中使用。见[公开 SDK 优先](adr/0009-public-sdk-first.md)。
+所有官方模块均能从[独立开发包](SDK-PARITY.md)构建。底座统一处理设置窗口和提醒展示。公开能力缺口先通过独立模块复现和补齐，随后再在官方模块中使用。见[公开 SDK 优先](adr/0009-public-sdk-first.md)。
 
 页面测量只考虑当前页启用的卡片。可用宽度受用户档位、屏幕、滚动条和卡片边距约束。取最宽的有效请求后统一分配宽度，再测自然高度。紧凑指示、通知和标题各自使用独立约束，开发工具与客户端共用同一套通知排版。参考[尺寸协商决策](adr/0005-module-layout.md)、[Swift 定义](../SDK/Sources/NotchBaseSDK/ModuleLayout.swift)和 [C# 定义](../windows/SDK/ModuleLayout.cs)。
 
@@ -31,12 +31,14 @@ Windows 客户端和独立预览通过 [IndicatorLine 与 IndicatorStrip](../win
 
 ## Windows 宿主
 
+[旧配置迁移](../windows/Core/ModuleMigration.cs)将原有监控、计时与常用入口的数据读入各自的模块存储。打开旧配置时保留原文件，用户下次正常保存时写入新格式。遇到已有同标识独立包，随附版的旧数据单独保留。详见[旧布局与来源切换](adr/0010-sdk-module-migration.md)。
+
 ```text
 App → LaunchBroker → DesktopHost
-  ├─ StateStore → Workspace / Countdown
-  ├─ IslandWindow → PanelSession / Display / Sampling
+  ├─ StateStore → Workspace / Preferences
+  ├─ IslandWindow → PanelSession / Display
   ├─ SettingsWindow → ModulePreferences / CardReviewWindow
-  └─ ExtensionCatalog → NotchBase.SDK
+  └─ ExtensionCatalog → NotchBase.SDK → 随附模块与独立包
 ```
 
 - [App](../windows/NotchBase/App.cs) 用会话互斥锁维持单实例。第二次打开时，同账户的命名管道将设置请求或单个卡片路径交给原实例，导入仍需确认。
@@ -80,7 +82,7 @@ main.swift → AppDelegate → AppEnvironment
 
 启动时先由 [BuiltInModules](../Sources/NotchBase/BuiltIn/BuiltInModules.swift) 和 [ExtraModules](../Sources/NotchBase/Extras/ExtraModules.swift) 登记七张随附卡片，再加载个人版扩展和由 `--example-module` 指定的开发样例，最后恢复已导入的共享卡片和原生模块。
 
-从 2.10.0 起，[ModuleIdentity](../Sources/NotchBase/Modules/ModuleIdentity.swift) 在读取布局时将六个旧标识映射到对应的 `dev.notchbase.*` 标识。仅转换原有随附模块的顺序、开关、移除项、分页、紧凑选择和静音。已存在的新键值优先。模块仍使用各自原有的偏好键和恢复文件，外装模块的已批准记录单独验证。选择独立包时保留随附目录项，移除独立包后可恢复到原位置。
+从 2.10.0 起，[ModuleIdentity](../Sources/NotchBase/Modules/ModuleIdentity.swift) 在读取布局时将六个旧标识映射到对应的 `dev.notchbase.*` 标识。仅转换原有随附模块的顺序、开关、移除项、分页、紧凑选择和静音。旧排序同时记录随附版和独立包时，两者分别保留原位置和偏好。模块仍使用各自原有的偏好键和恢复文件，外装模块的已批准记录单独验证。选择独立包时保留随附目录项，移除独立包后可恢复到原位置。
 
 [InitialLayout](../Sources/NotchBase/App/InitialLayout.swift) 检查模块开关、排序、移除记录和分页偏好。已有任一键时沿用原布局，即使该键的值是空列表或 `false`。这些键都缺失时，通过常规偏好写入初始布局，开启七张卡片。
 
@@ -90,7 +92,7 @@ main.swift → AppDelegate → AppEnvironment
 | 2 | 专注计时、常用入口、AI 额度 |
 | 3 | 日历日程 |
 
-「AI 额度」使用公开 SDK。在 Mac 通过 `ExtraModules` 登记，在 Windows 通过 `ExtensionCatalog.Bundle` 登记。两端区分随附来源和已授权独立包，导入时都需要用户确认。详见[独立包的来源选择](adr/0007-bundled-native-packages.md)和[各服务的数据依据](AI-QUOTA-SOURCES.md)。
+[所有随附模块](SDK-PARITY.md)均使用公开 SDK。Mac 通过 `BuiltInModules` 和 `ExtraModules` 登记，Windows 通过 `ExtensionCatalog.Bundle` 登记。两端区分随附来源和已授权独立包，导入时都需要用户确认。详见[独立包的来源选择](adr/0007-bundled-native-packages.md)和[各服务的数据依据](AI-QUOTA-SOURCES.md)。
 
 注册表读取每张卡片的开关，缺失时使用模块声明的 `isEnabledByDefault`。
 

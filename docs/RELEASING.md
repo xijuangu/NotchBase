@@ -42,6 +42,19 @@ build/check-card build/desktop-checks/contracts/Counterpart.notchmodule
 
 在 [Windows 输入检查](../windows/InputChecks/Program.cs) 中核对首次启动的不透明度、跨进程左击、右击和拖动、顶边唤醒、快捷键、展开后滚轮翻页、收起重开、全屏恢复与旧配置下的摘要点击，以及把长路径的共享卡片和原生模块拖进设置。若进程返回 `77`，表示运行器缺少交互桌面。工作流会记录跳过的检查，请在可交互的桌面补测。发布时只取同一个标签提交的两套标准包、两份独立模块与开发包，个人版示例与桌面检查文件留在测试区。
 
+## 随附模块的独立安装
+
+准备旧宿主源码和 [2.10.0 对应的开发包](SDK-PARITY.md#在仓库根目录复验)。将 [2.2.2](https://github.com/xijuangu/NotchBase/tree/v2.2.2)、[2.6.0](https://github.com/xijuangu/NotchBase/tree/v2.6.0) 和 [2.9.0](https://github.com/xijuangu/NotchBase/tree/v2.9.0) 分别放到 `build/v222`、`build/v260` 和 `build/v290`。在有图形桌面的 Mac 上构建标准版后执行：
+
+```bash
+python3 scripts/package_module_kit.py
+kit="NotchBase-v$(cat VERSION)-ModuleKit"
+unzip -oq "build/release/$kit.zip" -d build/test-kit
+./scripts/test_plugin_install.sh "build/test-kit/$kit/macOS" build/v222 build/v260 build/v290 "build/release/$kit.zip"
+```
+
+第 4 个参数启用 2.9.0 的旧授权交接和六个迁移模块的完整安装检查。第 5 个参数指定与本次发布一致的开发包，旁边应有同名 `.sha256`。检查源码输入、导出符号、已批准安装的加载、启停和恢复。验证文件与文字时只使用临时目录。Windows 按[本地构建步骤](#windows-本地构建)生成独立包，再运行 WPF 和安装程序检查。
+
 ## AI 额度
 
 两端先运行离线检查。使用[共享样本](../Tests/Contracts/ai-quota.json)、隔离设置、受控服务及模拟的命令行进程。自动化只使用合成数据。查询个人账户需要持有人单独授权。
@@ -102,6 +115,7 @@ $counter = Join-Path $kit 'Examples/Counter/Counter.cs'
 & (Join-Path $kit 'Build-Plugin.ps1') -Source $counter -Author NotchBase -Version 1.0.0 -Output (Join-Path $out 'Counter-v1.notchplugin')
 & (Join-Path $kit 'Build-Plugin.ps1') -Source $counter -Author NotchBase -Version 1.1.0 -Output (Join-Path $out 'Counter-v2.notchplugin')
 .\windows\Test-Module.ps1 -Kit $kit -Output $out
+python scripts/check_bundled_modules.py windows --archive "build/release/$name.zip" --output-dir $out
 .\windows\Modules\AIQuota\Build.ps1 -Kit $kit
 python Tests/AIQuotaPackageChecks.py Windows-x64
 & $tool doctor
@@ -149,7 +163,7 @@ python3 Tests/AIQuotaPackageChecks.py macOS-arm64
 | --- | --- |
 | `test.sh` | 分页、手势、选屏、模块生命周期、投放、暂存恢复、共享卡片和 Swift 自动注册。日历和常用入口的终端测试使用系统服务替身。 |
 | `test_sdk.sh` | 已包含在 `test.sh` 中。独立编译 SDK、字符统计、随手计数和调用方。 |
-| `test_plugin_install.sh` | 校验标准版导出的 SDK 符号，分进程验证安装、更新、启用、安全模式、移除及重启。 |
+| `test_plugin_install.sh` | 校验标准版导出的 SDK 符号，分进程验证安装、更新、启用、安全模式、移除及重启。[完整迁移命令](#随附模块的独立安装)另需传入旧版源码。 |
 | `test_ai_quota.sh` | 核对四种连接方式、断开、账户轮播、提醒和到期处理。加 `--render` 在本机图形会话用合成数据渲染卡片与设置。 |
 | `test_extras.sh` | 七张随附卡片的组合测试，覆盖注册、移除、重启、重新添加、快捷操作、投放和停用清理。 |
 | `build_app.sh` | 生成标准版 `build/NotchBase.app`。完整 Xcode 优先使用 SwiftPM，命令行工具使用 `swiftc`。用 `NOTCHBASE_BUILD=swiftpm` 或 `NOTCHBASE_BUILD=swiftc` 指定构建方式，实际结果见 `build/build-method`。 |

@@ -1,6 +1,6 @@
 # 官方模块的独立构建与验收
 
-新增或重写的官方模块（含随附模块）只依赖 [Swift SDK](../SDK/Sources/NotchBaseSDK)、[Windows SDK](../windows/SDK) 中的公开接口和平台公开接口。外部作者拿到同一份模块源码与解压的 Module Kit，应能独立构建并复现相同交互。是否另发独立包由发布计划决定。见[决策 0009](adr/0009-public-sdk-first.md)。
+全部官方模块（含随附模块）只依赖 [Swift SDK](../SDK/Sources/NotchBaseSDK)、[Windows SDK](../windows/SDK) 中的公开接口和平台公开接口。外部作者拿到同一份模块源码与解压的 Module Kit，应能独立构建并复现相同交互。是否另发独立包由发布计划决定。见[公开 SDK 优先](adr/0009-public-sdk-first.md)和[随附来源与旧布局](adr/0010-sdk-module-migration.md)。
 
 ## 遇到能力缺口
 
@@ -23,37 +23,35 @@
 
 脚本默认按当前 `VERSION` 在 `build/checks` 生成开发包。已有同版本发布包时，在构建命令后加 `--archive` 和 ZIP 路径，将原名的 `.zip.sha256` 文件放在旁边。脚本会运行包内工具，请先确认来源可信。
 
-检查会核对摘要与内容，再为每个模块单独解压到空目录。Mac 通过包内 `build_plugin.sh` 编译和签名。Windows 用干净的 WPF 项目只引用包内 SDK，另行编译包内打包工具。打包工具和预览器所需的底座代码不参与模块编译。检查完成后清理临时产物，保留原有发布目录。全程无需启动模块或连接账户。
+检查会核对摘要与内容，再为每个模块单独解压到空目录。清单列出 `sources` 的项目在目标平台调用包内的 `pack`。在 Mac 上交叉编译 Windows 项目时，临时 WPF 工程只引用包内 SDK，打包工具单独编译。两端的 AI 额度沿用原来的多文件构建入口。普通检查完成后清理临时产物，追加 `--output-dir` 可保留模块和校验值。构建阶段无需启动模块或连接账户。
 
-**新增项目**　在独立目录放置 `module.json` 和全部模块源码。用上表的 `--project` 指向该目录。脚本递归收集 Swift 或 C# 文件，跳过生成目录 `bin`、`obj`、`.build`。Swift 文件名应唯一。将同一源码目录相对仓库根目录的路径加入[构建脚本](../scripts/check_bundled_modules.py)中对应平台的 `BUNDLED` 列表，更新下方清单。当模块或 SDK 实现变动时，`python3 scripts/check.py --plan` 会列出对应平台的独立构建。普通 Markdown 只做轻量检查，随包说明另核对开发包。
+**新增项目**　在独立目录放置 `module.json` 和全部模块源码。用上表的 `--project` 指向该目录。多文件项目在清单的 `sources` 中逐项列出源码，脚本核对该目录下的 Swift 或 C# 文件，跳过生成目录 `bin`、`obj`、`.build`。将同一源码目录相对仓库根目录的路径加入[构建脚本](../scripts/check_bundled_modules.py)中对应平台的 `BUNDLED` 列表，更新下方清单。当模块或 SDK 实现变动时，`python3 scripts/check.py --plan` 会列出对应平台的独立构建。普通 Markdown 只做轻量检查，随包说明另核对开发包。
 
-**核对证据**　两端均应输出 `PASS dev.notchbase.ai-quota`。回归检查还会先构建公开的「传输助手」，再向同一项目的子目录添加引用 Mac 的 `ModuleRegistry` 或 Windows 的 `NotchBase.Core.Workspace` 的文件。只有编译器指明该文件和缺失依赖时，反例才通过。构建通过后，仍需在对应平台[验证安装与恢复](RELEASING.md#ai-额度)。提交时分开记录开发包版本和摘要、构建结果、实际操作及待验项。
+**核对证据**　Mac 应列出 7 个模块，Windows 应列出 4 个模块。回归检查先构建「传输助手」，再尝试编译加入宿主私有依赖的副本。只有编译器准确指出问题文件和缺失的宿主类型，反例才通过。完成构建后，按[标准版安装与升级](RELEASING.md#随附模块的独立安装)验证实际加载、重启和恢复。
 
-## 现有随附模块
+## 随附模块源码
 
-以 2.8.1 标准版为基线。两端的 AI 额度已经走公开接口。其余九项只为保留现有行为和升级数据继续使用旧路径。新增能力同样遵守上面的顺序。旧标识保留在用户的布局、偏好和安装记录里。迁移为原生独立包时，需要按反向域名规则确定标识并演练旧数据映射，避免丢失设置或出现两张卡片。
+下表每个链接指向一个平台的实际实现。2.10.0 迁移的九份实现带有 `module.json`，模块版本从 1.0.0 开始。同一模块在两个系统中使用相同标识，二进制文件按平台分别构建。
 
-### Mac 七项
+| 模块 | macOS | Windows | 重点验证 |
+| --- | --- | --- | --- |
+| CPU 与内存 | [SystemMonitor](../Sources/NotchBase/SystemMonitor) | [SystemMonitor](../windows/NotchBase/SystemMonitor) | 按可见性采样、逐核负载、紧凑读数、切页停采 |
+| 专注计时 | [FocusTimer](../Sources/NotchBase/FocusTimer) | [FocusTimer](../windows/NotchBase/FocusTimer) | 自定时长、暂停、睡眠恢复、到期只提醒一次、退出确认 |
+| 常用入口 | [QuickAccess](../Sources/NotchBase/QuickAccess) | [QuickAccess](../windows/NotchBase/QuickAccess) | 路径顺序、分页、快捷操作、终端偏好与缺失文件 |
+| 文件中转 | [FileShelf](../Sources/NotchBase/FileShelf) | — | 路径恢复、拖出取消、清空列表时保留原件 |
+| 文字暂存 | [TextShelf](../Sources/NotchBase/TextShelf) | — | 原文恢复、编辑器草稿、切页、保存失败后重试 |
+| 日历日程 | [Calendar](../Sources/NotchBase/Calendar) | — | EventKit 授权、编辑与取消、跨日和列表更新 |
+| AI 额度 | [AIQuota](../Sources/NotchBase/AIQuota) | [AIQuota](../windows/NotchBase/AIQuota) | 随附与外装切换、账户入口、合成响应与重启 |
 
-来源见[基础模块](../Sources/NotchBase/BuiltIn/BuiltInModules.swift)和[扩展模块](../Sources/NotchBase/Extras/ExtraModules.swift)。六个旧模块共用了底座内部的 `AdaptiveCardModule` 及界面控件。迁移时用公开的 `ModuleLayoutProviding`、`ModuleUI` 或 SwiftUI 实现相同布局。其余缺口由 [#62](https://github.com/xijuangu/NotchBase/issues/62) 逐项跟踪。
+### 试做一个自己的计时器
 
-| 模块与标识 | 已有公开能力 | 旧版依赖及迁移验收 |
-| --- | --- | --- |
-| [CPU 与内存](../Sources/NotchBase/SystemMonitor/SystemMonitorModule.swift) `system-monitor` | 可见性、设置、快捷操作、紧凑视图，系统采样接口 | 将采样器随模块编译，替换底座的日志、设置控件和动效。核对隐藏停采与重新显示后的第一轮读数。 |
-| [文件中转](../Sources/NotchBase/FileShelf/FileShelfModule.swift) `file-shelf` | 文件投放、选择操作、临时展开和设置 | 拆出 `FileTransfer`、拖出反馈和 `ShelfSnapshot`。补齐移除清理、保存失败时的停用和退出确认。核对取消拖出、重启恢复与原件保留。 |
-| [文字暂存](../Sources/NotchBase/TextShelf/TextShelfModule.swift) `text-shelf` | 文字投放、快捷操作、编辑窗口和设置 | `ShelfRestoring`、`PageExitObserving` 和草稿保护仍由底座提供。补齐页面退出与关闭确认，验证滚动隐藏、切页、撤销、移除和重启。 |
-| [专注计时](../Sources/NotchBase/FocusTimer/FocusTimerModule.swift) `focus-timer` | 设置、快捷操作、紧凑指示及通知，系统单调时钟 | `ModuleWithTemporaryWork` 负责停用和退出提示。补齐未完成工作确认，保留旧时长，验证暂停、休眠后到期及结果只发一次。 |
-| [常用入口](../Sources/NotchBase/QuickAccess/QuickAccessModule.swift) `quick-access` | 快捷操作、临时展开、设置和系统文件选择、打开接口 | 替换 `CompactSummary` 等控件，迁移旧终端偏好和入口列表。核对缺失路径、重排和菜单操作仍指向原项。 |
-| [日历日程](../Sources/NotchBase/Calendar/CalendarModule.swift) `calendar` | EventKit、编辑窗口、快捷操作、临时展开和设置 | 编辑器关闭、停用和退出仍通过内部协议确认草稿。保留权限说明，验证拒绝授权、取消关闭与保存失败后继续编辑。 |
-| [AI 额度](../Sources/NotchBase/AIQuota) `dev.notchbase.ai-quota` | 设置、编辑器、快捷操作、通知、布局及紧凑视图 | 已独立构建。沿用[现有多文件打包入口](../scripts/package_ai_quota.sh)，最低宿主 2.6.0。核对两种来源切换、重启和账户入口。 |
+1. 从与开发包对应的源码标签复制上表中自己平台的 `FocusTimer` 整个目录，放在开发包目录旁边。保留原目录作为对照。
+2. 修改副本里的 `module.json` 与源码，给模块起一个新名字，填写自己的标识和署名，保持入口类型一致。查找并替换复用的偏好键和文件路径。Mac 的旧偏好键以 `focus-timer` 命名，Windows 的上下文按模块标识保存数据。
+3. 在开发包根目录运行 `python3 macOS/module.py pack ../FocusTimer` 或 `.\Windows\Module.ps1 pack ..\FocusTimer`。双击生成的 `.notchplugin`，核对标识、版本、来源和功能，再确认安装。新标识的模块可以和原来的计时器并排使用。
+4. 如果想验证原样构建的官方模块，在隔离的测试账户里先移除对应的随附模块，再导入相同标识的安装包。移除暂存模块会清理它的本机副本。切回随附版时，移除独立包，再从「已移除」中重新添加。
 
-### Windows 四项
+### 底座和模块各负责什么
 
-前三项由 [Workspace](../windows/Core/Workspace.cs) 登记，[面板](../windows/NotchBase/Panel/LiveCards.cs)和[设置](../windows/NotchBase/Settings/ModulePreferences.xaml.cs)按标识选择实现。AI 额度由 [DesktopHost](../windows/NotchBase/DesktopHost.cs) 通过扩展目录登记。旧模块迁移由 [#63](https://github.com/xijuangu/NotchBase/issues/63) 跟踪。
-
-| 模块与标识 | 可用的公开能力 | 旧版依赖及迁移验收 |
-| --- | --- | --- |
-| CPU 与内存 `system-monitor` | `IModulePresentation` 可见性和唤醒、紧凑指示、布局、设置 | 面板直接驱动[采样器](../windows/NotchBase/SystemMonitor/Sampling.cs)和两组图标、读数及高负载颜色。外装示例先验证单个指示能否容纳这两组数据，迁移时用平台公开接口采样，核对逐核心数据与隐藏停采。 |
-| 专注计时 `focus-timer` | 唤醒回调、紧凑指示、通知、快捷操作和设置 | `DesktopHost` 直接驱动倒计时、时长编辑、系统通知及退出确认。先验证外装模块的到期唤醒、未完成工作确认和系统提醒，迁移后检查休眠恢复与重复提醒。 |
-| 常用入口 `quick-access` | `IModuleActionProvider`、设置、紧凑指示和系统文件选择、启动接口 | [原托盘菜单](../windows/NotchBase/DesktopActions.cs)可显示六个入口和两个添加命令。SDK 每个模块最多提供六项操作。先用外装示例复现，再迁移路径列表，核对多选、长路径、顺序和失效反馈。 |
-| [AI 额度](../windows/NotchBase/AIQuota) `dev.notchbase.ai-quota` | 模块上下文、可见性、唤醒、设置、通知、紧凑指示和布局 | [独立包 1.2.0](../windows/Modules/AIQuota/module.json)通过 `IModuleSettingsHost` 打开添加与管理账户窗口，最低宿主 2.9.0。1.1.0 在 2.7.0 仍能安装。通过[旧版交接](../Tests/Compatibility/README.md#ai-额度的最早可安装版本)验证版本提示、原始审批和配置保留。 |
+- **Mac**　[Draft](../SDK/Examples/Draft) 演示编辑器、工作保护和暂存清理。[Pages](../SDK/Examples/Pages) 演示多文件项目。模块可分别处理停用、退出、关闭编辑器和替换实例。窗口入口与是否允许替换由底座统一执行。未加载的安装记录保持静止。
+- **Windows**　[Session](../windows/Examples/Session) 演示可见性、自定义紧凑内容、快捷操作、设置与任务。模块使用公开的列表存储和系统提醒请求。宿主按当前实例、权限和用户选择执行，停用后撤回。
+- **来源与兼容**　[Mac 登记入口](../Sources/NotchBase/App/AppEnvironment.swift)与 [Windows 登记入口](../windows/NotchBase/DesktopHost.cs)保留标准版的启动行为和安全模式。九份迁移实现使用 2.10.0 的接口，清单要求最低版本 2.10.0。AI 额度独立包 1.2.0 沿用 Mac 2.6.0 和 Windows 2.9.0 的最低版本。[旧版交接](../Tests/Compatibility/README.md)覆盖历史安装包。

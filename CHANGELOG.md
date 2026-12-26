@@ -2,9 +2,12 @@
 
 [首页](README.md) · [Mac 使用指南](docs/USAGE.md) · [Windows 使用指南](docs/WINDOWS.md) · [公开下载](https://github.com/xijuangu/NotchBase/releases) · [路线图](docs/ROADMAP.md)
 
-## [2.10.0] · 开发中
+## [2.10.0](https://github.com/xijuangu/NotchBase/releases/tag/v2.10.0) · 2026-12-26
 
-- 随附模块采用公开 SDK。模块作者可以用独立开发包构建同一份源码，在标准版里试用。升级沿用已有的开关、顺序、分页和模块设置。
+- **把随附模块改成自己的工具。** Mac 上的 7 个模块和 Windows 上的 4 个模块都用公开 SDK 开发。你可以[复制专注计时的源码](docs/SDK-PARITY.md#试做一个自己的计时器)，改成适合自己的时间安排，单独打包并安装。
+- **继续使用原来的布局。** 升级沿用模块顺序、分页、开关、紧凑指示、静音和模块设置。之前移除的模块继续留在「已移除」。
+- **保护手头的内容。** Mac 文字暂存写入失败时保留编辑中的原文。独立模块更新前可以提醒用户先保存临时工作，文件中转会保护尚未保存的路径列表。
+- **新开发包。** 多个源码文件可以放在同一个模块项目里。Mac 的分组清单与便笺示例演示分页、暂存和关闭确认。Windows 的任务示例演示紧凑读数、设置草稿和到期提醒。[查看接入方法](docs/NATIVE-MODULES.md)。
 
 ## [2.9.0](https://github.com/xijuangu/NotchBase/releases/tag/v2.9.0) · 2026-12-26
 
