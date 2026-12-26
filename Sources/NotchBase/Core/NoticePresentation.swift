@@ -162,7 +162,7 @@ struct NoticePresentation {
     }
 
     var item: NoticeQueue.Item
-    let label: String
+    var label: String { sourceTitle + "，" + item.notice.accessibilityLabel }
     let sourceTitle: String
     let available: CGSize
     let split: Bool
@@ -187,11 +187,11 @@ struct NoticePresentation {
     init(item: NoticeQueue.Item, sourceTitle: String, available: CGSize, split: Bool, title: Bool,
          reduced: Bool, provider: (any ModuleLayoutProviding)? = nil,
          continuing previous: Self? = nil, elapsed: TimeInterval = 0) {
-        let prior = previous?.item.id == item.id ? previous : nil
+        let prior = previous?.item.id == item.id &&
+            previous?.item.notice.left?.text == item.notice.left?.text &&
+            previous?.item.notice.right?.text == item.notice.right?.text ? previous : nil
         self.item = item
         self.sourceTitle = sourceTitle
-        let newLabel = sourceTitle + "，" + item.notice.accessibilityLabel
-        self.label = item.isSummary ? newLabel : (prior?.label ?? newLabel)
         self.available = available
         self.split = split
         self.title = title
@@ -227,13 +227,13 @@ struct NoticePresentation {
     }
 }
 
-/// 登录会话内只保留当前通知的排版与一次到期唤醒。读数变化仅更新可见内容。
+/// 返回摘要借用可见位置，保留被打断的模块排版和阅读进度。共用一次到期唤醒。
 @MainActor
 final class NoticeDisplay: ObservableObject {
     let queue: NoticeQueue
     @Published private(set) var visible: NoticePresentation?
     @Published private(set) var readingStarted: Date?
-    private var previous: NoticePresentation?
+    private var lastModule: NoticePresentation?
     private var wake: Task<Void, Never>?
     private var deadline: (id: UUID, time: TimeInterval)?
     private var pending = false
@@ -273,9 +273,9 @@ final class NoticeDisplay: ObservableObject {
         let header = queue.current?.kind == .result ? Self.bannerContent(width: bannerWidth) : titleSize
         let available = title ? header : compact
         let divided = !title && split
+        if lastModule?.item.id != (queue.interruptedID ?? queue.current?.id) { lastModule = nil }
         guard let item = queue.current, item.isSummary || module?.id == item.source, !queue.isPaused,
               available.width > 0, available.height > 0 else {
-            if previous?.item.id != queue.current?.id { previous = nil }
             if visible != nil { visible = nil }
             queue.awaitReadability()
             cancelWake()
@@ -283,6 +283,7 @@ final class NoticeDisplay: ObservableObject {
         }
 
         let reduced = reduced ?? NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let previous = item.isSummary ? visible : lastModule
         if previous?.item.id != item.id || previous?.available != available || previous?.title != title ||
             previous?.split != divided || previous?.reduced != reduced ||
             previous?.hasSameColumns(as: item.notice) != true {
@@ -291,12 +292,13 @@ final class NoticeDisplay: ObservableObject {
                                           split: divided, title: title, reduced: reduced, provider: provider,
                                           continuing: previous, elapsed: queue.elapsed)
             let changed = previous?.layout != next.layout
-            previous = next
+            if !item.isSummary { lastModule = next }
             visible = next
             if changed { next.layout.deliver(to: provider) }
-        } else if visible?.item != item {
-            previous?.item = item
-            visible = previous
+        } else if visible?.item != item, var next = previous {
+            next.item = item
+            if !item.isSummary { lastModule = next }
+            visible = next
         }
 
         guard ready, let current = visible, queue.current?.id == current.item.id else {
@@ -332,7 +334,7 @@ final class NoticeDisplay: ObservableObject {
         onChange = nil
         queue.clear()
         cancelWake()
-        previous = nil
+        lastModule = nil
         visible = nil
     }
 }

@@ -57,6 +57,7 @@ final class NoticeQueue: ObservableObject {
     private var order: ArraySlice<UUID> = []
     private var items: [UUID: Item] = [:]
     var current: Item? { order.first.flatMap { items[$0] } }
+    var interruptedID: UUID? { suspended.flatMap { items[$0.id]?.id } }
     var onChange: (() -> Void)?
     var onResultBurst: (() -> Void)?
     private var resultAnnounced = false
@@ -135,7 +136,6 @@ final class NoticeQueue: ObservableObject {
             let id = UUID()
             items[id] = Item(id: id, source: "", notice: notice, isSummary: true)
             order.insert(id, at: order.startIndex)
-            resultAnnounced = false
             advance()
         }
     }
@@ -158,8 +158,9 @@ final class NoticeQueue: ObservableObject {
         guard needsSurface || requested != self.duration else { return }
         needsSurface = false
         if started == nil { started = now() }
+        let shouldSound = item.kind == .result && (item.isSummary ? self.duration == 0 : !resultAnnounced)
         self.duration = requested
-        if item.kind == .result && !resultAnnounced {
+        if shouldSound {
             resultAnnounced = true
             onResultBurst?()
         }

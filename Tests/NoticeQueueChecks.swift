@@ -271,5 +271,17 @@ struct NoticeQueueChecks {
         precondition(queue.current?.id != firstReturn.id && queue.unreadCount == 2)
         queue.clearRecent()
         precondition(queue.current == nil)
+        let original = queue.post(finished, source: "build")!
+        queue.readable(original.id)
+        let originalSounds = sounds
+        queue.setPaused(true, reason: "lock")
+        let gone = queue.post(finished, source: "transfer")!
+        queue.setPaused(true, reason: "fullScreen")
+        queue.setPaused(false, reason: "lock")
+        precondition(queue.current?.isSummary == true && gone.cancel())
+        queue.setPaused(false, reason: "fullScreen")
+        queue.readable(original.id)
+        precondition(queue.current?.id == original.id && sounds == originalSounds,
+                     "摘要尚未出现就被撤回，旧提醒恢复时应保持安静")
     }
 }

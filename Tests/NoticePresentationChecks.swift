@@ -109,11 +109,55 @@ enum NoticePresentationChecks {
             print("纯文字事件首次收到进度时应保留进度和数值区域")
             exit(1)
         }
-        precondition(queue.remaining == 3 && display.visible?.label == "传输助手，下载中")
+        precondition(queue.remaining == 3 && display.visible?.label == "传输助手，下载中，9%")
         precondition(ticket.update(side: .left, value: "100%", progress: 1))
         show()
         precondition(display.readingStarted == anchor && display.visible?.frame(at: 2).left?.value == "100%")
         precondition(display.visible?.frame(at: 2).left?.valueWidth == expanded.valueWidth)
-        print("紧凑通知展示检查通过 · 刘海分侧、单段收窄、完整朗读和可控播放时间")
+        precondition(display.visible?.label == "传输助手，下载中，100%")
+        precondition(ticket.cancel())
+        let result = queue.post(.init(left: .init(text: "完成", value: "10")), source: module.id, kind: .result)!
+        show()
+        precondition(result.update(side: .left, value: "20"))
+        show()
+        precondition(display.visible?.label == "传输助手，完成，20", "再次聚焦应读出最新的结果数值")
+        for reduced in [false, true] { resumeAfterSummary(reduced: reduced) }
+        print("紧凑通知展示检查通过 · 刘海分侧、单段收窄、完整朗读、摘要后保留滚动或分页位置")
+    }
+
+    @MainActor
+    private static func resumeAfterSummary(reduced: Bool) {
+        let module = Transfer()
+        var now: TimeInterval = 0
+        let queue = NoticeQueue(now: { now })
+        let display = NoticeDisplay(queue: queue)
+        defer { display.stop() }
+        func render() {
+            display.update(module: queue.current?.isSummary == true ? nil : module,
+                           title: false, compact: CGSize(width: 96, height: 21), split: false,
+                           ready: true, reduced: reduced)
+        }
+        let text = "先看这里，再看第二部分，最后检查每一个字都接着上次的内容显示，没有从头播放。"
+        let original = queue.post(.init(left: .init(text: text)), source: module.id)!
+        render()
+        now = 3.5
+        let line = display.visible!.frame(at: queue.elapsed).left!
+        let remaining = queue.remaining!
+        queue.setPaused(true, reason: "lock")
+        render()
+        queue.post(.init(left: .init(text: "下载完成")), source: module.id)
+        queue.setPaused(true, reason: "menu")
+        queue.setPaused(false, reason: "lock")
+        render()
+        queue.setPaused(false, reason: "menu")
+        render()
+        precondition(display.visible?.item.isSummary == true)
+        now += 6
+        queue.tick()
+        render()
+        let resumed = display.visible!.frame(at: queue.elapsed).left!
+        precondition(queue.current?.id == original.id && resumed.text == line.text && resumed.offset == line.offset,
+                     "摘要结束后应从之前的滚动位置或当前分段继续")
+        precondition(queue.remaining == remaining)
     }
 }
