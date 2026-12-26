@@ -112,7 +112,7 @@ function setupBrief() {
     const minimum = usesTransfer ? '2.9.0' :
       !mac && indicator.checked ? '2.7.0' : layout.checked ? '2.6.0' : '2.5.0';
     const parts = [
-      '请只用 NotchBase 2.9.0 开发包的公开接口，在独立目录为 ' + platform + '制作可导入的原生模块。' + idea.value.trim(),
+      '请只用 NotchBase 2.10.0 开发包的公开接口，在独立目录为 ' + platform + '制作可导入的原生模块。' + idea.value.trim(),
       '先读 VERSION、README.md 和 skills/notchbase-module-dev/SKILL.md，再读技能目录 references/ 下的 ' + refs.join('、') + '。核对平台公开 API' +
         (usesTransfer ? '，参考 ' + (mac ? 'macOS' : 'Windows') + '/Examples/Transfer' : '') + '。'
     ];
@@ -144,7 +144,8 @@ function setupBrief() {
         '按实际分配重排。窄时保留核心操作和关键数值，宽时补充细节。验证三档及 420 窄屏。');
     }
     parts.push('按实际接口填写 module.json，minimumHostVersion 至少 ' + minimum +
-      '。先运行 doctor 和 check，说明数据与权限。经我同意再运行 test 和 dev，实际触发一次关键操作，检查停用后的清理。交付源码、.notchplugin、SHA-256 和安装说明，分列已验证与待验项。');
+      '。按用到的最高版本填写。涉及' + (mac ? '暂存或关闭确认时参考 Examples/Draft' : '持续任务或设置草稿时参考 Examples/Session') +
+      '，使用这些新接口至少需要 2.10.0。先运行 doctor 和 check，说明数据与权限。经我同意再运行 test 和 dev，实际触发一次关键操作，检查停用后的清理。交付源码、.notchplugin、SHA-256 和安装说明，分列已验证与待验项。');
     prompt.textContent = parts.join('\n\n');
   }
 
