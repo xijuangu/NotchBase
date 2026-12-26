@@ -13,7 +13,7 @@ if ((Get-Content -Raw -LiteralPath (Join-Path $Baseline 'VERSION')).Trim() -ne '
     throw 'Supply the unmodified v2.2.2 checkout as -Baseline.'
 }
 
-# Keep the same isolated profile and Windows account across two separate WPF processes.
+# Each scenario keeps its own isolated profile across WPF processes on the same Windows account.
 $work = Join-Path $repo ('build/windows/compat-' + [IO.Path]::GetRandomFileName())
 $profileDir = Join-Path $work 'profile'
 $null = New-Item -ItemType Directory -Path $work
@@ -43,7 +43,11 @@ try {
             & $runner $stage $version $quotaProfile $oldQuota.FullName $quota.FullName
             if ($LASTEXITCODE) { throw 'Failed 2.7.0 independent module check.' }
             $current = (Get-Content -Raw -LiteralPath (Join-Path $repo 'VERSION')).Trim()
-            & (Join-Path $work 'candidate/bin/HostProbe/release_win-x64/NotchBase.DesktopChecks.exe') 'quota-upgrade' $current $quotaProfile $oldQuota.FullName $quota.FullName
+            $candidate = Join-Path $work 'candidate/bin/HostProbe/release_win-x64/NotchBase.DesktopChecks.exe'
+            foreach ($step in 'quota-upgrade', 'quota-reopen') {
+                & $candidate $step $current $quotaProfile $oldQuota.FullName $quota.FullName
+                if ($LASTEXITCODE) { throw "Failed $step desktop compatibility checks." }
+            }
         } else {
             & $runner $stage $version $profileDir $counter $timer
         }
