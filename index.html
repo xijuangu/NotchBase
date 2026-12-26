@@ -22,9 +22,9 @@
   <link rel="preload" href="assets/manrope.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/han.woff2?v=260" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="site.css?v=260">
-  <link rel="stylesheet" href="guide.css?v=kit-r2">
+  <link rel="stylesheet" href="guide.css?v=290">
   <script src="site.js?v=palette" defer></script>
-  <script src="guide.js?v=kit-r2" defer></script>
+  <script src="guide.js?v=290" defer></script>
 </head>
 <body id="top">
 <a class="skip" href="#main">跳到主要内容</a>
@@ -167,14 +167,14 @@
           <div class="tour-stop">
             <button type="button" aria-controls="screen-mac-3" aria-expanded="false" class="tour-step">
               <span class="step-number" aria-hidden="true">04</span>
-              <span><strong>从提醒回到对应的卡片</strong><span>专注结束时，顶部会短暂显示本轮时长。点提醒就能回到计时卡片。面板已展开时，提醒会出现在左上角，当前页面保持原位。</span></span>
+              <span><strong>从提醒回到计时卡片</strong><span>专注结束时，顶部会显示本轮时长。面板已经展开？提醒就出现在标题下方。点提醒回到计时卡片，错过了也能点铃铛找回。</span></span>
               <span class="tour-arrow" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="#icon-chevron"></use></svg></span>
             </button>
-            <a href="assets/mac-notice-title.png" class="tour-screen notice-view" id="screen-mac-3" target="_blank" rel="noopener" aria-label="放大查看 Mac 面板标题里的紧凑通知" hidden>
+            <a href="assets/mac-result-panel.png" class="tour-screen notice-view" id="screen-mac-3" target="_blank" rel="noopener" aria-label="放大查看 Mac 面板标题下方的结果提醒" hidden>
               <span>收起时</span>
-              <img class="notice-top" src="assets/mac-notice.png" alt="刘海左边显示专注结束，右边显示 25 分钟" loading="lazy">
+              <img class="notice-top" src="assets/mac-result-timer.png" width="744" height="202" alt="专注计时提醒本轮专注结束，共 25 分钟" loading="lazy">
               <span>展开时</span>
-              <img class="notice-panel" src="assets/mac-notice-title.png" alt="提醒显示在面板左上角，页码和操作按钮保持原位" loading="lazy">
+              <img class="notice-panel" src="assets/mac-result-panel.png" width="904" height="526" alt="构建完成的提醒出现在标题和常用入口卡片之间，铃铛旁有未读圆点" loading="lazy">
               <span class="enlarge"><svg class="icon" aria-hidden="true"><use href="#icon-expand"></use></svg></span>
             </a>
           </div>
@@ -220,14 +220,14 @@
           <div class="tour-stop">
             <button type="button" aria-controls="screen-windows-3" aria-expanded="false" class="tour-step">
               <span class="step-number" aria-hidden="true">04</span>
-              <span><strong>从提醒回到对应的卡片</strong><span>计时结束时，用顶边手势或快捷键直接打开计时卡片。开启穿透后仍能点击下方标签页。面板已展开时，点左上角的提醒即可。</span></span>
+              <span><strong>从提醒回到计时卡片</strong><span>计时结束时，用顶边手势或快捷键回到计时卡片。鼠标穿透依然有效。面板展开后，点标题下方的提醒，或点铃铛找回之前的结果。</span></span>
               <span class="tour-arrow" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="#icon-chevron"></use></svg></span>
             </button>
-            <a href="assets/windows-notice-title.png" class="tour-screen notice-view" id="screen-windows-3" target="_blank" rel="noopener" aria-label="放大查看 Windows 面板标题里的紧凑通知" hidden>
-              <span>收起时</span>
-              <img class="notice-top" src="assets/windows-notice.png" alt="灵动岛显示专注结束和 25 分钟" loading="lazy">
-              <span>展开时</span>
-              <img class="notice-panel" src="assets/windows-notice-title.png" alt="提醒显示在面板左上角，页码和操作按钮保持原位" loading="lazy">
+            <a href="assets/mac-result-panel.png" class="tour-screen notice-view" id="screen-windows-3" target="_blank" rel="noopener" aria-label="放大查看结果提醒的位置，以 Mac 为例" hidden>
+              <span>收起时 · Mac 示例</span>
+              <img class="notice-top" src="assets/mac-result-timer.png" width="744" height="202" alt="专注计时提醒本轮专注结束，共 25 分钟" loading="lazy">
+              <span>展开时 · Mac 示例</span>
+              <img class="notice-panel" src="assets/mac-result-panel.png" width="904" height="526" alt="构建完成的提醒出现在标题和常用入口卡片之间，铃铛旁有未读圆点" loading="lazy">
               <span class="enlarge"><svg class="icon" aria-hidden="true"><use href="#icon-expand"></use></svg></span>
             </a>
           </div>
@@ -235,25 +235,44 @@
         </div>
       </div>
     </div>
-    <details class="fold everyday" id="quota">
+    <details class="fold everyday" id="notices">
+      <summary>错过的提醒，到铃铛里找<span class="fold-meta">最近通知与提示音</span><svg class="icon" aria-hidden="true"><use href="#icon-chevron"></use></svg></summary>
+      <div class="feature-guide">
+        <div>
+          <p>下载进度只在顶部短暂显示。专注结束、额度偏低这样的结果会带上模块名，短消息停留约 6 秒。你可以继续打字，面板也会保留当前页和滚动位置。</p>
+          <ol class="install-steps">
+            <li>点面板上的铃铛，查看本次运行最近 50 条结果。小圆点表示未读。提醒消失或打开列表，都不会把结果标为已读。</li>
+            <li>点一条结果，回到对应卡片并标为已读。也可以点右侧的对勾单独标记，或用「全部已读」「清空」整理列表。退出应用后记录自动清空。</li>
+            <li>锁屏或息屏期间有新结果，回来时只汇总一次。点「离开期间」打开最近通知，再选感兴趣的那一条。</li>
+            <li>「结果提示音」默认关闭。要听到提示，在「面板与交互」中打开它。连续多条只响一次，进度更新保持安静。</li>
+          </ol>
+        </div>
+        <figure class="recent-example">
+          <a href="assets/mac-returned.png" target="_blank" rel="noopener" aria-label="放大查看离开期间的汇总提醒"><img src="assets/mac-returned.png" width="744" height="202" alt="离开期间有 2 条新提醒" loading="lazy"></a>
+          <a href="assets/mac-recent.png" target="_blank" rel="noopener" aria-label="放大查看最近通知列表"><img src="assets/mac-recent.png" width="904" height="478" alt="最近通知按时间列出构建结果，未读项右侧可单独标为已读" loading="lazy"></a>
+          <figcaption>Mac 示例。点一条结果后，另一条仍然保留未读圆点。</figcaption>
+        </figure>
+      </div>
+    </details>
+    <details class="fold" id="quota">
       <summary>在屏幕顶部查看 AI 额度<span class="fold-meta">可调刷新频率</span><svg class="icon" aria-hidden="true"><use href="#icon-chevron"></use></svg></summary>
-      <div class="quota-guide">
+      <div class="feature-guide">
         <div>
           <p>Kimi Coding Plan 还剩多少，什么时候重置？在一张卡片里查看 5 小时和月度额度、Codex 用量与 DeepSeek 余额。也可以接入自己的查询接口。</p>
           <ol class="install-steps">
             <li><span data-os="mac">新装 Mac 版，打开面板第 2 页。</span><span data-os="windows" hidden>新装 Windows 版，展开面板。</span>升级用户在「模块与页面 → 未启用」打开「AI 额度」。</li>
             <li>点「添加账户」，填写 Kimi Code 或 DeepSeek 的 API Key。选择 Codex 会使用本机已登录的命令行客户端。</li>
             <li>在「面板与交互」选择显示「AI 额度」，点卡片上的账户切换。设好提醒阈值，余量偏低和恢复时都会收到提示。</li>
-            <li>在「管理账户」里调整刷新频率。默认每 15 分钟更新一次，想跟踪短时用量可以选 15 秒或 30 秒。</li>
+            <li>点「管理账户」，在<span data-os="mac">「刷新频率」</span><span data-os="windows" hidden>「自动刷新」</span>里调整间隔。默认每 15 分钟更新一次，想跟踪短时用量可以选 15 秒或 30 秒。</li>
           </ol>
           <a class="text-link manual" href="https://github.com/xijuangu/NotchBase/blob/main/docs/AI-QUOTA.md">连接指南与免密钥示例 <svg class="icon" aria-hidden="true"><use href="#icon-out"></use></svg></a>
         </div>
         <figure>
           <img data-os="mac" src="assets/mac-ai-quota.png?v=281" alt="Mac 版 AI 额度卡片，列出账户余量和重置时间" loading="lazy">
           <img data-os="windows" src="assets/windows-ai-quota.png?v=281" alt="Windows 版 AI 额度卡片，列出账户余量和重置时间" loading="lazy" hidden>
-          <figcaption>图中为示例数据。<span data-os="mac"><a href="assets/mac-ai-quota-wide.png" target="_blank" rel="noopener">查看双列布局</a>。</span>标准版随附 AI 额度 1.1.0，也可单独下载
-            <a href="https://github.com/xijuangu/NotchBase/releases/download/v2.8.1/NotchBase-AIQuota-v1.1.0-macOS-arm64.notchplugin" aria-label="单独下载 Mac 版 AI 额度">Mac 版</a>（NotchBase 2.6 起）或
-            <a href="https://github.com/xijuangu/NotchBase/releases/download/v2.8.1/NotchBase-AIQuota-v1.1.0-Windows-x64.notchplugin" aria-label="单独下载 Windows 版 AI 额度">Windows 版</a>（2.7 起）。
+          <figcaption>图中为示例数据。<span data-os="mac"><a href="assets/mac-ai-quota-wide.png" target="_blank" rel="noopener">查看双列布局</a>。</span>NotchBase 标准版随附 AI 额度 1.2.0，也可单独下载。<br>
+            <a href="https://github.com/xijuangu/NotchBase/releases/download/v2.9.0/NotchBase-AIQuota-v1.2.0-macOS-arm64.notchplugin" aria-label="单独下载 Mac 版 AI 额度">Mac 版</a> · <a href="https://github.com/xijuangu/NotchBase/releases/download/v2.9.0/NotchBase-AIQuota-v1.2.0-macOS-arm64.notchplugin.sha256" aria-label="Mac 版 AI 额度的 SHA-256">SHA-256</a>（需 2.6.0 或以上）<br>
+            <a href="https://github.com/xijuangu/NotchBase/releases/download/v2.9.0/NotchBase-AIQuota-v1.2.0-Windows-x64.notchplugin" aria-label="单独下载 Windows 版 AI 额度">Windows 版</a> · <a href="https://github.com/xijuangu/NotchBase/releases/download/v2.9.0/NotchBase-AIQuota-v1.2.0-Windows-x64.notchplugin.sha256" aria-label="Windows 版 AI 额度的 SHA-256">SHA-256</a>（需 2.9.0 或以上）
           </figcaption>
         </figure>
       </div>
@@ -272,7 +291,9 @@
           <div data-mac-extra><dt>日历日程 <span>Mac</span></dt><dd>翻到第 3 页，连接系统日历。选中日期点「新建」，或点已有日程修改时间。</dd></div>
         </dl>
         <p>在「模块与页面」右上角可以选 1 到 6 页。点模块旁的设置按钮单独调整，用开关启停，点「…」移除。随附模块可从「已移除」找回。</p>
-        <p>想让某个模块安静些？打开「面板与交互 → 允许提醒的模块」，关掉它的提醒。平时隐藏顶部面板也可以接收紧凑通知。<span data-os="windows">需要 Windows 系统通知时，在「专注计时」的设置里单独开启。</span></p>
+        <p data-os="mac">有些卡片也能直接打开设置，例如 AI 额度的「管理账户」。</p>
+        <p data-os="windows">在 Windows 上，点卡片齿轮或 AI 额度的「管理账户」打开独立窗口。切换应用后，从任务栏或用 Alt+Tab 找回。从主设置进入，关闭模块窗口后会回到原处。</p>
+        <p>平时隐藏顶部面板也能收到提醒。在「面板与交互 → 允许提醒的模块」关掉某个模块的提醒，对应记录也会从最近通知中移除。<span data-os="windows">需要 Windows 系统通知时，在「专注计时」的设置里单独开启。</span></p>
       </div>
     </details>
   </section>
@@ -388,7 +409,7 @@
           <p class="eyebrow"><span class="dash"></span>开发模块 · 影片《潮汐》</p>
           <h2 id="module-heading">亲手做出<br>影片里的取色板。</h2>
           <p>把《潮汐》拖进取色板，点一下就能复制落日的橙色。把五色改成三色，这幅画会留下哪些颜色？</p>
-          <p class="languages">源码包里有影片中的 Mac 原版、Mac 和 Windows 练习版、原图和开发工具。做好自己的取色板，直接装进标准版。</p>
+          <p class="languages">源码包里有影片中的 Mac 原版、Mac 和 Windows 练习版、原图和配套的 2.5.0 开发工具。<a href="https://github.com/xijuangu/NotchBase/releases/download/media-tide/Palette-SHA256SUMS.txt">核对源码包和原图的 SHA-256</a>。</p>
           <div class="actions">
             <a class="pill kit-button" href="https://github.com/xijuangu/NotchBase/releases/download/media-tide/NotchBase-Tide-Palette.zip"><svg class="icon" aria-hidden="true"><use href="#icon-down"></use></svg>下载完整示例源码</a>
             <a class="text-link" href="https://github.com/xijuangu/NotchBase/releases/download/media-tide/Tide.png">下载演示图片 <svg class="icon" aria-hidden="true"><use href="#icon-down"></use></svg></a>
@@ -438,14 +459,15 @@
           <summary>让 AI 做你自己的模块<span class="fold-meta">定制提示词</span><svg class="icon" aria-hidden="true"><use href="#icon-chevron"></use></svg></summary>
           <div class="prompt-inner">
             <div>
-              <p><a href="https://github.com/xijuangu/NotchBase/releases/download/v2.8.1/NotchBase-v2.8.1-ModuleKit.zip">下载模块开发包</a>，解压后用 AI 编程助手打开文件夹。选好平台，写下你要做的事，再复制提示词。</p>
+              <p><a href="https://github.com/xijuangu/NotchBase/releases/download/v2.9.0/NotchBase-v2.9.0-ModuleKit.zip">下载模块开发包</a>，解压后用 AI 编程助手打开文件夹。选好平台，写下你要做的事，再复制提示词。</p>
               <div class="brief-inputs" hidden>
                 <label for="idea">你想做什么？</label>
-                <textarea id="idea" rows="3" maxlength="500" autocomplete="off" spellcheck="false" placeholder="例如，每喝一杯水点一下，重启后保留今天的杯数。">做一张导出卡片。用按钮模拟进度从 68% 到 90%，再选择成功或失败。退出后重置。</textarea>
+                <textarea id="idea" rows="3" maxlength="500" autocomplete="off" spellcheck="false" placeholder="例如，每喝一杯水点一下，重启后保留今天的杯数。">做一张导出卡片。用按钮模拟进度从 68% 到 90%，再选择成功或失败。退出后重置进度。</textarea>
                 <fieldset>
-                  <legend>希望它怎么显示？</legend>
+                  <legend>希望它有哪些功能？</legend>
                   <label><input id="keep-status" type="checkbox" checked><span>常驻指示<small>收起时也能看最新状态</small></span></label>
-                  <label><input id="send-notice" type="checkbox" checked><span>紧凑通知<small>重要事件临时出现在顶部</small></span></label>
+                  <label><input id="send-notice" type="checkbox" checked><span>紧凑通知<small>进度短暂显示，结果可在铃铛里回看</small></span></label>
+                  <label><input id="open-settings" type="checkbox" checked><span>模块设置<small>在卡片上直接打开自己的设置</small></span></label>
                   <label><input id="fit-card" type="checkbox" checked aria-controls="ideal-size"><span>自适应布局<small>按可用空间增减细节</small></span></label>
                 </fieldset>
                 <div id="ideal-size">
@@ -455,7 +477,7 @@
                   <input type="number" inputmode="numeric" id="ideal-height" aria-label="理想内容高度" min="1" step="1" value="128" placeholder="自动">
                   <span data-os="mac" lang="en">pt</span><span data-os="windows" lang="en">DIP</span>
                 </div>
-                <p class="brief-help">提示词只在本页生成。<a href="#transfer">看通知和宽度示例</a></p>
+                <p class="brief-help">提示词只在本页生成。<a href="#transfer">试试传输助手的提醒和设置</a></p>
               </div>
               <noscript><p>打开开发包内的 README.md，复制「让编程助手帮忙」中的通用提示词。</p></noscript>
             </div>
@@ -473,7 +495,7 @@
           <summary>让 AI 从零做一块取色板<span class="fold-meta">复制提示词</span><svg class="icon" aria-hidden="true"><use href="#icon-chevron"></use></svg></summary>
           <div class="prompt-inner">
             <div>
-              <p><a href="https://github.com/xijuangu/NotchBase/releases/download/v2.8.1/NotchBase-v2.8.1-ModuleKit.zip">下载模块开发包</a>，解压后用你常用的 AI 编程助手打开。另存一份<a href="https://github.com/xijuangu/NotchBase/releases/download/media-tide/Tide.png">演示图片</a>到这个目录。</p>
+              <p><a href="https://github.com/xijuangu/NotchBase/releases/download/v2.9.0/NotchBase-v2.9.0-ModuleKit.zip">下载模块开发包</a>，解压后用你常用的 AI 编程助手打开。另存一份<a href="https://github.com/xijuangu/NotchBase/releases/download/media-tide/Tide.png">演示图片</a>到这个目录。</p>
               <p>提示词会跟随上方的平台、色数和格式变化。想让取色板在处理完成时提醒，或有自己的想法，可以<a href="#module-ai">定制模块提示词</a>。</p>
             </div>
             <div class="prompt-sample">
@@ -639,11 +661,11 @@ python3 module.py pack ../Water</code></pre>
           </div>
         </details>
         <details class="fold" id="transfer">
-          <summary>看通知和卡片怎样随空间变化<span class="fold-meta">传输助手演示</span><svg class="icon" aria-hidden="true"><use href="#icon-chevron"></use></svg></summary>
+          <summary>试试传输助手的提醒和设置<span class="fold-meta">自适应卡片演示</span><svg class="icon" aria-hidden="true"><use href="#icon-chevron"></use></svg></summary>
           <div class="prompt-inner transfer-inner">
             <div>
-              <p>对照同一时刻的紧凑条和展开卡片。收起时通知借用顶部整行，展开时通知出现在面板标题。播完后恢复最新状态。</p>
-              <p>这张卡片申请 560 × 128 的内容空间。试试「标准」「适中」「宽敞」三档，再用「窄屏」模拟只有 420 可用的情况。</p>
+              <p>「传输助手」1.1.0 需要 NotchBase 2.9.0 或更高版本。运行开发包里的示例，点卡片上的「传输设置」，就能选择完成提醒是否显示文件大小。</p>
+              <p>在这里试试同一个开关，再从「开始」切到「完成」，对照顶部提示和卡片。卡片的理想尺寸是 560 × 128，切到「窄屏」时可用宽度为 420。</p>
               <div class="transfer-controls" hidden>
                 <div class="switch" role="group" aria-label="选择卡片宽度上限">
                   <button type="button" data-tier="standard" aria-pressed="true">标准</button>
@@ -657,12 +679,13 @@ python3 module.py pack ../Water</code></pre>
                   <button type="button" data-phase="end" aria-pressed="false">完成</button>
                   <button type="button" data-phase="restore" aria-pressed="false">播完</button>
                 </div>
+                <label><input id="show-file-size" type="checkbox" checked>完成提醒显示文件大小</label>
               </div>
               <p><a href="https://github.com/xijuangu/NotchBase/blob/main/SDK/README.md#试用传输助手">运行示例</a> · <a href="https://github.com/xijuangu/NotchBase/blob/main/SDK/skills/notchbase-module-dev/references/notices.md">通知指南</a> · <a href="https://github.com/xijuangu/NotchBase/blob/main/SDK/skills/notchbase-module-dev/references/layout.md">尺寸指南</a></p>
             </div>
             <div class="transfer-preview" hidden>
               <div class="demo-scene" aria-hidden="true">
-                <div class="demo-strip"><span></span><i></i><span></span></div>
+                <div class="demo-strip"><strong>传输助手</strong><span></span><i></i><span></span></div>
                 <div class="demo-card">
                   <strong>传输助手</strong>
                   <div class="demo-row"><span>演示片段.mov</span><div class="demo-track"></div><span class="demo-speed"></span><span class="demo-time"></span><b></b></div>
@@ -676,8 +699,8 @@ python3 module.py pack ../Water</code></pre>
         </details>
         <p class="transfer-example">打开开发包的 <code>README.md</code>，从空白卡片开始，或把 <a class="manual" href="https://github.com/xijuangu/NotchBase/blob/main/SDK/skills/notchbase-module-dev/SKILL.md">模块开发 Skill</a> 交给编程助手。接口清单、紧凑通知和尺寸指南都能离线阅读。</p>
         <div class="sdk-links">
-          <a class="text-link" href="https://github.com/xijuangu/NotchBase/releases/download/v2.8.1/NotchBase-v2.8.1-ModuleKit.zip">下载模块开发包 <svg class="icon" aria-hidden="true"><use href="#icon-down"></use></svg></a>
-          <a class="text-link" href="https://github.com/xijuangu/NotchBase/releases/download/v2.8.1/NotchBase-v2.8.1-ModuleKit.zip.sha256">SHA-256</a>
+          <a class="text-link" href="https://github.com/xijuangu/NotchBase/releases/download/v2.9.0/NotchBase-v2.9.0-ModuleKit.zip">下载模块开发包 <svg class="icon" aria-hidden="true"><use href="#icon-down"></use></svg></a>
+          <a class="text-link" href="https://github.com/xijuangu/NotchBase/releases/download/v2.9.0/NotchBase-v2.9.0-ModuleKit.zip.sha256" aria-label="模块开发包的 SHA-256">SHA-256</a>
           <a class="text-link" href="https://github.com/xijuangu/NotchBase/blob/main/SDK/README.md">开发指南 <svg class="icon" aria-hidden="true"><use href="#icon-out"></use></svg></a>
         </div>
       </div>
@@ -686,9 +709,9 @@ python3 module.py pack ../Water</code></pre>
 
   <section class="downloads wrap" id="download" aria-labelledby="downloads-heading">
     <div class="download-intro">
-      <p class="eyebrow"><span class="dash"></span>免费开源 · v2.8.1</p>
+      <p class="eyebrow"><span class="dash"></span>免费开源 · v2.9.0</p>
       <h2 id="downloads-heading">下载 NotchBase</h2>
-      <p>标准版随附<a href="#quota">AI 额度</a>、专注计时和常用入口等模块。试试把「面板宽度上限」调到「宽敞」，空间足够时，多个账户和常用入口就能分两列显示。</p>
+      <p>标准版随附<a href="#quota">AI 额度</a>、专注计时和常用入口等模块。错过了计时结果或额度提醒？点面板上的铃铛，查看<a href="#notices">最近通知</a>。</p>
       <a class="text-link" href="https://github.com/xijuangu/NotchBase/releases/latest">最新版本与校验值 <svg class="icon" aria-hidden="true"><use href="#icon-out"></use></svg></a>
     </div>
     <div class="platforms">
@@ -696,17 +719,19 @@ python3 module.py pack ../Water</code></pre>
         <div class="platform-info">
           <h3><svg class="icon" aria-hidden="true"><use href="#icon-mac"></use></svg>macOS</h3>
           <p>Apple 芯片 · macOS 14 或以上</p>
-          <p>解压后拖入「应用程序」。<a href="https://github.com/xijuangu/NotchBase/blob/main/docs/USAGE.md#安装与升级" aria-label="Mac 安装指南">安装指南</a></p>
+          <p>解压后拖入「应用程序」。</p>
+          <p><a href="https://github.com/xijuangu/NotchBase/blob/main/docs/USAGE.md#安装与升级" aria-label="Mac 安装指南">安装指南</a> · <a href="https://github.com/xijuangu/NotchBase/releases/download/v2.9.0/NotchBase-v2.9.0-macOS-arm64-adhoc.zip.sha256" aria-label="Mac 版 ZIP 的 SHA-256">SHA-256</a></p>
         </div>
-        <a class="pill download" href="https://github.com/xijuangu/NotchBase/releases/download/v2.8.1/NotchBase-v2.8.1-macOS-arm64-adhoc.zip" aria-label="下载 Mac 版"><svg class="icon" aria-hidden="true"><use href="#icon-down"></use></svg>下载 ZIP</a>
+        <a class="pill download" href="https://github.com/xijuangu/NotchBase/releases/download/v2.9.0/NotchBase-v2.9.0-macOS-arm64-adhoc.zip" aria-label="下载 Mac 版"><svg class="icon" aria-hidden="true"><use href="#icon-down"></use></svg>下载 ZIP</a>
       </div>
       <div class="platform">
         <div class="platform-info">
           <h3><svg class="icon" aria-hidden="true"><use href="#icon-win"></use></svg>Windows</h3>
           <p>Windows 11 · x64</p>
-          <p>运行安装包，为当前用户安装。<a href="https://github.com/xijuangu/NotchBase/blob/main/docs/WINDOWS.md#安装与升级" aria-label="Windows 安装指南">安装指南</a></p>
+          <p>运行 EXE，安装到当前账户。</p>
+          <p><a href="https://github.com/xijuangu/NotchBase/blob/main/docs/WINDOWS.md#安装与升级" aria-label="Windows 安装指南">安装指南</a> · <a href="https://github.com/xijuangu/NotchBase/releases/download/v2.9.0/NotchBase-v2.9.0-Windows-x64-Setup.exe.sha256" aria-label="Windows 安装包的 SHA-256">SHA-256</a></p>
         </div>
-        <a class="pill download" href="https://github.com/xijuangu/NotchBase/releases/download/v2.8.1/NotchBase-v2.8.1-Windows-x64-Setup.exe" aria-label="下载 Windows 版"><svg class="icon" aria-hidden="true"><use href="#icon-down"></use></svg>下载 EXE</a>
+        <a class="pill download" href="https://github.com/xijuangu/NotchBase/releases/download/v2.9.0/NotchBase-v2.9.0-Windows-x64-Setup.exe" aria-label="下载 Windows 版"><svg class="icon" aria-hidden="true"><use href="#icon-down"></use></svg>下载 EXE</a>
       </div>
     </div>
   </section>

@@ -82,6 +82,7 @@ function setupBrief() {
   const idea = fields.querySelector('#idea');
   const indicator = fields.querySelector('#keep-status');
   const notices = fields.querySelector('#send-notice');
+  const settings = fields.querySelector('#open-settings');
   const layout = fields.querySelector('#fit-card');
   const size = fields.querySelector('#ideal-size');
   const dimensions = [...size.querySelectorAll('input')];
@@ -107,12 +108,13 @@ function setupBrief() {
     const refs = ['authoring.md'];
     if (notices.checked) refs.push('notices.md');
     if (layout.checked || indicator.checked) refs.push('layout.md');
-    const minimum = !mac && indicator.checked ? '2.7.0' :
-      layout.checked || notices.checked ? '2.6.0' : '2.5.0';
+    const usesTransfer = notices.checked || settings.checked;
+    const minimum = usesTransfer ? '2.9.0' :
+      !mac && indicator.checked ? '2.7.0' : layout.checked ? '2.6.0' : '2.5.0';
     const parts = [
-      '请用当前 NotchBase 开发包，在独立目录为 ' + platform + '制作可导入的原生模块。' + idea.value.trim(),
+      '请只用 NotchBase 2.9.0 开发包的公开接口，在独立目录为 ' + platform + '制作可导入的原生模块。' + idea.value.trim(),
       '先读 VERSION、README.md 和 skills/notchbase-module-dev/SKILL.md，再读技能目录 references/ 下的 ' + refs.join('、') + '。核对平台公开 API' +
-        (refs.length > 1 ? ' 和 Examples/Transfer' : '') + '。'
+        (usesTransfer ? '，参考 ' + (mac ? 'macOS' : 'Windows') + '/Examples/Transfer' : '') + '。'
     ];
     if (indicator.checked) {
       parts.push(mac
@@ -120,8 +122,16 @@ function setupBrief() {
         : '用 ICompactIndicatorHost 设置 CompactIndicator，参考 Examples/Quota。让关键数字稳定显示，试单个和并排布局。');
     }
     if (notices.checked) {
-      parts.push('声明 compactNotices，实现 ' + (mac ? 'CompactNoticeProviding' : 'ICompactNoticeProvider') +
-        '。先更新卡片，重要事件再发紧凑通知。同一任务进度更新原句柄，完成或失败另发一次。静音和过期时保留卡片结果，停用时清理。验证单侧文字、展开时的标题和结束后恢复。');
+      parts.push('声明 compactNotices，实现 ' + (mac
+        ? 'CompactNoticeProviding，通过 CompactNoticeDelivery.post(_:kind:) 发送 .progress 和 .result'
+        : 'ICompactNoticeProvider，通过 ICompactNoticeDelivery.Post(notice, kind) 发送 NoticeKind.Progress 和 NoticeKind.Result') +
+        '。先更新卡片。进度复用原句柄，完成或失败另发一次结果。由宿主管理最近通知、已读、离开汇总与声音。验证标题下的结果、点开回到卡片与静音后卡片仍可用。');
+    }
+    if (settings.checked) {
+      parts.push('提供一个可保存的模块偏好。' + (mac
+        ? '实现 ConfigurableModule，借助 HostedModule.connect(to:) 取得宿主，从可见卡片的按钮调用 ModuleSettingsHost.requestSettings()'
+        : '实现 IConfigurableModule，从卡片按钮通过启用时的上下文调用 IModuleSettingsHost.RequestSettings()') +
+        '。只请求本模块设置，由宿主打开窗口，无需新增能力名。验证重复点击和请求被拒绝。');
     }
     if (layout.checked) {
       const [width, height] = dimensions.map(input => input.value ? String(input.valueAsNumber) : '自动');
@@ -134,7 +144,7 @@ function setupBrief() {
         '按实际分配重排。窄时保留核心操作和关键数值，宽时补充细节。验证三档及 420 窄屏。');
     }
     parts.push('按实际接口填写 module.json，minimumHostVersion 至少 ' + minimum +
-      '。先运行 doctor 和 check，说明数据与权限。经我同意再运行 test 和 dev，实际触发一次关键操作。交付源码、.notchplugin、SHA-256 和安装说明，分列已验证与待验项。');
+      '。先运行 doctor 和 check，说明数据与权限。经我同意再运行 test 和 dev，实际触发一次关键操作，检查停用后的清理。交付源码、.notchplugin、SHA-256 和安装说明，分列已验证与待验项。');
     prompt.textContent = parts.join('\n\n');
   }
 
@@ -148,13 +158,15 @@ function setupTransfer() {
   const scene = document.querySelector('.transfer-preview');
   const controls = document.querySelector('.transfer-controls');
   const strip = scene.querySelector('.demo-strip');
+  const size = controls.querySelector('#show-file-size');
+  const [leading, trailing] = strip.querySelectorAll('span');
   const card = scene.querySelector('.demo-card');
   const result = scene.querySelector('.demo-result');
   const steps = {
-    start: [68, '↓ 下载中', '68%', '下载开始，发出一条包含文字和进度的紧凑通知。'],
-    update: [90, '↓ 下载中', '90%', '进度更新到 90%，沿用原来的通知和剩余展示时间。'],
-    end: [100, '✓ 下载完成', '182 MB', '完成是独立事件。新提醒排在已有消息之后。'],
-    restore: [100, '100%', '12:40', '播完后，顶部恢复用户选定的两个指示。这里是下载进度和倒计时。']
+    start: [68, '↓ 下载中', '68%', '进度只短暂显示，保持静音。'],
+    update: [90, '↓ 下载中', '90%', '进度原地更新到 90%，不会在最近通知中留下一条记录。'],
+    end: [100, '✓ 下载完成', '182 MB', '下载完成时另发一条结果。面板展开时，结果显示在标题下方。'],
+    restore: [100, '100%', '12:40', '顶部恢复下载进度和倒计时。未读圆点提醒你，还能到铃铛里查看下载结果。']
   };
   let tier = 'standard', phase = 'start', mac;
   function render() {
@@ -164,9 +176,13 @@ function setupTransfer() {
       const on = button.dataset.tier === tier || button.dataset.phase === phase;
       button.setAttribute('aria-pressed', String(on));
     }
-    strip.classList.toggle('split', mac);
-    strip.firstElementChild.textContent = left;
-    strip.lastElementChild.textContent = right;
+    const completed = phase === 'end';
+    strip.classList.toggle('split', mac && !completed);
+    strip.classList.toggle('completed', completed);
+    strip.classList.toggle('unread', phase === 'restore');
+    leading.textContent = left;
+    trailing.hidden = completed && !size.checked;
+    trailing.textContent = right;
     card.style.setProperty('--share', 100 * width / 560 + '%');
     card.style.setProperty('--complete', percent + '%');
     card.classList.toggle('wrap-progress', width < 440);
@@ -181,8 +197,13 @@ function setupTransfer() {
     result.querySelector('strong').textContent = (tier === 'narrow' ? '模拟窄屏' : '示例内容宽度') +
       ' ' + width + (mac ? ' pt' : ' DIP') + ' · ' + detail;
     result.querySelector('p').textContent = message +
+      (completed ? (size.checked ? '提醒附有文件大小 182 MB。' : '提醒只显示「下载完成」。') : '') +
       (mac && phase === 'start' ? '有刘海的 Mac 分两侧显示，无刘海屏幕连成一行。' : '');
   }
+  size.addEventListener('change', () => {
+    phase = 'end';
+    render();
+  });
   for (const button of controls.querySelectorAll('button')) {
     button.addEventListener('click', () => {
       tier = button.dataset.tier || tier;
