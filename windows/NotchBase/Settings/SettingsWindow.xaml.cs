@@ -11,6 +11,7 @@ using System.Windows.Media.Imaging;
 using NotchBase.Core;
 using RectPx = System.Drawing.Rectangle;
 using static NotchBase.Desktop.SettingsUi;
+using static NotchBase.SDK.ModuleSettingsUI;
 
 namespace NotchBase.Desktop;
 
@@ -57,7 +58,8 @@ public sealed partial class SettingsWindow : Window
         for (int i = 0; i < titles.Length; i++)
         {
             int index = i;
-            var link = ButtonFor(titles[i], () => SelectSection(index), symbols[i], "Nav");
+            var link = ButtonFor(titles[i], () => SelectSection(index), symbols[i]);
+            link.SetResourceReference(FrameworkElement.StyleProperty, "Nav");
             AutomationProperties.SetAcceleratorKey(link, $"Ctrl+{i + 1}");
             Navigation.Children.Add(link);
         }
@@ -239,9 +241,9 @@ public sealed partial class SettingsWindow : Window
             Pair(Caption("NotchBase", VersionLabel.Text),
                 ButtonFor("查看发布版本", () => Open(Repository + "/releases"), "\uE8A7")),
             Pair(Label("使用与扩展"), Inline(
-                ButtonFor("使用指南", () => Open(Repository + "/blob/main/docs/WINDOWS.md"), style: "Quiet"),
-                ButtonFor("安装模块", () => Open(Repository + "/blob/main/docs/INSTALL-MODULES.md"), style: "Quiet"),
-                ButtonFor("开发模块", () => Open(Repository + "/blob/main/docs/NATIVE-MODULES.md"), style: "Quiet")))
+                ButtonFor("使用指南", () => Open(Repository + "/blob/main/docs/WINDOWS.md"), style: ButtonStyle.Quiet),
+                ButtonFor("安装模块", () => Open(Repository + "/blob/main/docs/INSTALL-MODULES.md"), style: ButtonStyle.Quiet),
+                ButtonFor("开发模块", () => Open(Repository + "/blob/main/docs/NATIVE-MODULES.md"), style: ButtonStyle.Quiet)))
         ]));
     }
 

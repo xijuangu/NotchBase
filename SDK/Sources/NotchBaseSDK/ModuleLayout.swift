@@ -136,3 +136,23 @@ public struct ModuleCompactLayout: Equatable, Sendable {
         if let trailing { right?.layoutDidChange(trailing) }
     }
 }
+
+/// 卡片由 SwiftUI 按底座实际分配的宽度排版。通知和标题仍按内容测量。
+@MainActor
+public protocol AdaptiveCardModule: ModuleLayoutProviding {
+    var indicatorWidth: CGFloat { get }
+}
+
+public extension AdaptiveCardModule {
+    var indicatorWidth: CGFloat { 86 }
+
+    func idealSize(in space: ModuleSpace) -> ModuleSize {
+        switch space.surface {
+        case .card: ModuleSize(width: space.available.width)
+        case .indicator: ModuleSize(width: indicatorWidth, height: 18)
+        case .notice, .title: ModuleSize()
+        }
+    }
+
+    func layoutDidChange(_ allocation: ModuleAllocation) {}
+}

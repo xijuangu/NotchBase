@@ -71,7 +71,7 @@ struct QuickAccessChecks {
         let host = TestHost()
         model.connect(to: host)
         let module: any NotchModule = model
-        precondition(model.id == "quick-access" && !model.isEnabledByDefault)
+        precondition(model.id == "dev.notchbase.quick-access" && !model.isEnabledByDefault)
         precondition(!(module is any FileDropReceiving) && !(module is any TextDropReceiving))
         _ = model.makeExpandedView()
         _ = model.makeSettingsView()

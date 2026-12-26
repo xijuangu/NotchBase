@@ -75,6 +75,11 @@ struct ModuleCardView: View {
                 .foregroundStyle(.white.opacity(0.72))
                 .accessibilityAddTraits(.isHeader)
             content
+                .moduleFileDrag(isCurrent: {
+                    [weak registry, id = module.id, activation = registry.activationIDs[module.id]] in
+                    guard let activation else { return false }
+                    return registry?.activationIDs[id] == activation
+                }, activity: { [weak session] in session?.isExporting = $0 })
                 .environment(ModuleAction.perform, {
                     [weak session, weak registry, id = module.id, activation = registry.activationIDs[module.id]] action in
                     guard let activation, registry?.activationIDs[id] == activation else { return false }

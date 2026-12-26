@@ -41,6 +41,7 @@ swiftc "${target[@]}" -typecheck "${sdk[@]}" "${sample[@]}" \
 if [[ "$(uname -m)" == arm64 ]]; then
     swiftc "${target[@]}" -I "$stage" "$stage/NotchBaseSDK.o" \
         -Xlinker -exported_symbol -Xlinker '_$s12NotchBaseSDK*' \
+        -Xlinker -exported_symbol -Xlinker '_$s*SwiftUI*12NotchBaseSDKE*' \
         Sources/NotchBase/Modules/{SharedCard,PluginPackage,NativePluginLoader}.swift Tests/NativePluginLoaderChecks.swift \
         -o "$stage/native-checks"
     kit="$stage/Module Kit"
@@ -62,6 +63,15 @@ if [[ "$(uname -m)" == arm64 ]]; then
         exit 1
     fi
     grep -q 'minimumHostVersion.*2.9.0' "$stage/settings.log"
+    for example in Pages Draft; do
+        cp -R "$kit/Examples/$example" "$stage/$example"
+        sed -i '' 's/"2.10.0"/"2.9.0"/' "$stage/$example/module.json"
+        if python3 SDK/module.py check "$stage/$example" > "$stage/$example.log" 2>&1; then
+            echo "使用新控件或工作保护的模块应要求 2.10.0" >&2
+            exit 1
+        fi
+        grep -q 'minimumHostVersion.*2.10.0' "$stage/$example.log"
+    done
     (cd "$kit" && ./build_plugin.sh --example -o "$stage/Counter.notchplugin")
     "$kit/build_plugin.sh" --type SelectionCard --id example.selection-count --title 字符统计 \
         --author NotchBase --version 1.0.0 --summary 统计拖入或手动输入的文字，仅保留字符数 \

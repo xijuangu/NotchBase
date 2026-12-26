@@ -1,4 +1,5 @@
 using NotchBase.Core;
+using NotchBase.FocusTimer;
 
 internal static class TimerCompletionChecks
 {
@@ -6,22 +7,23 @@ internal static class TimerCompletionChecks
     {
         long now = 0;
         var options = new Preferences();
-        check(options.CompactNotices && !options.TimerSystemNotifications && !options.ResultNoticeSound,
+        check(options.CompactNotices && !options.SystemNotificationEnabled(Workspace.Timer) && !options.ResultNoticeSound,
             "the timer defaults to silent compact notices only");
         var folder = Directory.CreateTempSubdirectory("nb-timer-");
         try
         {
             var store = new StateStore(folder.FullName);
-            options.TimerSystemNotifications = true;
+            options.SetSystemNotification(Workspace.Timer, true);
             options.ResultNoticeSound = true;
             options.CompactNotices = false;
             options.SetNoticeEnabled(Workspace.Timer, false);
             store.Save(options);
-            check(store.Load() is { TimerSystemNotifications: true, CompactNotices: false, ResultNoticeSound: true } restored &&
+            check(store.Load() is { CompactNotices: false, ResultNoticeSound: true } restored &&
+                restored.SystemNotificationEnabled(Workspace.Timer) &&
                 !restored.NoticeEnabled(Workspace.Timer), "an explicit system reminder survives restart independently of muting");
         }
         finally { folder.Delete(true); }
-        var timer = new Countdown(options, () => now);
+        var timer = new Countdown(() => now);
         timer.SetSeconds(30);
         timer.Start();
         now = 10_000;

@@ -77,14 +77,59 @@ $checksum = (Get-FileHash $package -Algorithm SHA256).Hash.ToLowerInvariant()
 Confirm-Result ((Get-Content "$package.sha256" -Raw).Trim() -ceq "$checksum  $base") 'published SHA-256'
 
 New-Item -Path $extension -Value 'Example.OtherApp' | Out-Null
+function Save-InstalledProfile([string] $Stage) {
+    $settingsPath = Join-Path $profileDir 'settings.json'
+    $digest = (Get-FileHash -LiteralPath $settingsPath).Hash
+    $instance = Start-Process $program -ArgumentList '--startup' -PassThru
+    try {
+        Confirm-Result ($instance.WaitForInputIdle(20000) -and !$instance.HasExited) "installed app starts $Stage"
+        # Startup alone deliberately leaves existing settings untouched. Invoke
+        # the actual settings window's Exit button to exercise the first save.
+        dotnet run --project "$root/windows/InputChecks" -c Release -- --installer $instance.Id $digest
+        Confirm-Result ($LASTEXITCODE -eq 0 -and $instance.WaitForExit(20000) -and $instance.ExitCode -eq 0) "save and exit $Stage"
+    } finally {
+        if (!$instance.HasExited) { $instance.Kill(); $instance.WaitForExit() }
+    }
+}
+
+function Confirm-MigratedProfile([string] $Stage, [string] $FullPath, [string] $PrefixPath) {
+    $settings = Get-Content -LiteralPath "$profileDir/settings.json" -Raw | ConvertFrom-Json -AsHashtable
+    $timer = 'dev.notchbase.focus-timer'
+    $links = 'dev.notchbase.quick-access'
+    $monitor = 'dev.notchbase.system-monitor'
+    $slots = @($settings.Order | Where-Object { $_.Id -cin @($timer, $links, $monitor) })
+    Confirm-Result ($settings.Pages -eq 4 -and $settings.RememberPage -and $settings.LastPage -eq 1 -and
+        $slots.Count -eq 3 -and $slots[0].Id -ceq $timer -and $slots[0].Page -eq 1 -and $slots[0].Enabled -and
+        $slots[1].Id -ceq $links -and $slots[1].Page -eq 3 -and !$slots[1].Enabled -and !$slots[1].Removed -and
+        $slots[2].Id -ceq $monitor -and $slots[2].Removed -and !$slots[2].Enabled -and
+        @($settings.Order | Where-Object { $_.Id -cin @('focus-timer', 'quick-access', 'system-monitor', 'text-shelf', 'file-shelf') }).Count -eq 0
+    ) "$Stage preserves ordered canonical slots, pages, disabled and removed states"
+    $data = $settings.ExtensionData
+    $paths = $settings.ExtensionLists[$links].Shortcuts
+    Confirm-Result ($data[$timer].FocusSeconds -ceq '2161' -and $data[$timer].RestSeconds -ceq '65' -and
+        $data[$monitor].SampleSeconds -ceq '5' -and $data[$monitor].ShowCores -ceq 'False' -and
+        $data[$links].ShortcutCount -ceq '8' -and $data[$links].ShortcutFolders -ceq 'False' -and
+        $data[$links].ShortcutActions -ceq 'False' -and $data[$links].Terminal -ceq 'powershell' -and
+        $paths.Count -eq 2 -and $paths[0] -ceq $FullPath -and $paths[1] -ceq $PrefixPath -and
+        ($settings.IslandModules -join ',') -ceq "$timer,$monitor" -and
+        $settings.MutedNoticeModules -ccontains $timer -and $settings.SystemNotificationModules -ccontains $timer -and
+        !$settings.ContainsKey('Shortcuts') -and !$settings.ContainsKey('FocusSeconds') -and !$settings.ContainsKey('SampleSeconds')
+    ) "$Stage preserves durations, notification switches, pinned modules, sampling and exact shortcut paths"
+}
+
 # Exercise each upgrade directly. Only launch a public build after verifying its pinned digest.
 function Test-Upgrade([string] $FromVersion, [string] $Digest) {
-    $name = "NotchBase-v$FromVersion-Windows-x64-Setup.exe"
-    $previous = Join-Path $testDir $name
-    $url = "https://github.com/xijuangu/NotchBase/releases/download/v$FromVersion/$name"
-    Invoke-WebRequest -Uri $url -OutFile $previous -MaximumRetryCount 3 -RetryIntervalSec 3 -TimeoutSec 90
-    Confirm-Result ((Get-FileHash $previous).Hash -eq $Digest) "v$FromVersion release SHA-256"
-    Invoke-Installer $previous "install-v$FromVersion"
+    if ($FromVersion -eq $version) {
+        # Ordinary CI can exercise a legacy profile without downloading older installers.
+        Invoke-Installer $package 'install-current-with-legacy-profile'
+    } else {
+        $name = "NotchBase-v$FromVersion-Windows-x64-Setup.exe"
+        $previous = Join-Path $testDir $name
+        $url = "https://github.com/xijuangu/NotchBase/releases/download/v$FromVersion/$name"
+        Invoke-WebRequest -Uri $url -OutFile $previous -MaximumRetryCount 3 -RetryIntervalSec 3 -TimeoutSec 90
+        Confirm-Result ((Get-FileHash $previous).Hash -eq $Digest) "v$FromVersion release SHA-256"
+        Invoke-Installer $previous "install-v$FromVersion"
+    }
     Confirm-Result ((Get-ItemPropertyValue $uninstall DisplayVersion) -eq $FromVersion) "installed v$FromVersion"
 
     # 2.0.0 could retain a 260-character prefix. Preserve both files and the actual
@@ -95,8 +140,19 @@ function Test-Upgrade([string] $FromVersion, [string] $Digest) {
     [IO.File]::WriteAllText($prefix, 'different contents')
     [IO.File]::WriteAllText($full, 'original contents')
     $recorded = if ($FromVersion -eq '2.0.0') { $prefix } else { $full }
+    $legacy = @{
+        Schema = 1; Pages = 4; RememberPage = $true; LastPage = 1; RestoreFiles = $true; RestoreText = $true
+        FocusSeconds = 2161; RestSeconds = 65; SampleSeconds = 5; ShowCores = $false
+        ShortcutCount = 8; ShortcutFolders = $false; ShortcutActions = $false; Terminal = 'powershell'
+        Shortcuts = @($full, $prefix); TimerSystemNotifications = $true; MutedNoticeModules = @('focus-timer')
+        IslandModules = @('focus-timer', 'system-monitor')
+        Order = @(
+            @{ Id = 'file-shelf'; Page = 2 }, @{ Id = 'text-shelf'; Page = 3 }, @{ Id = 'focus-timer'; Page = 1 },
+            @{ Id = 'quick-access'; Page = 3; Enabled = $false }, @{ Id = 'system-monitor'; Removed = $true; Enabled = $false }
+        )
+    }
     $snapshot = @{
-        'settings.json' = '{"Schema":1,"Pages":4,"RememberPage":true,"LastPage":1,"RestoreFiles":true,"RestoreText":true,"Order":[{"Id":"file-shelf","Page":2},{"Id":"text-shelf","Page":3},{"Id":"focus-timer","Page":1}]}'
+        'settings.json' = ConvertTo-Json -InputObject $legacy -Depth 5
         'file-shelf.json' = ConvertTo-Json -InputObject @($recorded)
         'text-shelf.json' = '["  海边日记  ","会议\r\n\t记录"]'
     }
@@ -115,17 +171,15 @@ function Test-Upgrade([string] $FromVersion, [string] $Digest) {
     foreach ($path in $hashes.Keys) {
         Confirm-Result ((Get-FileHash -LiteralPath $path).Hash -eq $hashes[$path]) "installer preserves $(Split-Path $path -Leaf)"
     }
-    $upgraded = Start-Process $program -ArgumentList '--startup' -PassThru
-    try {
-        Confirm-Result ($upgraded.WaitForInputIdle(20000) -and !$upgraded.HasExited) "starts after upgrade from $FromVersion"
-    } finally {
-        if (!$upgraded.HasExited) { $upgraded.Kill(); $upgraded.WaitForExit() }
+    foreach ($stage in "upgrade from $FromVersion", "reopen after $FromVersion") {
+        Save-InstalledProfile $stage
+        Confirm-MigratedProfile $stage $full $prefix
     }
+    $migrated = (Get-FileHash -LiteralPath "$profileDir/settings.json").Hash
     Invoke-Installer "$app/unins000.exe" "uninstall-after-$FromVersion"
     Confirm-Result (!(Test-Path $pluginExtension) -or !(Get-Item $pluginExtension).GetValue('')) 'remove own default handler'
-    $settings = Get-Content -LiteralPath "$profileDir/settings.json" -Raw | ConvertFrom-Json
-    Confirm-Result ($settings.Pages -eq 4 -and $settings.RememberPage -and $settings.LastPage -eq 1 -and
-        ($settings.Order | Where-Object Id -eq 'focus-timer').Page -eq 1) 'custom layout survives upgrade and launch'
+    Confirm-Result ((Get-FileHash -LiteralPath "$profileDir/settings.json").Hash -eq $migrated) 'uninstall preserves the saved profile'
+    Confirm-MigratedProfile "uninstall after $FromVersion" $full $prefix
     foreach ($path in $hashes.Keys) {
         if ((Split-Path $path -Leaf) -ne 'settings.json') {
             Confirm-Result ((Get-FileHash -LiteralPath $path).Hash -eq $hashes[$path]) "launch and uninstall preserve $(Split-Path $path -Leaf)"
@@ -139,6 +193,8 @@ function Test-Upgrade([string] $FromVersion, [string] $Digest) {
 if ($FromPreviousReleases) {
     Test-Upgrade '2.0.0' '7b57175f34f1cebaa638ca6be48e21a517a4fba77b764164c379961341c4112c'
     Test-Upgrade '2.0.1' 'b51df5761f1020fdbe980a8e13c31f72d65df8aeba779012e9e58371b696c159'
+} else {
+    Test-Upgrade $version ''
 }
 Invoke-Installer $package 'install'
 Confirm-Installation

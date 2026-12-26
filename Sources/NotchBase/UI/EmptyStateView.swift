@@ -1,4 +1,7 @@
 import SwiftUI
+#if canImport(NotchBaseSDK)
+import NotchBaseSDK
+#endif
 
 /// 没有任何已启用模块时的占位内容。
 struct EmptyStateView: View {

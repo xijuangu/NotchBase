@@ -117,10 +117,132 @@ struct RuntimeChecks {
     }
 
     @MainActor
+    private static func checkUpgrade(defaults: UserDefaults) {
+        let monitor = "dev.notchbase.system-monitor"
+        let timer = "dev.notchbase.focus-timer"
+        let personal = "org.example.keep"
+        defaults.set(["focus-timer", personal, "system-monitor", "calendar"], forKey: "modules.order")
+        defaults.set(["focus-timer": true, "system-monitor": false], forKey: "modules.enabledOverrides")
+        defaults.set(["calendar", "retired"], forKey: "modules.removed")
+        defaults.set(4, forKey: "pages.count")
+        defaults.set(["system-monitor": 3, "focus-timer": 2, personal: 1], forKey: "pages.assignments")
+        defaults.set("focus-timer", forKey: "settings.leading")
+        defaults.set(personal, forKey: "settings.trailing")
+        defaults.set(["focus-timer", personal], forKey: "settings.mutedNotices")
+
+        func start() -> ModuleRegistry {
+            let modules = ModuleRegistry(defaults: defaults)
+            for id in [monitor, timer, "dev.notchbase.calendar"] {
+                modules.bundle(id, id, package: .available) { Card(id) }
+            }
+            precondition(modules.registerPlugin(Card(personal)))
+            return modules
+        }
+        let registry = start()
+        let layout = PageLayout(defaults: defaults)
+        let settings = AppSettings(defaults: defaults)
+        precondition(registry.modules.map(\.id) == [timer, personal, monitor] && registry.enabledIDs == [timer, personal],
+                     "旧开关、顺序或已移除状态改变")
+        precondition(registry.removedBundles.map(\.id) == ["dev.notchbase.calendar"])
+        precondition(layout.pageIndex(forModuleID: monitor) == 3 && layout.pageIndex(forModuleID: timer) == 2)
+        precondition(layout.pageIndex(forModuleID: personal) == 1 && layout.pageCount == 4)
+        precondition(settings.leading == timer && settings.trailing == personal)
+        precondition(!settings.allowsNotices(from: timer) && !settings.allowsNotices(from: personal))
+        precondition(defaults.stringArray(forKey: "modules.order")?.first == "focus-timer",
+                     "只需读取旧版布局，用户调整后再保存")
+        registry.move(registry.modules[2], by: -1)
+        layout.setPageIndex(0, forModuleID: timer)
+        settings.setNotices(true, for: timer)
+        registry.shutdown()
+        let next = start()
+        precondition(next.modules.map(\.id) == [timer, monitor, personal] && next.enabledIDs == [timer, personal])
+        precondition(PageLayout(defaults: defaults).pageIndex(forModuleID: timer) == 0)
+        precondition(AppSettings(defaults: defaults).allowsNotices(from: timer))
+        next.shutdown()
+        print("升级布局通过 · 老分页、顺序、已移除、紧凑指示、静音和独立扩展")
+    }
+
+    @MainActor
+    private static func restoredLayout(_ defaults: UserDefaults) -> (ModuleRegistry, PageLayout, AppSettings) {
+        let registry = ModuleRegistry(defaults: defaults)
+        let layout = PageLayout(defaults: defaults)
+        let settings = AppSettings(defaults: defaults)
+        registry.didReleaseLegacySlot = { old, id in
+            layout.restoreSlot(old, as: id)
+            settings.restoreSlot(old, as: id)
+        }
+        return (registry, layout, settings)
+    }
+
+    @MainActor
+    private static func checkExistingPackage(defaults: UserDefaults) {
+        let old = "focus-timer", full = "dev.notchbase.focus-timer", other = "org.example.keep"
+        defaults.set([old, other, full], forKey: "modules.order")
+        defaults.set([old: false], forKey: "modules.enabledOverrides")
+        defaults.set([old: 2], forKey: "pages.assignments")
+        defaults.set(3, forKey: "pages.count")
+        defaults.set([old], forKey: "settings.mutedNotices")
+        defaults.set(full, forKey: "settings.trailing")
+        for pass in 0..<2 {
+            let (registry, layout, settings) = restoredLayout(defaults)
+            registry.bundle(full, full, package: .installed) { Card(full) }
+            let package = Card(full)
+            precondition(registry.shouldLoadPlugin(full), "随附模块的停用值覆盖了独立安装的隐式启用")
+            precondition(registry.registerPlugin(package) && registry.registerPlugin(Card(other)))
+            precondition(registry.modules.map(\.id) == [other, full])
+            precondition(settings.allowsNotices(from: full) && settings.trailing == full)
+            if pass == 0 {
+                precondition(layout.pageIndex(forModuleID: full) == 0)
+                layout.setPageIndex(1, forModuleID: full)
+                registry.saveOrder()
+            } else {
+                precondition(layout.pageIndex(forModuleID: full) == 1)
+                precondition(registry.detach(package) && registry.restore(full))
+                precondition(registry.modules.map(\.id) == [full, other], "切回随附版后应回到原来的位置")
+                precondition(layout.pageIndex(forModuleID: full) == 2 && !settings.allowsNotices(from: full))
+                precondition(settings.trailing == nil)
+                precondition(PageLayout(defaults: defaults).pageIndex(forModuleID: full) == 2)
+                precondition(!AppSettings(defaults: defaults).allowsNotices(from: full))
+            }
+            registry.shutdown()
+        }
+        print("同标识升级通过 · 独立包隐式启用、位置、紧凑指示和静音")
+    }
+
+    @MainActor
+    private static func checkMissingPackage(defaults: UserDefaults) {
+        let old = "system-monitor", full = "dev.notchbase.system-monitor", other = "org.example.keep"
+        defaults.set([full, other, old], forKey: "modules.order")
+        defaults.set([old: false], forKey: "modules.enabledOverrides")
+        defaults.set([old: 2, full: 1], forKey: "pages.assignments")
+        defaults.set(3, forKey: "pages.count")
+        defaults.set([old], forKey: "settings.mutedNotices")
+        defaults.set(old, forKey: "settings.leading")
+        defaults.set(full, forKey: "settings.trailing")
+        for _ in 0..<2 {
+            let (registry, layout, settings) = restoredLayout(defaults)
+            registry.bundle(full, full, installedPackages: []) { Card(full) }
+            precondition(registry.registerPlugin(Card(other)))
+            precondition(!registry.enabledIDs.contains(full), "缺失的独立包不能重新启用旧版已停用的随附模块")
+            precondition(registry.modules.map(\.id) == [other, full])
+            precondition(layout.pageIndex(forModuleID: full) == 2)
+            precondition(settings.leading == full && settings.trailing == nil && !settings.allowsNotices(from: full))
+            registry.shutdown()
+        }
+        print("同标识但未安装通过 · 两次启动保留随附版的停用、排序、页码、指示和静音")
+    }
+
+    @MainActor
     static func main() {
         let suite = "dev.notchbase.runtime." + UUID().uuidString
         let store = UserDefaults(suiteName: suite)!
         defer { store.removePersistentDomain(forName: suite) }
+        checkExistingPackage(defaults: store)
+        store.removePersistentDomain(forName: suite)
+        checkMissingPackage(defaults: store)
+        store.removePersistentDomain(forName: suite)
+        checkUpgrade(defaults: store)
+        store.removePersistentDomain(forName: suite)
         checkSettings(defaults: store)
         // 旧版和个性化构建可以交替使用。排序时不能抹掉暂时不可见的扩展。
         store.set(["a", "local-card", "b", "b"], forKey: "modules.order")
@@ -312,6 +434,7 @@ struct RuntimeChecks {
         // 随附与独立两种发行方式共用标识。只有用户移除随附版后才能导入。
         modules.bundle("quota", "quota", package: .available) { Card("quota") }
         let bundled = modules.modules[0]
+        modules.bundle("after", "after") { Card("after") }
         precondition(!modules.registerPlugin(Card("quota")))
         precondition(modules.remove(bundled) && modules.availableForPlugin("quota"))
         let imported = Card("quota")
@@ -319,6 +442,7 @@ struct RuntimeChecks {
         precondition(modules.isPlugin(imported) && !modules.canRemove(imported))
         precondition(!modules.restore("quota") && modules.removedBundles.map(\.id) == ["text"])
         precondition(modules.detach(imported) && modules.restore("quota"))
+        precondition(modules.modules.map(\.id) == ["quota", "after"], "切回随附模块须保持原顺序")
         modules.shutdown()
         // 在旧版先安装独立包的用户，升级时只恢复原有安装。
         let upgrade = ModuleRegistry(defaults: store)

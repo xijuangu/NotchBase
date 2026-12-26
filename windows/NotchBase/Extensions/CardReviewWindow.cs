@@ -7,6 +7,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using NotchBase.Core;
 using static NotchBase.Desktop.SettingsUi;
+using static NotchBase.SDK.ModuleSettingsUI;
 
 namespace NotchBase.Desktop;
 
@@ -48,7 +49,7 @@ internal sealed class CardReviewWindow : Window
         controls.Children.Add(dismiss);
         if (!review.Installed)
         {
-            var confirm = ButtonFor(update ? "确认更新" : "安装并启用", () => DialogResult = true, style: "Primary");
+            var confirm = ButtonFor(update ? "确认更新" : "安装并启用", () => DialogResult = true, style: ButtonStyle.Primary);
             confirm.Name = "ConfirmCard";
             confirm.Margin = Gap;
             RegisterName(confirm.Name, confirm);
@@ -59,14 +60,14 @@ internal sealed class CardReviewWindow : Window
 
         var body = new StackPanel { Margin = new Thickness(22, 21, 22, 4) };
         var header = new DockPanel();
-        var badge = Badge(new ModuleInfo(card.ModuleId, card.Title, card.Author, "\uE774"));
+        var badge = Badge("\uE774");
         badge.Width = badge.Height = 44;
         DockPanel.SetDock(badge, Dock.Left);
         header.Children.Add(badge);
         var identity = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         identity.Children.Add(Label(card.Title, 19, strong: true));
         string version = update ? $"第 {previous!.Version} 版 → 第 {card.Version} 版" : $"第 {card.Version} 版";
-        var detail = Label($"{card.Author}  ·  {version}", 13, "Muted");
+        var detail = Label($"{card.Author}  ·  {version}", 13, Tone.Muted);
         detail.Margin = new Thickness(0, 3, 0, 0);
         identity.Children.Add(detail);
         header.Children.Add(identity);
@@ -81,11 +82,11 @@ internal sealed class CardReviewWindow : Window
             body.Children.Add(ImportDestination.Picker(pages, Page, page => Page = page));
         if (update)
         {
-            var change = Label($"更新「{previous!.Title}」后保留所在页、顺序和启用状态。", 13, "Deep");
+            var change = Label($"更新「{previous!.Title}」后保留所在页、顺序和启用状态。", 13, Tone.Deep);
             change.Margin = new Thickness(0, 0, 0, 8);
             body.Children.Add(change);
         }
-        body.Children.Add(Label("署名由分享者填写，请核对来源。卡片内容以明文保存在本机。", 12.5, "Muted"));
+        body.Children.Add(Label("署名由分享者填写，请核对来源。卡片内容以明文保存在本机。", 12.5, Tone.Muted));
 
         var scroll = new ScrollViewer
         {
@@ -109,7 +110,7 @@ internal sealed class CardReviewWindow : Window
         };
         var glyph = Glyph(symbol, 14);
         glyph.Margin = new Thickness(0, 0, 5, 0);
-        var tag = Inline(glyph, Label(caption, 12.5, "Deep", true));
+        var tag = Inline(glyph, Label(caption, 12.5, Tone.Deep, true));
         glyph.SetResourceReference(TextBlock.ForegroundProperty, "Deep");
         tag.VerticalAlignment = VerticalAlignment.Top;
         tag.Margin = new Thickness(0, 2, 0, 0);
@@ -119,7 +120,7 @@ internal sealed class CardReviewWindow : Window
         row.Children.Add(tag);
         var content = new StackPanel();
         content.Children.Add(Label(item.Title, strong: true));
-        var value = Label(item.Value, 13, "Muted");
+        var value = Label(item.Value, 13, Tone.Muted);
         value.FontFamily = new FontFamily("Cascadia Mono, Consolas, Microsoft YaHei UI");
         value.Margin = new Thickness(0, 3, 0, 0);
         content.Children.Add(value);

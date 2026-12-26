@@ -45,7 +45,8 @@ public sealed partial class Workspace
                 before.Removed = removed;
                 before.Imported = imported;
                 before.Page = page;
-                if (!Settings.Order.Contains(before)) Settings.Order.Insert(index, before);
+                Settings.Order.Remove(before);
+                Settings.Order.Insert(index, before);
             }
             if (descriptor != null) catalog[id] = descriptor;
             else catalog.Remove(id);

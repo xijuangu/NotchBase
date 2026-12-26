@@ -2,13 +2,19 @@ using System.Text;
 using System.Text.Json;
 using NotchBase.Core;
 
-if (args.Length is not (3 or 4))
+if (args.Length is not (3 or 4) && args is not ["--sources", _])
 {
     Console.Error.WriteLine("Usage: Pack <module.dll> <module.json | author version> <output.notchplugin>");
     return 2;
 }
 try
 {
+    if (args is ["--sources", var manifest])
+    {
+        using var project = Project(manifest);
+        foreach (var source in Sources(project.RootElement)) Console.WriteLine(source);
+        return 0;
+    }
     var input = args[0];
     var output = args[^1];
     bool publish = args.Length == 3 && output == "--publish";
@@ -53,19 +59,48 @@ static void Save(string path, byte[] bytes)
     finally { if (File.Exists(temp)) File.Delete(temp); }
 }
 
-static byte[] PackProject(string path, byte[] dll)
+static JsonDocument Project(string path)
 {
     using var input = File.OpenRead(path);
     if (input.Length is 0 or > 16384) throw new InvalidDataException("module.json must be 1 to 16384 bytes.");
     var bytes = new byte[input.Length];
     input.ReadExactly(bytes);
     var json = bytes.AsMemory(bytes.AsSpan().StartsWith(Encoding.UTF8.Preamble) ? 3 : 0);
-    using var document = ReadManifest(json);
-    var root = document.RootElement;
+    return ReadManifest(json);
+}
+
+// A project can name sibling C# files, never directories, scripts, wildcards or MSBuild inputs.
+// This author-only field never becomes part of the .notchplugin manifest.
+static IReadOnlyList<string> Sources(JsonElement root)
+{
     if (root.ValueKind != JsonValueKind.Object) throw new InvalidDataException("Expected an object in module.json.");
+    if (!root.TryGetProperty("sources", out var sources)) return [];
+    const string error = "module.json sources must list distinct local .cs names including Module.cs.";
+    if (sources.ValueKind != JsonValueKind.Array || sources.GetArrayLength() is 0 or > 128)
+        throw new InvalidDataException(error);
+    var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    foreach (var source in sources.EnumerateArray())
+    {
+        if (source.ValueKind != JsonValueKind.String || source.GetString() is not { Length: >= 4 and <= 128 } name ||
+            !name.EndsWith(".cs", StringComparison.Ordinal) || !char.IsAsciiLetterOrDigit(name[0]) ||
+            !name.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.') ||
+            name.Contains("..") || !names.Add(name) ||
+            System.Text.RegularExpressions.Regex.IsMatch(name, @"^(CON|AUX|PRN|NUL|LPT[0-9]|COM[0-9])\.",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant))
+            throw new InvalidDataException(error);
+    }
+    if (!names.Contains("Module.cs")) throw new InvalidDataException(error);
+    return names.ToArray();
+}
+
+static byte[] PackProject(string path, byte[] dll)
+{
+    using var document = Project(path);
+    var root = document.RootElement;
+    _ = Sources(root);
     foreach (var field in root.EnumerateObject())
         if (field.Name is not ("id" or "title" or "summary" or "author" or "version" or "type" or
-                "minimumHostVersion" or "capabilities"))
+                "minimumHostVersion" or "capabilities" or "sources"))
             throw new InvalidDataException($"Unknown field '{field.Name}' in module.json.");
     static string Text(JsonElement value, string name)
     {

@@ -19,7 +19,7 @@ internal sealed partial class ExtensionCatalog : IDisposable
     private readonly Action<string> notify;
     private readonly List<ModuleInfo> descriptors = [];
     private readonly Dictionary<string, Entry> entries = [];
-    private readonly Dictionary<string, (Type Type, ModuleInfo Info)> bundles = [];
+    private readonly Dictionary<string, (Type Type, ModuleInfo Info, bool Local)> bundles = [];
     private bool disposed;
 
     public IReadOnlyList<ModuleInfo> Descriptors => descriptors;
@@ -44,12 +44,12 @@ internal sealed partial class ExtensionCatalog : IDisposable
 
     // The application chooses which SDK modules it ships. Previously approved
     // imports keep their loader, trust proof and activation state on upgrade.
-    public void Bundle<T>() where T : INotchModule, new()
+    public void Bundle<T>(bool availableInSafeMode = false) where T : INotchModule, new()
     {
         var type = typeof(T);
         var info = type.GetCustomAttribute<NotchModuleAttribute>() ?? throw new InvalidOperationException();
         if (entries.TryGetValue(info.Id, out var existing) && existing.Plugin == null) return;
-        bundles.Add(info.Id, (type, new(info.Id, info.Title, info.Summary, PluginFile.DisplayIcon(info.Icon))));
+        bundles.Add(info.Id, (type, new(info.Id, info.Title, info.Summary, PluginFile.DisplayIcon(info.Icon)), availableInSafeMode));
         entries.TryAdd(info.Id, new Entry(type, info.Title));
     }
 
@@ -74,12 +74,16 @@ internal sealed partial class ExtensionCatalog : IDisposable
     }
 #endif
 
+    // A package cannot inherit the safe-mode status of a bundled namesake.
+    private bool CanStart(string id, Entry entry) => !SafeMode || entry.Plugin == null &&
+        bundles.TryGetValue(id, out var bundle) && bundle.Local && bundle.Type == entry.Type;
+
     public void Sync(Workspace workspace)
     {
-        if (disposed || SafeMode) return;
+        if (disposed) return;
         foreach (var (id, entry) in entries.ToArray())
         {
-            bool active = workspace.Active(id);
+            bool active = workspace.Active(id) && CanStart(id, entry);
             if (entry.Active == active) continue;
             if (!active)
             {
@@ -98,7 +102,7 @@ internal sealed partial class ExtensionCatalog : IDisposable
                 continue;
             }
             entry.Active = true;
-            entry.Context = new Context(id, settings, commit, notify);
+            entry.Context = new Context(id, settings, commit, notify) { Catalog = this };
             try
             {
                 entry.Instance = entry.Construct();
@@ -151,7 +155,7 @@ internal sealed partial class ExtensionCatalog : IDisposable
         };
     }
 
-    public bool HasSettings(string id) => !disposed && !SafeMode && entries.TryGetValue(id, out var entry) &&
+    public bool HasSettings(string id) => !disposed && entries.TryGetValue(id, out var entry) && CanStart(id, entry) &&
         typeof(IConfigurableModule).IsAssignableFrom(entry.Type);
 
     public bool SupportsCompactNotices(string id) => entries.TryGetValue(id, out var entry) &&
@@ -198,7 +202,7 @@ internal sealed partial class ExtensionCatalog : IDisposable
     }
 
     private bool CurrentOwner(string id, Context owner) =>
-        !disposed && !SafeMode && entries.GetValueOrDefault(id) is { Active: true } entry &&
+        !disposed && entries.GetValueOrDefault(id) is { Active: true } entry && CanStart(id, entry) &&
         entry.Context == owner && settings.Order.Exists(p => p.Id == id && p.Active);
 
     private void Stop(Entry entry)
@@ -250,11 +254,16 @@ internal sealed partial class ExtensionCatalog : IDisposable
         // matching version, after its activation and first view both succeed.
         public Dictionary<string, string>? Draft { get; private set; }
         public bool Modified { get; private set; }
-        public void Stage() => Draft = settings.ExtensionData.GetValueOrDefault(id) ?? [];
+        public void Stage()
+        {
+            Draft = settings.ExtensionData.GetValueOrDefault(id) ?? [];
+            DraftLists = settings.ExtensionLists.GetValueOrDefault(id) ?? [];
+        }
         private Func<bool>? openSettings;
         public void Attach(Func<string, bool> request, Func<bool>? configure)
         {
             Draft = null;
+            DraftLists = null;
             reveal = request;
             openSettings = configure;
         }
@@ -319,6 +328,7 @@ internal sealed partial class ExtensionCatalog : IDisposable
         public void Dispose()
         {
             open = false;
+            RetireActivity();
             reveal = null;
             openSettings = null;
             if (ownsSource == null) notices?.Clear();

@@ -20,8 +20,8 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
 {
     private readonly StateStore disk;
     private readonly bool testing;
-    private readonly Action<string> systemNotification;
-    private readonly DispatcherTimer alarm = new(DispatcherPriority.Normal);
+    private readonly Func<string, string, bool>? confirm;
+    private bool moduleRefreshQueued;
     private Forms.NotifyIcon? tray;
     private Drawing.Icon? trayIcon;
     private SettingsWindow? settingsWindow;
@@ -30,7 +30,6 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
     private int modalDepth;
     public Workspace Workspace { get; }
     public Preferences Options => Workspace.Settings;
-    public Countdown Timer { get; }
     public NoticeQueue Notices { get; }
     public ExtensionCatalog Extensions { get; }
     public SDK.IModuleLayoutProvider? LayoutProvider(string id) => Extensions.LayoutProvider(id);
@@ -64,18 +63,20 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
     }
 
     public DesktopHost(StateStore store, bool testing = false, bool safeMode = false, Func<long>? milliseconds = null,
-        Action<string>? systemNotification = null, Action? resultSound = null)
+        Action<string>? systemNotification = null, Action? resultSound = null, Func<string, string, bool>? confirm = null)
     {
         disk = store;
         this.testing = testing;
-        this.systemNotification = systemNotification ?? Notify;
+        this.confirm = testing ? confirm : null;
         var settings = disk.Load();
         Extensions = new ExtensionCatalog(settings, () => disk.Save(settings),
             text => App.Current.Dispatcher.InvokeAsync(() => { if (!disposed) Notify(text); }),
             store: disk, safeMode: safeMode);
+        Extensions.Bundle<SystemMonitor.SystemMonitorModule>(availableInSafeMode: true);
+        Extensions.Bundle<FocusTimer.FocusTimerModule>(availableInSafeMode: true);
+        Extensions.Bundle<QuickAccess.QuickAccessModule>(availableInSafeMode: true);
         Extensions.Bundle<AIQuota.AIQuotaModule>();
         Workspace = new Workspace(settings, Extensions.Descriptors, Extensions.Bundles);
-        Timer = new Countdown(settings, milliseconds ?? Native.TimerTime);
         Notices = new NoticeQueue(milliseconds ?? Native.NoticeTime, playSound: () =>
         {
             if (!disposed && settings.ResultNoticeSound)
@@ -83,9 +84,19 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
         });
         Extensions.Notices = Notices;
         Panel = new IslandWindow(this, testing);
+        Extensions.Milliseconds = milliseconds ?? Native.TimerTime;
+        Extensions.SystemNotification = systemNotification ?? Notify;
+        Extensions.OpenMenu = menu =>
+        {
+            if (Busy || disposed) return;
+            Panel.HoldMenu(menu);
+            menu.IsOpen = true;
+        };
+        Extensions.Modal = action => { if (!Busy && !disposed) Modal(action); };
+        Extensions.Alert = Alert;
+        Extensions.Refresh = QueueModuleRefresh;
         Extensions.Reveal = RevealIfIdle;
         Extensions.OpenSettings = ConfigureFromCard;
-        alarm.Tick += (_, _) => RefreshTimer();
     }
 
     public void Start(bool welcome)
@@ -154,22 +165,21 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
     internal void SetSessionLocked(bool locked)
     {
         if (disposed) return;
-        if (!locked) CheckTimerOnReturn();
+        if (!locked) CheckModulesOnReturn();
         Notices.SetLocked(locked);
     }
 
     internal void SessionDisplayChanged(int state)
     {
         if (disposed) return;
-        if (state is 1 or 2) CheckTimerOnReturn();
+        if (state is 1 or 2) CheckModulesOnReturn();
         Notices.DisplayChanged(state);
     }
 
-    private void CheckTimerOnReturn()
+    private void CheckModulesOnReturn()
     {
-        // The UI alarm may have been suspended. Account for a timer that
-        // finished while away before closing that absence.
-        if (Notices.IsAway && Timer.Status == TimerStatus.Running) RefreshTimer();
+        // Deliver any missed results before closing the absence.
+        if (Notices.IsAway) Extensions.Returning();
     }
 
     private void OnPower(object sender, PowerModeChangedEventArgs e)
@@ -181,9 +191,22 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
             Notices.SetPaused(e.Mode == PowerModes.Suspend, NoticePause.Sleep);
             if (e.Mode == PowerModes.Suspend) return;
             Panel.DisplaysChanged();
-            RefreshTimer();
             Extensions.Resume();
         }, DispatcherPriority.Send);
+    }
+
+    private void QueueModuleRefresh(string id, bool priorityChanged)
+    {
+        if (moduleRefreshQueued || disposed || !started || Busy || priorityChanged && Panel.Session.Expanded) return;
+        moduleRefreshQueued = true;
+        Panel.Dispatcher.InvokeAsync(() =>
+        {
+            moduleRefreshQueued = false;
+            if (disposed || !started || Busy || !Workspace.Active(id) || priorityChanged &&
+                (Panel.Session.Expanded || Options.IslandModules.Length != 0 || Notices.Current != null)) return;
+            Panel.Session.ProtectResize(Native.Now);
+            Panel.Refresh();
+        }, DispatcherPriority.Render);
     }
 
     private bool RevealIfIdle(string id)
@@ -192,40 +215,6 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
             !Workspace.Active(id) || !Panel.CanRevealAutomatically) return false;
         Panel.Reveal(id, hold: 3800);
         return true;
-    }
-
-    public void RefreshTimer()
-    {
-        alarm.Stop();
-        Timer.Tick();
-        if (Timer.Status == TimerStatus.Finished)
-        {
-            if (Timer.TakeCompletion() is not { } round || !Workspace.Active(Workspace.Timer)) return;
-            string duration = round.Seconds switch
-            {
-                < 60 => $"{round.Seconds} 秒",
-                _ when round.Seconds % 60 == 0 => $"{round.Seconds / 60} 分钟",
-                _ => Countdown.Format(round.Seconds)
-            };
-            PostNotice(Workspace.Timer, new(new(NoticeIcon.Timer, round.Phase + "结束"), new(Value: duration)));
-            Panel.TimerChanged();
-            if (Options.TimerSystemNotifications)
-            {
-                try { systemNotification($"{round.Phase}完成  ·  {Countdown.Format(round.Seconds)}"); }
-                catch (Exception error) when (error is System.ComponentModel.Win32Exception or
-                    InvalidOperationException or UnauthorizedAccessException)
-                {
-                    // The finished card remains available if Windows declines a balloon.
-                }
-            }
-            return;
-        }
-        Panel.TimerChanged();
-        if (Timer.Status == TimerStatus.Running)
-        {
-            alarm.Interval = TimeSpan.FromMilliseconds(Math.Max(1, Timer.Milliseconds));
-            alarm.Start();
-        }
     }
 
     public string? ShortcutError { get; private set; }
@@ -340,14 +329,22 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
 
         Modal(() =>
         {
-            if (Extensions.HasSettings(id)) CustomSettings(id, ShowModuleSettings);
+            if (Extensions.HasDraftSettings(id))
+                Extensions.ConfigureDraft(id, (module, current) =>
+                {
+                    var form = new ModulePreferences(this, id, module, current);
+                    ShowModuleSettings(form);
+                    if (form.Saved) Extensions.SettingsChanged(id);
+                });
+            else if (Extensions.HasSettings(id)) CustomSettings(id, ShowModuleSettings);
             else ShowModuleSettings(new ModulePreferences(this, id));
             settingsWindow?.Refresh();
         });
         return presented;
     }
 
-    public bool SupportsCompactNotices(string id) => id == Workspace.Timer || Extensions.SupportsCompactNotices(id);
+    public bool SupportsCompactNotices(string id) => Extensions.SupportsCompactNotices(id);
+    public string? SystemNotificationLabel(string id) => Extensions.SystemNotificationLabel(id);
     public bool HasCustomSettings(string id) => Extensions.HasSettings(id) || Extensions.SupportsCompactNotices(id);
 
     public ICompactNoticeTicket? PostNotice(string id, CompactNotice notice) =>
@@ -389,7 +386,6 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
         if (!Options.CompactNotices) Notices.Clear();
         else if (Notices.Current != null || Notices.Recent.Count > 0)
         {
-            if (!Workspace.Active(Workspace.Timer)) Notices.Remove(Workspace.Timer);
             foreach (string id in Options.MutedNoticeModules) Notices.Remove(id);
         }
         if (started) Panel.PreferencesChanged();
@@ -411,7 +407,7 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
     public bool HasLegacyRecords => LegacyRecord != null;
     public void ShowLegacyRecords()
     {
-        if (LegacyRecord is { } path) Guard(() => Launch(path, reveal: true));
+        if (LegacyRecord is { } path) Guard(() => RevealRecord(path));
     }
 
     public bool ChangeModule(string id, bool? enabled)
@@ -422,18 +418,18 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
         {
             var warning = id switch
             {
-                Workspace.Timer when Timer.Busy => "本轮计时将结束。",
                 _ when IsPlugin(id) && enabled == null => "将删除已安装的模块和它的设置。原文件会保留，重新导入时需再次确认。",
                 _ when Workspace.Cards.ContainsKey(id) && enabled == null => "将删除已安装的卡片。原文件会保留，可随时重新导入。",
                 _ when enabled == null => "可从「已移除」重新添加，沿用原来的设置和页面。",
                 _ => ""
             };
+            if (Extensions.PendingWork(id) is { } pending)
+                warning = pending + (enabled == null && warning.Length > 0 ? "\n" + warning : "");
             if ((enabled == null || warning.Length > 0) &&
                 !Ask($"{(enabled == null ? "移除" : "停用")}「{name}」？", warning)) return false;
         }
         if (IsPlugin(id)) Extensions.Change(Workspace, id, enabled);
         else Workspace.Change(id, enabled, disk);
-        if (id == Workspace.Timer && enabled != true) { alarm.Stop(); Timer.Cancel(); }
         ApplyChanges();
         return true;
     }
@@ -474,6 +470,7 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
 
     public bool Ask(string title, string details = "")
     {
+        if (confirm != null) return confirm(title, details);
         bool confirmed = false;
         WithDialog(() =>
         {
@@ -503,7 +500,7 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
         if (canClose) return true;
         if (editor?.IsVisible == true) { editor.Activate(); return false; }
         if (Busy) return false;
-        if (Timer.Busy && !Ask("退出 NotchBase？", "本轮计时将结束。")) return false;
+        if (Extensions.PendingWork() is { } warning && !Ask("退出 NotchBase？", warning)) return false;
         return true;
     }
 
@@ -519,7 +516,6 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
     {
         if (disposed) return;
         disposed = true;
-        alarm.Stop();
         if (!testing && started)
         {
             SystemEvents.PowerModeChanged -= OnPower;

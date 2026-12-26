@@ -48,7 +48,8 @@ def check():
             if touches("SDK/", "Examples/SelectionCard/", "Tests/SDK", "Tests/NativePlugin", "Tests/Transfer",
                        "Tests/ModuleLayout", "scripts/test_sdk", "Sources/NotchBase/Modules/"):
                 run("./scripts/test_sdk.sh")
-            if touches("Sources/NotchBase/Extras/", "Tests/Extra", "scripts/test_extras"):
+            if touches("Sources/NotchBase/Extras/", "Sources/NotchBase/BuiltIn/", "Tests/Extra",
+                       "scripts/test_extras", *(path + "/" for path in BUNDLED["macos"])):
                 run("./scripts/test_extras.sh")
             if touches("Sources/NotchBase/AIQuota/", "Tests/AIQuota", "Tests/Contracts/ai-quota", "scripts/test_ai_quota"):
                 run("./scripts/test_ai_quota.sh")

@@ -24,7 +24,7 @@ public sealed class PluginFile
 {
     public const string Platform = "windows-x64";
     // The extracted Module Kit builds this reader without the repository's VERSION file.
-    public const string CurrentHostVersion = "2.9.0";
+    public const string CurrentHostVersion = "2.10.0";
     private const PluginCapabilities AddedIn260 = PluginCapabilities.CompactNotices | PluginCapabilities.ModuleLayout;
     private static readonly Version FirstVersionWithCapabilities = new(2, 5, 0);
     public const int MaxBytes = 12 * 1024 * 1024;
@@ -135,6 +135,7 @@ public sealed class PluginFile
             if (dll.Length > MaxPayload || info.Sha256 != Digest(dll) || Convert.ToBase64String(dll) != encoded)
                 throw new InvalidDataException("模块内容校验失败。请重新下载完整文件。");
             var module = PluginMetadata.Read(dll);
+            CheckActivityVersion(module, minimum);
             if (module.Id != info.Id || module.Title != info.Title)
                 throw new InvalidDataException("模块的名称或标识与程序中的声明不同，请联系作者。");
             return new(info, bytes, dll, module.Icon);
@@ -201,6 +202,12 @@ public sealed class PluginFile
 
     private static string Digest(byte[] bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));
 
+    private static void CheckActivityVersion(PluginMetadata module, string? minimum)
+    {
+        if (module.NeedsHost2100 && (!ValidMinimum(minimum ?? "") || Version.Parse(minimum!) < new Version(2, 10, 0)))
+            throw new InvalidDataException("使用模块活动或新版界面接口时，请在 module.json 中将 minimumHostVersion 设为 2.10.0 或更高版本。");
+    }
+
     private static readonly JsonSerializerOptions PackageJson = new()
     {
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
@@ -215,6 +222,7 @@ public sealed class PluginFile
         if (minimumHostVersion != null) capabilities ??= [];
         if (dll.Length is 0 or > MaxPayload) throw new InvalidDataException("DLL 最大为 8 MiB。");
         var module = PluginMetadata.Read(dll);
+        CheckActivityVersion(module, minimumHostVersion);
         if (module.NeedsHost290 && (!ValidMinimum(minimumHostVersion ?? "") ||
             Version.Parse(minimumHostVersion!) < new Version(2, 9, 0)))
             throw new InvalidDataException("使用通知类型或打开模块设置的新接口时，请在 module.json 中将 minimumHostVersion 设为 2.9.0 或更高版本。");

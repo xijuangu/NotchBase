@@ -93,20 +93,20 @@ internal static class RecoveryChecks
         var original = new[] { files, text }.ToDictionary(f => f, File.ReadAllBytes);
         using (File.Open(text, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
         {
-            var model = new Workspace(disk.Load());
+            var model = ModuleFixtures.Open(disk.Load());
             check(model.Settings.Pages == 1 && model.OnPage(0).Select(m => m.Id).SequenceEqual(
-                [Workspace.Monitor, Workspace.Timer, Workspace.Links]) && model.Settings.FocusSeconds == 1250 && model.Settings.IslandOpacity == 80,
+                [Workspace.Monitor, Workspace.Timer, Workspace.Links]) && model.Settings.ExtensionData[Workspace.Timer]["FocusSeconds"] == "1250" && model.Settings.IslandOpacity == 80,
                 "only the old default layout folds into one page");
             check(File.ReadAllText(config) == oldLayout && disk.RecoveryNotices.Count == 0,
                 "a normal upgrade does not edit or report damaged settings on load");
             disk.Save(model.Settings);
         }
         check(!File.ReadAllText(config).Contains("shelf") && !File.ReadAllText(config).Contains("RestoreText")
-            && new Workspace(disk.Load()).Settings.Pages == 1, "saving the upgraded three-module layout is stable");
+            && ModuleFixtures.Open(disk.Load()).Settings.Pages == 1, "saving the upgraded three-module layout is stable");
         foreach (var id in new[] { "text-shelf", "file-shelf" })
         {
             bool rejected = false;
-            try { _ = new Workspace(disk.Load(), [new ModuleInfo(id, "Example", "", "")]); }
+            try { _ = ModuleFixtures.Open(disk.Load(), [new ModuleInfo(id, "Example", "", "")]); }
             catch (InvalidDataException) { rejected = true; }
             check(rejected, "retired identifiers cannot be claimed by personal modules");
         }
@@ -118,7 +118,7 @@ internal static class RecoveryChecks
         {
             var settings = JsonSerializer.Deserialize<Preferences>(oldLayout)!;
             changed(settings);
-            var model = new Workspace(settings);
+            var model = ModuleFixtures.Open(settings);
             check(model.Settings.Pages == 2 && model.Find(Workspace.Timer)?.Page == 1 &&
                 model.Find(Workspace.Links)?.Page == 1, "a custom two-page layout preserves assigned pages");
         }
@@ -136,7 +136,7 @@ internal static class RecoveryChecks
         custom.Order.Add(new() { Id = clock.ModuleId, Page = 1 });
         custom.Cards[clock.ModuleId] = Encoding.UTF8.GetString(CardFile.Encode(clock));
         File.WriteAllBytes(config, JsonSerializer.SerializeToUtf8Bytes(custom));
-        var upgraded = new Workspace(disk.Load(), [new ModuleInfo(local, "Local", "", "")]);
+        var upgraded = ModuleFixtures.Open(disk.Load(), [new ModuleInfo(local, "Local", "", "")]);
         check(upgraded.Settings is { Pages: 4, RememberPage: true, LastPage: 3 }
             && upgraded.Find(local)?.Page == 2 && upgraded.Settings.ExtensionData[local]["value"] == "saved"
             && upgraded.Find(clock.ModuleId)?.Page == 1 && upgraded.Find(Workspace.Links)?.Page == 3
@@ -145,7 +145,7 @@ internal static class RecoveryChecks
         upgraded.Change(Workspace.Monitor, null, disk);
         upgraded.Change(Workspace.Monitor, true, disk);
         File.WriteAllText(config, "{");
-        var repaired = new Workspace(disk.Load());
+        var repaired = ModuleFixtures.Open(disk.Load());
         disk.Save(repaired.Settings);
         check(original.All(f => f.Value.SequenceEqual(File.ReadAllBytes(f.Key))) &&
             Directory.GetFiles(folder, "*-shelf*").Length == 2,
@@ -204,20 +204,20 @@ internal static class RecoveryChecks
         }
 
         var disk = new StateStore(folder);
-        var first = new Workspace(disk.Load());
-        var stale = new Workspace(disk.Load());
+        var first = ModuleFixtures.Open(disk.Load());
+        var stale = ModuleFixtures.Open(disk.Load());
         first.Change(Workspace.Timer, false, disk);
         check(Refused(() => stale.Change(Workspace.Links, null, disk)) && stale.Active(Workspace.Links) &&
-              !new Workspace(disk.Load()).Active(Workspace.Timer), "stale changes keep the committed settings and roll back locally");
+              !ModuleFixtures.Open(disk.Load()).Active(Workspace.Timer), "stale changes keep the committed settings and roll back locally");
         var second = new StateStore(folder);
         var left = disk.Load();
         var right = second.Load();
-        left.FocusSeconds = 3600;
-        right.FocusSeconds = 7200;
+        left.ExtensionData[Workspace.Timer] = new() { ["FocusSeconds"] = "3600" };
+        right.ExtensionData[Workspace.Timer] = new() { ["FocusSeconds"] = "7200" };
         bool savedA = false, savedB = false;
         Parallel.Invoke(() => savedA = !Refused(() => disk.Save(left)),
                         () => savedB = !Refused(() => second.Save(right)));
-        check(savedA != savedB && disk.Load().FocusSeconds == (savedA ? 3600 : 7200),
+        check(savedA != savedB && disk.Load().ExtensionData[Workspace.Timer]["FocusSeconds"] == (savedA ? "3600" : "7200"),
             "concurrent saves preserve the acknowledged commit");
         check(Refused(() => disk.Save(first.Settings)), "older snapshots stay independent after another load");
     }
@@ -236,18 +236,20 @@ internal static class RecoveryChecks
         }
         var damaged = new Preferences
         {
-            Pages = 2, Shortcuts = [null!, folder, "relative"],
+            Pages = 2,
             Order = [null!, new() { Id = Workspace.Timer, Page = 1 }, new() { Id = Workspace.Timer },
                 new() { Id = "shared.broken", Enabled = false }, new() { Id = "org.private.tool", Page = 1 }],
             Cards = new() { [clock.ModuleId] = Encoding.UTF8.GetString(CardFile.Encode(clock)),
                 ["shared.broken"] = "{", ["shared.empty"] = null! },
             ExtensionData = new() { ["test.empty"] = null!, ["test.card"] = new() { ["keep"] = "ok", ["bad"] = null! } }
         };
-        File.WriteAllBytes(path, JsonSerializer.SerializeToUtf8Bytes(damaged));
+        var legacy = JsonSerializer.SerializeToNode(damaged)!;
+        legacy["Shortcuts"] = new System.Text.Json.Nodes.JsonArray(null, folder, "relative");
+        File.WriteAllBytes(path, JsonSerializer.SerializeToUtf8Bytes(legacy));
         var original = File.ReadAllBytes(path);
         var prefs = disk.Load();
-        var model = new Workspace(prefs);
-        check(prefs.Shortcuts.SequenceEqual([folder]) && model.Find(Workspace.Timer)?.Page == 1, "keep usable settings");
+        var model = ModuleFixtures.Open(prefs);
+        check(prefs.ExtensionLists[Workspace.Links]["Shortcuts"].SequenceEqual([folder]) && model.Find(Workspace.Timer)?.Page == 1, "keep usable settings");
         check(model.Cards.Count == 1 && model.Cards.ContainsKey(clock.ModuleId), "isolate a damaged shared card");
         check(prefs.Order.All(item => item.Id != "shared.broken") && prefs.Order.Any(item => item.Id == "org.private.tool"),
             "clear obsolete shared placements while keeping personal modules");

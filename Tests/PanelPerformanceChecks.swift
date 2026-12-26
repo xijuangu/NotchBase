@@ -261,7 +261,7 @@ enum PanelPerformanceChecks {
                 let expected = card.target.appending(path: panel.session.isPinned ? "pinned" : "normal")
                 let deadline = ContinuousClock.now + .seconds(2)
                 while ContinuousClock.now < deadline {
-                    if let drag = source(content), drag.urls == [expected] && drag.session === panel.session { return drag }
+                    if let drag = source(content), drag.urls == [expected] && drag.canDrag { return drag }
                     try await Task.sleep(for: .milliseconds(10))
                 }
                 print("更新失败 · 目标 \(expected.lastPathComponent) 版本 \(card.target.lastPathComponent) " +
@@ -287,13 +287,15 @@ enum PanelPerformanceChecks {
                 calls += 1
                 return true
             }
-            let replacementAction = try await rendered(next).onCompletion
+            let replacementSource = try await rendered(next)
+            let replacementAction = replacementSource.onCompletion
             oldAction?([], true)
             check(calls == 0, "旧卡片不应触发同标识的新模块")
             replacementAction?([], true)
             check(calls == 1 && next.builds > 0, "替换后的模块应使用当前会话的操作")
             // 在同一轮主线程回调内切换开关，SwiftUI 可以合并两次刷新。
             registry.setEnabled(false, for: next)
+            check(!replacementSource.canDrag, "停用后原卡片不应再允许拖出")
             replacementAction?([], true)
             registry.setEnabled(true, for: next)
             replacementAction?([], true)

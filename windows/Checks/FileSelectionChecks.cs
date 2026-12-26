@@ -1,3 +1,4 @@
+using System.Text.Json;
 using NotchBase.Core;
 
 internal static class FileSelectionChecks
@@ -42,10 +43,9 @@ internal static class FileSelectionChecks
             check(LocalPaths.DroppedFiles(Enumerable.Repeat(original, 128).ToArray()).SequenceEqual([original]),
                 "up to 128 source items before deduplication");
             var disk = new StateStore(folder.FullName);
-            var settings = disk.Load();
-            settings.Shortcuts = [original, prefix, original.ToUpperInvariant()];
-            disk.Save(settings);
-            var shortcuts = disk.Load().Shortcuts;
+            File.WriteAllBytes(Path.Combine(folder.FullName, "settings.json"),
+                JsonSerializer.SerializeToUtf8Bytes(new { Shortcuts = new[] { original, prefix, original.ToUpperInvariant() } }));
+            var shortcuts = disk.Load().ExtensionLists[Workspace.Links]["Shortcuts"];
             check(shortcuts.SequenceEqual([original, prefix]) && File.ReadAllText(shortcuts[0]) == "original" &&
                 File.ReadAllText(shortcuts[1]) == "prefix", "keep full shortcut paths distinct from 260-unit prefixes");
             foreach (string malformed in new[] { "a\ud800", "\udfff", "\ud800x\udfff", "x\0y" })

@@ -9,7 +9,7 @@ internal static class PersistenceChecks
     public static void Run(string folder)
     {
         var disk = new StateStore(folder);
-        var model = new Workspace(new Preferences());
+        var model = Program.LocalWorkspace(new Preferences());
         var file = Path.Combine(folder, "settings.json");
         Directory.CreateDirectory(file); // A real replacement error, even on a privileged worker.
 
@@ -22,9 +22,9 @@ internal static class PersistenceChecks
         Program.Require(model.Active(Workspace.Links), "failed removal preserves active module");
         Directory.Delete(file);
         model.Install(request, disk);
-        Program.Require(new Workspace(disk.Load()).Active(card.ModuleId), "retry installs reviewed copy");
+        Program.Require(Program.LocalWorkspace(disk.Load()).Active(card.ModuleId), "retry installs reviewed copy");
         model.Change(Workspace.Links, null, disk);
-        Program.Require(new Workspace(disk.Load()).Find(Workspace.Links) is { Removed: true }, "removal persists");
+        Program.Require(Program.LocalWorkspace(disk.Load()).Find(Workspace.Links) is { Removed: true }, "removal persists");
 
         // Upgrade access is conditional on the original records. Check with the
         // files locked so an accidental read, rewrite or deletion would fail.

@@ -3,6 +3,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using NotchBase.Core;
+using NotchBase.FocusTimer;
 using static NotchBase.Desktop.Program;
 
 namespace NotchBase.Desktop;
@@ -33,7 +34,7 @@ internal static class FocusLabChecks
             Click(app, "开始");
             app.Panel.Collapse();
             PumpFor(1350);
-            Require(!HasText(app, "00:15") && !app.Panel.ClockActive, "the module drives live compact time");
+            Require(!HasText(app, "00:15") && !Ticking(app), "the module drives live compact time");
             Click(app, "查看轻计时");
             Click(app, "暂停");
             var paused = SettingsChecks.Find<TextBlock>(app.Panel.Surface).Single(t => t.Text.Contains(':')).Text;
@@ -61,7 +62,7 @@ internal static class FocusLabChecks
         Require(!restored.Panel.IsVisible, "timer can run while entirely hidden");
         PumpFor(16300);
         Require(restored.Panel.Session.Expanded && restored.Panel.Session.Page == 1 && HasText(restored, "00:00") &&
-            HasText(restored, "时间到") && restored.Timer.Status == TimerStatus.Ready, "hidden timer finishes independently");
+            HasText(restored, "时间到") && Focus(restored).Clock.Status == TimerStatus.Ready, "hidden timer finishes independently");
         restored.Panel.Collapse();
         restored.Extensions.Resume();
         Pump();

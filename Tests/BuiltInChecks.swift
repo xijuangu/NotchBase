@@ -28,7 +28,7 @@ struct BuiltInChecks {
         let directory = URL(fileURLWithPath: manager.currentDirectoryPath, isDirectory: true)
             .appendingPathComponent("build/file-shelf-\(UUID())", isDirectory: true)
         defer { try? manager.removeItem(at: directory) }
-        let snapshot = ShelfSnapshot(.files, directory: directory)
+        let snapshot = ShelfSnapshot("files", directory: directory)
         checkLegacyOptions(snapshot)
         checkTicks()
         try await checkSampling()
@@ -51,6 +51,7 @@ struct BuiltInChecks {
         let shelf = FileShelfModule(defaults: defaults, snapshot: snapshot)
         precondition(monitor.options.interval == .relaxed && !monitor.options.showsCores)
         precondition(!monitor.options.showsMemoryBreakdown && !monitor.isSampling)
+        precondition(shelf.id == "dev.notchbase.file-shelf" && shelf.isEnabledByDefault)
         precondition(!shelf.options.showsFolder && shelf.options.removeAfterDrag && shelf.options.restoreOnLaunch)
         precondition(defaults.entries == previous)
         shelf.restoreDefaults()
@@ -69,6 +70,9 @@ struct BuiltInChecks {
         let file = URL(fileURLWithPath: "/Fixture/离线 文档 #1.txt", isDirectory: false)
         let folder = URL(fileURLWithPath: "/Fixture/Projects", isDirectory: true)
         precondition(shelf.receiveFiles([file, folder]))
+        let legacy = try Data(contentsOf: directory.appending(path: "files.plist"))
+        let paths = try PropertyListDecoder().decode([String].self, from: legacy)
+        precondition(paths == [file.path, folder.path + "/"], "旧版路径列表必须保留文件夹标记")
         precondition(shelf.snapshotWarning == nil && makeShelf().files == [file, folder])
         precondition(defaults.entries.isEmpty && shelf.quitWarning == nil)
         precondition(shelf.receiveFiles([folder, folder]) && makeShelf().files == [folder, file])
@@ -83,6 +87,16 @@ struct BuiltInChecks {
         shelf.options.restoreOnLaunch = false
         let deleted = try snapshot.load()
         precondition(deleted.isEmpty && shelf.files == [folder] && makeShelf().files.isEmpty)
+        let work: any ModuleWithTemporaryWork = shelf
+        precondition(work.replacementWarning != nil, "关闭恢复后，替换实例会丢失当前列表")
+        shelf.clear()
+        precondition(work.replacementWarning == nil)
+        precondition(shelf.receiveFiles([folder]))
+        precondition(work.disableWarning == nil && work.quitWarning == nil)
+        shelf.activationDidChange(isActive: false)
+        precondition(work.replacementWarning != nil, "停用期间更新也应保留临时列表")
+        shelf.activationDidChange(isActive: true)
+        precondition(shelf.files == [folder] && makeShelf().files.isEmpty)
 
         // 显式关闭优先于默认值。再次打开时以当前列表为准。
         try snapshot.save([file.path])
@@ -92,7 +106,7 @@ struct BuiltInChecks {
         let discarded = try snapshot.load()
         precondition(discarded.isEmpty)
         shelf.options.restoreOnLaunch = true
-        precondition(makeShelf().files == [folder])
+        precondition(work.replacementWarning == nil && makeShelf().files == [folder])
         shelf.clear()
         precondition(makeShelf().files.isEmpty && makeShelf().options.restoreOnLaunch)
         try snapshot.save(["relative", "file://remote/path", "//server/path", file.path,
@@ -128,6 +142,9 @@ struct BuiltInChecks {
         try manager.createDirectory(at: destination, withIntermediateDirectories: false)
         precondition(makeShelf().snapshotWarning != nil)
         precondition(restored.receiveFiles([folder]) && restored.snapshotWarning != nil)
+        restored.activationDidChange(isActive: false)
+        precondition(restored.replacementWarning != nil, "保存失败的列表在停用后仍需保护")
+        restored.activationDidChange(isActive: true)
         precondition(!restored.discardRestoredContent() && restored.snapshotWarning != nil)
         precondition(restored.files == [folder, file] && makeShelf().options.restoreOnLaunch)
         try manager.removeItem(at: destination)

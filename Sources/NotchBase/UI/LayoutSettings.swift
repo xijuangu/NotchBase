@@ -1,4 +1,7 @@
 import SwiftUI
+#if canImport(NotchBaseSDK)
+import NotchBaseSDK
+#endif
 import UniformTypeIdentifiers
 
 struct LayoutSettings: View {
@@ -295,18 +298,19 @@ struct LayoutSettings: View {
                 }
                 Button("移除原生模块…", systemImage: "trash", role: .destructive) {
                     pending = Confirmation(title: "移除「\(module.title)」？",
-                        detail: "将删除已安装的模块并撤销信任。原文件会保留，重新导入时需再次确认。",
+                        detail: removalDetail(module, summary: "将删除已安装的模块并撤销信任。原文件会保留，重新导入时需再次确认。"),
                         action: "移除") { library.removePlugin(module, from: layout) }
                 }
             } else if registry.canRemove(module) {
                 if enabled && count > 1 { Divider() }
                 Button("移除模块…", systemImage: "trash", role: .destructive) {
-                    let work = module as? any ModuleWithTemporaryWork
-                    let shelf = module as? any ShelfRestoring
-                    let warning = shelf == nil ? work?.disableWarning : work?.editorCloseWarning
                     pending = Confirmation(title: "移除「\(module.title)」？",
-                        detail: [warning, shelf?.removalDescription, "可从「已移除」重新添加，沿用原来的设置和页面。"]
-                            .compactMap { $0 }.joined(separator: "\n"), action: "移除") { registry.remove(module) }
+                        detail: removalDetail(module, summary: "可从「已移除」重新添加，沿用原来的设置和页面。"),
+                        action: "移除") {
+                            if !registry.remove(module) {
+                                library.error = "未能移除「\(module.title)」。请检查本机副本后重试。"
+                            }
+                        }
                 }
             }
         } label: {
@@ -314,6 +318,14 @@ struct LayoutSettings: View {
         }
         .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
         .accessibilityLabel(module.title + "更多操作").help("管理" + module.title)
+    }
+
+    private func removalDetail(_ module: any NotchModule, summary: String) -> String {
+        let work = module as? any ModuleWithTemporaryWork
+        let shelf = module as? any ShelfRestoring
+        let warning = work?.disableWarning ?? work?.editorCloseWarning
+        let deferred = module is any DeferredModule ? "模块尚未加载，单独保存的数据可能仍在这台 Mac 上。" : nil
+        return [warning, shelf?.removalDescription, deferred, summary].compactMap { $0 }.joined(separator: "\n")
     }
 
     private func change(_ module: any NotchModule, to enabled: Bool) {

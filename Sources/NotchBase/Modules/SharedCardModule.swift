@@ -1,4 +1,7 @@
 import SwiftUI
+#if canImport(NotchBaseSDK)
+import NotchBaseSDK
+#endif
 
 extension SharedCard.Kind {
     var icon: String {

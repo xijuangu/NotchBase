@@ -39,7 +39,7 @@ final class PageLayout: ObservableObject {
         self.rememberPage = defaults.bool(forKey: Key.rememberPage)
         let stored = defaults.integer(forKey: Key.pageCount)
         self.pageCount = stored <= 0 ? Self.minPageCount : min(stored, Self.maxPageCount)
-        self.assignments = defaults.dictionary(forKey: Key.assignments) as? [String: Int] ?? [:]
+        self.assignments = ModuleIdentity(defaults).currentValues(defaults.dictionary(forKey: Key.assignments) as? [String: Int] ?? [:])
     }
 
     func visibleModules(in registry: ModuleRegistry) -> [any NotchModule] {
@@ -66,7 +66,11 @@ final class PageLayout: ObservableObject {
 
     /// 模块所在页面下标。没有记录或记录已经越界时归到第一页。
     func pageIndex(forModuleID id: String) -> Int {
-        guard let index = assignments[id], index >= 0, index < pageCount else { return 0 }
+        rememberedPage(for: id) ?? 0
+    }
+
+    func rememberedPage(for id: String) -> Int? {
+        guard let index = assignments[id], (0..<pageCount).contains(index) else { return nil }
         return index
     }
 
@@ -74,6 +78,12 @@ final class PageLayout: ObservableObject {
         let clamped = min(max(index, 0), pageCount - 1)
         guard assignments[id] != clamped else { return }
         assignments[id] = clamped
+        defaults.set(assignments, forKey: Key.assignments)
+        objectWillChange.send()
+    }
+
+    func restoreSlot(_ old: String, as id: String) {
+        assignments[id] = assignments.removeValue(forKey: old)
         defaults.set(assignments, forKey: Key.assignments)
         objectWillChange.send()
     }

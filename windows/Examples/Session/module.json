@@ -1,0 +1,10 @@
+{
+  "id": "org.example.session",
+  "title": "任务演练",
+  "summary": "用模拟任务体验倒计时、双读数和快捷操作",
+  "author": "Example",
+  "version": "1.0.0",
+  "type": "SessionModule",
+  "minimumHostVersion": "2.10.0",
+  "capabilities": ["actions", "compactNotices", "moduleLayout"]
+}

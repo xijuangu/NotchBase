@@ -51,7 +51,7 @@ def run_packer(info, *args):
                          cwd=KIT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     if run.returncode:
         if "PluginFactory.swift:" in run.stdout:
-            print(f"请检查 module.json 的 type（{info['type']}），应为 Module.swift 中可用 () 创建的模块类型。", file=sys.stderr)
+            print(f"请检查 module.json 的 type（{info['type']}），应为项目中可用 () 创建的模块类型。", file=sys.stderr)
         sys.exit(run.stdout.strip() or "编译失败，请先运行 python3 module.py doctor。")
 
 
@@ -101,13 +101,19 @@ def metadata(info):
         raise ValueError("请在 module.json 中填写一个模块对象。")
     required = TEMPLATE.keys()
     missing = required - info.keys()
-    extra = info.keys() - required - {"minimumHostVersion", "capabilities"}
+    extra = info.keys() - required - {"minimumHostVersion", "capabilities", "sources"}
     if missing:
         raise ValueError("module.json 缺少字段 " + "、".join(sorted(missing)))
     if extra:
         raise ValueError("module.json 有多余字段 " + "、".join(sorted(extra)))
     for key, value in info.items():
-        if key == "capabilities":
+        if key == "sources":
+            if not isinstance(value, list) or not value or any(
+                not isinstance(item, str) or not item.endswith(".swift") or item.startswith(".")
+                or "/" in item or "\\" in item or "\0" in item for item in value
+            ) or len({item.casefold() for item in value}) != len(value):
+                raise ValueError("module.json 的 sources 请逐个列出同目录中的 Swift 文件名，每项填写一次。")
+        elif key == "capabilities":
             if not isinstance(value, list) or not all(isinstance(name, str) and name for name in value):
                 raise ValueError("module.json 的 capabilities 应为字符串数组。")
             if "minimumHostVersion" not in info:
@@ -119,15 +125,18 @@ def metadata(info):
 
 def build(folder, temp):
     manifest = folder / "module.json"
-    source = folder / "Module.swift"
-    if any(f.is_symlink() or not f.is_file() for f in [manifest, source]):
-        raise ValueError("项目目录需包含本地文件 module.json 和 Module.swift。")
+    if manifest.is_symlink() or not manifest.is_file():
+        raise ValueError("项目目录需包含本地文件 module.json。")
     if manifest.stat().st_size > 8192:
         raise ValueError("module.json 超过 8 KiB，请精简模块信息。")
     info = metadata(json.loads(manifest.read_text(encoding="utf-8-sig"), object_pairs_hook=unique_fields))
     # Reuse the distribution packer for metadata, type, link and signature checks.
     package = temp / "module.notchplugin"
-    run_packer(info, "--output", package, source.absolute())
+    sources = [folder / name for name in info.get("sources", ["Module.swift"])]
+    for source in sources:
+        if source.is_symlink() or not source.is_file():
+            raise ValueError(f"请检查项目中的本地文件 {source.name}。")
+    run_packer(info, "--output", package, *(source.absolute() for source in sources))
     return info, package
 
 
@@ -165,7 +174,8 @@ def preview(command, package, actions):
         base = KIT.parent / "Sources/NotchBase"
         shared = [base / "Modules/NoticeQueue.swift", base / "Core/NoticePresentation.swift", base / "UI/CompactNoticeView.swift"]
     subprocess.run([*compiler, "-I", temp, sdk, tools / "Preview.swift", *shared, "-o", host,
-                    "-Xlinker", "-exported_symbol", "-Xlinker", "_$s12NotchBaseSDK*"], cwd=KIT, check=True)
+                    "-Xlinker", "-exported_symbol", "-Xlinker", "_$s12NotchBaseSDK*",
+                    "-Xlinker", "-exported_symbol", "-Xlinker", "_$s*SwiftUI*12NotchBaseSDKE*"], cwd=KIT, check=True)
     home = temp / "profile"
     home.mkdir()
     env = dict(os.environ, HOME=str(home), CFFIXED_USER_HOME=str(home), TMPDIR=str(temp))

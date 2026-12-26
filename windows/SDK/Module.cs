@@ -72,16 +72,17 @@ public interface IModuleSettingsHost
 public sealed record ModuleAction(string Id, string Title, Action Invoke)
 {
     /// <summary>
-    /// Read the current choices. Keep up to six distinct IDs and titles among the first 64 entries.
+    /// Keep six distinct IDs and titles (eight for IExtendedModuleActions) among the first 64 entries.
     /// Provider exceptions propagate to the caller so it can report the affected module.
     /// </summary>
     public static IReadOnlyList<ModuleAction> AvailableFrom(IModuleActionProvider provider)
     {
         var offered = provider.ModuleActions;
         if (offered == null) return [];
-        var result = new List<ModuleAction>(6);
+        int maximum = provider is IExtendedModuleActions ? 8 : 6;
+        var result = new List<ModuleAction>(maximum);
         int limit = Math.Min(64, offered.Count);
-        for (int i = 0; i < limit && result.Count < 6; i++)
+        for (int i = 0; i < limit && result.Count < maximum; i++)
         {
             var item = offered[i];
             if (item?.Invoke == null || !Valid(item.Id, 80) || !Valid(item.Title, 40) ||

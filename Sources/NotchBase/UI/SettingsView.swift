@@ -1,4 +1,7 @@
 import SwiftUI
+#if canImport(NotchBaseSDK)
+import NotchBaseSDK
+#endif
 
 private enum PreferencesPage: String, CaseIterable {
     case modules = "模块与页面"

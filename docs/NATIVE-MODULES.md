@@ -2,7 +2,7 @@
 
 [首页](../README.md) · [只想安装别人发来的文件](INSTALL-MODULES.md) · [Swift SDK](MODULES.md) · [Windows SDK](WINDOWS-MODULES.md)
 
-**编译一次自己的模块，双击就能在标准版里试用。** 下载 [NotchBase 2.9.0 模块开发包](https://github.com/xijuangu/NotchBase/releases/download/v2.9.0/NotchBase-v2.9.0-ModuleKit.zip)（[SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.9.0/NotchBase-v2.9.0-ModuleKit.zip.sha256)），解压后选择 `macOS` 或 `Windows` 目录。内含项目模板、独立预览、SDK 源码和示例。使用者收到单个 `.notchplugin` 文件，就能直接导入已安装的 NotchBase。
+**编译一次自己的模块，双击就能在标准版里试用。** 下载 [NotchBase 2.10.0 模块开发包](https://github.com/xijuangu/NotchBase/releases/download/v2.10.0/NotchBase-v2.10.0-ModuleKit.zip)（[SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.10.0/NotchBase-v2.10.0-ModuleKit.zip.sha256)），解压后选择 `macOS` 或 `Windows` 目录。内含项目模板、独立预览、SDK 源码和示例。使用者收到单个 `.notchplugin` 文件，就能直接导入已安装的 NotchBase。
 
 **跟着开发包做**　[通用提示词](../SDK/README.md#让编程助手帮忙) · [接口与清单](../SDK/skills/notchbase-module-dev/references/authoring.md) · [通知练习](../SDK/skills/notchbase-module-dev/references/notices.md) · [尺寸与指示](../SDK/skills/notchbase-module-dev/references/layout.md)。解压后在 `skills/notchbase-module-dev/references/` 就能离线阅读后三份指南。
 
@@ -32,7 +32,13 @@
 
 用标准版安装，点击三次，退出再打开。接下来按[升级练习](../SDK/README.md#安装重启升级)开启撤销、增加版本号并重新打包。更新后进度与所在页应保留。也可以把[随包助手指引](../SDK/skills/notchbase-module-dev/SKILL.md)交给开发工具，用同样的操作验收它的结果。
 
+从 2.10.0 开发包起，多个源文件可以在 `module.json` 的 `sources` 里逐一列出。把入口和辅助文件放在清单旁边，Mac 可写 `["Module.swift", "ListCard.swift"]`，Windows 可写 `["Module.cs", "Duration.cs"]`。已有单文件工程可沿用默认入口。使用新增的任务、草稿、拖出和卡片控件时，将 `minimumHostVersion` 设为 `2.10.0`。
+
 ### 按需求选示例
+
+- **列表、翻页和工作保护**　在 Mac 的 `Examples/Pages` 看多文件工程，在 `Examples/Draft` 试一次保存、取消和重新打开。
+- **持续任务与紧凑指示**　在 Windows 的 `Examples/Session` 体验倒计时、成对读数、菜单操作和设置草稿。
+- **改造一张现成的卡片**　[随附模块源码与验证方式](SDK-PARITY.md#随附模块源码)列出了所有项目。给自己的版本取独立的反向域名标识，同时换掉源码和清单中的身份，以及本机存储使用的键和文件名。
 
 | 想做的功能 | Swift | C# |
 | --- | --- | --- |
@@ -182,7 +188,7 @@ notices?.Post(new CompactNotice(Right: new(Text: "下载完成")), NoticeKind.Re
 
 使用 2.5 的卡片操作入口或 Windows 拖放与快捷操作接口时，选择格式 2。两端的操作示例见 [Mac 编辑器](MODULES.md#接口和生命周期)与 [Windows 卡片投放](WINDOWS-MODULES.md#快捷操作和拖放)。
 
-2.9.0 可直接导入 2.2.2 开发包生成的计数器，已安装的旧包也可以沿用。使用 `ModuleUI` 或 `IModulePresentation` 的新模块请注明需要 2.3.0。Windows 的 `ICompactIndicatorHost` 与 `ModuleSpace.NaturalSize` 要求格式 2 和最低版本 2.7.0。显式通知类型与请求模块设置需要 2.9.0。升级前后测试见[兼容样本](../Tests/Compatibility/README.md)。
+2.10.0 可直接导入 2.2.2 开发包生成的计数器，已安装的旧包也可以沿用。使用 `ModuleUI` 或 `IModulePresentation` 的新模块请注明需要 2.3.0。Windows 的 `ICompactIndicatorHost` 与 `ModuleSpace.NaturalSize` 要求格式 2 和最低版本 2.7.0。显式通知类型与请求模块设置需要 2.9.0。2.10.0 增加临时工作保护、公开控件和 Windows 的任务与草稿设置接口。升级前后测试见[兼容样本](../Tests/Compatibility/README.md)。
 
 两端共享安装交互、清单字段和版本规则。原生界面分别用 SwiftUI 或 WPF 实现，发布时分别生成 Mac 和 Windows 文件。用匹配目标应用的 SDK 构建，每次更换 SDK 或宿主版本都要检查加载和具体功能。[Swift 库演进说明](https://www.swift.org/blog/library-evolution/)介绍了二进制兼容性的条件。
 

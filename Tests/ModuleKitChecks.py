@@ -78,6 +78,17 @@ with ZipFile(package) as z:
     quota = json.loads(read("Windows/Examples/Quota/module.json"))
     if quota["minimumHostVersion"] != "2.7.0" or quota["capabilities"] != ["moduleLayout"]:
         raise SystemExit("The quota indicator must declare its layout and first compatible Windows host")
+    for platform, sample, code, files in (
+        ("macOS", "Pages", "swift", ["Module.swift", "ListCard.swift"]),
+        ("macOS", "Draft", "swift", ["Module.swift"]),
+        ("Windows", "Session", "cs", ["Module.cs"]),
+    ):
+        project = f"{platform}/Examples/{sample}"
+        info = json.loads(read(f"{project}/module.json"))
+        if info["minimumHostVersion"] != "2.10.0" or info.get("sources", [f"Module.{code}"]) != files:
+            raise SystemExit(f"Check the SDK 2.10.0 example project {sample}")
+        for source in files:
+            read(f"{project}/{source}")
     for sample in ("FocusLab", "LocalStatus", "DropCount", "Transfer"):
         manifests = []
         for os, src in (("macOS", "swift"), ("Windows", "cs")):

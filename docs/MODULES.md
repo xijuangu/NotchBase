@@ -151,7 +151,7 @@ targets: [
 | `activationDidChange(isActive:)` | 注册时收到初始状态，随后跟随开关。停用时释放资源。 |
 | `panelVisibilityDidChange(isVisible:)` | 卡片或紧凑提示可见时开始采样和订阅。两者都隐藏时暂停。 |
 
-从紧凑态切到展开态时，一直可见的模块持续运行。设置里的紧凑提示样例使用现有数据，点按「预览」则展开真实面板并触发可见性回调。参考 [CPU 与内存](../Sources/NotchBase/BuiltIn/SystemMonitorModule.swift) 的 `startSampling()` 和 `stopSampling()`，让启停方法可重复调用，停止时取消计时器、通知和异步任务。
+从紧凑态切到展开态时，一直可见的模块持续运行。设置里的紧凑提示样例使用现有数据，点按「预览」则展开真实面板并触发可见性回调。参考 [CPU 与内存](../Sources/NotchBase/SystemMonitor/SystemMonitorModule.swift) 的 `startSampling()` 和 `stopSampling()`，让启停方法可重复调用，停止时取消计时器、通知和异步任务。
 
 ### 让卡片随可见范围更新
 
@@ -231,12 +231,20 @@ var moduleActions: [ModuleAction] {
 
 以回调参数作为内容来源。日志记录处理结果，原文和路径留在模块内。文件可能在投放后移动、改名或离线，实际使用前请再次检查。
 
+## 关闭编辑器和恢复内容
+
+从 2.10.0 开始，可用 [`ModuleWithTemporaryWork`](../SDK/Sources/NotchBaseSDK/ModuleLifecycle.swift) 分别说明关闭编辑器、停用和退出的影响。用户取消后保留输入。保存失败时让编辑器继续显示原稿，确认写入后再调用 `dismissEditor()`。需要清理短暂反馈时，用 `PageExitObserving` 区分离开页面和在页内滚动。
+
+普通停用会保留模块实例，更新和重新安装会替换它。如果实例里还有只存在于内存中的内容，用 `replacementWarning` 告诉用户如何保存或清空。用户确认安装时，宿主会检查已加载的实例，包括本次运行中已停用的模块。返回提示时保留旧版，用户处理后可重新导入。默认返回 `nil`，已启用模块的编辑器和停用提醒仍然有效。
+
+[草稿示例](../SDK/Examples/Draft)包含恢复、清理和关闭保护。在开发包的 `macOS` 目录运行 `python3 module.py dev Examples/Draft --trust`。在标准版保存一段测试文字后重开，修改内容并按 ⌘W，再取消关闭。移除前用 `ShelfRestoring` 说明会清理哪些本机副本，清理失败时返回 `false` 供用户重试。[完整步骤](../SDK/skills/notchbase-module-dev/references/authoring.md#在-mac-上保护草稿和拖出文件)
+
 ## 界面与兼容性
 
 - 标准面板内容宽 380 pt，卡片左右各留 13 pt。卡片可按[自适应布局](NATIVE-MODULES.md#自适应布局)申报理想宽高，同页按实际分配的内容宽度重排。内容过高时由面板滚动。使用 `GeometryReader` 时指定高度。
 - 每侧紧凑指示默认占 16 × 16 pt。模块可用 `ModuleLayoutProviding` 申请更宽的内容区。自动模式按用户顺序选择本侧首个可用指示。模块停用后回退到默认标记。用文字、图标或勾选显示状态，给纯图标按钮添加 `accessibilityLabel`。
 - 宿主管理开合、翻页和卡片高度变化。局部反馈用 SwiftUI 动画并尊重系统减弱动态效果。为列表项提供稳定标识，让业务更新独立于动画时序。
-- 请用匹配目标宿主版本的 SDK 编译模块。使用其他版本前，先在目标版本验证二进制加载和可选能力。`FileDragHandle`、`PanelSession`、`ModuleRegistry`、`.animateChange` 属于应用内部实现，修改宿主时可参考[文件中转视图](../Sources/NotchBase/BuiltIn/FileShelfView.swift)。
+- 请用匹配目标宿主版本的 SDK 编译模块。使用其他版本前，先在目标版本验证二进制加载和可选能力。从 2.10.0 起，可直接使用 SDK 的 `FileDragHandle`、`AdaptiveCardModule`、`IslandMotion` 及 `.animateChange`。面板会话和注册表由应用管理。可参考[文件中转视图](../Sources/NotchBase/FileShelf/FileShelfView.swift)。
 
 ## 分享给其他用户
 

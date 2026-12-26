@@ -19,7 +19,7 @@ internal sealed partial class ExtensionCatalog
 
     public void Present(IReadOnlyCollection<string> visible, Action<string, CompactIndicator?>? compact = null)
     {
-        if (disposed || SafeMode || presenting || entries.Count == 0) return;
+        if (disposed || presenting || entries.Count == 0) return;
         presenting = true;
         try
         {
@@ -31,8 +31,9 @@ internal sealed partial class ExtensionCatalog
 
     public void Resume()
     {
-        if (disposed || SafeMode) return;
-        foreach (var entry in entries.Values) entry.Context?.Resume();
+        if (disposed) return;
+        foreach (var (id, entry) in entries.ToArray())
+            if (entry.Context is { } owner && CurrentOwner(id, owner)) owner.Resume();
     }
 
     private sealed partial class Context : IModulePresentation, ICompactIndicatorHost

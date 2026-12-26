@@ -256,6 +256,33 @@ static class LoadProbe {
         }
         if ($Output) { Copy-Item -LiteralPath $file.FullName -Destination $Output }
     }
+    $session = Join-Path $root 'Session'
+    Copy-Item -LiteralPath (Join-Path ([IO.Path]::GetDirectoryName($cli)) 'Examples/Session') -Destination $session -Recurse
+    $sessionManifest = Join-Path $session 'module.json'
+    $sessionJson = [IO.File]::ReadAllText($sessionManifest)
+    [IO.File]::WriteAllText($sessionManifest, $sessionJson.Replace('2.10.0', '2.9.0'))
+    Assert-Rejected { & $cli pack $session } 'minimumHostVersion.*2\.10\.0'
+    [IO.File]::WriteAllText($sessionManifest, $sessionJson)
+    if ($env:OS -eq 'Windows_NT') { & $cli test $session -Trust -InvokeAction 'task-6', 'start', 'stop' }
+    & $cli pack $session
+    if ($Output) { Copy-Item -LiteralPath (Join-Path $session 'org.example.session-1.0.0.notchplugin') -Destination $Output }
+    $entry = Join-Path $session 'Module.cs'
+    $helper = Join-Path $session 'Duration.cs'
+    [IO.File]::WriteAllText($entry, [IO.File]::ReadAllText($entry).Replace('15_000', 'Duration.Delay'))
+    [IO.File]::WriteAllText($helper, 'static class Duration { public const long Delay = 15000; }')
+    [IO.File]::WriteAllText((Join-Path $session 'Ignored.cs'), '#error not declared in sources')
+    $project = $sessionJson | ConvertFrom-Json
+    $project | Add-Member -NotePropertyName sources -NotePropertyValue @('Module.cs','Duration.cs')
+    [IO.File]::WriteAllText($sessionManifest, ($project | ConvertTo-Json))
+    & $cli check $session
+    [IO.File]::WriteAllText($helper, '#error rejected at original file')
+    Assert-Rejected { & $cli check $session } ([regex]::Escape($helper) + '\(1,\d+\).*CS1029')
+    foreach ($bad in '../Duration.cs','*.cs','MODULE.cs','NUL.cs','dir/Duration.cs') {
+        $project.sources = @('Module.cs',$bad)
+        [IO.File]::WriteAllText($sessionManifest, ($project | ConvertTo-Json))
+        Assert-Rejected { & $cli check $session } 'module.json sources'
+    }
+    Write-Host 'PASS session SDK minimum, eight actions and explicit project sources'
     $quota = Join-Path $root 'Quota'
     Copy-Item -LiteralPath (Join-Path ([IO.Path]::GetDirectoryName($cli)) 'Examples/Quota') -Destination $quota -Recurse
     $quotaManifest = Join-Path $quota 'module.json'

@@ -13,6 +13,10 @@ final class AppEnvironment {
         InitialLayout.prepare(in: .standard)
         registry = ModuleRegistry()
         pageLayout = PageLayout()
+        registry.didReleaseLegacySlot = { [settings, pageLayout] old, id in
+            pageLayout.restoreSlot(old, as: id)
+            settings.restoreSlot(old, as: id)
+        }
     }
     private lazy var library = ModuleLibrary(
         registry: registry,
@@ -49,7 +53,7 @@ final class AppEnvironment {
         pageLayout: pageLayout,
         session: coordinator.session,
         launchAtLogin: launchAtLogin,
-        version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "2.9.0",
+        version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "2.10.0",
         onPreview: { [weak self] page, module in self?.coordinator.togglePreview(page: page, moduleID: module) },
         onActions: { [weak self] in self?.statusItem.presentActions() },
         onQuit: { NSApp.terminate(nil) }
@@ -108,8 +112,9 @@ final class AppEnvironment {
     }
 
     private static func registerModules(in registry: ModuleRegistry, plugins: PluginStore) {
-        BuiltInModules.register(in: registry)
-        ExtraModules.register(in: registry, quotaPackageInstalled: plugins.installed(ExtraModules.quotaID) != nil)
+        let installed = plugins.installedIDs
+        BuiltInModules.register(in: registry, installedPackages: installed)
+        ExtraModules.register(in: registry, installedPackages: installed)
         #if NOTCHBASE_LOCAL
         LocalCardCatalog.register(in: registry)
         #endif

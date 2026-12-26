@@ -1,17 +1,7 @@
 import AppKit
 
 enum FileTransfer {
-    /// 筛选本机文件 URL，按原顺序去重并保留符号链接。
-    static func localURLs(_ urls: [URL]) -> [URL] {
-        var paths: Set<String> = []
-        return urls.compactMap { url in
-            guard url.isFileURL, url.host == nil || url.host == "" || url.host == "localhost",
-                  url.path.hasPrefix("/") else { return nil }
-            let file = url.standardizedFileURL
-            guard paths.insert(file.path).inserted else { return nil }
-            return file
-        }
-    }
+    static func localURLs(_ urls: [URL]) -> [URL] { FileDragHandle.localURLs(urls) }
 
     @MainActor
     static func read(_ pasteboard: NSPasteboard) -> [URL] {

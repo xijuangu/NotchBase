@@ -3,6 +3,9 @@
     <OutputType>Exe</OutputType>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../NotchBase/FocusTimer/Countdown.cs" />
+    <Compile Include="../NotchBase/SystemMonitor/Sampling.cs" />
+    <Compile Include="../NotchBase/QuickAccess/ShortcutList.cs" />
     <Compile Include="../SDK/CompactNotice.cs" />
     <Compile Include="../NotchBase/Panel/NoticeQueue.cs" />
     <ProjectReference Include="../Core/NotchBase.Core.csproj" />

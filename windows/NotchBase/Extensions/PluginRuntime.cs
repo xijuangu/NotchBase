@@ -311,7 +311,7 @@ internal sealed partial class ExtensionCatalog
         try
         {
             cleaned = workspace.SavePlugin(receipt.Info.Id, receipt, package, candidate.Active, Store,
-                page, candidate.Context?.Draft);
+                page, candidate.Context?.Draft, candidate.Context?.DraftLists);
         }
         catch
         {
@@ -357,7 +357,7 @@ internal sealed partial class ExtensionCatalog
                 throw new InvalidDataException();
             }
             entry.Type = type;
-            entry.Context = new Context(info.Id, settings, commit, notify);
+            entry.Context = new Context(info.Id, settings, commit, notify) { Catalog = this };
             entry.Context.Stage();
             entry.Instance = entry.Construct();
             entry.Context.Activate(entry.Instance, Notices != null);

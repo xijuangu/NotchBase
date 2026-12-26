@@ -117,7 +117,7 @@ public static class CardFile
         return value;
     }
 
-    internal static bool Plain(string text, bool multiline = false)
+    public static bool Plain(string text, bool multiline = false)
     {
         foreach (var rune in text.EnumerateRunes())
         {

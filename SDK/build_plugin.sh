@@ -14,7 +14,7 @@ import sys
 import tempfile
 import unicodedata
 
-CURRENT_HOST_VERSION = "2.9.0"
+CURRENT_HOST_VERSION = "2.10.0"
 sdk = Path(sys.argv[1])
 p = argparse.ArgumentParser(prog="build_plugin.sh", description="将使用 NotchBase SDK 的 Swift 类打包成 macOS 原生模块。")
 p.add_argument("--validate-info", action="store_true", help="只核对项目清单，供创建项目时使用")
@@ -115,8 +115,17 @@ public func createNotchBaseModule() -> UnsafeMutableRawPointer? {
                     entry, *sources], check=True)
     symbols = subprocess.check_output(["xcrun", "nm", "-uj", obj], text=True).splitlines()
     imports = []
+    # SwiftUI 扩展的符号先写被扩展的类型，再写定义扩展的 SDK。
+    current_apis = ("AdaptiveCardModule", "CompactSummary", "CardPageRows", "CardPageControls",
+                    "PreferenceGroup", "PreferenceToggle", "PreferenceRow", "IconButton", "NotchButton",
+                    "IslandPressStyle", "IslandMotion", "MotionKind", "ModuleWithTemporaryWork",
+                    "PageExitObserving", "ShelfRestoring", "ShelfSnapshot", "FileDragHandle", "FileDragSourceView")
     for symbol in symbols:
-        if symbol.startswith("_$s12NotchBaseSDK"):
+        extension = re.match(r"^_\$s[0-9]+SwiftUI.*12NotchBaseSDKE", symbol)
+        if extension or symbol.startswith("_$s12NotchBaseSDK"):
+            if (extension or any(api in symbol for api in current_apis)) and (
+                    not args.minimum_host_version or minimum < (2, 10, 0)):
+                p.error("使用新版卡片控件、拖出或工作保护接口时，请将 minimumHostVersion 设为 2.10.0 或更高版本。")
             if "ModuleSettingsHost" in symbol and (not args.minimum_host_version or minimum < (2, 9, 0)):
                 p.error("从卡片打开模块设置需要 minimumHostVersion 为 2.9.0 或更高版本。")
             if any(token in symbol for token in ("CompactNoticeDelivery", "NoticeKind", "inferredKind")):

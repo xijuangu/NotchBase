@@ -21,13 +21,14 @@ internal sealed class IndicatorLine
     private readonly DockPanel row;
     private readonly IModuleLayoutProvider? provider;
     private readonly Func<CompactIndicator?> read;
+    private readonly FrameworkElement? custom;
     private CompactIndicator? status;
     private double naturalWidth;
     internal bool Measuring { get; private set; }
     internal Grid Body { get; } = new() { ClipToBounds = true, UseLayoutRounding = true };
 
     internal IndicatorLine(string title, string symbol, DpiScale dpi, IModuleLayoutProvider? provider,
-        Func<CompactIndicator?> read)
+        Func<CompactIndicator?> read, FrameworkElement? custom = null)
     {
         this.title = title;
         this.symbol = symbol;
@@ -50,6 +51,13 @@ internal sealed class IndicatorLine
         row.HorizontalAlignment = HorizontalAlignment.Center;
         row.VerticalAlignment = VerticalAlignment.Center;
         Body.Children.Add(row);
+        if (custom != null)
+        {
+            this.custom = custom;
+            custom.IsHitTestVisible = false;
+            row.Visibility = Visibility.Collapsed;
+            Body.Children.Add(custom);
+        }
     }
 
     internal static FrameworkElement Label(double width, string title, string symbol, TextBlock? count = null)
@@ -79,6 +87,15 @@ internal sealed class IndicatorLine
 
     private IndicatorMeasurement Measure()
     {
+        if (custom != null)
+        {
+            custom.Visibility = Visibility.Visible;
+            custom.Measure(new Size(MaxWidth, Height - 10));
+            var desired = custom.DesiredSize;
+            return new IndicatorMeasurement(new Size(Math.Min(MaxWidth, Math.Ceiling(desired.Width)),
+                Math.Min(Height - 10, Math.Ceiling(desired.Height))), provider,
+                double.IsFinite(custom.Width) ? CompactWidth.Fixed(custom.Width) : CompactWidth.Automatic);
+        }
         Update(read());
         text.Visibility = Visible(text.Text.Length > 0);
         value.Visibility = Visible(value.Text.Length > 0);
@@ -107,6 +124,16 @@ internal sealed class IndicatorLine
 
     private void Fit(Size size)
     {
+        if (custom != null)
+        {
+            Body.Width = size.Width;
+            Body.Height = size.Height;
+            bool tiny = size.Width < 40;
+            custom.Visibility = Visible(!tiny);
+            row.Visibility = Visible(tiny);
+            text.Visibility = value.Visibility = progress.Visibility = Visibility.Collapsed;
+            return;
+        }
         // Authors may adapt content to the grant in LayoutDidChange. Fit the updated
         // value once within this grant instead of starting a feedback loop.
         if (read() != status) Measure();

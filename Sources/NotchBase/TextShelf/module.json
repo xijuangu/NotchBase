@@ -1,0 +1,11 @@
+{
+  "id": "dev.notchbase.text-shelf",
+  "title": "文字暂存",
+  "summary": "拖入或输入文字，点击任意一行复制原文",
+  "author": "NotchBase",
+  "version": "1.0.0",
+  "type": "TextShelfModule",
+  "sources": ["TextShelfModule.swift"],
+  "minimumHostVersion": "2.10.0",
+  "capabilities": ["actions", "textDrop", "moduleLayout"]
+}

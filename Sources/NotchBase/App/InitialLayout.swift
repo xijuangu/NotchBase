@@ -11,9 +11,9 @@ enum InitialLayout {
         guard keys.allSatisfy({ defaults.object(forKey: $0) == nil }) else { return }
 
         let pages = [
-            ["system-monitor", "file-shelf", "text-shelf"],
-            ["focus-timer", "quick-access", ExtraModules.quotaID],
-            ["calendar"]
+            ["dev.notchbase.system-monitor", "dev.notchbase.file-shelf", "dev.notchbase.text-shelf"],
+            ["dev.notchbase.focus-timer", "dev.notchbase.quick-access", ExtraModules.quotaID],
+            ["dev.notchbase.calendar"]
         ]
         let order = pages.flatMap { $0 }
         var assignments: [String: Int] = [:]

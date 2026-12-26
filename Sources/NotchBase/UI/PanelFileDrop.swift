@@ -1,4 +1,7 @@
 import SwiftUI
+#if canImport(NotchBaseSDK)
+import NotchBaseSDK
+#endif
 
 /// 这里只绘制反馈。接收窗口和实际交付由 FileDropController 管理，动画不替换接收对象。
 struct PanelFileDrop: View {

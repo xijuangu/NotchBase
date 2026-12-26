@@ -162,6 +162,8 @@ final class PluginStore {
         }
     }
 
+    var installedIDs: Set<String> { Set(records.keys) }
+
     func installed(_ id: String) -> Receipt? { records[id]?.current }
 
     func details(_ id: String) -> Review? {
@@ -246,6 +248,16 @@ final class PluginStore {
               existing.map({ registry.isPlugin($0) }) ?? (registry.availableForPlugin(id) && request.prior == nil) else {
             throw PluginIssue("模块列表已变化，请重新确认安装。")
         }
+        // 确认前仍可能收到投放。停用保留实例，更新和重新安装都会替换它。
+        if let work = existing as? any ModuleWithTemporaryWork {
+            if let warning = work.replacementWarning {
+                let prompt = registry.isEnabled(work) ? "" : "请先启用「\(work.title)」。\n"
+                throw PluginIssue(prompt + warning)
+            }
+            if registry.isEnabled(work), let warning = work.editorCloseWarning ?? work.disableWarning {
+                throw PluginIssue("\(warning)\n请先完成当前工作，或确认停用「\(work.title)」后再更新。")
+            }
+        }
         var stage = Stage.save
         let path = archive(receipt)
         let enabled = existing == nil || registry.shouldLoadPlugin(id)
@@ -318,9 +330,14 @@ final class PluginStore {
         }
     }
 
-    func remove(_ module: any NotchModule, from layout: PageLayout) {
-        guard registry.isPlugin(module), records[module.id] != nil, registry.detach(module) else { return }
-        layout.forget(module.id)
+    func remove(_ module: any NotchModule, from layout: PageLayout) throws {
+        guard registry.isPlugin(module), records[module.id] != nil else { throw changed }
+        // 安全模式和未加载的停用模块只有安装记录。移除时不会为了清理而加载代码。
+        if let shelf = module as? any ShelfRestoring, !shelf.discardRestoredContent() {
+            throw PluginIssue("无法清理「\(module.title)」的本机副本。已保留安装，请检查文件后重试。")
+        }
+        guard registry.detach(module) else { throw changed }
+        if !registry.hasBundle(module.id) { layout.forget(module.id) }
         save(nil, id: module.id)
     }
 

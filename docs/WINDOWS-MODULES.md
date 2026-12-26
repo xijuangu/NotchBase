@@ -91,6 +91,15 @@ if ($?) { .\build\windows\personal\NotchBase.exe }
 
 在 UI 线程调用上下文。异步工作完成后，通过视图的 `Dispatcher` 回到 UI 线程并核对任务仍然有效。模块停用或设置窗口关闭后，对应的上下文失效。为自己的事件处理器和异步任务处理错误，避免影响其他卡片。
 
+### 任务、设置草稿和临时工作
+
+开发包的 [Session](../windows/Examples/Session) 演示如何将持续任务放在卡片里。最低宿主为 2.10.0。阅读示例后，在开发包的 `Windows` 目录运行 `.\Module.ps1 test Examples/Session -Trust -InvokeAction task-6,start,stop`，再用 `dev` 打开可交互预览。
+
+- 用 [`IModuleActivity`](../windows/SDK/ModuleActivity.cs) 的单调时间计算本轮任务。隐藏后保留截止任务，停止纯显示刷新。返回事件与唤醒回调可能相继到达，完成的任务只提交一次结果。
+- `ICompactViewProvider` 提供新的只读 WPF 视图。按 `paired` 调整单项和并排布局，使用 `SetCompactPriority` 提议自动模式的优先级。用户的手动选择优先。
+- 实现 `IDraftSettingsModule` 时，通过传入设置视图的草稿上下文写入，取消会放弃修改。保存后用 `SettingsChanged` 更新卡片。共享控件见 [ModuleSettingsUI](../windows/SDK/ModuleSettingsUI.cs) 和 [ModuleCardUI](../windows/SDK/ModuleCardUI.cs)。例如，说明文字可用 `ModuleSettingsUI.Label("每秒刷新", color: ModuleSettingsUI.Tone.Muted)`，主按钮可用 `ModuleSettingsUI.ButtonFor("应用", apply, style: ModuleSettingsUI.ButtonStyle.Primary)`。
+- 活动中退出会打断工作时，返回 `IModuleWithPendingWork.PendingWorkWarning`。如需系统通知，使用 `SystemNotificationAttribute` 公开单独开关，再从当前上下文取得 `ISystemNotificationHost`。详细约定见[任务接入指南](../SDK/skills/notchbase-module-dev/references/authoring.md#在-windows-上处理持续任务)。
+
 ### 紧凑状态、可见性和唤醒
 
 从 `Activate` 接收的上下文用 `context is IModulePresentation presentation` 判断可用能力。需要在设置修改后更新紧凑状态时，请使用这份 `presentation`。例如[喝水计数](../windows/Examples/Hydration/Hydration.cs)在设置窗口用临时上下文保存杯数目标，随即用启用时保留的接口更新灵动岛。
@@ -159,7 +168,7 @@ if (context is ICompactIndicatorHost host)
 
 在 `module.json` 中填写 `"minimumHostVersion": "2.5.0"` 和相应的 `capabilities`。每个接口对应一项声明。
 
-- **`actions`**　实现 `IModuleActionProvider`，返回当前可用的 `ModuleAction`。使用稳定标识和简短、可辨认的标题。宿主在打开菜单和点击操作时都会读取列表，请把实际工作放在回调里。前 64 个候选中最多显示 6 项。同一模块的标识和标题分别去重，保留首个有效项。长度上限分别为 80 和 40 个 UTF-16 代码单元。
+- **`actions`**　实现 `IModuleActionProvider`，返回当前可用的 `ModuleAction`。使用稳定标识和简短、可辨认的标题。宿主在打开菜单和点击操作时都会读取列表，请把实际工作放在回调里。前 64 个候选中默认最多显示 6 项。2.10.0 起实现 `IExtendedModuleActions` 可提供 8 项，也可指定仅有一项时直接显示操作。同一模块的标识和标题分别去重，保留首个有效项。长度上限分别为 80 和 40 个 UTF-16 代码单元。
 - **`fileDrop`**　实现 `IFileDropReceiver.ReceiveFiles`。展开的卡片一次可以接收最多 128 个本地文件或文件夹。上限按去重前的数量计算，交付时保留先后顺序。网络位置、目录链接和失效路径会让整次投放取消。
 - **`textDrop`**　实现 `ITextDropReceiver.ReceiveText`。支持 UTF-8 最多 64 KiB 的非空白文字，保留换行和制表符。含其他控制字符的文字会被拒绝。
 

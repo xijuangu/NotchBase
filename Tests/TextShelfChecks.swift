@@ -48,14 +48,14 @@ struct TextShelfChecks {
         let directory = URL(fileURLWithPath: manager.currentDirectoryPath, isDirectory: true)
             .appendingPathComponent("build/text-shelf-\(UUID())", isDirectory: true)
         defer { try? manager.removeItem(at: directory) }
-        let snapshot = ShelfSnapshot(.text, directory: directory)
+        let snapshot = ShelfSnapshot("text", directory: directory)
         let preferences = TextPreferences()
         let host = TextHost()
         let clipboard = ClipWriter()
         let shelf = TextShelfModule(defaults: preferences, snapshot: snapshot, writeText: clipboard.write)
         shelf.connect(to: host)
         let module: any NotchModule = shelf
-        precondition(module.id == "text-shelf" && !module.isEnabledByDefault)
+        precondition(module.id == "dev.notchbase.text-shelf" && !module.isEnabledByDefault)
         precondition(shelf.options.restoreOnLaunch && !manager.fileExists(atPath: directory.path))
         precondition(module is any TextDropReceiving && !(module is any FileDropReceiving))
         precondition(!shelf.receiveText("停用时拒绝"))
@@ -81,6 +81,9 @@ struct TextShelfChecks {
         precondition(shelf.receiveText(boundary) && shelf.entries[0].preview.count <= 96)
         precondition(!shelf.receiveText(boundary + "a") && shelf.entries.count == 1)
         precondition(shelf.receiveText(snippet))
+        let legacy = try Data(contentsOf: directory.appending(path: "text.plist"))
+        let texts = try PropertyListDecoder().decode([String].self, from: legacy)
+        precondition(texts.first?.utf8.elementsEqual(snippet.utf8) == true, "旧版文字列表必须保留缩进与换行")
         precondition(shelf.entries[0].preview == "if let x = value { print(x) }")
         precondition(shelf.entries[0].characterCount == snippet.count)
         let original = shelf.entries[0].id
@@ -202,7 +205,42 @@ struct TextShelfChecks {
         let discarded = try snapshot.load()
         precondition(discarded.isEmpty)
         try checkRestoration(snapshot, directory: directory)
+        try checkDraftWriteFailure(snapshot, directory: directory)
         print("文字暂存检查通过 · 字节保真、去重、分组、复制失败、撤销、编辑、偏好隔离、默认恢复与删除重试")
+    }
+
+    @MainActor
+    private static func checkDraftWriteFailure(_ snapshot: ShelfSnapshot, directory: URL) throws {
+        let host = TextHost()
+        let shelf = TextShelfModule(defaults: TextPreferences(), snapshot: snapshot) { _ in fatalError("不应复制") }
+        shelf.connect(to: host)
+        shelf.activationDidChange(isActive: true)
+        let session = shelf.sessionID!
+        precondition(shelf.receiveText("编辑前"))
+        let original = shelf.entries[0].id
+        shelf.updateDraft(pending: true, in: session)
+
+        // 打开编辑器后，本机副本变得不可写。失败时保留草稿、原行和确认提示。
+        let file = directory.appending(path: "text.plist")
+        try snapshot.save([])
+        try FileManager.default.createDirectory(at: file, withIntermediateDirectories: false)
+        precondition(!shelf.saveDraft("编辑后", replacing: original, in: session), "写入失败时不得关闭编辑器")
+        precondition(shelf.entries.map(\.text) == ["编辑前"] && !shelf.canUndo)
+        precondition(host.dismissals == 0 && shelf.editorCloseWarning != nil)
+        precondition(shelf.disableWarning != nil && shelf.quitWarning != nil)
+        try FileManager.default.removeItem(at: file)
+        precondition(shelf.saveDraft("编辑后", replacing: original, in: session))
+        let saved = try snapshot.load()
+        precondition(saved == ["编辑后"] && shelf.entries.first?.id == original && host.dismissals == 1)
+        precondition(shelf.snapshotWarning == nil && shelf.editorCloseWarning == nil && shelf.quitWarning == nil)
+
+        // 关闭恢复时只改内存，不检查磁盘权限。
+        shelf.options.restoreOnLaunch = false
+        try FileManager.default.createDirectory(at: file, withIntermediateDirectories: false)
+        shelf.updateDraft(pending: true, in: session)
+        precondition(shelf.saveDraft("仅在内存", replacing: nil, in: session))
+        precondition(host.dismissals == 2 && shelf.entries.first?.text == "仅在内存" && shelf.snapshotWarning == nil)
+        try FileManager.default.removeItem(at: file)
     }
 
     @MainActor

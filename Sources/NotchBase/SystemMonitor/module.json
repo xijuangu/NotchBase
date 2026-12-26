@@ -1,0 +1,11 @@
+{
+  "id": "dev.notchbase.system-monitor",
+  "title": "CPU 与内存",
+  "summary": "查看各核心负载与内存构成",
+  "author": "NotchBase",
+  "version": "1.0.0",
+  "type": "SystemMonitorModule",
+  "sources": ["SystemMonitorModule.swift", "SystemSampler.swift"],
+  "minimumHostVersion": "2.10.0",
+  "capabilities": ["actions", "moduleLayout"]
+}

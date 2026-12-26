@@ -10,6 +10,13 @@ internal sealed record PluginMetadata(string Id, string Title, string Summary, s
 {
     internal string TypeName { get; init; } = "";
     internal bool NeedsIndicatorSdk { get; init; }
+    internal bool NeedsHost2100 { get; init; }
+    private static readonly string[] AddedIn2100 =
+    [
+        "IExtendedModuleActions", "ICompactViewProvider", "CompactPriority", "IModuleActivity",
+        "IModuleWithPendingWork", "SystemNotificationAttribute", "ISystemNotificationHost", "IModuleInteraction",
+        "IDraftSettingsModule", "IModuleSettingsDraft", "IModuleListStorage", "ModuleCardUI", "ModuleSettingsUI"
+    ];
     internal bool NeedsHost290 { get; init; }
     private const string Invalid = "请选择只包含一个公开 NotchBase 模块的 Windows x64 或 Any CPU DLL。";
 
@@ -67,6 +74,7 @@ internal sealed record PluginMetadata(string Id, string Title, string Summary, s
             return module with
             {
                 NeedsIndicatorSdk = ReferencesIndicator(data),
+                NeedsHost2100 = data.TypeReferences.Any(type => AddedIn2100.Any(name => IsSdkType(data, type, name))),
                 NeedsHost290 = data.TypeReferences.Any(type => IsSdkType(data, type, "ICompactNoticeDelivery") ||
                     IsSdkType(data, type, "NoticeKind") || IsSdkType(data, type, "IModuleSettingsHost"))
             };

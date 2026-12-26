@@ -1,0 +1,11 @@
+{
+  "id": "dev.notchbase.calendar",
+  "title": "日历日程",
+  "summary": "查看月历，连接系统日历后添加和编辑日程",
+  "author": "NotchBase",
+  "version": "1.0.0",
+  "type": "CalendarModule",
+  "sources": ["CalendarModule.swift", "CalendarEditor.swift"],
+  "minimumHostVersion": "2.10.0",
+  "capabilities": ["actions", "moduleLayout"]
+}

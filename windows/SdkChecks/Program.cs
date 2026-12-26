@@ -23,6 +23,7 @@ internal static class Program
         ModuleLayoutChecks.Run(Check);
         ModuleActionChecks.Run(Check);
         CheckCardSettings();
+        CheckLocalSafeMode();
         CheckExample(app);
         const string id = "test.roundtrip";
         var settings = new Preferences();
@@ -124,6 +125,21 @@ internal static class Program
         host.Dispose();
         Check(TestCard.Stopped == 2 && messages.Any(m => m.Contains("清理")), "release despite cleanup failure");
         Console.WriteLine($"PASS {passed} Windows SDK checks");
+    }
+
+    private static void CheckLocalSafeMode()
+    {
+        const string id = "org.example.settings";
+        foreach (bool local in new[] { false, true })
+        {
+            var options = new Preferences();
+            using var catalog = new ExtensionCatalog(options, () => { }, Console.WriteLine, safeMode: true);
+            catalog.Bundle<SettingsFixture.SettingsCard>(availableInSafeMode: local);
+            var workspace = new Workspace(options, catalog.Descriptors, catalog.Bundles);
+            catalog.Sync(workspace);
+            Check(catalog.HasSettings(id) == local && (catalog.CreateView(id) is Button) == local,
+                "only explicitly registered local bundles can run in safe mode");
+        }
     }
 
     private static void CheckCardSettings()

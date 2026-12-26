@@ -37,7 +37,7 @@ public readonly record struct PanelShortcut(int Modifiers, int VirtualKey)
         (VirtualKey == ' ' ? "Space" : ((char)VirtualKey).ToString());
 }
 
-public sealed class Preferences : IJsonOnDeserializing
+public sealed partial class Preferences : IJsonOnDeserializing
 {
     // Files written before these options were introduced inherited the hidden
     // panel and hover defaults. Explicit saved values replace these on read.
@@ -46,6 +46,7 @@ public sealed class Preferences : IJsonOnDeserializing
         Island = false;
         ClickThrough = false;
         edgeWake = null;
+        legacyBundleLayout = true;
         IslandOpacity = 80;
         Hover = true;
         OpenDelay = 180;
@@ -62,14 +63,29 @@ public sealed class Preferences : IJsonOnDeserializing
     public bool CompactNotices { get; set; } = true;
     [JsonConverter(typeof(InteractionValue<bool>))]
     public bool ResultNoticeSound { get; set; }
-    [JsonConverter(typeof(InteractionValue<bool>))]
-    public bool TimerSystemNotifications { get; set; }
     [JsonConverter(typeof(MutedSelection))]
     public string[] MutedNoticeModules
     {
         get;
-        set => field = value is null or [] ? [] : value.Where(IslandId).Distinct().ToArray();
+        // Keep old and canonical mute choices separate until the source is known.
+        set => field = value is null or [] ? [] : value.Where(id => IslandId(ModuleId(id))).Distinct().ToArray();
     } = [];
+
+    [JsonConverter(typeof(MutedSelection))]
+    public string[] SystemNotificationModules
+    {
+        get;
+        set => field = value is null or [] ? [] : value.Select(ModuleId).Where(IslandId).Distinct().ToArray();
+    } = [];
+
+    public bool SystemNotificationEnabled(string id) => SystemNotificationModules.Contains(id);
+
+    public void SetSystemNotification(string id, bool enabled)
+    {
+        if (SystemNotificationEnabled(id) == enabled) return;
+        SystemNotificationModules = enabled ? [.. SystemNotificationModules, id] :
+            SystemNotificationModules.Where(item => item != id).ToArray();
+    }
 
     public bool NoticeEnabled(string id) => !MutedNoticeModules.Contains(id);
 
@@ -84,7 +100,7 @@ public sealed class Preferences : IJsonOnDeserializing
     public string[] IslandModules
     {
         get;
-        set => field = value is null or [] ? [] : value.Where(IslandId).Distinct().Take(2).ToArray();
+        set => field = value is null or [] ? [] : value.Select(ModuleId).Where(IslandId).Distinct().Take(2).ToArray();
     } = [];
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonConverter(typeof(InteractionValue<PanelShortcut?>))]
@@ -103,25 +119,24 @@ public sealed class Preferences : IJsonOnDeserializing
     [JsonConverter(typeof(InteractionValue<PanelWidth>))]
     public PanelWidth PanelWidth { get; set; }
     public bool ReduceMotion { get; set; }
-    public int SampleSeconds { get; set; } = 2;
-    public bool ShowCores { get; set; } = true;
-    public int FocusSeconds { get; set; } = 1500;
-    public int RestSeconds { get; set; } = 300;
-    public int ShortcutCount { get; set; } = 3;
-    public bool ShortcutFolders { get; set; } = true;
-    public bool ShortcutActions { get; set; } = true;
-    public string Terminal { get; set; } = "auto";
-    public List<string> Shortcuts { get; set; } = [];
     public List<Placement> Order { get; set; } = [];
     [JsonConverter(typeof(PluginReceipts))]
     public Dictionary<string, PluginReceipt> Plugins { get; set; } = [];
     public Dictionary<string, string> Cards { get; set; } = [];
     public Dictionary<string, Dictionary<string, string>> ExtensionData { get; set; } = [];
+    public Dictionary<string, Dictionary<string, string[]>> ExtensionLists { get; set; } = [];
+    // Since 2.10 even a profile with no bundled slots writes an empty SavedBundles object.
+    private bool legacyBundleLayout;
+    public Dictionary<string, BundleProfile> SavedBundles
+    {
+        get;
+        set { field = value; legacyBundleLayout = false; }
+    } = [];
 
     // Validate IDs independently of the installed catalog. A personal build or a
     // reinstalled shared card can make a saved choice available again.
     private const int MaxIslandId = 80 + 7; // Card identifier plus the "shared." prefix.
-    private static bool IslandId(string? id) => id is Workspace.Monitor or Workspace.Timer or Workspace.Links ||
+    private static bool IslandId(string? id) =>
         id is { Length: <= MaxIslandId } && CardFile.ValidId(id.StartsWith("shared.", StringComparison.Ordinal) ? id[7..] : id);
 
     // One damaged interaction setting should not reset layout or module data.
@@ -144,8 +159,8 @@ public sealed class Preferences : IJsonOnDeserializing
 
     // A malformed selection should not reset unrelated preferences.
     private sealed class IslandSelection() : ModuleSelection(2) { }
-    private sealed class MutedSelection() : ModuleSelection(int.MaxValue) { }
-    private abstract class ModuleSelection(int limit) : JsonConverter<string[]>
+    private sealed class MutedSelection() : ModuleSelection(int.MaxValue, retainSource: true) { }
+    private abstract class ModuleSelection(int limit, bool retainSource = false) : JsonConverter<string[]>
     {
         public override string[] Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options)
         {
@@ -162,8 +177,9 @@ public sealed class Preferences : IJsonOnDeserializing
                 }
                 try
                 {
-                    var id = reader.GetString()!;
-                    if (IslandId(id) && seen.Add(id)) ids.Add(id);
+                    string source = reader.GetString()!, id = ModuleId(source);
+                    string choice = retainSource ? source : id;
+                    if (IslandId(id) && seen.Add(choice)) ids.Add(choice);
                 }
                 catch (InvalidOperationException) { /* Ignore an unpaired UTF-16 escape. */ }
             }
@@ -177,21 +193,44 @@ public sealed class Preferences : IJsonOnDeserializing
     internal bool Normalize()
     {
         if (Schema != 1) throw new InvalidDataException("请使用兼容此配置的 NotchBase 版本。");
-        bool repaired = Order == null || Cards == null || Shortcuts == null || ExtensionData == null;
+        bool repaired = Order == null || Cards == null || ExtensionData == null || ExtensionLists == null || SavedBundles == null;
         Order ??= [];
         Cards ??= [];
-        Shortcuts ??= [];
         ExtensionData ??= [];
         Plugins ??= [];
+        ExtensionLists ??= [];
+        SavedBundles ??= [];
+        void RemoveInvalidLists(Dictionary<string, string[]> lists)
+        {
+            foreach (var (key, values) in lists.ToArray())
+                if (values == null || values.Any(v => v == null)) repaired |= lists.Remove(key);
+        }
+
+        foreach (var (id, profile) in SavedBundles.ToArray())
+        {
+            if (profile == null || !CardFile.ValidId(id)) repaired |= SavedBundles.Remove(id);
+            else
+            {
+                if (profile.Values != null)
+                    foreach (var (key, value) in profile.Values.ToArray())
+                        if (value == null) repaired |= profile.Values.Remove(key);
+                if (profile.Lists != null) RemoveInvalidLists(profile.Lists);
+            }
+        }
+        foreach (var (id, lists) in ExtensionLists.ToArray())
+        {
+            if (lists == null) repaired |= ExtensionLists.Remove(id);
+            else RemoveInvalidLists(lists);
+        }
         // Fold only the original untouched two-page layout. Page indices
         // of custom layouts (including intentionally empty pages) stay as assigned.
         if (Pages == 2 && LastPage == 0 && !RememberPage && Cards.Count == 0 && ExtensionData.Count == 0 &&
             Order is [
-                { Id: Workspace.Monitor, Page: 0, Active: true },
+                { Id: "system-monitor", Page: 0, Active: true },
                 { Id: "file-shelf", Page: 0, Active: true },
                 { Id: "text-shelf", Page: 0, Active: true },
-                { Id: Workspace.Timer, Page: 1, Active: true },
-                { Id: Workspace.Links, Page: 1, Active: true }
+                { Id: "focus-timer", Page: 1, Active: true },
+                { Id: "quick-access", Page: 1, Active: true }
             ]) Pages = 1;
         var ids = new HashSet<string>();
         repaired |= Order.RemoveAll(m => m == null || string.IsNullOrWhiteSpace(m.Id) || !ids.Add(m.Id)) > 0;
@@ -201,7 +240,6 @@ public sealed class Preferences : IJsonOnDeserializing
             if (!receipt.Valid(id)) repaired |= Plugins.Remove(id);
             else if (!ids.Contains(id)) Order.Add(new() { Id = id, Enabled = false, Imported = true });
         }
-        repaired |= Shortcuts.RemoveAll(path => !LocalPaths.ValidPath(path)) > 0;
         foreach (var (id, data) in ExtensionData.ToArray())
         {
             if (data == null) repaired |= ExtensionData.Remove(id);
@@ -211,9 +249,7 @@ public sealed class Preferences : IJsonOnDeserializing
         Pages = Math.Clamp(Pages, 1, 6);
         LastPage = Math.Clamp(LastPage, 0, Pages - 1);
         foreach (var p in Order) p.Page = Math.Clamp(p.Page, 0, Pages - 1);
-        ShortcutCount = Math.Clamp(ShortcutCount, 1, 10);
-        FocusSeconds = Math.Clamp(FocusSeconds, 1, 359999);
-        RestSeconds = Math.Clamp(RestSeconds, 1, 359999);
+        repaired |= MigrateModules();
         // In old profiles Hover meant either whole-island hover or a hidden top edge.
         edgeWake ??= !Island && Hover ? EdgeWake.Dwell : EdgeWake.Off;
         if (PanelShortcut is { Valid: false }) PanelShortcut = null;
@@ -221,26 +257,15 @@ public sealed class Preferences : IJsonOnDeserializing
         if (!Enum.IsDefined(PanelWidth)) PanelWidth = PanelWidth.Standard;
         IslandOpacity = Math.Clamp(IslandOpacity, 20, 100);
         PointerOpacity = Math.Clamp(PointerOpacity, 0, IslandOpacity);
-        SampleSeconds = SampleSeconds is 1 or 2 or 5 or 10 ? SampleSeconds : 2;
         OpenDelay = Math.Clamp(OpenDelay, 0, 1500);
         CloseDelay = Math.Clamp(CloseDelay, 100, 3000);
         Display ??= "pointer";
-        Terminal ??= "auto";
-        Shortcuts = Shortcuts.Distinct(LocalPaths.PathComparer).ToList();
         return repaired;
     }
 }
 
 public sealed partial class Workspace
 {
-    public const string Monitor = "system-monitor", Timer = "focus-timer", Links = "quick-access";
-    public static IReadOnlyList<ModuleInfo> BuiltIns { get; } =
-    [
-        new(Monitor, "CPU 与内存", "查看各核心负载与内存用量", "\uE950"),
-        new(Timer, "专注计时", "设置专注和休息时长，到点提醒", "\uE916"),
-        new(Links, "常用入口", "一键打开应用、文件或文件夹", "\uE734")
-    ];
-
     public Preferences Settings { get; }
     public IReadOnlyList<Placement> Modules => Settings.Order.Where(m => catalog.ContainsKey(m.Id)).ToList();
     public IReadOnlyDictionary<string, SharedCard> Cards => cards;
@@ -255,7 +280,6 @@ public sealed partial class Workspace
         settings.Normalize();
         Settings = settings;
         bool fresh = settings.Order.Count == 0;
-        foreach (var module in BuiltIns) Register(module);
         foreach (var module in extensions ?? [])
         {
             if (!CardFile.ValidId(module.Id) || module.Id.StartsWith("shared.", StringComparison.Ordinal) ||
@@ -269,6 +293,7 @@ public sealed partial class Workspace
             bool missing = !settings.Order.Exists(p => p.Id == module.Id);
             Register(module);
             var slot = Find(module.Id)!;
+            if (slot.Imported) RestoreBundle(slot);
             if (missing && !fresh || slot.Imported) slot.Enabled = false;
             slot.Imported = false;
         }
@@ -300,12 +325,21 @@ public sealed partial class Workspace
     public bool Active(string id) => Find(id)?.Active == true;
     public IEnumerable<Placement> OnPage(int page) => Settings.Order.Where(m => m.Active && m.Page == page && catalog.ContainsKey(m.Id));
 
-    public (string? First, string? Second) IslandContent(bool timerActive)
+    public (string? First, string? Second) IslandContent(Func<string, int> priority)
     {
         if (Settings.IslandModules.Length == 0)
         {
-            if (timerActive && Active(Timer)) return (Timer, null);
-            return (Active(Monitor) ? Monitor : null, null);
+            int best = 0;
+            string? selected = null;
+            foreach (var item in Settings.Order)
+            {
+                if (!item.Active || !catalog.ContainsKey(item.Id)) continue;
+                int value = priority(item.Id);
+                if (value <= best) continue;
+                best = value;
+                selected = item.Id;
+            }
+            return (selected, null);
         }
         string? first = null;
         foreach (var id in Settings.IslandModules)

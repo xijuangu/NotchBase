@@ -27,7 +27,7 @@ def jobs(path):
     if (path.startswith(("Sources/", "App/", "SDK/", "Examples/SelectionCard/", "Examples/Palette/macOS/"))
             or path.endswith(".swift") or (path.startswith("scripts/") and path.endswith(".sh"))
             or path in ("Tests/ReleaseChecks.py", "Tests/LocalCardChecks.py", "scripts/local_cards.py",
-                        "scripts/build_manifest.py", "scripts/verify_entitlements.py")):
+                        "scripts/build_manifest.py", "scripts/check_sdk_exports.py", "scripts/verify_entitlements.py")):
         return {"macos"}
     return BOTH
 

@@ -8,6 +8,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using NotchBase.Core;
 using static NotchBase.Desktop.SettingsUi;
+using static NotchBase.SDK.ModuleSettingsUI;
 
 namespace NotchBase.Desktop;
 
@@ -91,7 +92,7 @@ public sealed partial class SettingsWindow
             showNoticeSources = !showNoticeSources;
             Refresh();
             focusTargets["NoticeSources"].BringIntoView();
-        }, showNoticeSources ? "\uE70E" : "\uE70D", "Quiet", "允许提醒的模块");
+        }, showNoticeSources ? "\uE70E" : "\uE70D", ButtonStyle.Quiet, "允许提醒的模块");
         Identify(list, "NoticeSources");
         AutomationProperties.SetHelpText(list, $"允许 {count} 个模块提醒，" + (showNoticeSources ? "收起列表" : "展开列表"));
         yield return Pair(Label("允许提醒的模块"), list);
@@ -111,8 +112,13 @@ public sealed partial class SettingsWindow
                 yield return Pair(label, allow);
             }
         }
-        yield return Toggle("TimerSystemNotifications", "计时结束时发送系统通知", "由 Windows 设置决定如何显示。",
-            Options.TimerSystemNotifications, value => Options.TimerSystemNotifications = value);
+        foreach (var module in Model.Modules.Where(m => !m.Removed))
+        {
+            var id = module.Id;
+            if (host.SystemNotificationLabel(id) is not { } label) continue;
+            yield return Toggle("SystemNotification-" + id, label, "由 Windows 设置决定如何显示。",
+                Options.SystemNotificationEnabled(id), enabled => Options.SetSystemNotification(id, enabled));
+        }
     }
 
     private FrameworkElement DisplayOptions()
@@ -248,7 +254,7 @@ public sealed partial class SettingsWindow
         if (Options.PanelShortcut is { } saved)
         {
             AutomationProperties.SetHelpText(record, $"当前为 {saved.Label}，点击可更改。");
-            var clear = ButtonFor("清除", () => SaveShortcut(null), style: "Quiet", name: "清除面板快捷键");
+            var clear = ButtonFor("清除", () => SaveShortcut(null), style: ButtonStyle.Quiet, name: "清除面板快捷键");
             Identify(clear, "ClearShortcut");
             clear.Margin = Gap;
             actions.Children.Add(clear);
@@ -317,7 +323,7 @@ public sealed partial class SettingsWindow
         bool updating = false;
         Slider SliderRow(string id, string title, int min, int max, int initial)
         {
-            var label = Label($"{initial}%", 13, "Deep", strong: true);
+            var label = Label($"{initial}%", 13, Tone.Deep, strong: true);
             label.Width = 50;
             label.TextAlignment = TextAlignment.Right;
             var slider = new Slider

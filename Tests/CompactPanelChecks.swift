@@ -265,7 +265,7 @@ enum CompactPanelChecks {
         // 同页上下滚动只改变可见范围，临时撤销应保留到换页或主动收起。
         let shelfRoot = URL.temporaryDirectory.appending(path: suite)
         defer { try? FileManager.default.removeItem(at: shelfRoot) }
-        let shelf = TextShelfModule(defaults: defaults, snapshot: ShelfSnapshot(.text, directory: shelfRoot))
+        let shelf = TextShelfModule(defaults: defaults, snapshot: ShelfSnapshot("text", directory: shelfRoot))
         shelf.options.restoreOnLaunch = false
         layout.setPageIndex(2, forModuleID: shelf.id)
         registry.register(shelf)

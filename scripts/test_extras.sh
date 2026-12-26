@@ -14,13 +14,12 @@ mkdir -p "$stage"/{home,tmp}
 export HOME="$stage/home" CFFIXED_USER_HOME="$stage/home" TMPDIR="$stage/tmp"
 common=(-swift-version 6 -target "$(uname -m)-apple-macos14.0" -parse-as-library
     SDK/Sources/NotchBaseSDK/*.swift
-    Sources/NotchBase/Modules/{NotchModule,ModuleSettings,ShelfSnapshot}.swift
-    Sources/NotchBase/Core/{IslandMotion,PanelSession}.swift
-    Sources/NotchBase/UI/{IconButton,NotchButton,PreferenceControls}.swift)
+    Sources/NotchBase/Modules/{NotchModule,ModuleSettings}.swift
+    Sources/NotchBase/Core/{IslandMotion,PanelSession}.swift)
 swiftc "${common[@]}" Sources/NotchBase/App/InitialLayout.swift \
-    Sources/NotchBase/Modules/{ModuleRegistry,ModuleRuntime,NoticeQueue,PageLayout}.swift \
-    Sources/NotchBase/Extras/*.swift Sources/NotchBase/BuiltIn/*.swift \
+    Sources/NotchBase/Modules/{ModuleIdentity,ModuleRegistry,ModuleRuntime,NoticeQueue,PageLayout}.swift \
+    Sources/NotchBase/{Extras,FocusTimer,QuickAccess,Calendar,TextShelf}/*.swift Sources/NotchBase/{BuiltIn,SystemMonitor,FileShelf}/*.swift \
     Sources/NotchBase/AIQuota/*.swift \
-    Sources/NotchBase/Core/{Log,FileTransfer}.swift Sources/NotchBase/UI/FileDragHandle.swift \
+    Sources/NotchBase/Core/{Log,FileTransfer}.swift \
     Tests/ExtraChecks.swift -o "$stage/extras"
 "$stage/extras"
