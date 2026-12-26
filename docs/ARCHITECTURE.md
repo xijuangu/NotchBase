@@ -45,7 +45,7 @@ App → LaunchBroker → DesktopHost
 - [原生窗口](../windows/NotchBase/Platform/Desktop.cs)在开始收起时恢复穿透，展开前恢复交互。只有用户选择点击唤醒才会显示[顶边窗口](../windows/NotchBase/Panel/EdgeStrip.cs)。收起动效沿顶部中央裁剪当前画面，重开时从可见尺寸继续。托盘和[全局快捷键](../windows/NotchBase/Platform/PanelHotKey.cs)共用展开与收起入口。[交互和迁移决策](adr/0003-windows-edge-wake.md)说明旧配置如何沿用。
 - [常驻岛](../windows/NotchBase/Panel/LiveCards.cs) 按模块标识保留至多两项选择。空列表沿用自动模式。渲染前过滤停用项，按实际内容启动采样或时钟刷新。共享时钟沿用卡片时区，其他共享和个人模块通过元数据提供入口。关闭鼠标穿透后，点击摘要定位到当前页中的对应卡片。
 - [模块导入](../windows/NotchBase/Platform/DropFiles.cs) 位于设置里的模块列表。拖入时从原生 `CF_HDROP` 读取完整路径，再与文件选择器和启动参数共用文件校验。顶部面板在按住鼠标时让出系统贴靠操作。
-- [CPU 与内存](../windows/NotchBase/Platform/Sampling.cs) 只在可见时读取。收起后释放卡片视图，暂停相应的采样和绘制。[计时](../windows/Core/Countdown.cs) 使用单调时间的截止值，暂停保留毫秒，隐藏时仅安排完成提醒，系统唤醒后复查。
+- [CPU 与内存](../windows/NotchBase/SystemMonitor/Sampling.cs) 只在可见时读取。收起后释放卡片视图，暂停相应的采样和绘制。[计时](../windows/NotchBase/FocusTimer/Countdown.cs) 使用单调时间的截止值，暂停保留毫秒，隐藏时仅安排完成提醒，系统唤醒后复查。
 - [StateStore](../windows/Core/StateStore.cs) 使用 `profile.lock` 串行提交设置，写入前核对加载时的文件摘要，通过同目录临时文件替换原记录。解析失败时保留 `settings.recovered.json`。[Workspace](../windows/Core/Workspace.cs) 迁移旧布局时只移除两项暂存模块标识，保留自定义分页。旧版列表与其临时文件留在原处。导入或删除失败时[恢复原卡片与顺序](../windows/Core/WorkspaceChanges.cs)。
 - [ExtensionCatalog](../windows/NotchBase/Extensions/ExtensionCatalog.cs) 按启用状态管理原生模块和随应用编译的扩展。卡片可见时创建 WPF 视图，停用时释放上下文。视图自己的事件和后台工作由模块在卸载时解除。[快捷操作](../windows/NotchBase/Extensions/ModuleActions.cs)记录本次启用的上下文和操作标识，执行前重新解析。停用、移除或替换使旧菜单立即失效。
 - [ModuleDrop](../windows/NotchBase/Platform/ModuleDrop.cs) 绑定到展开的卡片。悬停只核对格式。用户松手后读取数据，再检查当前接收者。文件优先，失败后结束本次投放。[独立预览](../windows/Tools/Preview.cs)复用同一处理。
@@ -79,6 +79,8 @@ main.swift → AppDelegate → AppEnvironment
 ## 模块注册与移除
 
 启动时先由 [BuiltInModules](../Sources/NotchBase/BuiltIn/BuiltInModules.swift) 和 [ExtraModules](../Sources/NotchBase/Extras/ExtraModules.swift) 登记七张随附卡片，再加载个人版扩展和由 `--example-module` 指定的开发样例，最后恢复已导入的共享卡片和原生模块。
+
+从 2.10.0 起，[ModuleIdentity](../Sources/NotchBase/Modules/ModuleIdentity.swift) 在读取布局时将六个旧标识映射到对应的 `dev.notchbase.*` 标识。仅转换原有随附模块的顺序、开关、移除项、分页、紧凑选择和静音。已存在的新键值优先。模块仍使用各自原有的偏好键和恢复文件，外装模块的已批准记录单独验证。选择独立包时保留随附目录项，移除独立包后可恢复到原位置。
 
 [InitialLayout](../Sources/NotchBase/App/InitialLayout.swift) 检查模块开关、排序、移除记录和分页偏好。已有任一键时沿用原布局，即使该键的值是空列表或 `false`。这些键都缺失时，通过常规偏好写入初始布局，开启七张卡片。
 
@@ -159,7 +161,7 @@ Windows 通过 `IModulePresentation` 提供可见性事件、唤醒、紧凑文�
 
 模块通过 `reveal(for:)` 请求临时展示。请求时长须大于零，实际展示 1–10 秒。拖放期间或与固定页面冲突时，宿主拒绝请求。用户在菜单中主动选择卡片可以跨页。预览和临时定位都保留上次浏览页。
 
-偏好、注册表和分页变化合并到下一轮更新。`ModuleRegistry.present` 只通知可见性发生变化的模块。[CPU 与内存](../Sources/NotchBase/BuiltIn/SystemMonitorModule.swift) 在后台采样，主执行器发布快照，隐藏或停用时停止采样并丢弃迟到的读数。
+偏好、注册表和分页变化合并到下一轮更新。`ModuleRegistry.present` 只通知可见性发生变化的模块。[CPU 与内存](../Sources/NotchBase/SystemMonitor/SystemMonitorModule.swift) 在后台采样，主执行器发布快照，隐藏或停用时停止采样并丢弃迟到的读数。
 
 ## 编辑窗口与系统服务
 
@@ -167,10 +169,10 @@ Windows 通过 `IModulePresentation` 提供可见性事件、唤醒、紧凑文�
 
 | 模块 | 实现 |
 | --- | --- |
-| [常用入口](../Sources/NotchBase/Extras/QuickAccessModule.swift) | 普通点击沿用系统打开方式。从行末菜单打开终端时，先检查本机目录和应用，再通过 `NSWorkspace` 向 iTerm2 或 macOS 终端传入文件夹或普通文件的父目录 URL。终端管理 shell、主题和会话。 |
-| [文字暂存](../Sources/NotchBase/Extras/TextShelfModule.swift) | 点按条目时复制。独立编辑器在内存中保留草稿，提交后才写入列表。 |
-| [专注计时](../Sources/NotchBase/Extras/FocusTimerModule.swift) | 用单调时钟计算剩余时间。隐藏时暂停界面刷新，保留到期提醒任务。停用时取消任务。 |
-| [日历日程](../Sources/NotchBase/Extras/CalendarModule.swift) | 本地计算月历。用户连接后按需请求完整日历访问权限。EventKit 的查询和写入集中在 `SystemCalendarSource` 这个 actor。 |
+| [常用入口](../Sources/NotchBase/QuickAccess/QuickAccessModule.swift) | 普通点击沿用系统打开方式。从行末菜单打开终端时，先检查本机目录和应用，再通过 `NSWorkspace` 向 iTerm2 或 macOS 终端传入文件夹或普通文件的父目录 URL。终端管理 shell、主题和会话。 |
+| [文字暂存](../Sources/NotchBase/TextShelf/TextShelfModule.swift) | 点按条目时复制。独立编辑器在内存中保留草稿，提交后才写入列表。 |
+| [专注计时](../Sources/NotchBase/FocusTimer/FocusTimerModule.swift) | 用单调时钟计算剩余时间。隐藏时暂停界面刷新，保留到期提醒任务。停用时取消任务。 |
+| [日历日程](../Sources/NotchBase/Calendar/CalendarModule.swift) | 本地计算月历。用户连接后按需请求完整日历访问权限。EventKit 的查询和写入集中在 `SystemCalendarSource` 这个 actor。 |
 
 ### 日历缓存与编辑
 
@@ -178,7 +180,7 @@ Windows 通过 `IModulePresentation` 提供可见性事件、唤醒、紧凑文�
 
 缓存按最近访问顺序保留最多 12 个月、合计 4096 条事件。超限时先淘汰最久未访问的月份。单月超过 4096 条时直接用于本次显示。卡片隐藏后清空当前列表并暂停查询，连续隐藏 15 分钟后释放缓存。断开连接、检测到授权撤销、系统日历变更、切换时区或标题显示设置、主动刷新、保存或删除日程都会使缓存失效。
 
-[日程编辑器](../Sources/NotchBase/Extras/CalendarEditor.swift) 在内存中编辑标题、起止时间和全天状态。新建使用系统默认的可写日历。保存或确认删除前复核访问权限、目标日历和原日程快照。只读、重复和邀请日程交给系统「日历」管理。隐藏标题仅影响卡片列表，打开详情仍可查看标题。
+[日程编辑器](../Sources/NotchBase/Calendar/CalendarEditor.swift) 在内存中编辑标题、起止时间和全天状态。新建使用系统默认的可写日历。保存或确认删除前复核访问权限、目标日历和原日程快照。只读、重复和邀请日程交给系统「日历」管理。隐藏标题仅影响卡片列表，打开详情仍可查看标题。
 
 ## 偏好和升级
 
@@ -224,7 +226,7 @@ Windows 通过 `IModulePresentation` 提供可见性事件、唤醒、紧凑文�
 1. [FileTransfer](../Sources/NotchBase/Core/FileTransfer.swift) 按类型匹配已启用的接收模块，优先当前页，再按用户顺序选择。文件优先于文字。纯文本限单条，须包含非空白字符，UTF-8 上限 64 KiB。
 2. 隐藏或紧凑时，拖动靠近唤起区会准备非激活窗口。展开时复用已有窗口。面板和临时接收区分别高于状态栏一层和两层，位于系统拖动图像下方。AppKit 确认允许复制且命中接收区后显示提示。
 3. [FileDropController](../Sources/NotchBase/Core/FileDropController.swift) 记录会话编号、类型和接收对象。准备成功后按当前拖动信息交付，接收者或类型变化时取消交付。同一序号最多交付一次。拖动期间检查遗失的结束事件。
-4. [文件中转](../Sources/NotchBase/BuiltIn/FileShelfModule.swift) 按本机路径去重。原生拖出使用复制操作，期间暂停接收自身投放。取消时保留条目，复制成功后可按偏好移除条目。
+4. [文件中转](../Sources/NotchBase/FileShelf/FileShelfModule.swift) 按本机路径去重。原生拖出使用复制操作，期间暂停接收自身投放。取消时保留条目，复制成功后可按偏好移除条目。
 
 ## 构建边界
 

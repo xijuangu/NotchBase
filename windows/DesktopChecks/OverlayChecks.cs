@@ -6,6 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
 using NotchBase.Core;
+using NotchBase.FocusTimer;
 using PointPx = System.Drawing.Point;
 using RectPx = System.Drawing.Rectangle;
 using static NotchBase.Desktop.Program;
@@ -70,7 +71,7 @@ internal static class OverlayChecks
             try
             {
                 visibleEditor = editor.IsVisible;
-                hiddenPanel = host.Busy && !host.Panel.IsVisible && !host.Panel.SamplingActive;
+                hiddenPanel = host.Busy && !host.Panel.IsVisible && !Sampling(host);
                 host.Panel.Refresh();
                 heldDuringRefresh = !host.Panel.IsVisible;
             }
@@ -79,7 +80,7 @@ internal static class OverlayChecks
         host.Configure(Workspace.Monitor);
         Pump();
         Require(visibleEditor && hiddenPanel && heldDuringRefresh, "topmost overlay stays behind the editor");
-        Require(host.Panel.IsVisible && host.Panel.SamplingActive && host.PreviewPage == 0 && !host.Busy,
+        Require(host.Panel.IsVisible && Sampling(host) && host.PreviewPage == 0 && !host.Busy,
             "close editor restores preview and sampling");
         host.EndPreview();
         Pump();
@@ -120,12 +121,12 @@ internal static class OverlayChecks
         Require(surface.Background is SolidColorBrush { Color: var fill } && fill == Colors.Black,
             "compact background remains black regardless of the desktop theme");
         Pick(Workspace.Monitor);
-        Require(panel.SamplingActive && !panel.ClockActive && surface.RenderSize == single,
+        Require(Sampling(host) && !Ticking(host) && surface.RenderSize == single,
             "fixed metrics resist automatic timer takeover");
         Pick(Workspace.Monitor, Workspace.Timer);
         var left = FindButton(surface, "查看CPU 与内存")!;
         var right = FindButton(surface, "查看专注计时")!;
-        Require(left != null && right != null && panel.SamplingActive && panel.ClockActive &&
+        Require(left != null && right != null && Sampling(host) && Ticking(host) &&
                 left.TranslatePoint(new Point(left.ActualWidth, 0), surface).X <= right.TranslatePoint(new Point(), surface).X + .1 &&
                 surface.ActualWidth > single.Width && surface.ActualHeight == single.Height,
             "two compact modules have separate buttons and share one row");
@@ -135,16 +136,16 @@ internal static class OverlayChecks
         Visit("查看CPU 与内存", 0);
         Visit("查看专注计时", 1);
         Pick(Workspace.Links, clock);
-        Require(!panel.SamplingActive && panel.ClockActive, "shared clock keeps minute updates without CPU sampling");
+        Require(!Sampling(host) && Ticking(host), "shared clock keeps minute updates without CPU sampling");
         snapshot(surface, "compact-clock.png");
         Visit("查看世界时钟", 2);
         Visit("查看常用入口", 1);
         Pick(Workspace.Links);
-        Require(!panel.SamplingActive && !panel.ClockActive && surface.RenderSize == single, "shortcut compact view has no polling");
+        Require(!Sampling(host) && !Ticking(host) && surface.RenderSize == single, "shortcut compact view has no polling");
         host.Workspace.SetEnabled(Workspace.Links, false);
         panel.Refresh();
         Pump();
-        Require(FindButton(surface, "展开 NotchBase") != null && !panel.SamplingActive && !panel.ClockActive,
+        Require(FindButton(surface, "展开 NotchBase") != null && !Sampling(host) && !Ticking(host),
             "an unavailable fixed module uses the brand without background work");
         var previous = (host.Options.RememberPage, host.Options.LastPage);
         host.Options.RememberPage = true;
@@ -156,7 +157,7 @@ internal static class OverlayChecks
         Pump();
         Require(FindButton(surface, "查看常用入口") != null, "enabling restores the fixed module");
         Pick();
-        Require(panel.ClockActive && !panel.SamplingActive && surface.RenderSize == single, "automatic timer restored");
+        Require(Ticking(host) && !Sampling(host) && surface.RenderSize == single, "automatic timer restored");
         Console.WriteLine("PASS single, paired, shared, unavailable and automatic island content");
     }
 
@@ -187,18 +188,18 @@ internal static class OverlayChecks
         panel.Open(0);
         Pump();
         var viewport = SettingsChecks.Find<ScrollViewer>(panel.Surface).First();
-        Require(viewport.ScrollableHeight > 0 && panel.SamplingActive && panel.ClockActive,
+        Require(viewport.ScrollableHeight > 0 && Sampling(host) && Ticking(host),
             "visible CPU and running timer start updates without native extensions");
         viewport.ScrollToVerticalOffset(viewport.ScrollableHeight / 2);
         Pump();
-        Require(!panel.SamplingActive && !panel.ClockActive && host.Timer.Status == TimerStatus.Running,
+        Require(!Sampling(host) && !Ticking(host) && Focus(host).Clock.Status == TimerStatus.Running,
             "scrolling to static cards suspends sampling and clock redraws without stopping the countdown");
         viewport.ScrollToEnd();
         Pump();
-        Require(!panel.SamplingActive && panel.ClockActive, "shared clock starts when scrolled into view");
+        Require(!Sampling(host) && Ticking(host), "shared clock starts when scrolled into view");
         viewport.ScrollToTop();
         Pump();
-        Require(panel.SamplingActive && panel.ClockActive, "scrolling back resumes CPU and timer updates");
+        Require(Sampling(host) && Ticking(host), "scrolling back resumes CPU and timer updates");
     }
 
     internal static Button? FindButton(DependencyObject root, string name)
@@ -222,7 +223,7 @@ internal static class OverlayChecks
         var expanded = surface.RenderSize;
         panel.Collapse();
         Require(surface.Clip is RectangleGeometry { HasAnimatedProperties: true } && !surface.IsHitTestVisible &&
-                !panel.SamplingActive && !panel.ClockActive, "hide clips the existing view and stops work immediately");
+                !Sampling(host) && !Ticking(host), "hide clips the existing view and stops work immediately");
         Require(surface.RenderSize == expanded && !DependencyPropertyHelper.GetValueSource(surface, FrameworkElement.WidthProperty).IsAnimated &&
                 !DependencyPropertyHelper.GetValueSource(surface, FrameworkElement.HeightProperty).IsAnimated,
             "close does not resize the layout every frame");
@@ -269,7 +270,7 @@ internal static class OverlayChecks
         panel.Open(0);
         PumpFor(450);
         Require(panel.Session.Expanded && surface.Opacity == 1 && surface.Clip == null &&
-                panel.SamplingActive && layer.Children.Count == 1, "interrupting a dock keeps the new page");
+                Sampling(host) && layer.Children.Count == 1, "interrupting a dock keeps the new page");
         Require(Native.WindowReady(hwnd, passThrough: false), "reopening restores interaction immediately");
         options.ReduceMotion = true;
         panel.Collapse();
@@ -284,7 +285,7 @@ internal static class OverlayChecks
         panel.Refresh();
         PumpFor(400);
         Require(!panel.IsVisible && surface.Opacity == 0 && layer.Children.Count == 0 &&
-                !panel.SamplingActive, "disabling the island mid-close wins over the pending dock");
+                !Sampling(host), "disabling the island mid-close wins over the pending dock");
         options.ReduceMotion = true;
         options.IslandOpacity = 70;
         Console.WriteLine("PASS animated close, interrupted dock, live compact opacity and reduced motion");
@@ -318,14 +319,22 @@ internal static class OverlayChecks
     {
         var panel = host.Panel;
         var options = host.Options;
-        options.Shortcuts = Enumerable.Range(1, 11).Select(n => @$"C:\项目\入口 {n}").ToList();
+        Require(host.ChangeModule(Workspace.Links, false), "pause shortcuts for fixture setup");
+        options.ExtensionLists[Workspace.Links] = new()
+        {
+            ["Shortcuts"] = Enumerable.Range(1, 11).Select(n => @$"C:\项目\入口 {n}").ToArray()
+        };
+        Require(host.ChangeModule(Workspace.Links, true), "activate the saved shortcuts");
         panel.Open(1);
         foreach (bool folders in new[] { false, true })
         foreach (int per in Enumerable.Range(1, 10))
         {
-            options.ShortcutFolders = folders;
-            options.ShortcutCount = per;
-            panel.ResetShortcuts();
+            options.ExtensionData[Workspace.Links] = new()
+            {
+                ["ShortcutFolders"] = folders.ToString(), ["ShortcutCount"] = per.ToString()
+            };
+            host.Extensions.SettingsChanged(Workspace.Links);
+            panel.Refresh();
             Pump();
             var first = Measure();
             Press("上一页");
@@ -334,9 +343,10 @@ internal static class OverlayChecks
             var back = Measure();
             Require(first == last && first == back, $"stable footer at 125% and 150% (folders={folders}, per={per})");
         }
-        options.Shortcuts.Clear();
-        options.ShortcutCount = 3;
-        options.ShortcutFolders = true;
+        Require(host.ChangeModule(Workspace.Links, false), "pause shortcuts after measuring");
+        options.ExtensionLists.Remove(Workspace.Links);
+        options.ExtensionData.Remove(Workspace.Links);
+        Require(host.ChangeModule(Workspace.Links, true), "return to empty shortcuts");
         panel.Collapse();
         Pump();
 

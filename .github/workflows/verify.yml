@@ -125,7 +125,7 @@ jobs:
           (cd build/release && shasum -a 256 -c "$kit.zip.sha256")
           unzip -q "build/release/$kit.zip" -d "$RUNNER_TEMP/Author Kit"
           python3 Tests/ModuleGuideChecks.py "$RUNNER_TEMP/Author Kit/$kit/macOS" --trust
-          ./scripts/test_plugin_install.sh "$RUNNER_TEMP/Author Kit/$kit/macOS" build/v222 build/v260 build/v290
+          ./scripts/test_plugin_install.sh "$RUNNER_TEMP/Author Kit/$kit/macOS" build/v222 build/v260 build/v290 "build/release/$kit.zip"
           python3 Tests/AIQuotaPackageChecks.py macOS-arm64
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
@@ -217,6 +217,11 @@ jobs:
           & $tool test $status -Trust
           & $tool pack $status
           Copy-Item -LiteralPath (Join-Path $status 'org.example.local-status-1.0.0.notchplugin') -Destination (Join-Path $output 'LocalStatus.notchplugin')
+      - name: Build the bundled modules as independent author projects
+        run: |
+          $version = (Get-Content -LiteralPath VERSION -Raw).Trim()
+          python scripts/check_bundled_modules.py windows --archive "build/release/NotchBase-v$version-ModuleKit.zip" --output-dir build/windows/plugins
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Run shared contracts and Windows rules
         run: |
           python Tests/Compatibility/verify.py

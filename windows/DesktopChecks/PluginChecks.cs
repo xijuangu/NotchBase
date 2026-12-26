@@ -13,7 +13,7 @@ using static NotchBase.Desktop.Program;
 namespace NotchBase.Desktop;
 
 /// Exercise the standard desktop app with packages built separately against the public SDK.
-internal static class PluginChecks
+internal static partial class PluginChecks
 {
     private const string Counter = "org.example.counter";
 
@@ -30,6 +30,8 @@ internal static class PluginChecks
     {
         Directory.CreateDirectory(folder);
         QuotaPackage(Path.Combine(folder, "quota"));
+        foreach (string id in new[] { Workspace.Monitor, Workspace.Timer, Workspace.Links })
+            BundledPackage(Path.Combine(folder, id), id);
         Require(!Application.Current.Windows.OfType<SettingsWindow>().Any(w => w.IsVisible),
             "the quota installation check closes its settings window");
         var first = Path.GetFullPath("Tests/Compatibility/Counter-222-Windows.notchplugin");

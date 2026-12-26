@@ -7,12 +7,36 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using NotchBase.Core;
+using NotchBase.FocusTimer;
 
 namespace NotchBase.Desktop;
 
 internal static class Program
 {
     private static readonly string Output = Path.GetFullPath("build/windows/screens");
+    internal static FocusTimerModule Focus(DesktopHost host) =>
+        host.LayoutProvider(Workspace.Timer) as FocusTimerModule ?? throw new InvalidOperationException("Missing timer");
+    internal static bool Sampling(DesktopHost host) =>
+        host.LayoutProvider(Workspace.Monitor) is SystemMonitor.SystemMonitorModule { SamplingActive: true };
+    internal static bool Ticking(DesktopHost host) => host.Panel.ClockActive ||
+        host.LayoutProvider(Workspace.Timer) is FocusTimerModule { ClockActive: true };
+
+    internal static ExtensionCatalog LocalModules(Preferences options)
+    {
+        var catalog = new ExtensionCatalog(options, () => { }, message => throw new InvalidOperationException(message));
+        catalog.Bundle<SystemMonitor.SystemMonitorModule>();
+        catalog.Bundle<FocusTimerModule>();
+        catalog.Bundle<QuickAccess.QuickAccessModule>();
+        return catalog;
+    }
+
+    internal static Workspace LocalWorkspace(Preferences options,
+        System.Collections.Generic.IEnumerable<ModuleInfo>? extra = null)
+    {
+        using var catalog = LocalModules(options);
+        return new(options, extra, catalog.Bundles);
+    }
+
     [STAThread]
     public static int Main()
     {
@@ -26,6 +50,7 @@ internal static class Program
                 PerformanceChecks.Run(Path.Combine(folder, "performance"));
                 return 0;
             }
+            BundledViewChecks.Run();
             PersistenceChecks.Run(Path.Combine(folder, "persistence"));
             SettingsChecks.ModuleEditors(Path.Combine(folder, "module-settings"));
             ModuleActionChecks.Run(Path.Combine(folder, "module-actions"));
@@ -62,11 +87,11 @@ internal static class Program
             Require(host.Panel.IsVisible && !host.Panel.Session.Expanded && host.Options.Island &&
                 host.Options.ClickThrough && host.Options.EdgeWake == EdgeWake.Dwell && host.Options.IslandOpacity == 70 && host.Options.CloseDelay == 250,
                 "first launch stays compact waiting for intentional input");
-            host.Timer.SetSeconds(1);
-            host.Timer.Start();
-            host.RefreshTimer();
+            Focus(host).Clock.SetSeconds(1);
+            Focus(host).Clock.Start();
+            Focus(host).Refresh();
             PumpFor(1300);
-            Require(host.Timer.Status == TimerStatus.Finished && !host.Panel.Session.Expanded &&
+            Require(Focus(host).Clock.Status == TimerStatus.Finished && !host.Panel.Session.Expanded &&
                 SettingsChecks.Find<TextBlock>(host.Panel.Surface).Any(t => t.Text == "专注结束") &&
                 SettingsChecks.Find<TextBlock>(host.Panel.Surface).Any(t => t.Text == "1 秒"),
                 "timer completion shows the phase and duration without taking the user's pointer");
@@ -75,8 +100,8 @@ internal static class Program
                 Control<Border>(host.Panel.Surface, "UnreadNoticeDot") is { IsVisible: true } &&
                 SettingsChecks.Find<TextBlock>(host.Panel.Surface).Any(t => t.Text == "完成"),
                 "a real dispatcher deadline restores the finished indicator and the pending unread dot");
-            host.Timer.Cancel();
-            host.RefreshTimer();
+            Focus(host).Clock.Cancel();
+            Focus(host).Refresh();
             Pump();
             OverlayChecks.DisplayCoordinates();
             OverlayChecks.Shortcuts(host, disk);
@@ -90,7 +115,7 @@ internal static class Program
                 "compact product has no drop target and the timer is ready");
             WaitForSample();
             Snapshot(host.Panel.Surface, "panel.png");
-            Require(host.Panel.SamplingActive && !host.Panel.ClockActive, "sampling only for visible metrics");
+            Require(Sampling(host) && !Ticking(host), "sampling only for visible metrics");
             OverlayChecks.EditorOverPreview(host);
             host.Panel.Open(0, 5000);
             Pump();
@@ -102,18 +127,18 @@ internal static class Program
             host.Panel.Navigate(1);
             Pump();
             Require(host.Panel.Session.Page == 1, "navigate");
-            Require(!host.Panel.SamplingActive && !host.Panel.ClockActive, "ready timer page has no repeating work");
+            Require(!Sampling(host) && !Ticking(host), "ready timer page has no repeating work");
             Snapshot(host.Panel.Surface, "modules.png");
-            host.Timer.Start();
-            host.RefreshTimer();
+            Focus(host).Clock.Start();
+            Focus(host).Refresh();
             Pump();
-            Require(host.Panel.ClockActive, "visible timer refreshes");
-            host.Timer.Pause();
-            host.RefreshTimer();
+            Require(Ticking(host), "visible timer refreshes");
+            Focus(host).Clock.Pause();
+            Focus(host).Refresh();
             Pump();
-            Require(!host.Panel.ClockActive, "paused timer stops refreshing");
-            host.Timer.Cancel();
-            host.RefreshTimer();
+            Require(!Ticking(host), "paused timer stops refreshing");
+            Focus(host).Clock.Cancel();
+            Focus(host).Refresh();
             host.TogglePreview(0);
             host.TogglePreview(0);
             Require(!host.Panel.Session.Pinned, "end preview");
@@ -128,13 +153,13 @@ internal static class Program
             host.Panel.Open(2, 4000);
             Pump();
             Snapshot(host.Panel.Surface, "cards.png");
-            Require(host.Panel.ClockActive && !host.Panel.SamplingActive, "visible shared clocks");
+            Require(Ticking(host) && !Sampling(host), "visible shared clocks");
             host.Options.Island = false;
             host.Options.Hover = true;
             host.Panel.Collapse();
             Pump();
             Require(!host.Panel.IsVisible, "fully hidden");
-            Require(!host.Panel.ClockActive && !host.Panel.SamplingActive, "hidden overlay stops all visible updates");
+            Require(!Ticking(host) && !Sampling(host), "hidden overlay stops all visible updates");
             Require(((Panel)host.Panel.Surface.Child).Children.Count == 0, "hidden panel releases module views");
             OverlayChecks.CollapseAndReopen(host);
             OverlayChecks.PageFooters(host);
@@ -143,20 +168,20 @@ internal static class Program
             Pump();
             WaitForSample();
             Snapshot(host.Panel.Surface, "compact.png");
-            host.Timer.SetSeconds(3625);
-            host.Timer.Start();
-            host.RefreshTimer();
+            Focus(host).Clock.SetSeconds(3625);
+            Focus(host).Clock.Start();
+            Focus(host).Refresh();
             Pump();
-            Require(!host.Panel.SamplingActive && host.Panel.ClockActive, "compact timer replaces monitor");
+            Require(!Sampling(host) && Ticking(host), "compact timer replaces monitor");
             Snapshot(host.Panel.Surface, "compact-timer.png");
             OverlayChecks.IslandModules(host, Snapshot);
             OverlayChecks.OpenVisibleTimer(host);
-            host.Timer.Pause();
-            host.RefreshTimer();
+            Focus(host).Clock.Pause();
+            Focus(host).Refresh();
             Pump();
-            Require(!host.Panel.ClockActive, "compact paused timer does not tick");
-            host.Timer.Cancel();
-            host.RefreshTimer();
+            Require(!Ticking(host), "compact paused timer does not tick");
+            Focus(host).Clock.Cancel();
+            Focus(host).Refresh();
             host.Workspace.Settings.Island = false;
             host.Commit();
             var clean = new StateStore(Path.Combine(folder, "clean"));

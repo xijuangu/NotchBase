@@ -39,12 +39,12 @@
 
 | 模块与标识 | 已有公开能力 | 旧版依赖及迁移验收 |
 | --- | --- | --- |
-| [CPU 与内存](../Sources/NotchBase/BuiltIn/SystemMonitorModule.swift) `system-monitor` | 可见性、设置、快捷操作、紧凑视图，系统采样接口 | 将采样器随模块编译，替换底座的日志、设置控件和动效。核对隐藏停采与重新显示后的第一轮读数。 |
-| [文件中转](../Sources/NotchBase/BuiltIn/FileShelfModule.swift) `file-shelf` | 文件投放、选择操作、临时展开和设置 | 拆出 `FileTransfer`、拖出反馈和 `ShelfSnapshot`。补齐移除清理、保存失败时的停用和退出确认。核对取消拖出、重启恢复与原件保留。 |
-| [文字暂存](../Sources/NotchBase/Extras/TextShelfModule.swift) `text-shelf` | 文字投放、快捷操作、编辑窗口和设置 | `ShelfRestoring`、`PageExitObserving` 和草稿保护仍由底座提供。补齐页面退出与关闭确认，验证滚动隐藏、切页、撤销、移除和重启。 |
-| [专注计时](../Sources/NotchBase/Extras/FocusTimerModule.swift) `focus-timer` | 设置、快捷操作、紧凑指示及通知，系统单调时钟 | `ModuleWithTemporaryWork` 负责停用和退出提示。补齐未完成工作确认，保留旧时长，验证暂停、休眠后到期及结果只发一次。 |
-| [常用入口](../Sources/NotchBase/Extras/QuickAccessModule.swift) `quick-access` | 快捷操作、临时展开、设置和系统文件选择、打开接口 | 替换 `CompactSummary` 等控件，迁移旧终端偏好和入口列表。核对缺失路径、重排和菜单操作仍指向原项。 |
-| [日历日程](../Sources/NotchBase/Extras/CalendarModule.swift) `calendar` | EventKit、编辑窗口、快捷操作、临时展开和设置 | 编辑器关闭、停用和退出仍通过内部协议确认草稿。保留权限说明，验证拒绝授权、取消关闭与保存失败后继续编辑。 |
+| [CPU 与内存](../Sources/NotchBase/SystemMonitor/SystemMonitorModule.swift) `system-monitor` | 可见性、设置、快捷操作、紧凑视图，系统采样接口 | 将采样器随模块编译，替换底座的日志、设置控件和动效。核对隐藏停采与重新显示后的第一轮读数。 |
+| [文件中转](../Sources/NotchBase/FileShelf/FileShelfModule.swift) `file-shelf` | 文件投放、选择操作、临时展开和设置 | 拆出 `FileTransfer`、拖出反馈和 `ShelfSnapshot`。补齐移除清理、保存失败时的停用和退出确认。核对取消拖出、重启恢复与原件保留。 |
+| [文字暂存](../Sources/NotchBase/TextShelf/TextShelfModule.swift) `text-shelf` | 文字投放、快捷操作、编辑窗口和设置 | `ShelfRestoring`、`PageExitObserving` 和草稿保护仍由底座提供。补齐页面退出与关闭确认，验证滚动隐藏、切页、撤销、移除和重启。 |
+| [专注计时](../Sources/NotchBase/FocusTimer/FocusTimerModule.swift) `focus-timer` | 设置、快捷操作、紧凑指示及通知，系统单调时钟 | `ModuleWithTemporaryWork` 负责停用和退出提示。补齐未完成工作确认，保留旧时长，验证暂停、休眠后到期及结果只发一次。 |
+| [常用入口](../Sources/NotchBase/QuickAccess/QuickAccessModule.swift) `quick-access` | 快捷操作、临时展开、设置和系统文件选择、打开接口 | 替换 `CompactSummary` 等控件，迁移旧终端偏好和入口列表。核对缺失路径、重排和菜单操作仍指向原项。 |
+| [日历日程](../Sources/NotchBase/Calendar/CalendarModule.swift) `calendar` | EventKit、编辑窗口、快捷操作、临时展开和设置 | 编辑器关闭、停用和退出仍通过内部协议确认草稿。保留权限说明，验证拒绝授权、取消关闭与保存失败后继续编辑。 |
 | [AI 额度](../Sources/NotchBase/AIQuota) `dev.notchbase.ai-quota` | 设置、编辑器、快捷操作、通知、布局及紧凑视图 | 已独立构建。沿用[现有多文件打包入口](../scripts/package_ai_quota.sh)，最低宿主 2.6.0。核对两种来源切换、重启和账户入口。 |
 
 ### Windows 四项
@@ -53,7 +53,7 @@
 
 | 模块与标识 | 可用的公开能力 | 旧版依赖及迁移验收 |
 | --- | --- | --- |
-| CPU 与内存 `system-monitor` | `IModulePresentation` 可见性和唤醒、紧凑指示、布局、设置 | 面板直接驱动[采样器](../windows/NotchBase/Platform/Sampling.cs)和两组图标、读数及高负载颜色。外装示例先验证单个指示能否容纳这两组数据，迁移时用平台公开接口采样，核对逐核心数据与隐藏停采。 |
+| CPU 与内存 `system-monitor` | `IModulePresentation` 可见性和唤醒、紧凑指示、布局、设置 | 面板直接驱动[采样器](../windows/NotchBase/SystemMonitor/Sampling.cs)和两组图标、读数及高负载颜色。外装示例先验证单个指示能否容纳这两组数据，迁移时用平台公开接口采样，核对逐核心数据与隐藏停采。 |
 | 专注计时 `focus-timer` | 唤醒回调、紧凑指示、通知、快捷操作和设置 | `DesktopHost` 直接驱动倒计时、时长编辑、系统通知及退出确认。先验证外装模块的到期唤醒、未完成工作确认和系统提醒，迁移后检查休眠恢复与重复提醒。 |
 | 常用入口 `quick-access` | `IModuleActionProvider`、设置、紧凑指示和系统文件选择、启动接口 | [原托盘菜单](../windows/NotchBase/DesktopActions.cs)可显示六个入口和两个添加命令。SDK 每个模块最多提供六项操作。先用外装示例复现，再迁移路径列表，核对多选、长路径、顺序和失效反馈。 |
 | [AI 额度](../windows/NotchBase/AIQuota) `dev.notchbase.ai-quota` | 模块上下文、可见性、唤醒、设置、通知、紧凑指示和布局 | [独立包 1.2.0](../windows/Modules/AIQuota/module.json)通过 `IModuleSettingsHost` 打开添加与管理账户窗口，最低宿主 2.9.0。1.1.0 在 2.7.0 仍能安装。通过[旧版交接](../Tests/Compatibility/README.md#ai-额度的最早可安装版本)验证版本提示、原始审批和配置保留。 |

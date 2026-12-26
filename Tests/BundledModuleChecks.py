@@ -44,9 +44,9 @@ with tempfile.TemporaryDirectory() as folder:
 result = subprocess.run(command, stdout=subprocess.PIPE, text=True)
 print(result.stdout, end="", flush=True)
 
-expected = {"ai-quota"}
+expected = {"ai-quota", "system-monitor", "quick-access", "focus-timer"}
 if platform == "macos":
-    expected.update({"system-monitor", "quick-access", "focus-timer", "file-shelf", "text-shelf", "calendar"})
+    expected.update({"file-shelf", "text-shelf", "calendar"})
 received = [line.split()[1] for line in result.stdout.splitlines() if line.startswith("PASS dev.notchbase.")]
 if result.returncode or sorted(received) != sorted("dev.notchbase." + key for key in expected):
     raise SystemExit(f"The public Module Kit should build each bundled module once. Received {received}.")

@@ -47,6 +47,9 @@ internal sealed class PluginReceipts : JsonConverter<Dictionary<string, PluginRe
         JsonSerializer.Serialize(writer, value, options);
 }
 
+public sealed record BundleProfile(int Page, int Index, Dictionary<string, string>? Values,
+    Dictionary<string, string[]>? Lists, bool Muted, bool SystemNotifications);
+
 public sealed partial class Workspace
 {
     public const int MaxPlugins = 12;
@@ -62,6 +65,23 @@ public sealed partial class Workspace
         catalog[id] = loaded.Descriptor;
     }
 
+    // A reviewed replacement can change both placement and settings. Keep
+    // the original profile separate until the user removes the imported copy.
+    private void RestoreBundle(Placement slot)
+    {
+        string id = slot.Id;
+        if (!Settings.SavedBundles.Remove(id, out var saved)) return;
+        if (saved.Values is { Count: > 0 }) Settings.ExtensionData[id] = saved.Values;
+        else Settings.ExtensionData.Remove(id);
+        if (saved.Lists is { Count: > 0 }) Settings.ExtensionLists[id] = saved.Lists;
+        else Settings.ExtensionLists.Remove(id);
+        Settings.SetNoticeEnabled(id, !saved.Muted);
+        Settings.SetSystemNotification(id, saved.SystemNotifications);
+        slot.Page = Math.Clamp(saved.Page, 0, Settings.Pages - 1);
+        Settings.Order.Remove(slot);
+        Settings.Order.Insert(Math.Clamp(saved.Index, 0, Settings.Order.Count), slot);
+    }
+
     // The caller prepares the new instance before committing. The old module
     // stays live until both its replacement and the profile have been saved.
     public bool SavePlugin(string id, PluginReceipt? next, PluginFile? package, bool enabled, StateStore store,
@@ -71,6 +91,8 @@ public sealed partial class Workspace
         var data = Settings.ExtensionData.GetValueOrDefault(id);
         var lists = Settings.ExtensionLists.GetValueOrDefault(id);
         bool system = Settings.SystemNotificationEnabled(id);
+        bool muted = !Settings.NoticeEnabled(id);
+        var saved = Settings.SavedBundles.GetValueOrDefault(id);
         var slot = Settings.Order.Find(m => m.Id == id);
         bool blocked = (slot is { Imported: false } || catalog.ContainsKey(id)) && !CanImportBundle(id);
         if (previous == null && (next == null || package == null || blocked ||
@@ -93,6 +115,7 @@ public sealed partial class Workspace
                         slot.Imported = slot.Enabled = false;
                         slot.Removed = true;
                         catalog[id] = bundle;
+                        RestoreBundle(slot);
                     }
                     else
                     {
@@ -112,6 +135,8 @@ public sealed partial class Workspace
                 // An imported slot with a damaged receipt keeps its original placement.
                 else if (previous == null && !slot.Imported)
                 {
+                    Settings.SavedBundles[id] = new(slot.Page, Settings.Order.IndexOf(slot),
+                        data, lists, muted, system);
                     slot.Page = Math.Clamp(page, 0, Settings.Pages - 1);
                     slot.Imported = true;
                     slot.Removed = false;
@@ -132,6 +157,9 @@ public sealed partial class Workspace
             if (lists == null) Settings.ExtensionLists.Remove(id);
             else Settings.ExtensionLists[id] = lists;
             Settings.SetSystemNotification(id, system);
+            Settings.SetNoticeEnabled(id, !muted);
+            if (saved == null) Settings.SavedBundles.Remove(id);
+            else Settings.SavedBundles[id] = saved;
             throw;
         }
         return cleaned;

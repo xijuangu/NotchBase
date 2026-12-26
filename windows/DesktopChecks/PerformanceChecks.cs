@@ -106,7 +106,7 @@ internal static class PerformanceChecks
         now += 1100;
         host.Notices.SetPaused(true, NoticePause.Menu);
         Pump();
-        Require(!panel.IsVisible && !panel.NoticeActive && !panel.ClockActive, "paused text releases the active surface");
+        Require(!panel.IsVisible && !panel.NoticeActive && !Ticking(host), "paused text releases the active surface");
         var pause = PerformanceSample.Take();
         PumpFor(idleSeconds * 1000);
         var idle = PerformanceSample.Take();
@@ -137,7 +137,7 @@ internal static class PerformanceChecks
             Pump();
         }
         var drained = PerformanceSample.Take();
-        Require(!panel.IsVisible && !panel.NoticeActive && !panel.SamplingActive && !panel.ClockActive &&
+        Require(!panel.IsVisible && !panel.NoticeActive && !Sampling(host) && !Ticking(host) &&
             host.Notices.Current == null && all.All(t => !t.Update(NoticeSide.Right, progress: .8)),
             "completed events release timers, views and update handles");
         PumpFor(idleSeconds * 1000);
@@ -177,7 +177,7 @@ internal static class PerformanceChecks
         PumpFor(seconds * 1000);
         var after = PerformanceSample.Take();
         Require(calls == probes.Sum(p => p.Counts["show"] + p.Counts["hide"] + p.Counts["views"]) &&
-            !host.Panel.SamplingActive && !host.Panel.ClockActive, "idle cards avoid repeating view work");
+            !Sampling(host) && !Ticking(host), "idle cards avoid repeating view work");
         Report(new { kind = "idle", installed = probes.Count, active = state == "disabled" ? 0 : probes.Count,
             pages, state, visible, resources = after.Since(before) });
     }

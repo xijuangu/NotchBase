@@ -3,7 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Threading;
-using NotchBase.Core;
+using NotchBase.FocusTimer;
 
 namespace NotchBase.Desktop;
 
@@ -12,7 +12,7 @@ internal static class EditorChecks
     public static void Run(Action<FrameworkElement, string> snapshot)
     {
         long now = 0;
-        var timer = new Countdown(new Preferences(), () => now);
+        var timer = new Countdown(() => now);
         var time = new TimeEditorWindow(timer);
         Check(Open(time, () =>
         {

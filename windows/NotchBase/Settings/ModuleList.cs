@@ -152,7 +152,7 @@ public sealed partial class SettingsWindow
         }
         bool shared = Model.Cards.ContainsKey(item.Id);
         bool plugin = host.IsPlugin(item.Id);
-        bool settings = Workspace.BuiltIns.Any(m => m.Id == item.Id) || host.HasCustomSettings(item.Id);
+        bool settings = host.HasCustomSettings(item.Id);
         if (shared || plugin || settings)
         {
             var edit = ButtonFor("", () => Configure(item.Id), settings ? "\uE713" : "\uE946",

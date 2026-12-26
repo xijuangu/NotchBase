@@ -3,34 +3,13 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
-using NotchBase.Core;
-using static NotchBase.Desktop.PanelUi;
+using static NotchBase.SDK.ModuleCardUI;
 
-namespace NotchBase.Desktop;
+namespace NotchBase.FocusTimer;
 
-internal sealed partial class IslandWindow
+public sealed partial class FocusTimerModule
 {
-    private Border? timerCard;
-
-    private FrameworkElement TimerView() => timerCard = new Border { Child = TimerControls() };
-
-    public void TimerChanged()
-    {
-        if (disposed || host.Busy) return;
-        if (!Session.Expanded)
-        {
-            if (VisibleNotice == null) Refresh();
-            return;
-        }
-        // A timer completing on another page must leave the user's editor
-        // untouched. Only replace the controls on the timer card itself.
-        if (timerCard == null) return;
-        updateTimer = null;
-        timerCard.Child = TimerControls();
-        UpdateClocks();
-    }
-
-    private FrameworkElement TimerControls()
+    private (FrameworkElement Content, Action Update) TimerControls()
     {
         bool ready = Clock.Status == TimerStatus.Ready;
         bool running = Clock.Status == TimerStatus.Running;
@@ -41,7 +20,7 @@ internal sealed partial class IslandWindow
         void Change(Action action)
         {
             action();
-            host.RefreshTimer();
+            Refresh();
         }
 
         FrameworkElement Modes()
@@ -59,7 +38,7 @@ internal sealed partial class IslandWindow
             return tabs;
         }
 
-        var left = ready ? Modes() : Inline(Glyph(running ? "\uE916" : finished ? "\uE73E" : "\uE769", 13, Accent).Gap(0, 0, 6),
+        var left = ready ? Modes() : Inline(Gap(Glyph(running ? "\uE916" : finished ? "\uE73E" : "\uE769", 13, Accent), 0, 0, 6),
             Caption(Clock.Phase + (finished ? "完成" : running ? "中" : "暂停"), 12, Soft, true));
         left.HorizontalAlignment = HorizontalAlignment.Left;
         row.Children.Add(left);
@@ -72,8 +51,6 @@ internal sealed partial class IslandWindow
             digits[1].Text = (value / 60 % 60).ToString("00");
             digits[2].Text = (value % 60).ToString("00");
         }
-        Update();
-        if (running) updateTimer = Update;
         var display = Inline();
         display.HorizontalAlignment = HorizontalAlignment.Center;
         var parts = new StackPanel[3];
@@ -81,7 +58,7 @@ internal sealed partial class IslandWindow
         for (int i = 0; i < 3; i++)
         {
             int index = i;
-            if (i > 0) display.Children.Add(Caption(":", 23, Muted, true).Gap(0, -3));
+            if (i > 0) display.Children.Add(Gap(Caption(":", 23, Muted, true), 0, -3));
             var part = parts[i] = Stack();
             void Step(bool up)
             {
@@ -99,7 +76,7 @@ internal sealed partial class IslandWindow
                 part.Children.Add(digits[index]);
             }
             else
-                part.Children.Add(Tap(digits[index], "设置" + names[index], host.EditTime, 37, 31, Brushes.Transparent, 7));
+                part.Children.Add(Tap(digits[index], "设置" + names[index], EditTime, 37, 31, Brushes.Transparent, 7));
             if (!finished) part.Children.Add(Adjust(false));
             display.Children.Add(part);
         }
@@ -107,10 +84,10 @@ internal sealed partial class IslandWindow
         var right = Inline();
         right.HorizontalAlignment = HorizontalAlignment.Right;
         if (ready && Clock.Seconds != Clock.Default || !running && !ready)
-            right.Children.Add(Tool("\uE72C", ready ? "恢复默认时长" : "恢复本轮时长",
-                () => Change(Clock.Reset), false, 23).Gap(0, 0, 4));
+            right.Children.Add(Gap(Tool("\uE72C", ready ? "恢复默认时长" : "恢复本轮时长",
+                () => Change(Clock.Reset), false, 23), 0, 0, 4));
         if (finished)
-            right.Children.Add(Tool("\uE70F", "设置下一轮时长", () => Change(Clock.NextPhase), false, 23).Gap(0, 0, 4));
+            right.Children.Add(Gap(Tool("\uE70F", "设置下一轮时长", () => Change(Clock.NextPhase), false, 23), 0, 0, 4));
         var primary = finished ? Clock.Rest ? "专注" : "休息" : running ? "暂停" : ready ? "开始" : "继续";
         var go = Tap(Caption(primary, 12, running ? Soft : Accent, true), finished ? "开始" + primary : primary, () => Change(() =>
         {
@@ -142,6 +119,6 @@ internal sealed partial class IslandWindow
                 }
             }
         };
-        return row;
+        return (row, Update);
     }
 }

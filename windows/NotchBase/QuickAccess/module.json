@@ -1,0 +1,11 @@
+{
+  "id": "dev.notchbase.quick-access",
+  "title": "常用入口",
+  "summary": "一键打开应用、文件或文件夹",
+  "author": "NotchBase",
+  "version": "1.0.0",
+  "type": "NotchBase.QuickAccess.QuickAccessModule",
+  "minimumHostVersion": "2.10.0",
+  "capabilities": ["actions", "moduleLayout"],
+  "sources": ["Module.cs", "ShortcutList.cs", "ShortcutView.cs", "WindowsShortcuts.cs"]
+}

@@ -17,7 +17,8 @@ QUOTA_MANIFEST = "windows/Modules/AIQuota/module.json"
 BUNDLED = {
     "macos": [MAC_QUOTA, *(f"Sources/NotchBase/{name}" for name in (
         "SystemMonitor", "FileShelf", "TextShelf", "FocusTimer", "QuickAccess", "Calendar"))],
-    "windows": [WIN_QUOTA],
+    "windows": [WIN_QUOTA, *(f"windows/NotchBase/{name}" for name in (
+        "SystemMonitor", "FocusTimer", "QuickAccess"))],
 }
 
 

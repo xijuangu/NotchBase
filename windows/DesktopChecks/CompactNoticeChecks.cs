@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using NotchBase.Core;
+using NotchBase.FocusTimer;
 using NotchBase.SDK;
 using static NotchBase.Desktop.Program;
 
@@ -286,9 +287,9 @@ internal static class CompactNoticeChecks
         }
         Display(2);
         Require(!app.Notices.IsAway, "display dimming keeps the session present");
-        app.Timer.SetSeconds(30);
-        app.Timer.Start();
-        app.RefreshTimer();
+        Focus(app).Clock.SetSeconds(30);
+        Focus(app).Clock.Start();
+        Focus(app).Refresh();
         Display(0);
         Require(app.Notices.IsAway, "the session display event reaches the hidden overlay");
         app.SetSessionLocked(true);
@@ -389,10 +390,10 @@ internal static class CompactNoticeChecks
                 "only the title changes while paging controls, input and scroll stay put");
         }
         Snapshot(surface, "notice-title-before.png");
-        app.Timer.Start();
-        app.RefreshTimer();
+        Focus(app).Clock.Start();
+        Focus(app).Refresh();
         advance(1_500_000);
-        app.RefreshTimer();
+        Focus(app).Refresh();
         Pump();
         var result = Control<Button>(surface, "CompactNotice")!;
         var brand = SettingsChecks.Find<TextBlock>(surface).Single(t => t.Text == "NotchBase" && t.IsVisible);
@@ -508,40 +509,40 @@ internal static class CompactNoticeChecks
         {
             app.Options.CompactNotices = master;
             app.Options.SetNoticeEnabled(Workspace.Timer, allowed);
-            app.Options.TimerSystemNotifications = system;
+            app.Options.SetSystemNotification(Workspace.Timer, system);
             Require(app.Commit(), "store independent timer choices");
             int before = sent;
-            app.Timer.Select(system);
-            app.Timer.SetSeconds(90);
-            app.Timer.Start();
-            app.RefreshTimer();
+            Focus(app).Clock.Select(system);
+            Focus(app).Clock.SetSeconds(90);
+            Focus(app).Clock.Start();
+            Focus(app).Refresh();
             now += 1_200_000;
-            app.RefreshTimer();
-            app.RefreshTimer();
+            Focus(app).Refresh();
+            Focus(app).Refresh();
             Pump();
             bool compact = master && allowed;
             string expected = system ? "休息结束，01:30" : "专注结束，01:30";
-            Require(app.Panel.IsVisible == compact && !app.Panel.Session.Expanded && !app.Panel.ClockActive &&
+            Require(app.Panel.IsVisible == compact && !app.Panel.Session.Expanded && !Ticking(app) &&
                 (app.Notices.Current?.Notice.AccessibilityLabel == expected) == compact &&
-                sent == before + (system ? 1 : 0) && app.Timer.Status == TimerStatus.Finished,
+                sent == before + (system ? 1 : 0) && Focus(app).Clock.Status == TimerStatus.Finished,
                 "one completion per round, independent compact and system choices, rejected delivery retains the result");
             now += 6000;
             app.Notices.Tick();
             Pump();
             Require(app.Notices.Current == null && !app.Panel.IsVisible, "refresh cannot duplicate a completion");
-            app.Timer.Reset();
+            Focus(app).Clock.Reset();
         }
         app.Options.CompactNotices = true;
         app.Options.SetNoticeEnabled(Workspace.Timer, true);
-        app.Options.TimerSystemNotifications = false;
+        app.Options.SetSystemNotification(Workspace.Timer, false);
         app.Options.ClickThrough = false;
         Require(app.Commit(), "show the timer reminder in both positions");
-        app.Timer.Select(false);
-        app.Timer.SetSeconds(1500);
-        app.Timer.Start();
-        app.RefreshTimer();
+        Focus(app).Clock.Select(false);
+        Focus(app).Clock.SetSeconds(1500);
+        Focus(app).Clock.Start();
+        Focus(app).Refresh();
         now += 1_500_000;
-        app.RefreshTimer();
+        Focus(app).Refresh();
         Pump();
         var completed = app.Notices.Current!;
         Require(completed.Notice.AccessibilityLabel == "专注结束，25 分钟", "whole-minute rounds use a short duration");

@@ -72,18 +72,9 @@ internal sealed partial class ExtensionCatalog
         };
     }
 
-    public string? AutomaticIndicator()
-    {
-        string? background = null;
-        foreach (var slot in settings.Order)
-        {
-            if (!slot.Active || entries.GetValueOrDefault(slot.Id)?.Context is not { } owner ||
-                !CurrentOwner(slot.Id, owner)) continue;
-            if (owner.Priority == CompactPriority.Active) return slot.Id;
-            if (owner.Priority == CompactPriority.Background) background ??= slot.Id;
-        }
-        return background;
-    }
+    public int CompactPriorityOf(string id) =>
+        entries.GetValueOrDefault(id)?.Context is { } owner && CurrentOwner(id, owner)
+            ? (int)owner.Priority : 0;
 
     public FrameworkElement? CompactView(string id, bool paired)
     {

@@ -5,8 +5,6 @@ using System.Text;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
-using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Threading;
 using NotchBase.Core;
@@ -17,51 +15,24 @@ namespace NotchBase.Desktop;
 
 internal sealed partial class IslandWindow
 {
-    private readonly Sampling sampler = new();
-    private readonly DispatcherTimer samples = new(DispatcherPriority.Background);
     private readonly DispatcherTimer ticks = new(DispatcherPriority.Background);
     private readonly List<(string Id, Action<DateTimeOffset> Update)> timeLabels = [];
     private readonly Dictionary<string, IndicatorLine> indicators = [];
     private Action? reflowIndicators;
     private bool indicatorQueued;
     private List<string> visibleCards = [], measuredCards = [];
-    private Action? updateTimer;
     private long displayedMinute = -1;
-    internal bool SamplingActive => samples.IsEnabled;
     internal bool ClockActive => ticks.IsEnabled;
-    private Action<Usage>? showUsage;
-    private Usage? usage;
-    private long lastSample;
-    // CPU needs a second read even if the island is rearranged after the first.
-    private int SampleInterval => usage?.Cpu == null ? 600 : Options.SampleSeconds * 1000;
-    private bool detailed;
-
-    private ModuleSize BuiltInSize(string id, ModuleSpace space) =>
-        id == Workspace.Links && Options.Shortcuts.Count == 0 ? default : new(Width: space.Available.Width);
 
     private FrameworkElement BuildModule(string id, out Func<INotchModule?>? receiver)
     {
         receiver = null;
-        return id switch
-        {
-            Workspace.Monitor => MonitorView(),
-            Workspace.Timer => TimerView(),
-            Workspace.Links => ShortcutsView(),
-            _ => Model.Cards.TryGetValue(id, out var card) ? SharedView(card) : host.Extensions.CreateView(id, out receiver)
-        };
+        return Model.Cards.TryGetValue(id, out var card) ? SharedView(card) : host.Extensions.CreateView(id, out receiver);
     }
 
-    private void InitUpdates()
-    {
-        samples.Tick += (_, _) => Sample();
-        ticks.Tick += (_, _) => UpdateClocks();
-    }
+    private void InitUpdates() => ticks.Tick += (_, _) => UpdateClocks();
 
-    private void StopUpdates()
-    {
-        ticks.Stop();
-        samples.Stop();
-    }
+    private void StopUpdates() => ticks.Stop();
 
     private void BeginRender()
     {
@@ -76,9 +47,6 @@ internal sealed partial class IslandWindow
         resultSlot = null;
         compactDot = null;
         savedCards = null;
-        updateTimer = null;
-        timerCard = null;
-        showUsage = null;
     }
 
     private void EndRender()
@@ -93,25 +61,9 @@ internal sealed partial class IslandWindow
 
     private void UpdateVisibleWork()
     {
-        if (showUsage == null || !CardVisible(Workspace.Monitor))
-        {
-            samples.Stop();
-            sampler.Suspend();
-            usage = null;
-        }
-        else if (!samples.IsEnabled)
-        {
-            if (usage == null || Native.Now - lastSample >= SampleInterval) Sample();
-            else
-            {
-                showUsage(usage);
-                samples.Interval = TimeSpan.FromMilliseconds(Math.Max(100, SampleInterval - (Native.Now - lastSample)));
-                samples.Start();
-            }
-        }
         // A newly visible clock needs the current time even within the same minute.
         displayedMinute = -1;
-        if (timeLabels.Count > 0 || updateTimer != null) UpdateClocks();
+        if (timeLabels.Count > 0) UpdateClocks();
     }
 
     private void IndicatorChanged(string id, CompactIndicator? _)
@@ -167,26 +119,9 @@ internal sealed partial class IslandWindow
             }
             displayedMinute = minute;
         }
-        // The host's separate deadline alarm keeps running when the digits are offscreen.
-        if (updateTimer != null && CardVisible(Workspace.Timer))
-        {
-            updateTimer();
-            var remaining = Clock.Milliseconds;
-            if (remaining > 0) wait = Math.Min(wait, (remaining - 1) % 1000 + 1);
-        }
         if (wait == long.MaxValue) { ticks.Stop(); return; }
         ticks.Interval = TimeSpan.FromMilliseconds(Math.Max(50, wait + 5));
         ticks.Start();
-    }
-
-    private void Sample()
-    {
-        if (disposed || showUsage == null) { samples.Stop(); return; }
-        lastSample = Native.Now;
-        usage = sampler.Read(detailed);
-        showUsage(usage);
-        samples.Interval = TimeSpan.FromMilliseconds(SampleInterval);
-        samples.Start();
     }
 
     private double compactWidth = 150;
@@ -196,9 +131,7 @@ internal sealed partial class IslandWindow
     private FrameworkElement Compact()
     {
         compactHeight = CompactHeightLimit;
-        var (first, second) = Model.IslandContent(Clock.Status != TimerStatus.Ready);
-        if (Options.IslandModules.Length == 0 && host.Extensions.AutomaticIndicator() is { } automatic)
-            first = automatic;
+        var (first, second) = Model.IslandContent(host.Extensions.CompactPriorityOf);
         bool paired = second != null;
         var left = NativeIndicator(first);
         var right = NativeIndicator(second);
@@ -254,42 +187,6 @@ internal sealed partial class IslandWindow
         };
         if (native != null) content.Children.Add(native.Body);
         else if (allocation.Width < 40) content.Children.Add(Glyph(info?.Icon ?? "\uE8A9", 13, Accent));
-        else if (id == Workspace.Timer)
-        {
-            var text = Caption(Clock.Status == TimerStatus.Finished ? "完成" : Countdown.Format(Clock.Seconds),
-                paired ? 11 : 12, Accent, true);
-            Typography.SetNumeralAlignment(text, FontNumeralAlignment.Tabular);
-            if (Clock.Status == TimerStatus.Running)
-                updateTimer = () => text.Text = Countdown.Format(Clock.Seconds);
-            bool paused = Clock.Status == TimerStatus.Paused;
-            var phase = Caption(paused ? "暂停" : Clock.Phase, 12, Soft, true);
-            content.Children.Add(Line(phase, paired ? null : Glyph(paused ? "\uE769" : "\uE916", 13, Accent).Gap(0, 0, 5), text));
-        }
-        else if (id == Workspace.Monitor)
-        {
-            var cpu = Caption("…", paired ? 11 : 12, Ink, true);
-            var mem = Caption("…", paired ? 11 : 12, Ink, true);
-            Typography.SetNumeralAlignment(cpu, FontNumeralAlignment.Tabular);
-            Typography.SetNumeralAlignment(mem, FontNumeralAlignment.Tabular);
-            var divider = Block(Edge, .5);
-            divider.Height = 12;
-            divider.Width = paired ? 0 : 1;
-            int gap = paired ? 2 : 5;
-            var processor = Glyph("\uE950", 12, Accent).Gap(0, 0, gap);
-            var memory = Glyph("\uE977", 12, Paint(0x47C9FC)).Gap(0, 0, gap);
-            var normalMemory = memory.Foreground;
-            var high = Paint(0xFFB663);
-            content.Children.Add(Line(divider, Inline(processor, cpu), Inline(memory, mem)));
-            detailed = false;
-            showUsage = data =>
-            {
-                cpu.Text = data.Cpu is { } rate ? $"{rate * 100:0}%" : "—";
-                mem.Text = $"{data.Memory * 100:0}%";
-                processor.Foreground = data.Cpu > .85 ? high : Accent;
-                memory.Foreground = data.Memory > .85 ? high : normalMemory;
-                AutomationProperties.SetName(content, $"CPU {cpu.Text}，内存 {mem.Text}");
-            };
-        }
         else if (id != null && Model.Cards.TryGetValue(id, out var card) &&
                  card.Items.FirstOrDefault(item => item.Kind == "clock") is { } item)
         {
@@ -301,10 +198,8 @@ internal sealed partial class IslandWindow
         }
         else
         {
-            var count = id == Workspace.Links && Options.Shortcuts.Count > 0
-                ? Caption(Options.Shortcuts.Count.ToString(), 11, Soft).Gap(4) : null;
             content.Children.Add(IndicatorLine.Label(allocation.Width, info?.Title ?? "NotchBase",
-                info?.Icon ?? "\uE8A9", count));
+                info?.Icon ?? "\uE8A9"));
         }
         var button = Tap(content, info == null ? "展开 NotchBase" : "查看" + info.Title, () =>
         {
@@ -313,88 +208,6 @@ internal sealed partial class IslandWindow
         }, allocation.Width + 2 * inset, compactHeight, Brushes.Transparent);
         button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
         return button;
-    }
-
-    private FrameworkElement MonitorView()
-    {
-        var cpu = Caption("—", 18, Ink, true);
-        var memory = Caption("—", 18, Ink, true);
-        var total = Caption("", 11, Soft, true);
-        var cores = new UniformGrid { Rows = 1, Height = 25 };
-        var memoryBar = Block(Edge, 4);
-        memoryBar.Height = 8;
-        memoryBar.VerticalAlignment = VerticalAlignment.Center;
-        var fill = Block(new LinearGradientBrush(Color.FromRgb(0, 215, 193), Color.FromRgb(74, 200, 255), 0), 4);
-        var transform = new ScaleTransform(0, 1);
-        fill.RenderTransform = transform;
-        memoryBar.Child = fill;
-        var note = Caption("", 11, Soft);
-        var available = Caption("", 11, Soft);
-        var track = Line(memoryBar, null, total.Gap(9));
-        var summary = Line(Inline(Glyph("\uE915", 8, Accent).Gap(0, 0, 5), note), null, available);
-        detailed = Options.ShowCores;
-        var bars = new List<Border>();
-        var hot = Paint(0xFFB663);
-        showUsage = data =>
-        {
-            cpu.Text = data.Cpu.HasValue ? $"{data.Cpu.Value * 100:0}%" : "—";
-            memory.Text = $"{data.Memory * 100:0}%";
-            const double gb = 1024d * 1024 * 1024;
-            total.Text = $"{data.Total / gb:0.#} GB";
-            note.Text = $"已用  {(data.Total - data.Available) / gb:0.0} GB";
-            available.Text = $"可用  {data.Available / gb:0.0} GB";
-            double previous = transform.ScaleX;
-            transform.ScaleX = data.Memory;
-            if (Motion) transform.BeginAnimation(ScaleTransform.ScaleXProperty, Ease(previous, data.Memory, 215));
-            double[] rates = data.Cores.Length > 0 && detailed ? data.Cores : [data.Cpu ?? 0];
-            int count = Math.Min(cores.ActualWidth >= 350 ? 64 : 32, rates.Length);
-            if (bars.Count != count)
-            {
-                cores.Children.Clear();
-                bars.Clear();
-                for (int i = 0; i < count; ++i)
-                {
-                    var bar = Block(Accent, count == 1 ? 4 : 2);
-                    bar.VerticalAlignment = VerticalAlignment.Bottom;
-                    bar.Height = 0;
-                    var container = Block(Edge, count == 1 ? 4 : 3, bar);
-                    container.Height = count == 1 ? 8 : 25;
-                    container.VerticalAlignment = VerticalAlignment.Center;
-                    cores.Children.Add(container.Gap(1, 0, 1));
-                    bars.Add(bar);
-                }
-            }
-            for (int i = 0; i < count; ++i)
-            {
-                int start = i * rates.Length / count, after = (i + 1) * rates.Length / count;
-                double value = 0;
-                for (int j = start; j < after; ++j) value += rates[j];
-                value /= after - start;
-                var bar = bars[i];
-                bar.Background = value > .85 ? hot : Accent;
-                double from = bar.Height;
-                bar.Height = Math.Max(1, value * (count == 1 ? 8 : 25));
-                if (Motion) bar.BeginAnimation(HeightProperty, Ease(from, bar.Height, 200));
-                string label = count == 1 ? "CPU" : after == start + 1 ? $"CPU {after}" : $"CPU {start + 1}–{after}";
-                ((FrameworkElement)cores.Children[i]).ToolTip = $"{label} · {value * 100:0}%";
-            }
-        };
-
-        static FrameworkElement Label(string title, TextBlock number)
-        {
-            var box = Line(Caption(title, 12, Soft, true), null, number);
-            box.Width = 89;
-            return box.Gap(0, 0, 12);
-        }
-        var view = Stack(Line(cores, Label("CPU", cpu)), Line(track, Label("内存", memory)).Gap(0, 5), summary.Gap(0, 7));
-        view.SizeChanged += (_, e) =>
-        {
-            if (!e.WidthChanged) return;
-            bool wide = e.NewSize.Width >= 440;
-            cpu.FontSize = memory.FontSize = wide ? 21 : 18;
-            note.FontSize = available.FontSize = total.FontSize = wide ? 12 : 11;
-        };
-        return view;
     }
 
     internal static string PreviewLine(string text)

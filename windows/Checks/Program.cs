@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using NotchBase.Core;
+using NotchBase.FocusTimer;
 
 if (SharedCardChecks.HandleProbe(args)) return;
 var root = new DirectoryInfo(Environment.CurrentDirectory);
@@ -13,6 +14,8 @@ void Check(bool ok, string name)
     if (!ok) throw new Exception($"Failed: {name}");
     count++;
 }
+LegacyModuleChecks.Run(Check);
+BundledCardChecks.Run(Check);
 NoticeQueueChecks.Run(Check);
 using (var cases = JsonDocument.Parse(File.ReadAllBytes("Tests/Contracts/cards.json")))
 {
@@ -38,10 +41,10 @@ Check(fromMac.Id == "org.example.card-1" && fromMac.Title == "我的卡片" && f
           new CardItem("link", "文档", "https://docs.example.org/doc/%E6%96%87?a=1#read"),
           new CardItem("copy", "引文", "\t引号 \"，冒号 :，反斜杠 \\，括号 [},]\n第二行 ☕")
       ]), "open Swift export with clock, escaped text and HTTPS link");
-var profile = new Workspace(new Preferences());
+var profile = ModuleFixtures.Open(new Preferences());
 Check(profile.OnPage(0).Select(m => m.Id).SequenceEqual([Workspace.Monitor, Workspace.Timer, Workspace.Links]),
     "one page with monitor, timer and shortcuts");
-Check(profile.Settings.Pages == 1 && profile.Modules.Count == 3 && Workspace.BuiltIns.Count == 3,
+Check(profile.Settings.Pages == 1 && profile.Modules.Count == 3 && ModuleFixtures.Local.All(item => profile.HasBundle(item.Id)),
     "first launch");
 Check(profile.Settings is { Island: true, ClickThrough: true, EdgeWake: EdgeWake.Dwell, IslandOpacity: 70, CloseDelay: 250 },
     "new users can click through a 70% island, with a 250 ms exit delay");
@@ -64,10 +67,10 @@ profile.Resize(1);
 profile.SetEnabled(Workspace.Timer, true);
 Check(profile.OnPage(0).Count() == 3, "resize covers inactive modules too");
 profile.Resize(3);
-profile.Remove("focus-timer");
-Check(profile.Find("focus-timer")!.Removed && !profile.OnPage(0).Any(m => m.Id == "focus-timer"), "removed timer");
-profile.Restore("focus-timer");
-Check(profile.Find("focus-timer")!.Active, "restore built-in");
+profile.Remove(Workspace.Timer);
+Check(profile.Find(Workspace.Timer)!.Removed && !profile.OnPage(0).Any(m => m.Id == Workspace.Timer), "removed timer");
+profile.Restore(Workspace.Timer);
+Check(profile.Find(Workspace.Timer)!.Active, "restore built-in");
 var clock = CardFile.Read(Path.GetFullPath("Examples/SharedCards/WorldClock.notchmodule"));
 var preview = profile.Preview(clock);
 Check(profile.Find(clock.ModuleId) == null, "preview has no effects");
@@ -93,13 +96,13 @@ try
 {
     var disk = new StateStore(sandbox);
     var prefs = disk.Load();
-    var saved = new Workspace(prefs);
+    var saved = ModuleFixtures.Open(prefs);
     saved.Install(saved.Preview(clock));
     saved.Resize(5);
     saved.Assign(Workspace.Links, 4);
     saved.SetEnabled(Workspace.Links, false);
     disk.Save(prefs);
-    var again = new Workspace(new StateStore(sandbox).Load());
+    var again = ModuleFixtures.Open(new StateStore(sandbox).Load());
     Check(again.Settings.Pages == 5 && again.Find(Workspace.Links) is { Page: 4, Active: false } &&
         again.Cards.ContainsKey(clock.ModuleId), "load layout and clock");
 }
@@ -115,7 +118,7 @@ foreach (var text in new[] { null, "", "\r\t\n ", "a\0b", "x\u001by", "x\u0085y"
 PluginChecks.Run(Check);
 TimerCompletionChecks.Run(Check);
 long now = 0;
-var focus = new Countdown(new Preferences(), () => now);
+var focus = new Countdown(() => now);
 focus.Select(true);
 focus.SetSeconds(30);
 focus.Start();
@@ -148,7 +151,7 @@ Check(focus.Rest && focus.Seconds == 45 && focus.Status == TimerStatus.Ready, "n
 focus.SetSeconds(0);
 focus.Start();
 Check(focus.Status == TimerStatus.Ready, "zero stays ready");
-var layout = new Workspace(new Preferences());
+var layout = ModuleFixtures.Open(new Preferences());
 layout.Resize(2);
 var session = new PanelSession(layout);
 session.Open(1, 0);

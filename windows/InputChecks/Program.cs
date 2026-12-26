@@ -22,11 +22,14 @@ internal static class Program
     {
         if (Env("GITHUB_ACTIONS") != "true" || Env("RUNNER_ENVIRONMENT") != "github-hosted" ||
             Env("RUNNER_OS") != "Windows" || string.IsNullOrEmpty(Env("GITHUB_WORKSPACE")) ||
-            string.IsNullOrEmpty(Env("RUNNER_TEMP")) || args is not ["--standard" or "--island" or "--example"])
+            string.IsNullOrEmpty(Env("RUNNER_TEMP")) ||
+            args is not ["--standard" or "--island" or "--example"] and not ["--installer", _, _])
         {
             Console.Error.WriteLine("InputChecks only runs on an isolated GitHub-hosted Windows runner.");
             return 2;
         }
+        if (args is ["--installer", var process, var digest])
+            return InstallerChecks.SaveAndExit(process, digest);
         bool example = args[0] == "--example";
         var exe = Path.Combine(Env("GITHUB_WORKSPACE")!, "build", "windows", example ? "personal" : "publish", "NotchBase.exe");
         var profile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NotchBase");

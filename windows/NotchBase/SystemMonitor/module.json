@@ -1,0 +1,11 @@
+{
+  "id": "dev.notchbase.system-monitor",
+  "title": "CPU 与内存",
+  "summary": "查看各核心负载与内存用量",
+  "author": "NotchBase",
+  "version": "1.0.0",
+  "type": "NotchBase.SystemMonitor.SystemMonitorModule",
+  "minimumHostVersion": "2.10.0",
+  "capabilities": ["moduleLayout"],
+  "sources": ["Module.cs", "Sampling.cs", "WindowsCounters.cs", "MonitorView.cs"]
+}

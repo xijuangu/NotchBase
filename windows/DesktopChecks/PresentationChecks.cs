@@ -49,7 +49,7 @@ internal static class PresentationChecks
         var label = SettingsChecks.Find<TextBlock>(button).Single(t => t.Text == "0 次");
         double before = surface.ActualWidth;
         var pairedOffset = CenterOffset(button);
-        Require(State("visible") == "yes" && !panel.SamplingActive && !panel.ClockActive,
+        Require(State("visible") == "yes" && !Sampling(app) && !Ticking(app),
             "the fixed indicator is visible with no host polling");
         app.Extensions.Resume();
         Pump();

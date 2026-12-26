@@ -113,7 +113,7 @@ internal static class SettingsChecks
         try
         {
             Settle(window);
-            Open(Control<Button>(window, "Configure-system-monitor"), "CPU 与内存", window, fromMain: true);
+            Open(Control<Button>(window, "Configure-" + Workspace.Monitor), "CPU 与内存", window, fromMain: true);
             Require(window.IsEnabled && window.SectionTitle.Text == "模块与页面", "main settings stay on the same page");
             host.TogglePreview(1);
             Program.Pump();
@@ -204,7 +204,7 @@ internal static class SettingsChecks
             window.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(window),
                 Environment.TickCount, Key.O) { RoutedEvent = Keyboard.PreviewKeyDownEvent });
             Require(user.Imports == 1, "one click requests the picker, plain O does not");
-            var gear = Control<Button>(surface, "Configure-focus-timer");
+            var gear = Control<Button>(surface, "Configure-" + Workspace.Timer);
             Require(gear.Content is TextBlock { Text: "\uE713" }, "settings uses gear glyph");
             Click(gear);
             Require(user.Configured == Workspace.Timer, "settings button routes to one module");
@@ -232,13 +232,13 @@ internal static class SettingsChecks
                 Environment.TickCount, Key.Escape) { RoutedEvent = Keyboard.PreviewKeyDownEvent });
             Require(window.IsVisible && user.PreviewPage == null, "Escape ends preview before closing settings");
 
-            Control<ComboBox>(surface, "Page-quick-access").SelectedIndex = 2;
+            Control<ComboBox>(surface, "Page-" + Workspace.Links).SelectedIndex = 2;
             window.UpdateLayout();
             Require(user.Workspace.OnPage(2).Single().Id == Workspace.Links, "new page receives a module");
-            Control<CheckBox>(surface, "Enable-quick-access").IsChecked = false;
+            Control<CheckBox>(surface, "Enable-" + Workspace.Links).IsChecked = false;
             window.UpdateLayout();
             Require(!user.Workspace.Active(Workspace.Links), "module switch");
-            Control<CheckBox>(surface, "Enable-quick-access").IsChecked = true;
+            Control<CheckBox>(surface, "Enable-" + Workspace.Links).IsChecked = true;
             window.UpdateLayout();
             Require(user.Workspace.OnPage(2).Single().Id == Workspace.Links, "reactivation keeps page");
 
@@ -250,9 +250,9 @@ internal static class SettingsChecks
                 option.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
                 window.UpdateLayout();
             }
-            MenuAction("More-focus-timer", "上移");
+            MenuAction("More-" + Workspace.Timer, "上移");
             Require(user.Workspace.OnPage(0).First().Id == Workspace.Timer, "reorder within page");
-            MenuAction("More-quick-access", "移除模块…");
+            MenuAction("More-" + Workspace.Links, "移除模块…");
             Require(user.Workspace.Find(Workspace.Links) is { Removed: true }, "remove module");
             MenuAction("RestoreModules", "重新添加 常用入口");
             Require(user.Workspace.OnPage(2).Single().Id == Workspace.Links, "restore keeps assigned page");
@@ -363,11 +363,11 @@ internal static class SettingsChecks
                 "hidden island remembers appearance and hides unrelated controls");
             Require(Control<CheckBox>(surface, "CompactNotices").IsChecked == true &&
                 Control<CheckBox>(surface, "ResultNoticeSound").IsChecked == false &&
-                Control<CheckBox>(surface, "TimerSystemNotifications").IsChecked == false,
+                Control<CheckBox>(surface, "SystemNotification-" + Workspace.Timer).IsChecked == false,
                 "timer reminder defaults work with the island hidden");
             Control<CheckBox>(surface, "ResultNoticeSound").IsChecked = true;
             Settle(window);
-            Require(settings.ResultNoticeSound && !settings.TimerSystemNotifications, "result sound is independent of system notifications");
+            Require(settings.ResultNoticeSound && !settings.SystemNotificationEnabled(Workspace.Timer), "result sound is independent of system notifications");
             Click(Control<Button>(surface, "NoticeSources"));
             Settle(window);
             var allow = Control<CheckBox>(surface, "Notice-" + Workspace.Timer);
@@ -436,9 +436,13 @@ internal static class SettingsChecks
         finally { window.Close(); }
         Require(user.PreviewPage == null, "closing preferences ends preview");
 
-        foreach (var module in Workspace.BuiltIns)
+        using var local = Program.LocalModules(settings);
+        string? Saved(string key) => settings.ExtensionData.GetValueOrDefault(Workspace.Timer)?.GetValueOrDefault(key);
+        foreach (var module in local.Bundles)
         {
-            var editor = new ModulePreferences(user, module.Id);
+            ModulePreferences? draft = null;
+            local.ConfigureDraft(module.Id, (provider, current) => draft = new(user, module.Id, provider, current));
+            var editor = draft ?? throw new InvalidOperationException("Missing settings draft " + module.Id);
             try
             {
                 editor.Show();
@@ -460,14 +464,14 @@ internal static class SettingsChecks
                     controls["休息时"].Text = "01";
                     controls["休息分"].Text = "02";
                     controls["休息秒"].Text = "03";
-                    Require(settings.RestSeconds == 300, "editing preserves active preferences");
+                    Require(Saved("RestSeconds") == null, "editing preserves active preferences");
                     user.SaveAllowed = false;
                     Click(editor.Save);
-                    Require(editor.IsVisible && controls["休息秒"].Text == "03" && settings.RestSeconds == 300,
+                    Require(editor.IsVisible && controls["休息秒"].Text == "03" && Saved("RestSeconds") == null,
                         "failed save keeps the draft open and original defaults");
                     user.SaveAllowed = true;
                     Click(editor.Save);
-                    Require(!editor.IsVisible && settings.RestSeconds == 3723 && settings.FocusSeconds == 1500 &&
+                    Require(!editor.IsVisible && Saved("RestSeconds") == "3723" && Saved("FocusSeconds") == "1500" &&
                         settings.NoticeEnabled(Workspace.Timer),
                         "retry saves all three units and closes the editor");
                 }
@@ -482,7 +486,7 @@ internal static class SettingsChecks
             }
             finally { if (editor.IsVisible) editor.Close(); }
         }
-        Require(settings.ShortcutCount == 3, "cancel discards entry settings");
+        Require(!settings.ExtensionData.ContainsKey(Workspace.Links), "cancel discards entry settings");
         IslandModules(host.Displays, snapshot);
         Console.WriteLine("PASS Windows settings, page preview, island modules, module placement and duration fields");
     }
@@ -608,7 +612,7 @@ internal static class SettingsChecks
 
     private sealed class Profile(IReadOnlyDictionary<string, string> displays, IEnumerable<ModuleInfo>? personal = null) : ISettingsHost
     {
-        public Workspace Workspace { get; } = new(new Preferences(), personal);
+        public Workspace Workspace { get; } = Program.LocalWorkspace(new Preferences(), personal);
         public IReadOnlyDictionary<string, string> Displays => displays;
         public int? PreviewPage { get; private set; }
         public bool LaunchAtLogin { get; set; }
@@ -636,7 +640,8 @@ internal static class SettingsChecks
             return true;
         }
         public bool SupportsCompactNotices(string id) => id == Core.Workspace.Timer || id.StartsWith("local.", StringComparison.Ordinal);
-        public bool HasCustomSettings(string id) => false;
+        public string? SystemNotificationLabel(string id) => id == Core.Workspace.Timer ? "计时结束时发送系统通知" : null;
+        public bool HasCustomSettings(string id) => Workspace.HasBundle(id);
         public string? Configured { get; private set; }
         public void Configure(string id) => Configured = id;
         public void Guard(Action work) => work();

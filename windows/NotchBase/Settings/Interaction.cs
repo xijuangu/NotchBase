@@ -118,8 +118,6 @@ public sealed partial class SettingsWindow
             yield return Toggle("SystemNotification-" + id, label, "由 Windows 设置决定如何显示。",
                 Options.SystemNotificationEnabled(id), enabled => Options.SetSystemNotification(id, enabled));
         }
-        yield return Toggle("TimerSystemNotifications", "计时结束时发送系统通知", "由 Windows 设置决定如何显示。",
-            Options.TimerSystemNotifications, value => Options.TimerSystemNotifications = value);
     }
 
     private FrameworkElement DisplayOptions()

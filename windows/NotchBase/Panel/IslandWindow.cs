@@ -49,7 +49,6 @@ internal sealed partial class IslandWindow : Window, IDisposable
     private bool Motion => !Options.ReduceMotion && (testing || SystemParameters.ClientAreaAnimation);
     private Preferences Options => host.Options;
     private Workspace Model => host.Workspace;
-    private Countdown Clock => host.Timer;
     private double CompactOpacity => edge.Opacity(pointerSample, strip?.IsVisible == true) / 100d;
     public PanelSession Session { get; }
     public Border Surface { get; } = new()
@@ -611,8 +610,7 @@ internal sealed partial class IslandWindow : Window, IDisposable
         {
             var info = Model.Info(module.Id);
             var view = BuildModule(module.Id, out var receiver);
-            bool config = Workspace.BuiltIns.Any(item => item.Id == module.Id) || Model.Cards.ContainsKey(module.Id) ||
-                          host.HasCustomSettings(module.Id);
+            bool config = Model.Cards.ContainsKey(module.Id) || host.HasCustomSettings(module.Id);
             var card = Card(info.Icon, info.Title, FitCard(module.Id, view), config ? () => host.ConfigureFromCard(module.Id) : null);
             card.Tag = module.Id;
             if (receiver != null)

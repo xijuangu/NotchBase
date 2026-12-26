@@ -223,33 +223,33 @@ internal static class PanelChecks
     private static void IslandSelection(Action<bool, string> check)
     {
         var options = new Preferences();
-        var model = new Workspace(options);
-        check(options.IslandModules is [] && model.IslandContent(false) == (Workspace.Monitor, null)
-            && model.IslandContent(true) == (Workspace.Timer, null), "automatic island prioritizes active timer");
+        var model = ModuleFixtures.Open(options);
+        check(options.IslandModules is [] && model.IslandContent(ModuleFixtures.Priorities(false)) == (Workspace.Monitor, null)
+            && model.IslandContent(ModuleFixtures.Priorities(true)) == (Workspace.Timer, null), "automatic island prioritizes active timer");
         model.SetEnabled(Workspace.Timer, false);
-        check(model.IslandContent(true) == (Workspace.Monitor, null), "automatic skips disabled timer");
+        check(model.IslandContent(ModuleFixtures.Priorities(true)) == (Workspace.Monitor, null), "automatic skips disabled timer");
         model.Remove(Workspace.Monitor);
-        check(model.IslandContent(false) == (null, null) && model.IslandContent(true) == (null, null),
+        check(model.IslandContent(ModuleFixtures.Priorities(false)) == (null, null) && model.IslandContent(ModuleFixtures.Priorities(true)) == (null, null),
             "automatic shows brand with neither timer nor monitor");
         model.Restore(Workspace.Timer);
         model.Restore(Workspace.Monitor);
         options.IslandModules = [Workspace.Links, Workspace.Timer];
-        check(model.IslandContent(false) == (Workspace.Links, Workspace.Timer)
-            && model.IslandContent(true) == (Workspace.Links, Workspace.Timer), "manual order includes a ready timer");
+        check(model.IslandContent(ModuleFixtures.Priorities(false)) == (Workspace.Links, Workspace.Timer)
+            && model.IslandContent(ModuleFixtures.Priorities(true)) == (Workspace.Links, Workspace.Timer), "manual order includes a ready timer");
         model.SetEnabled(Workspace.Links, false);
-        check(model.IslandContent(false) == (Workspace.Timer, null), "second selection can appear alone");
+        check(model.IslandContent(ModuleFixtures.Priorities(false)) == (Workspace.Timer, null), "second selection can appear alone");
         model.Remove(Workspace.Timer);
-        check(model.IslandContent(true) == (null, null), "missing manual choices never substitute an unrelated monitor");
+        check(model.IslandContent(ModuleFixtures.Priorities(true)) == (null, null), "missing manual choices never substitute an unrelated monitor");
         model.Restore(Workspace.Timer);
         model.Restore(Workspace.Links);
-        check(model.IslandContent(false) == (Workspace.Links, Workspace.Timer), "restored modules resume in order");
+        check(model.IslandContent(ModuleFixtures.Priorities(false)) == (Workspace.Links, Workspace.Timer), "restored modules resume in order");
         options.IslandModules = [Workspace.Monitor];
-        check(model.IslandContent(true) == (Workspace.Monitor, null), "single selection stays visible during a timer");
+        check(model.IslandContent(ModuleFixtures.Priorities(true)) == (Workspace.Monitor, null), "single selection stays visible during a timer");
 
         options.IslandModules = [null!, "bad", Workspace.Timer, Workspace.Timer, Workspace.Monitor, Workspace.Links];
         check(options.IslandModules is [Workspace.Timer, Workspace.Monitor], "direct edits enforce two valid unique slots");
         options.IslandModules = null!;
-        check(options.IslandModules is [] && model.IslandContent(false) == (Workspace.Monitor, null),
+        check(options.IslandModules is [] && model.IslandContent(ModuleFixtures.Priorities(false)) == (Workspace.Monitor, null),
             "clearing the selection returns to automatic");
 
         var folder = Directory.CreateTempSubdirectory("nb-island-");
@@ -260,17 +260,17 @@ internal static class PanelChecks
             var clock = CardFile.Read(Path.GetFullPath("Examples/SharedCards/WorldClock.notchmodule"));
             options.IslandModules = [clock.ModuleId, personal.Id];
             store.Save(options);
-            var local = new Workspace(store.Load(), [personal]);
-            check(local.IslandContent(true) == (personal.Id, null), "missing shared card retains personal selection");
+            var local = ModuleFixtures.Open(store.Load(), [personal]);
+            check(local.IslandContent(ModuleFixtures.Priorities(true)) == (personal.Id, null), "missing shared card retains personal selection");
             local.Install(local.Preview(clock), store);
-            check(local.IslandContent(false) == (clock.ModuleId, personal.Id), "installed card resumes in the first slot");
-            var standard = new Workspace(store.Load());
-            check(standard.IslandContent(false) == (clock.ModuleId, null), "standard build skips unavailable personal module");
+            check(local.IslandContent(ModuleFixtures.Priorities(false)) == (clock.ModuleId, personal.Id), "installed card resumes in the first slot");
+            var standard = ModuleFixtures.Open(store.Load());
+            check(standard.IslandContent(ModuleFixtures.Priorities(false)) == (clock.ModuleId, null), "standard build skips unavailable personal module");
             standard.Change(clock.ModuleId, null, store);
-            check(standard.IslandContent(true) == (null, null), "removed card leaves no automatic fallback");
-            local = new Workspace(store.Load(), [personal]);
+            check(standard.IslandContent(ModuleFixtures.Priorities(true)) == (null, null), "removed card leaves no automatic fallback");
+            local = ModuleFixtures.Open(store.Load(), [personal]);
             local.Install(local.Preview(clock), store);
-            check(local.IslandContent(false) == (clock.ModuleId, personal.Id), "reinstallation restores both saved slots");
+            check(local.IslandContent(ModuleFixtures.Priorities(false)) == (clock.ModuleId, personal.Id), "reinstallation restores both saved slots");
 
             var path = Path.Combine(folder.FullName, "settings.json");
             foreach (string bad in new[] { "null", "42", "\"invalid\"", "{\"data\":[]}", "[null, \"file-shelf\"]" })
@@ -290,7 +290,7 @@ internal static class PanelChecks
             var maxId = new string('a', 60) + "." + new string('b', 19);
             var full = "shared." + maxId;
             var choices = new Preferences { IslandModules = [null!, full + "x", maxId + "x", full, maxId, Workspace.Timer] };
-            check(new Workspace(choices).Settings.IslandModules.SequenceEqual([full, maxId]),
+            check(ModuleFixtures.Open(choices).Settings.IslandModules.SequenceEqual([full, maxId]),
                 "longest shared and personal IDs survive without truncation");
         }
         finally { folder.Delete(true); }

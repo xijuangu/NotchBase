@@ -38,6 +38,27 @@ internal static class PluginChecks
             check(!new Workspace(preferences).Settings.Plugins.ContainsKey(Id),
                 "damaged requirements cannot authorize extra host entry points after restart");
         }
+        var installed = approval with { Info = approval.Info with { Id = Workspace.Timer } };
+        var collision = JsonSerializer.SerializeToElement(new
+        {
+            Pages = 4, FocusSeconds = 1210, RestSeconds = 29, TimerSystemNotifications = true,
+            MutedNoticeModules = new[] { "focus-timer" },
+            Order = new Placement[] { new() { Id = "focus-timer", Page = 2, Enabled = false },
+                new() { Id = "org.example.other" }, new() { Id = Workspace.Timer, Page = 3, Imported = true } },
+            Plugins = new Dictionary<string, PluginReceipt> { [Workspace.Timer] = installed },
+            ExtensionData = new Dictionary<string, object> { [Workspace.Timer] = new { FocusSeconds = "7", Other = "own" } }
+        }).Deserialize<Preferences>()!;
+        var conflict = ModuleFixtures.Open(collision, [installed.Descriptor]);
+        check(conflict.Find(Workspace.Timer) is { Imported: true, Page: 3, Active: true } &&
+            conflict.Modules.Count(item => item.Id == Workspace.Timer) == 1 &&
+            collision.Plugins[Workspace.Timer] == installed && collision.ExtensionData[Workspace.Timer].Count == 2 &&
+            collision.ExtensionData[Workspace.Timer]["FocusSeconds"] == "7" &&
+            collision.NoticeEnabled(Workspace.Timer) && !collision.SystemNotificationEnabled(Workspace.Timer),
+            "a previously approved namesake receives no legacy settings or new permissions");
+        var savedBundle = collision.SavedBundles[Workspace.Timer];
+        check(savedBundle.Page == 2 && savedBundle.Index == 0 && savedBundle.Muted && savedBundle.SystemNotifications &&
+            savedBundle.Values is { Count: 2 } && savedBundle.Values["FocusSeconds"] == "1210" &&
+            savedBundle.Values["RestSeconds"] == "29", "preserve legacy data for a later explicit restore");
         var profile = Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, $"nb-approved-{Guid.NewGuid():N}"));
         try
         {
@@ -63,6 +84,7 @@ internal static class PluginChecks
             upgrade.SavePlugin(Id, approval, declared, true, disk, page: 2);
             check(upgrade.Find(Id) is { Imported: true, Active: true, Page: 2 } && upgrade.Info(Id) == approval.Descriptor,
                 "a separately reviewed package uses the chosen page when replacing a removed bundle");
+            SourceSwitch(disk, upgrade, bundled, approval, declared, check);
             var orphaned = disk.Load();
             orphaned.Plugins.Remove(Id);
             var repaired = new Workspace(orphaned);
@@ -70,7 +92,7 @@ internal static class PluginChecks
             check(repaired.Find(Id) is { Imported: true, Active: true, Page: 2 },
                 "repair preserves a previous import's page even without standalone build fixtures");
             var fresh = new Workspace(new Preferences(), bundled: [bundled]);
-            var old = new Workspace(new Workspace(new Preferences()).Settings, bundled: [bundled]);
+            var old = new Workspace(ModuleFixtures.Open(new Preferences()).Settings, bundled: [bundled]);
             check(fresh.Active(Id) && old.Find(Id) is { Enabled: false, Removed: false },
                 "fresh layouts show the card and existing layouts keep their visible modules");
         }
@@ -175,6 +197,48 @@ internal static class PluginChecks
         var folder = Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, $"nb-plugins-{Guid.NewGuid():N}"));
         try { Store(folder.FullName, check, bytes, update); }
         finally { folder.Delete(true); }
+    }
+
+    private static void SourceSwitch(StateStore disk, Workspace model, ModuleInfo bundle, PluginReceipt approval,
+        PluginFile package, Action<bool, string> check)
+    {
+        model.SavePlugin(Id, null, null, false, disk);
+        model.Restore(Id);
+        model.Settings.Order.Add(new() { Id = "org.example.fixed" });
+        model.Settings.ExtensionData[Id] = new() { ["value"] = "bundle" };
+        model.Settings.ExtensionLists[Id] = new() { ["items"] = ["saved"] };
+        model.Settings.SetNoticeEnabled(Id, false);
+        model.Settings.SetSystemNotification(Id, true);
+        model.Change(Id, null, disk);
+        model.SavePlugin(Id, approval, package, true, disk, page: 2,
+            stagedData: new() { ["value"] = "package" }, stagedLists: new() { ["items"] = ["imported"] });
+        model.Settings.SetNoticeEnabled(Id, true);
+        model.Settings.SetSystemNotification(Id, false);
+        model.Assign(Id, 1);
+        disk.Save(model.Settings);
+        var stale = new Workspace(disk.Load(), [approval.Descriptor], [bundle]);
+        model = new Workspace(disk.Load(), [approval.Descriptor], [bundle]);
+        model.SavePlugin(Id, null, null, false, disk);
+        var restored = disk.Load();
+        check(restored.Order.First() is { Id: Id, Imported: false, Removed: true, Page: 0 } &&
+            restored.ExtensionData[Id]["value"] == "bundle" && restored.ExtensionLists[Id]["items"] is ["saved"] &&
+            restored.SystemNotificationEnabled(Id) && !restored.NoticeEnabled(Id) &&
+            !restored.Plugins.ContainsKey(Id), "return to a removed bundle with its own original position and settings");
+        bool failed = false;
+        try { stale.SavePlugin(Id, null, null, false, disk); }
+        catch (IOException) { failed = true; }
+        check(failed && stale.Settings.Order.Last() is { Id: Id, Page: 1, Imported: true, Active: true } &&
+            stale.Settings.ExtensionData[Id]["value"] == "package" &&
+            stale.Settings.ExtensionLists[Id]["items"] is ["imported"] && stale.Settings.NoticeEnabled(Id) &&
+            !stale.Settings.SystemNotificationEnabled(Id) && stale.Settings.Plugins[Id] == approval,
+            "failed removal preserves the imported slot, approval, settings and notice switches");
+        var damaged = stale.Settings;
+        damaged.Plugins.Clear();
+        var recovered = new Workspace(damaged, bundled: [bundle]);
+        check(!recovered.Active(Id) && recovered.Settings.ExtensionData[Id]["value"] == "bundle" &&
+            recovered.Settings.ExtensionLists[Id]["items"] is ["saved"],
+            "lost approval cannot start either source or leak imported data into the recovered bundled profile");
+        model.SavePlugin(Id, approval, package, true, disk, page: 2);
     }
 
     private static void Requirements(Action<bool, string> check, byte[] legacy)
