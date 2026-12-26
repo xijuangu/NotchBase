@@ -181,15 +181,13 @@ internal sealed partial class ExtensionCatalog
 
         public bool WriteList(string key, IReadOnlyList<string> values)
         {
-            if (!Current || string.IsNullOrWhiteSpace(key) || key.Length > 64 || values == null) return false;
+            if (!Current || ModuleListInput.Snapshot(key, values) is not { } snapshot) return false;
             var source = Lists;
-            var snapshot = values.ToArray();
-            if (snapshot.Any(item => item == null || item.Length > 32767)) return false;
             if ((source?.GetValueOrDefault(key) ?? []).SequenceEqual(snapshot)) return true;
             var next = source == null ? new Dictionary<string, string[]>() : new(source);
             if (snapshot.Length == 0) next.Remove(key);
             else next[key] = snapshot;
-            if (next.Count > 32) return false;
+            if (next.Count > IModuleListStorage.MaxLists) return false;
             if (DraftLists != null) { DraftLists = next; Modified = true; return true; }
             if (next.Count == 0) settings.ExtensionLists.Remove(id);
             else settings.ExtensionLists[id] = next;

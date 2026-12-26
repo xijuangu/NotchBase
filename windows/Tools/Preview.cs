@@ -527,11 +527,10 @@ internal sealed class PreviewContext(INotchModule module, string title, string i
 
     public bool WriteList(string key, IReadOnlyList<string> items)
     {
-        if (!Current || string.IsNullOrWhiteSpace(key) || key.Length > 64 || items == null ||
-            items.Any(item => item == null || item.Length > 32767)) return false;
-        if (items.Count == 0) lists.Remove(key);
-        else if (lists.Count >= 32 && !lists.ContainsKey(key)) return false;
-        else lists[key] = items.ToArray();
+        if (!Current || ModuleListInput.Snapshot(key, items) is not { } snapshot) return false;
+        if (snapshot.Length == 0) lists.Remove(key);
+        else if (lists.Count >= IModuleListStorage.MaxLists && !lists.ContainsKey(key)) return false;
+        else lists[key] = snapshot;
         return true;
     }
 

@@ -91,6 +91,36 @@ if ($?) { .\build\windows\personal\NotchBase.exe }
 
 在 UI 线程调用上下文。异步工作完成后，通过视图的 `Dispatcher` 回到 UI 线程并核对任务仍然有效。模块停用或设置窗口关闭后，对应的上下文失效。为自己的事件处理器和异步任务处理错误，避免影响其他卡片。
 
+### 保存字符串列表
+
+从 2.10.0 起，可在 `Activate` 收到的上下文上使用 [`IModuleListStorage`](../windows/SDK/ModuleActivity.cs)。`ReadList(key)` 返回快照，键不存在时得到空列表。`WriteList(key, values)` 整表替换，传入 `[]` 删除。以下三个上限常量会编译进模块，使用它们仍可将最低宿主设为 2.10.0。
+
+| 上限 | 范围 |
+| --- | --- |
+| `MaxLists` | 每个模块最多 32 个非空列表，与短设置分开计数。单个列表没有单独的条数上限。 |
+| `MaxKeyLength` | 键最多 64 个 UTF-16 代码单元，不能为空或全是空白。 |
+| `MaxItemLength` | 每项最多 32,767 个 UTF-16 代码单元，不能为 `null`。 |
+
+键和内容均需有效的 UTF-16，用 C# 的 `string.Length` 计长。投放入口按 UTF-8 接收最多 64 KiB 的文字，可能超过一项的长度。例如保存最近一次文字投放时，先检查整段文字，避免从表情符号中间截断。
+
+```csharp
+static bool SaveText(IModuleContext context, string text)
+{
+    if (text.Length > IModuleListStorage.MaxItemLength)
+    {
+        context.Notify("文字过长，请缩短后重试。");
+        return false;
+    }
+    if (context is IModuleListStorage lists && lists.WriteList("latest", [text])) return true;
+    context.Notify("未能保存，请保留原文并重试。");
+    return false;
+}
+```
+
+所有模块共用的设置文件序列化后最多 8 MiB，包含 JSON 转义、其他设置和布局。返回 `false` 时原列表保持不变。请检查输入和上下文是否有效，再尝试减少内容或排查保存问题。写入成功后再更新卡片和发送提醒。
+
+返回 `true` 表示当前上下文已接受，也包括内容未改变。预览只存在内存中，安装或更新时的写入随本次操作一起提交。验证持久化时，在标准版安装后写入，完全退出并重开，再检查 `ReadList`。
+
 ### 任务、设置草稿和临时工作
 
 开发包的 [Session](../windows/Examples/Session) 演示如何将持续任务放在卡片里。最低宿主为 2.10.0。阅读示例后，在开发包的 `Windows` 目录运行 `.\Module.ps1 test Examples/Session -Trust -InvokeAction task-6,start,stop`，再用 `dev` 打开可交互预览。
