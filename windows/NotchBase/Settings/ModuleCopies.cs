@@ -89,7 +89,10 @@ public sealed partial class SettingsWindow
             rows.Add(Pair(Caption(info?.Title ?? "副本无法验证", detail, brief: true), actions));
         }
         if (copies.Count > Workspace.MaxPlugins)
-            rows.Add(Pair(Label("更多副本可在文件夹中查看。"), ButtonFor("查看文件夹", () => host.ShowCopy(copies[rows.Count]))));
+        {
+            var firstExtra = copies[Workspace.MaxPlugins];
+            rows.Add(Pair(Label("更多副本可在文件夹中查看。"), ButtonFor("查看文件夹", () => host.ShowCopy(firstExtra))));
+        }
         list.Children.Clear();
         list.Children.Add(Heading("本机副本"));
         list.Children.Add(Group(rows));

@@ -18,6 +18,7 @@ internal static class PluginChecks
         var legacyBytes = File.ReadAllBytes("Tests/Compatibility/Counter-222-Windows.notchplugin");
         var legacy = PluginFile.Parse(legacyBytes);
         ProfileRecovery(check, legacy);
+        RestoreNamesakes(check, legacy);
         UnregisteredCopies(check, legacy, legacyBytes);
         Requirements(check, legacyBytes);
         var modern = JsonNode.Parse(legacyBytes)!.AsObject();
@@ -408,6 +409,42 @@ internal static class PluginChecks
             }
         }
         finally { root.Delete(true); }
+    }
+
+    private static void RestoreNamesakes(Action<bool, string> check, PluginFile first)
+    {
+        var second = PluginFile.Parse(File.ReadAllBytes("Tests/Compatibility/Transfer-260-Windows.notchplugin"));
+        var anchor = new ModuleInfo("org.example.middle", "Middle", "", "");
+        var packages = new[] { first, second };
+        var originals = packages.Select(p => new ModuleInfo(p.Info.Id, p.Info.Title, "", "")).Append(anchor).ToArray();
+        foreach (var ids in new[] { new[] { first.Info.Id, second.Info.Id, anchor.Id }, new[] { second.Info.Id, anchor.Id, first.Info.Id } })
+        foreach (var order in new[] { packages, packages.Reverse().ToArray() })
+        {
+            var root = Directory.CreateTempSubdirectory("nb-positions-");
+            try
+            {
+                var store = new StateStore(root.FullName);
+                var settings = new Preferences
+                {
+                    Order = ids.Select(id => new Placement { Id = id, Imported = id != anchor.Id }).ToList(),
+                    SavedBundles = new() { [first.Info.Id] = new(0, 0, null, null, false, false),
+                        [second.Info.Id] = new(0, 1, null, null, false, false) }
+                };
+                var current = new Workspace(settings, bundled: originals);
+                foreach (var package in order)
+                {
+                    current.SavePlugin(package.Info.Id, new(package.Info, "Demo.notchplugin", "test"), package, true, store);
+                    var saved = store.Load();
+                    current = new Workspace(saved, saved.Plugins.Values.Select(p => p.Descriptor), originals);
+                }
+                check(current.Modules.Select(m => m.Id).SequenceEqual(ids),
+                    "reapproving two namesakes in either order keeps their original positions");
+                foreach (var package in order) current.SavePlugin(package.Info.Id, null, null, false, store);
+                check(current.Modules.Select(m => m.Id).SequenceEqual(originals.Select(b => b.Id)),
+                    "switching back restores each original bundled position");
+            }
+            finally { root.Delete(true); }
+        }
     }
 
     private static void RestoreLegacyOrder(Action<bool, string> check, DirectoryInfo root, PluginReceipt receipt)

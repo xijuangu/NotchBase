@@ -38,6 +38,7 @@ internal static partial class PluginChecks
         var first = Path.GetFullPath("Tests/Compatibility/Counter-222-Windows.notchplugin");
         RecoverCopy(Path.Combine(folder, "unregistered"), first, enabled: true);
         RecoverCopy(Path.Combine(folder, "unregistered-disabled"), first, enabled: false);
+        MoreCopies(Path.Combine(folder, "overflow"));
         string WithRequirements(string source, params string[] capabilities)
         {
             var output = Path.Combine(folder, Path.GetFileName(source));
@@ -227,6 +228,27 @@ internal static partial class PluginChecks
     {
         Click(OverlayChecks.FindButton(app.Panel.Surface, "加一次")!);
         Require(app.Options.ExtensionData[Counter]["count"] == count, "SDK interaction " + count);
+    }
+
+    private static void MoreCopies(string folder)
+    {
+        string? selected = null;
+        var files = Directory.CreateDirectory(Path.Combine(folder, "Plugins"));
+        for (int i = 0; i <= Workspace.MaxPlugins; ++i)
+            File.WriteAllText(Path.Combine(files.FullName, $"{i:x64}.notchplugin"), "incomplete");
+        using var host = new DesktopHost(new StateStore(folder), testing: true) { RevealRecord = path => selected = path };
+        host.Start(false);
+        host.OpenSettings();
+        Pump();
+        var settings = host.VisibleSettings!;
+        Click(Control<Button>(settings, "InspectCopies")!);
+        Button? More() => SettingsChecks.Find<Button>(settings).SingleOrDefault(b => Equals(b.Content, "查看文件夹"));
+        for (int i = 0; i < 60 && More() == null; ++i) PumpFor(50);
+        Require(More() != null, "a full list offers access to the first extra file");
+        Click(More()!);
+        Require(selected == Path.Combine(files.FullName, $"{Workspace.MaxPlugins:x64}.notchplugin") &&
+            !host.Options.Plugins.Any(), "the link selects the first extra copy without importing it");
+        settings.Close();
     }
 
     private static void RecoverCopy(string folder, string source, bool enabled)

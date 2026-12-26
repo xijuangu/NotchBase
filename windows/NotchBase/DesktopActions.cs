@@ -157,7 +157,9 @@ internal sealed partial class DesktopHost
         });
     }
 
-    private static void RevealRecord(string path)
+    internal Action<string> RevealRecord { private get; init; } = OpenInExplorer;
+
+    private static void OpenInExplorer(string path)
     {
         var args = new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"))
         {

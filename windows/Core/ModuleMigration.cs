@@ -71,12 +71,12 @@ public sealed partial class Preferences
 
     // Store the position in the layout with all originals restored. A 2.9
     // profile can have several imported copies interleaved with the originals.
-    internal int BundleIndex(Placement slot)
+    internal int ProfileIndex(Placement slot, Dictionary<string, BundleProfile> reserved)
     {
         var copies = Order.Where(m => m.Id != ModuleId(m.Id)).Select(m => ModuleId(m.Id)).ToHashSet();
         int index = Order.TakeWhile(m => m != slot)
-            .Count(m => !copies.Contains(m.Id) && !SavedBundles.ContainsKey(m.Id));
-        foreach (int pending in SavedBundles.Values.Select(b => b.Index).Order())
+            .Count(m => !copies.Contains(m.Id) && !reserved.ContainsKey(m.Id));
+        foreach (int pending in reserved.Values.Select(b => b.Index).Order())
             if (pending <= index) index++;
         return index;
     }
@@ -91,7 +91,7 @@ public sealed partial class Preferences
             !(id == Workspace.Timer && TimerSystemNotifications.HasValue) &&
             !(id == Workspace.Links && Shortcuts != null)) return false;
         bool imported = existing?.Imported == true || Plugins.ContainsKey(id);
-        int bundleIndex = imported && old != null ? BundleIndex(old) : Order.Count;
+        int bundleIndex = imported && old != null ? ProfileIndex(old, SavedBundles) : Order.Count;
         if (old != null)
         {
             if (existing == null)

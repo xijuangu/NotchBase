@@ -49,7 +49,7 @@ public sealed partial class Workspace
     private void HoldUnapprovedImport(Placement slot)
     {
         string id = slot.Id;
-        Settings.PendingImports[id] = new(slot.Page, Settings.Order.IndexOf(slot),
+        Settings.PendingImports[id] = new(slot.Page, Settings.ProfileIndex(slot, Settings.PendingImports),
             Settings.ExtensionData.GetValueOrDefault(id), Settings.ExtensionLists.GetValueOrDefault(id),
             !Settings.NoticeEnabled(id), Settings.SystemNotificationEnabled(id), slot.Active);
         RestoreBundle(slot);
@@ -77,11 +77,17 @@ public sealed partial class Workspace
         Settings.SetNoticeEnabled(id, !saved.Muted);
         Settings.SetSystemNotification(id, saved.SystemNotifications);
         slot.Page = Math.Clamp(saved.Page, 0, Settings.Pages - 1);
+        RestorePosition(slot, saved, Settings.SavedBundles);
+    }
+
+    // A pending replacement can currently sit elsewhere. Restore the order relative
+    // to entries that have already returned to the selected source.
+    private void RestorePosition(Placement slot, BundleProfile saved, Dictionary<string, BundleProfile> reserved)
+    {
         Settings.Order.Remove(slot);
-        // Other replacements still occupy their own independent positions.
         int rank = Math.Clamp(saved.Index, 0, Settings.Order.Count)
-            - Settings.SavedBundles.Values.Count(b => b.Index < saved.Index);
-        int index = Settings.Order.FindIndex(m => !Settings.SavedBundles.ContainsKey(m.Id) && rank-- <= 0);
+            - reserved.Values.Count(b => b.Index < saved.Index);
+        int index = Settings.Order.FindIndex(m => !reserved.ContainsKey(m.Id) && rank-- <= 0);
         Settings.Order.Insert(index < 0 ? Settings.Order.Count : index, slot);
     }
 
@@ -139,13 +145,12 @@ public sealed partial class Workspace
                 // An imported slot with a damaged receipt keeps its original placement.
                 else if (previous == null && !slot.Imported)
                 {
-                    Settings.SavedBundles[id] = new(slot.Page, Settings.BundleIndex(slot),
+                    Settings.SavedBundles[id] = new(slot.Page, Settings.ProfileIndex(slot, Settings.SavedBundles),
                         data, lists, muted, system);
                     if (pending != null)
                     {
                         Settings.PendingImports.Remove(id);
-                        Settings.Order.Remove(slot);
-                        Settings.Order.Insert(Math.Clamp(pending.Index, 0, Settings.Order.Count), slot);
+                        RestorePosition(slot, pending, Settings.PendingImports);
                         stagedData ??= pending.Values ?? [];
                         stagedLists ??= pending.Lists ?? [];
                         Settings.SetNoticeEnabled(id, !pending.Muted);
