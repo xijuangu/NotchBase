@@ -157,6 +157,9 @@ internal static class NativeWorkload
         using var open = Process.Start(new ProcessStartInfo(exe) { UseShellExecute = false, ArgumentList = { probe.Source } })!;
         try { Require(open.WaitForExit(15000) && open.ExitCode == 0, $"forwarded {probe.Id} to standard host"); }
         finally { if (!open.HasExited) { open.Kill(); open.WaitForExit(5000); } }
+        // Every fixture here adds a new receipt. Opening the old file even with
+        // FileShare.Delete can block Windows from replacing it during approval.
+        long previousLength = new FileInfo(settings).Length;
         foreach (var label in new[] { "我信任此模块的来源", "安装并启用" })
         {
             var point = FindControl(process, label, requireEnabled: true);
@@ -167,6 +170,7 @@ internal static class NativeWorkload
         {
             try
             {
+                if (new FileInfo(settings).Length == previousLength) return false;
                 using var doc = ReadSettings(settings);
                 return doc.RootElement.TryGetProperty("Plugins", out var imports) &&
                     imports.TryGetProperty(probe.Id, out var receipt) &&

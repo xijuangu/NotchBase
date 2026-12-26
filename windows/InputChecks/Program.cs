@@ -211,7 +211,7 @@ internal static class Program
         catch (IOException) { return null; }
     }
 
-    // Polling can overlap a commit. Let the app atomically replace its previous settings.
+    // Keep the handle open only while reading. Sharing delete access alone does not guarantee replacement.
     internal static JsonDocument ReadSettings(string path)
     {
         using var file = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
