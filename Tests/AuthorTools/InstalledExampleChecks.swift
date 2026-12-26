@@ -109,11 +109,21 @@ import NotchBaseSDK
         func click(_ x: CGFloat, _ y: CGFloat = 15, in target: NSWindow? = nil) {
             let window = target ?? panel
             window.displayIfNeeded()
-            for type: NSEvent.EventType in [.leftMouseDown, .leftMouseUp] {
-                let event = NSEvent.mouseEvent(with: type, location: CGPoint(x: x, y: y), modifierFlags: [],
-                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+            let number = window.windowNumber
+            @Sendable func event(_ type: NSEvent.EventType) -> NSEvent {
+                NSEvent.mouseEvent(with: type, location: CGPoint(x: x, y: y), modifierFlags: [],
+                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: number,
                     context: nil, eventNumber: 1, clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0)!
-                window.sendEvent(event)
+            }
+            // 原生按钮会在按下时同步等待松开。只有进入跟踪循环才排队，其余控件直接接收松开。
+            let release = Timer(timeInterval: 0.01, repeats: false) { _ in
+                MainActor.assumeIsolated { window.postEvent(event(.leftMouseUp), atStart: true) }
+            }
+            RunLoop.main.add(release, forMode: .eventTracking)
+            window.sendEvent(event(.leftMouseDown))
+            if release.isValid {
+                release.invalidate()
+                window.sendEvent(event(.leftMouseUp))
             }
         }
         click(36)
@@ -218,6 +228,14 @@ import NotchBaseSDK
 
     static func run(phase: String, registry: ModuleRegistry, layout: PageLayout,
                     install: (String, Int) async throws -> Void) async throws {
+        // 首次安装的六个包各有 10 秒预览时间。独立进程另留 30 秒给加载和界面操作。
+        let timeout = DispatchWorkItem { @Sendable in
+            FileHandle.standardError.write(Data("外装示例操作超时 · \(phase)\n".utf8))
+            exit(1)
+        }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 90, execute: timeout)
+        defer { timeout.cancel() }
+
         let counter = "org.example.hydration", timer = "org.example.focus-lab"
         let status = "org.example.local-status", drop = "org.example.drop-count"
         func find(_ id: String) -> any NotchModule {
