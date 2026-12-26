@@ -254,21 +254,28 @@ internal sealed partial class IslandWindow : Window, IDisposable
             if (strip?.IsVisible == true) strip.Hide();
             return;
         }
-        strip ??= new EdgeStrip(() =>
-        {
-            if (!disposed && !Session.Expanded && !host.Busy && !Interacting && edge.ClickableEdge &&
-                !InFullScreen && !Native.MouseButtons().Held && !Native.ForegroundIsInteracting())
-            {
-                // A fast click may beat the next 85 ms pointer sample.
-                pointerSample = CompactPointer();
-                UpdateCompactOpacity(animate: false);
-                Wake(0, WakeTarget);
-            }
-        });
+        strip ??= new EdgeStrip(BeginEdgeClick);
         if (strip.Place(current)) return;
         strip.Hide();
         if (!windowWarning) host.Notify("顶边点击暂不可用，可从任务栏打开面板。");
         windowWarning = true;
+    }
+
+    internal Action BeginEdgeClick()
+    {
+        // The line can still be at 0% before the next pointer sample. Remember
+        // its identity now, then check readability after lighting the edge.
+        var pressed = DisplayedNotice?.Id;
+        return () =>
+        {
+            if (!disposed && !Session.Expanded && !host.Busy && !Interacting && edge.ClickableEdge &&
+                !InFullScreen && !Native.MouseButtons().Held && !Native.ForegroundIsInteracting())
+            {
+                pointerSample = CompactPointer();
+                UpdateCompactOpacity(animate: false);
+                Wake(0, pressed == WakeTarget ? pressed : null);
+            }
+        };
     }
 
     private void Observe()
@@ -376,7 +383,7 @@ internal sealed partial class IslandWindow : Window, IDisposable
         bool full = !expanded && InFullScreen;
         pointerSample = pointerSample with { FullScreen = full };
         UpdateEdgeStrip(!expanded && edge.ClickableEdge && !full && !Interacting &&
-            !Native.ForegroundIsInteracting() && !Native.MouseButtons().Held);
+            (strip?.IsMouseCaptured == true || !Native.ForegroundIsInteracting() && !Native.MouseButtons().Held));
         BeginRender();
         if (!expanded)
         {

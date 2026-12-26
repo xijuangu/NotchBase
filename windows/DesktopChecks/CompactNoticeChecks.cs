@@ -19,6 +19,7 @@ internal static class CompactNoticeChecks
     {
         Directory.CreateDirectory(folder);
         TimerReminders(Path.Combine(folder, "timer"));
+        EdgeClick(Path.Combine(folder, "edge"));
         ReturnSummary(Path.Combine(folder, "return"));
         var package = Path.Combine(folder, "build.notchplugin");
         var dll = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "NoticeFixture.dll"));
@@ -434,6 +435,62 @@ internal static class CompactNoticeChecks
         Pump();
         Require(app.Notices.Current?.Id == dense.Id && !Shows("传输") && Shows("完成"),
             "the second segment stays on the same clickable notice");
+    }
+
+    private static void EdgeClick(string folder)
+    {
+        Directory.CreateDirectory(folder);
+        long now = 0;
+        using var app = new DesktopHost(new StateStore(folder), testing: true, milliseconds: () => now);
+        app.Options.ReduceMotion = true;
+        app.Options.ClickThrough = true;
+        app.Options.EdgeWake = EdgeWake.Click;
+        app.Options.RememberPage = false;
+        app.Start(false);
+        app.Workspace.Resize(2);
+        app.Workspace.Assign(Workspace.Timer, 1);
+        var panel = app.Panel;
+        var release = panel.BeginEdgeClick();
+        var first = app.PostNotice(Workspace.Timer, new(Right: new(Text: "专注结束")))!;
+        var next = app.PostNotice(Workspace.Timer, new(Right: new(Text: "休息结束")))!;
+        Pump();
+        release();
+        Pump();
+        Require(panel.Session is { Expanded: true, Page: 0 } && app.Notices.Current?.Id == first.Id,
+                "a result arriving after mouse-down stays on the ordinary page");
+        panel.Collapse();
+        Pump();
+
+        now += app.Notices.Remaining!.Value - 1;
+        Require(panel.WakeTarget == first.Id && app.Notices.Remaining == 1, "the press starts on the first result");
+        release = panel.BeginEdgeClick();
+        now++;
+        app.Notices.Tick();
+        Pump();
+        Require(panel.WakeTarget == next.Id, "the second result replaces the first during the click");
+        release();
+        Pump();
+        Require(panel.Session is { Expanded: true, Page: 0 } && app.Notices.Current?.Id == next.Id &&
+                app.Notices.UnreadCount == 2, "an edge click cannot read or follow a replacement");
+        panel.Collapse();
+        Pump();
+
+        release = panel.BeginEdgeClick();
+        app.Notices.SetPaused(true, "gesture");
+        Pump();
+        release();
+        Pump();
+        Require(panel.Session is { Expanded: true, Page: 0 } && app.Notices.UnreadCount == 2,
+                "an edge click leaves a hidden result unread");
+        app.Notices.SetPaused(false, "gesture");
+        panel.Collapse();
+        Pump();
+
+        release = panel.BeginEdgeClick();
+        release();
+        Pump();
+        Require(panel.Session is { Expanded: true, Page: 1 } && app.Notices.Current == null &&
+                app.Notices.UnreadCount == 1, "a new edge click follows only the result it pressed");
     }
 
     private static void TimerReminders(string folder)
