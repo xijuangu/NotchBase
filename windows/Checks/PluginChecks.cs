@@ -336,9 +336,26 @@ internal static class PluginChecks
 
     private static void ProfileRecovery(Action<bool, string> check, PluginFile package)
     {
-        var root = Directory.CreateTempSubdirectory("nb-profile-");
+        var root = Directory.CreateDirectory(Path.GetFullPath($"build/checks/nb-profile-{Guid.NewGuid():N}"));
         try
         {
+            // The first create succeeds, but another process has the committed file
+            // open exclusively by the time we can verify it.
+            var busy = root.CreateSubdirectory("readback").FullName;
+            var locked = new StateStore(busy, path =>
+            {
+                using var lease = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.None);
+                return File.OpenRead(path);
+            });
+            var fresh = ModuleFixtures.Open(locked.Load());
+            var expected = new PluginReceipt(package.Info, "Counter.notchplugin", "test");
+            bool warned = false;
+            try { fresh.SavePlugin(Id, expected, package, true, locked); }
+            catch (ProfileConfirmationException e) { warned = e.Message.Contains("重新打开"); }
+            check(warned && !fresh.Active(Id), "a busy readback asks to reopen without announcing success");
+            var reopened = new StateStore(busy);
+            check(reopened.Load().Plugins[Id] == expected && reopened.ReadPlugin(expected.Info).Info == package.Info,
+                "an unconfirmed write preserves the approved copy for a clean restart");
             var path = Path.Combine(root.FullName, "settings.json");
             var backup = Path.Combine(root.FullName, "settings.recovered.json");
             var store = new StateStore(root.FullName);

@@ -8,8 +8,9 @@ namespace NotchBase.Core;
 public sealed class ProfileConfirmationException(Exception cause)
     : IOException("无法确认保存结果。请重新打开 NotchBase，在「模块与页面」核对安装记录。", cause);
 
-public sealed partial class StateStore(string folder)
+public sealed partial class StateStore(string folder, Func<string, FileStream> readProfile)
 {
+    public StateStore(string folder) : this(folder, File.OpenRead) { }
     private const int MaxSize = 8 * 1024 * 1024;
     private static readonly JsonSerializerOptions Json = new()
     {
@@ -29,7 +30,7 @@ public sealed partial class StateStore(string folder)
         bool repaired = false;
         try
         {
-            using var stream = File.OpenRead(SettingsPath);
+            using var stream = readProfile(SettingsPath);
             revision = Revision(stream);
             stream.Position = 0;
             value = JsonSerializer.Deserialize<Preferences>(stream, Json) ?? throw new JsonException("本地记录为空。");
@@ -181,7 +182,7 @@ public sealed partial class StateStore(string folder)
         string? current = null;
         try
         {
-            using var stream = File.OpenRead(SettingsPath);
+            using var stream = readProfile(SettingsPath);
             current = Revision(stream);
         }
         catch (FileNotFoundException) { }
