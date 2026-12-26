@@ -46,7 +46,10 @@ internal sealed class TimeEditorWindow : Window
         var heading = ModuleSettingsUI.Label(timer.Phase + (paused ? "剩余时间" : "时长"), 18, strong: true);
         Reset = ModuleSettingsUI.ButtonFor(paused ? "还原剩余时间" : "恢复默认",
             () => duration.Show(paused ? initial : timer.Default), style: ModuleSettingsUI.ButtonStyle.Quiet);
-        var header = Line(heading, ModuleSettingsUI.Badge("\uE916"), Reset);
+        var badge = ModuleSettingsUI.Badge("\uE916");
+        badge.Width = badge.Height = 34;
+        badge.Margin = new(0, 0, 11, 0);
+        var header = Line(heading, badge, Reset);
         int[] presets = rest ? [30, 60, 300, 600] : [300, 900, 1500, 2700];
         foreach (int preset in presets)
         {
@@ -68,7 +71,7 @@ internal sealed class TimeEditorWindow : Window
         var footer = Line(hint, right: Inline(Cancel, Gap(Save, 8)));
         Content = new Border
         {
-            Padding = new(22, 20, 22, 20),
+            Background = Background, Padding = new(22, 20, 22, 20),
             Child = Stack(Gap(header, 0, 0, 0, 17), duration.View, Presets, footer)
         };
         duration.Changed += Validate;

@@ -42,7 +42,7 @@ internal sealed class DurationFields
                 MaxLength = 2, FontSize = editor ? 34 : 16, FontWeight = FontWeights.SemiBold,
                 VerticalContentAlignment = VerticalAlignment.Center, TextAlignment = TextAlignment.Center,
                 Width = editor ? double.NaN : 44, Height = editor ? 46 : 32,
-                Foreground = ModuleSettingsUI.Color(Tone.Ink), Background = Brushes.Transparent, BorderThickness = new(0),
+                Background = Brushes.Transparent, BorderThickness = new(0),
                 CaretBrush = ModuleSettingsUI.Color(Tone.Accent), SelectionBrush = ModuleSettingsUI.Color(Tone.Accent)
             };
             InputMethod.SetIsInputMethodEnabled(number, false);

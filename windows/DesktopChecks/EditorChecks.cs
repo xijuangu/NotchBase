@@ -33,6 +33,8 @@ internal static class EditorChecks
             time.SecondsBox.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice,
                 PresentationSource.FromVisual(time.SecondsBox)!, 0, Key.Up) { RoutedEvent = Keyboard.PreviewKeyDownEvent });
             Check(time.Seconds == 3723 && timer.Seconds == 1500, "draft duration");
+            Check(time.Content is Border { Background: System.Windows.Media.SolidColorBrush brush } &&
+                brush.Color == System.Windows.Media.Colors.White, "time editor keeps its opaque reading surface");
             snapshot((FrameworkElement)time.Content, "time-editor.png");
             Click(time.Save);
         }) && time.Seconds == 3723, "time entry");
