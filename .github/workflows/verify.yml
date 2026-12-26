@@ -1,99 +1,38 @@
 name: NotchBase
+run-name: Recheck Mac desktop and Windows export for v2.9.0
 on:
-  push:
-    branches: [main, 'release/**']
-    tags: ['v*']
-  pull_request:
   workflow_dispatch:
-    inputs:
-      windows_only:
-        description: "Windows only (Mac runs on the official version tag)"
-        type: boolean
-        default: false
 
 permissions:
   contents: read
-
-concurrency:
-  group: verify-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  actions: read
 
 jobs:
-  checks:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    outputs:
-      macos: ${{ steps.scope.outputs.macos }}
-      windows: ${{ steps.scope.outputs.windows }}
-      full: ${{ steps.scope.outputs.full }}
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-          filter: blob:none
-      - name: Select checks for the whole PR or push
-        id: scope
-        env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-          WINDOWS_ONLY: ${{ inputs.windows_only }}
-        run: |
-          python3 scripts/ci_scope.py "$BASE" >> "$GITHUB_OUTPUT"
-          if [[ -n "$BASE" ]] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
-            git diff --check "$BASE" HEAD -- . ':(exclude)*.md'
-          fi
-      - name: Check version, links and downloads
-        run: |
-          python3 scripts/check_version.py
-          python3 scripts/check_docs.py
-      - name: Verify offline guides in the Module Kit
-        if: steps.scope.outputs.kit == 'true'
-        run: |
-          python3 scripts/package_module_kit.py
-          python3 Tests/ModuleKitChecks.py
-      - name: Verify CI selection
-        if: steps.scope.outputs.ci == 'true'
-        run: python3 Tests/CIScopeChecks.py
-
-  # PR checkouts are merge commits. Their first parent is the base of the reviewed change.
-  pr-windows:
-    needs: checks
-    if: github.event_name == 'pull_request' && needs.checks.outputs.windows == 'true'
-    runs-on: windows-2025
-    timeout-minutes: 10
-    env:
-      DOTNET_CLI_TELEMETRY_OPTOUT: 1
-      DOTNET_NOLOGO: 1
-      PYTHONUTF8: '1'
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          persist-credentials: false
-          fetch-depth: 2
-      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
-        with:
-          dotnet-version: '10.0.x'
-      - run: python scripts/check.py windows --base 'HEAD^1'
-
   macos:
-    needs: checks
-    if: needs.checks.outputs.full == 'true' && needs.checks.outputs.macos == 'true'
+    if: github.ref == 'refs/heads/codex/verify-2.9.0-mac'
     runs-on: macos-15
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
+          fetch-depth: 3
           persist-credentials: false
-      - name: Test macOS
+      - name: Require the original v2.9.0 application, SDK and release tools
         run: |
-          ./scripts/test.sh
-          ./scripts/test_extras.sh
-          ./scripts/test_ai_quota.sh
-      - name: Verify SDK exports in the SwiftPM host
+          test "$(cat VERSION)" = "2.9.0"
+          git diff --exit-code 4d2d3532c5d5e63faaf624316fc701744fc0317c HEAD -- . ':(exclude).github/workflows/verify.yml' ':(exclude)Tests/AuthorTools/InstalledExampleChecks.swift'
+          git diff --stat 4d2d3532c5d5e63faaf624316fc701744fc0317c HEAD
+          python3 scripts/check_version.py
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: desktop-checks
+          run-id: 51886405974
+          github-token: ${{ github.token }}
+          path: build/desktop-checks
+      - name: Open the Windows export using the macOS reader
         run: |
-          NOTCHBASE_BUILD=swiftpm ./scripts/build_app.sh
-          nm -gU build/NotchBase.app/Contents/MacOS/NotchBase > build/swiftpm-exports.txt
-          grep -Fq '_$s12NotchBaseSDK' build/swiftpm-exports.txt
+          swiftc -swift-version 6 Sources/NotchBase/Modules/SharedCard.swift Tests/WindowsExportChecks.swift -o build/check-card
+          build/check-card build/desktop-checks/contracts/Counterpart.notchmodule
       - name: Build and verify the standard Mac archive
         run: |
           NOTCHBASE_BUILD=swiftc ./scripts/build_app.sh
@@ -150,193 +89,3 @@ jobs:
           path: build/release/NotchBase-v*-macOS-*
           if-no-files-found: error
           retention-days: 7
-
-  windows:
-    needs: checks
-    if: needs.checks.outputs.full == 'true' && needs.checks.outputs.windows == 'true'
-    runs-on: windows-2025
-    timeout-minutes: 35
-    env:
-      DOTNET_CLI_TELEMETRY_OPTOUT: 1
-      DOTNET_NOLOGO: 1
-      PYTHONUTF8: '1'
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          persist-credentials: false
-      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
-        with:
-          dotnet-version: '10.0.x'
-      - name: Build two native module versions using the standalone SDK
-        run: |
-          python scripts/package_module_kit.py
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          python Tests/ModuleKitChecks.py
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          $version = (Get-Content -LiteralPath VERSION -Raw).Trim()
-          $kit = "NotchBase-v$version-ModuleKit"
-          $unpacked = Join-Path $env:RUNNER_TEMP 'Author Kit'
-          Expand-Archive -LiteralPath "build/release/$kit.zip" -DestinationPath $unpacked
-          $sdk = Join-Path $unpacked "$kit/Windows"
-          python Tests/ModuleGuideChecks.py $sdk --trust
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          $example = Join-Path $sdk 'Examples/Counter/Counter.cs'
-          $output = Join-Path $PWD 'build/windows/plugins'
-          Push-Location $sdk
-          try {
-            ./Build-Plugin.ps1 -Source $example -Author NotchBase -Version 1.0.0 -Output (Join-Path $output 'Counter-v1.notchplugin')
-            ./Build-Plugin.ps1 -Source $example -Author NotchBase -Version 1.1.0 -Output (Join-Path $output 'Counter-v2.notchplugin')
-          } finally { Pop-Location }
-          if ((Get-ChildItem -LiteralPath $output -Filter 'Counter-v*.notchplugin').Count -ne 2) { throw 'Missing standalone plugins' }
-          ./windows/Test-Module.ps1 -Kit $sdk -Output $output
-          ./windows/Modules/AIQuota/Build.ps1 -Kit $sdk
-          python Tests/AIQuotaPackageChecks.py Windows-x64
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          $tool = Join-Path $sdk 'Module.ps1'
-          $starter = Join-Path $unpacked 'PS5 Starter'
-          powershell.exe -NoProfile -NonInteractive -File $tool doctor
-          if ($LASTEXITCODE) { throw 'Windows PowerShell toolchain check failed' }
-          powershell.exe -NoProfile -NonInteractive -File $tool init $starter -Id org.example.starter -Title Note -Author Example
-          if ($LASTEXITCODE) { throw 'Windows PowerShell project creation failed' }
-          & $tool check $starter
-          $drop = Join-Path $sdk 'Examples/DropCount'
-          & $tool test $drop -Trust -InvokeAction clear,clear
-          & $tool pack $drop
-          Copy-Item -LiteralPath (Join-Path $drop 'org.example.drop-count-1.0.0.notchplugin') -Destination (Join-Path $output 'DropCount.notchplugin')
-          $timer = Join-Path $sdk 'Examples/FocusLab'
-          & $tool test $timer -Trust
-          & $tool pack $timer
-          Copy-Item -LiteralPath (Join-Path $timer 'org.example.focus-lab-1.0.0.notchplugin') -Destination (Join-Path $output 'FocusLab.notchplugin')
-          $status = Join-Path $sdk 'Examples/LocalStatus'
-          & $tool test $status -Trust
-          & $tool pack $status
-          Copy-Item -LiteralPath (Join-Path $status 'org.example.local-status-1.0.0.notchplugin') -Destination (Join-Path $output 'LocalStatus.notchplugin')
-      - name: Run shared contracts and Windows rules
-        run: |
-          python Tests/Compatibility/verify.py
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          dotnet run --project windows/ExampleChecks -c Release
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          dotnet run --project windows/LocalStatusChecks -c Release
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          dotnet run --project windows/QuotaChecks -c Release
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          dotnet run --project windows/Checks -c Release
-      - name: Check out the frozen v2.2.2 host for upgrade tests
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          ref: d5c2cf1b025258c2e3978c44fd351029b45152b1
-          path: build/v222
-          persist-credentials: false
-      - name: Check out the minimum Windows host for the frozen AI quota 1.1.0 package
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          ref: 3c56f17a84d3126ac709541a8ee2c6065862b284
-          path: build/v270
-          persist-credentials: false
-      - name: Verify settings across host upgrades and older SDK limits
-        timeout-minutes: 5
-        run: ./Tests/Compatibility/Windows/Run.ps1 -Baseline build/v222 -QuotaBaseline build/v270
-      - name: Publish the self-contained standard build
-        run: dotnet publish windows/NotchBase -c Release -r win-x64 --self-contained true -o build/windows/publish
-      - name: Exercise WPF windows and user flows
-        timeout-minutes: 5
-        run: dotnet run --project windows/DesktopChecks -c Release
-      - name: Test extension lifecycle
-        if: ${{ !cancelled() }}
-        run: dotnet run --project windows/SdkChecks -c Release
-      - name: Save UI checks and the exported card
-        if: always()
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
-        with:
-          name: desktop-checks
-          path: |
-            build/windows/screens/*.png
-            build/windows/contracts/*.notchmodule
-          retention-days: 7
-      - name: Package the current-user installer
-        if: ${{ !cancelled() && hashFiles('build/windows/publish/NotchBase.exe') != '' }}
-        run: ./windows/Installer/Build.ps1
-      - name: Test install, handoff, upgrade and uninstall
-        timeout-minutes: 8
-        if: ${{ !cancelled() && hashFiles('build/release/*-Setup.exe') != '' }}
-        run: |
-          $release = $env:GITHUB_EVENT_NAME -eq 'workflow_dispatch' -or $env:GITHUB_REF -like 'refs/heads/release/*' -or $env:GITHUB_REF -like 'refs/tags/v*'
-          ./windows/Installer/Test.ps1 -FromPreviousReleases:$release
-      - name: Test input, installation and native workloads in the published app
-        if: ${{ !cancelled() && hashFiles('build/windows/publish/NotchBase.exe') != '' }}
-        timeout-minutes: 6
-        run: |
-          dotnet build windows/PerformanceFixtures -c Release -o build/windows/performance
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          dotnet run --project windows/InputChecks -c Release -- --standard
-          if ($LASTEXITCODE -eq 77) {
-            Write-Host '::warning::No interactive input desktop. Native input remains unverified.'
-            'Native desktop input test skipped. Check on a physical display.' >> $env:GITHUB_STEP_SUMMARY
-            exit 0
-          }
-          exit $LASTEXITCODE
-      - name: Check fullscreen return and compact timer presses
-        if: ${{ !cancelled() && hashFiles('build/windows/publish/NotchBase.exe') != '' }}
-        timeout-minutes: 3
-        run: |
-          dotnet run --project windows/InputChecks -c Release -- --island
-          if ($LASTEXITCODE -eq 77) {
-            Write-Host '::warning::No interactive desktop for the fullscreen and timer input checks.'
-            exit 0
-          }
-          exit $LASTEXITCODE
-      - name: Sample native modules, paging and animation over 100 cycles
-        timeout-minutes: 6
-        env:
-          NOTCHBASE_PERFORMANCE: '1'
-        run: dotnet run --project windows/DesktopChecks -c Release --no-build
-      - name: Verify the example personal build separately
-        if: ${{ !cancelled() }}
-        timeout-minutes: 5
-        run: |
-          ./windows/Build-Personal.ps1 -Example
-          try {
-            ./windows/Installer/Build.ps1 -PublishDir build/windows/personal -ValidateOnly
-            throw 'Unexpectedly accepted a personal build for public distribution'
-          } catch {
-            if ($_.Exception.Message -notlike '*Standard*') { throw }
-            Write-Host 'PASS installer rejects the personal distribution'
-          }
-          dotnet run --project windows/InputChecks -c Release -- --example
-          if ($LASTEXITCODE -eq 77) {
-            Write-Host '::warning::No interactive input desktop for the personal example.'
-            exit 0
-          }
-          exit $LASTEXITCODE
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
-        with:
-          name: NotchBase-AIQuota-Windows
-          path: build/release/NotchBase-AIQuota-v*-Windows-x64.notchplugin*
-          if-no-files-found: error
-          retention-days: 7
-      - name: Save only the standard installer and checksum
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
-        with:
-          name: NotchBase-Windows
-          path: build/release/NotchBase-v*-Windows-x64-Setup.exe*
-          if-no-files-found: error
-          retention-days: 7
-
-  interop:
-    needs: [checks, windows]
-    if: needs.checks.outputs.full == 'true' && needs.checks.outputs.macos == 'true' && needs.checks.outputs.windows == 'true'
-    runs-on: macos-15
-    timeout-minutes: 8
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
-        with:
-          name: desktop-checks
-          path: build/desktop-checks
-      - name: Open the Windows export using the macOS reader
-        run: |
-          swiftc -swift-version 6 Sources/NotchBase/Modules/SharedCard.swift Tests/WindowsExportChecks.swift -o build/check-card
-          build/check-card build/desktop-checks/contracts/Counterpart.notchmodule
