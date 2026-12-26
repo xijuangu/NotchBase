@@ -64,6 +64,9 @@ struct RuntimeChecks {
         let preferences = AppSettings(defaults: store)
         precondition(preferences.display == .automatic && preferences.trailing == "local-card")
         precondition(preferences.compactNotices && preferences.allowsNotices(from: "a"))
+        precondition(!preferences.noticeSound)
+        preferences.noticeSound = true
+        precondition(AppSettings(defaults: store).noticeSound)
         preferences.setNotices(false, for: "a")
         preferences.compactNotices = false
         let restarted = AppSettings(defaults: store)

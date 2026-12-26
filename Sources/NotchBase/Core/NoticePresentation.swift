@@ -163,6 +163,7 @@ struct NoticePresentation {
 
     var item: NoticeQueue.Item
     let label: String
+    let sourceTitle: String
     let available: CGSize
     let split: Bool
     let title: Bool
@@ -171,7 +172,9 @@ struct NoticePresentation {
     private let left: Reading?
     private let right: Reading?
     private let switchAt: TimeInterval?
-    var duration: TimeInterval { max(3, (switchAt ?? 0) + 1.6, left?.finish ?? 0, right?.finish ?? 0) }
+    var duration: TimeInterval {
+        max(item.kind == .result ? 6 : 3, (switchAt ?? 0) + 1.6, left?.finish ?? 0, right?.finish ?? 0)
+    }
     var animates: Bool { !reduced && ((left?.distance ?? 0) > 0 || (right?.distance ?? 0) > 0) }
     var pageChanges: [TimeInterval] {
         var moments = [left, right].compactMap { $0 }.flatMap { line in
@@ -186,6 +189,7 @@ struct NoticePresentation {
          continuing previous: Self? = nil, elapsed: TimeInterval = 0) {
         let prior = previous?.item.id == item.id ? previous : nil
         self.item = item
+        self.sourceTitle = sourceTitle
         self.label = prior?.label ?? (sourceTitle + "，" + item.notice.accessibilityLabel)
         self.available = available
         self.split = split
@@ -239,6 +243,14 @@ final class NoticeDisplay: ObservableObject {
     var titleSize: CGSize = .zero {
         didSet { if titleSize != oldValue && queue.current != nil { schedule() } }
     }
+    var bannerWidth: CGFloat = 0 {
+        didSet { if bannerWidth != oldValue && queue.current?.kind == .result { schedule() } }
+    }
+    static let bannerHeight: CGFloat = 48
+    static let bannerInsets: CGFloat = 64
+    static func bannerContent(width: CGFloat) -> CGSize {
+        CGSize(width: max(0, width - bannerInsets), height: 21)
+    }
 
     init(queue: NoticeQueue) {
         self.queue = queue
@@ -257,7 +269,8 @@ final class NoticeDisplay: ObservableObject {
 
     func update(module: (any NotchModule)?, title: Bool, compact: CGSize, split: Bool, ready: Bool,
                 reduced: Bool? = nil) {
-        let available = title ? titleSize : compact
+        let header = queue.current?.kind == .result ? Self.bannerContent(width: bannerWidth) : titleSize
+        let available = title ? header : compact
         let divided = !title && split
         guard let item = queue.current, let module, module.id == item.source, !queue.isPaused,
               available.width > 0, available.height > 0 else {

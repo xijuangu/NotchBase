@@ -74,6 +74,7 @@ final class AppSettings: ObservableObject {
         static let hoverMode = "settings.hoverMode"
         static let alwaysShowCompact = "settings.alwaysShowCompact"
         static let compactNotices = "settings.compactNotices"
+        static let noticeSound = "settings.noticeSound"
         static let mutedNotices = "settings.mutedNotices"
         static let showStatusItem = "settings.showStatusItem"
     }
@@ -102,6 +103,9 @@ final class AppSettings: ObservableObject {
 
     /// 关闭全部提醒时保留每个模块的选择。静音立即撤回本次运行中已接收的通知。
     var didMuteNotices: ((String?) -> Void)?
+    @Published var noticeSound: Bool {
+        didSet { defaults.set(noticeSound, forKey: Key.noticeSound) }
+    }
     @Published var compactNotices: Bool {
         didSet {
             defaults.set(compactNotices, forKey: Key.compactNotices)
@@ -146,6 +150,7 @@ final class AppSettings: ObservableObject {
         trailing = defaults.string(forKey: Key.trailing)
         alwaysShowCompact = defaults.bool(forKey: Key.alwaysShowCompact)
         compactNotices = defaults.object(forKey: Key.compactNotices) as? Bool ?? true
+        noticeSound = defaults.bool(forKey: Key.noticeSound)
         mutedNotices = Set(defaults.stringArray(forKey: Key.mutedNotices) ?? [])
         self.hoverMode = defaults.string(forKey: Key.hoverMode).flatMap(HoverMode.init(rawValue:)) ?? .peek
         let requested = defaults.object(forKey: Key.showStatusItem) as? Bool ?? true

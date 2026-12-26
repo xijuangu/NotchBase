@@ -41,6 +41,7 @@ final class NotchCoordinator: ObservableObject {
     private let notices: NoticeDisplay
     var noticeQueue: NoticeQueue { notices.queue }
     private var showsNotice: Bool { noticeQueue.current != nil && !noticeQueue.isPaused }
+    private var showsResult: Bool { showsNotice && noticeQueue.current?.kind == .result }
     private var borrowedCompact = false
     private var dragging = false
     private var changingWindow = false
@@ -134,6 +135,9 @@ final class NotchCoordinator: ObservableObject {
         guard !isRunning, !hasStopped else { return }
         isRunning = true
         notices.onChange = { [weak self] in self?.updateNotice() }
+        noticeQueue.onResultBurst = { [weak settings] in
+            if settings?.noticeSound == true { NSSound.beep() }
+        }
         notices.open = { [weak self] id in self?.openNotice(id) }
         notices.toggleRecent = { [weak self] in self?.toggleRecentNotices() }
         notices.openRecord = { [weak self] in self?.openRecentNotice($0) }
@@ -274,6 +278,7 @@ final class NotchCoordinator: ObservableObject {
         guard isRunning else { return }
         isRunning = false
         settings.didMuteNotices = nil
+        noticeQueue.onResultBurst = nil
         notices.stop()
         hasStopped = true
         pointerMonitor.stop()
@@ -351,11 +356,18 @@ final class NotchCoordinator: ObservableObject {
                 else { show(.hidden) }
             }
         }
+        if desiredMode == .compact && panel.resultStrip != (showsResult && session.compactSplit) {
+            show(.compact, anchored: true)
+        }
+        let banner = desiredMode == .expanded && showsResult
+        if session.showsResultBanner != banner { session.showsResultBanner = banner }
         let source = noticeQueue.current?.source
         let module = registry.enabledModules.first { $0.id == source }
         let ready = !changingWindow && mode == desiredMode && mode != .hidden && panel.window != nil
-        notices.update(module: module, title: desiredMode == .expanded, compact: session.compactAvailable,
-                       split: session.compactSplit, ready: ready)
+        let width = session.compactSplit ? min(300, session.cardWidthLimit) : session.compactAvailable.width
+        notices.update(module: module, title: desiredMode == .expanded,
+                       compact: showsResult ? NoticeDisplay.bannerContent(width: width) : session.compactAvailable,
+                       split: session.compactSplit && !showsResult, ready: ready)
         if ready, let current = notices.visible, current.item.id != announcedNotice {
             announcedNotice = current.item.id
             if NSWorkspace.shared.isVoiceOverEnabled {
@@ -496,7 +508,9 @@ final class NotchCoordinator: ObservableObject {
             }
             selectScreen(next)
         }
-        guard let resolved = target.resolved(on: geometry), desiredMode != resolved else { return }
+        guard let resolved = target.resolved(on: geometry) else { return }
+        let resultStrip = resolved == .compact && showsResult && geometry?.hasNotch == true
+        guard desiredMode != resolved || panel.resultStrip != resultStrip else { return }
 
         changingWindow = true
         noticeQueue.awaitReadability()
@@ -520,9 +534,9 @@ final class NotchCoordinator: ObservableObject {
         cancelScheduledHide()
         Log.debug("request \(resolved)")
 
-        panel.submit(resolved, on: targetScreen, retiring: retiring, willShow: { [weak self] in
+        panel.submit(resolved, on: targetScreen, retiring: retiring, resultStrip: resultStrip, willShow: { [weak self] in
             guard let self else { return }
-            let compact = resolved == .compact && self.geometry?.hasNotch == false
+            let compact = resolved == .compact && (self.geometry?.hasNotch == false || resultStrip)
             if self.session.floatingCompact != compact { self.session.floatingCompact = compact }
             self.syncInteractivityWhenWindowAppears()
         }, settled: { [weak self] in

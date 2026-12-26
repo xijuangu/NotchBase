@@ -17,8 +17,9 @@ final class PanelSession: ObservableObject {
     }
     @Published var isPreviewing = false
     @Published var showsRecent = false
+    @Published var showsResultBanner = false
     var staysOpen: Bool { isPinned || isPreviewing }
-    /// 无刘海时复用同一个悬浮窗口，在紧凑提示和完整面板之间切换。
+    /// 无刘海的紧凑提示和摄像头下方的结果提醒复用面板画布。
     @Published var floatingCompact = false
     @Published var compactAvailable = CGSize(width: 300, height: 21)
     @Published var compactSplit = false

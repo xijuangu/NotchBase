@@ -33,7 +33,6 @@ struct NotchPanelView: View {
                         CompactSlotView(registry: registry, settings: settings, side: .trailing, session: session, onPress: onCompactPress)
                     }
                 }
-                .frame(height: 36 - ScreenGeometry.floatingInset * 2)
             } else {
                 expanded
             }
@@ -48,7 +47,8 @@ struct NotchPanelView: View {
     private var expanded: some View {
         let page = currentPage
         let cardHeight = pageHeights[page]
-        let scrolling = (cardHeight ?? 0) > session.contentLimit
+        let viewport = max(1, session.contentLimit - (session.showsResultBanner ? NoticeDisplay.bannerHeight + 10 : 0))
+        let scrolling = (cardHeight ?? 0) > viewport
         let bar = scrolling && NSScroller.preferredScrollerStyle == .legacy
             ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0
         let measurement = PageMeasurement(modules: modules, tier: settings.panelWidth,
@@ -64,7 +64,7 @@ struct NotchPanelView: View {
                     }
             }
             .scrollBounceBehavior(.basedOnSize)
-            .frame(height: min(cardHeight ?? session.contentLimit, session.contentLimit))
+            .frame(height: min(cardHeight ?? viewport, viewport))
             .onChange(of: session.revealRequest, initial: true) {
                 // 页高来回跨过滚动阈值时，尊重用户在上次定位后的手动滚动。
                 guard let request = session.revealRequest, request != lastReveal,
@@ -79,6 +79,11 @@ struct NotchPanelView: View {
             modules.allSatisfy { registry.isBundled($0) && !($0 is any ModuleLayoutProviding) }
         return VStack(alignment: .leading, spacing: 10) {
             header
+                .onGeometryChange(for: CGFloat.self, of: \.size.width) { notices.bannerWidth = $0 }
+            if session.showsResultBanner {
+                ResultBanner(display: notices)
+                    .frame(height: NoticeDisplay.bannerHeight)
+            }
             Group {
                 if session.showsRecent {
                     RecentNoticesView(queue: notices.queue, registry: registry,
@@ -92,14 +97,15 @@ struct NotchPanelView: View {
                     scrollingCards
                 }
             }
-            .frame(maxHeight: session.contentLimit, alignment: .top)
+            .frame(maxHeight: viewport, alignment: .top)
             .id(currentPage)
             .animateChange(.layout, for: modules.map(\.id))
             .transition(motion.pageTransition)
             .animation(motion.page, value: currentPage)
-            .modifier(IslandContentHeight(motion: motion))
         }
         .frame(width: measurement.frameWidth, alignment: .leading)
+        // 只插值面板外沿。标题和内容分别做高度动画会在长页产生小数偏移，令滚动位置漂移。
+        .modifier(IslandContentHeight(motion: motion))
         .fixedSize(horizontal: false, vertical: true)
         .foregroundStyle(.white)
         .environmentObject(session)
@@ -207,20 +213,45 @@ struct CompactNoticeSlot<Fallback: View>: View {
     @ViewBuilder var fallback: () -> Fallback
 
     var body: some View {
-        if let presentation = display.visible, !presentation.title {
+        if let row = display.visible, !row.title, row.item.kind == .result, side == nil {
+            CompactNoticeView(display: display, presentation: row, prominent: true)
+        } else if let presentation = display.visible, !presentation.title, presentation.item.kind == .progress {
             CompactNoticeView(display: display, presentation: presentation, side: side.map { $0 == .leading ? .left : .right })
+                .frame(height: side == nil ? 36 - ScreenGeometry.floatingInset * 2 : nil)
         } else {
             fallback()
+                .frame(height: side == nil ? 36 - ScreenGeometry.floatingInset * 2 : nil)
+                .overlay(alignment: .trailing) {
+                    if side != .leading { CompactUnread(queue: display.queue) }
+                }
         }
     }
 }
 
-/// 标题本身仍参与排版，通知只使用品牌和分页之间已有的空间。
+private struct CompactUnread: View {
+    @ObservedObject var queue: NoticeQueue
+
+    var body: some View {
+        if queue.unreadCount > 0 { UnreadDot().offset(x: 3, y: -6) }
+    }
+}
+
+private struct ResultBanner: View {
+    @ObservedObject var display: NoticeDisplay
+
+    var body: some View {
+        if let row = display.visible, row.title, row.item.kind == .result {
+            CompactNoticeView(display: display, presentation: row, prominent: true)
+        }
+    }
+}
+
+/// 进度只使用品牌和分页之间已有的空间，结果在标题下方独立呈现。
 struct NoticeTitle: View {
     @ObservedObject var display: NoticeDisplay
 
     var body: some View {
-        let active = display.visible?.title == true
+        let active = display.visible?.title == true && display.visible?.item.kind == .progress
         HStack(spacing: 6) {
             NotchMark(width: 16, height: 5)
             Text("NotchBase").font(.system(size: 13, weight: .semibold, design: .rounded)).lineLimit(1)
@@ -231,7 +262,7 @@ struct NoticeTitle: View {
         .frame(height: 24)
         .onGeometryChange(for: CGSize.self, of: \.size) { display.titleSize = $0 }
         .overlay(alignment: .leading) {
-            if let presentation = display.visible, presentation.title {
+            if let presentation = display.visible, active {
                 CompactNoticeView(display: display, presentation: presentation)
             }
         }

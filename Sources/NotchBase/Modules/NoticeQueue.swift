@@ -55,6 +55,8 @@ final class NoticeQueue: ObservableObject {
     private var items: [UUID: Item] = [:]
     var current: Item? { order.first.flatMap { items[$0] } }
     var onChange: (() -> Void)?
+    var onResultBurst: (() -> Void)?
+    private var resultAnnounced = false
 
     init(now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) {
         self.now = now
@@ -106,6 +108,10 @@ final class NoticeQueue: ObservableObject {
         needsSurface = false
         if started == nil { started = now() }
         self.duration = requested
+        if current?.kind == .result && !resultAnnounced {
+            resultAnnounced = true
+            onResultBurst?()
+        }
         onChange?()
     }
 
@@ -191,6 +197,7 @@ final class NoticeQueue: ObservableObject {
 
     private func advance() {
         if order.isEmpty {
+            resultAnnounced = false
             order = []
             items.removeAll()
         } else if order.startIndex > 256 && order.startIndex > order.count {

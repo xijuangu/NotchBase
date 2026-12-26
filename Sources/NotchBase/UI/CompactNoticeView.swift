@@ -7,11 +7,16 @@ struct CompactNoticeView: View {
     @ObservedObject var display: NoticeDisplay
     let presentation: NoticePresentation
     var side: NoticeSide?
+    var prominent = false
+    @State private var highlighted = false
 
     var body: some View {
         let id = presentation.item.id
         Button { display.open(id) } label: {
-            content
+            Group {
+                if prominent { banner }
+                else { content }
+            }
                 .font(Font(NoticePresentation.font))
                 .foregroundStyle(.white)
                 .lineLimit(1)
@@ -24,6 +29,34 @@ struct CompactNoticeView: View {
         .accessibilityIdentifier("compact-notice")
         .accessibilityHidden(side == .left ? presentation.layout.left == nil :
                              side == .right && presentation.layout.left != nil)
+    }
+
+    private var banner: some View {
+        let width = presentation.available.width + NoticeDisplay.bannerInsets
+        let shape = RoundedRectangle(cornerRadius: 13, style: .continuous)
+        return HStack(spacing: 8) {
+            Image(systemName: "bell.fill")
+                .foregroundStyle(.mint).frame(width: 16)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(verbatim: presentation.sourceTitle)
+                    .font(.system(size: 11, weight: .semibold)).foregroundStyle(.mint)
+                content
+            }
+            .frame(width: presentation.available.width, alignment: .leading)
+            .clipped()
+            Image(systemName: "chevron.right")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.64)).frame(width: 10)
+        }
+        .frame(width: width, height: NoticeDisplay.bannerHeight)
+        .background(Color.mint.opacity(highlighted ? 0.26 : 0.12), in: shape)
+        .overlay { shape.strokeBorder(Color.mint.opacity(highlighted ? 0.95 : 0.29)) }
+        .task(id: presentation.item.id) {
+            guard !presentation.reduced, display.queue.elapsed < 0.15 else { return }
+            highlighted = true
+            await Task.yield()
+            withAnimation(.easeOut(duration: 0.72)) { highlighted = false }
+        }
     }
 
     @ViewBuilder private var content: some View {

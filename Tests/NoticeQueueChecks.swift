@@ -40,6 +40,28 @@ struct NoticeQueueChecks {
         queue.clearRecent()
         precondition(queue.recent.isEmpty)
         for event in burst { precondition(queue.consume(event.id), "最近通知容量与播放队列相互独立") }
+        var chimes = 0
+        queue.onResultBurst = { chimes += 1 }
+        let prepare = queue.post(item, source: "build", kind: .progress)!
+        let short = queue.post(item, source: "build")!
+        let later = queue.post(item, source: "second")!
+        queue.readable(prepare.id)
+        queue.consume(prepare.id)
+        queue.setPaused(true, reason: "menu")
+        queue.readable(short.id)
+        precondition(chimes == 0)
+        queue.setPaused(false, reason: "menu")
+        queue.readable(short.id)
+        queue.awaitReadability()
+        queue.readable(short.id)
+        queue.consume(short.id)
+        queue.readable(later.id)
+        queue.consume(later.id)
+        precondition(chimes == 1, "一组连续可见结果只响一次")
+        let freshBurst = queue.post(item, source: "build")!
+        queue.readable(freshBurst.id)
+        precondition(chimes == 2)
+        queue.clear()
         let ordered = (0..<5).map { index in
             queue.post(item, source: index.isMultiple(of: 2) ? "demo.a" : "demo.b")!
         }

@@ -22,7 +22,7 @@ enum NoticePresentationChecks {
         precondition(wing.label == "构建状态，构建完成")
         precondition(wing.layout.left == nil && wing.layout.right!.width <= 101)
         precondition(wing.frame(at: 0).left == nil && wing.frame(at: 0).right?.text == "构建完成")
-        precondition(wing.duration == 3 && !wing.animates)
+        precondition(wing.duration == 6 && !wing.animates, "短结果给足六秒阅读时间")
         let flat = NoticePresentation(item: item, sourceTitle: "构建状态", available: CGSize(width: 240, height: 21),
                                      split: false, title: false, reduced: false)
         precondition(flat.layout.size.width == flat.layout.right?.width && flat.layout.spacing == 0)
@@ -43,8 +43,8 @@ enum NoticePresentationChecks {
         precondition(narrower.frame(at: 1.5).left?.offset == 40 && narrower.duration > long.duration)
         precondition(narrower.frame(at: 2.5).left?.offset == 80)
         let wider = NoticePresentation(item: pair, sourceTitle: "构建状态", available: CGSize(width: 900, height: 21),
-                                      split: true, title: false, reduced: false, continuing: long, elapsed: 3.2)
-        precondition(!wider.animates && abs(wider.duration - 3.9) < 0.001, "换到宽屏时读完末尾再进入下一条")
+                                      split: true, title: false, reduced: false, continuing: long, elapsed: 5.6)
+        precondition(!wider.animates && abs(wider.duration - 6.3) < 0.001, "换到宽屏时读完末尾再进入下一条")
         let mixed = "已完成 release e\u{301}cole，👨‍👩‍👧‍👦 和 🇨🇳 都要完整显示"
         let alert = NoticeQueue.Item(id: UUID(), source: "build", notice: .init(right: .init(text: mixed)))
         let still = NoticePresentation(item: alert, sourceTitle: "构建状态", available: CGSize(width: 58, height: 20),
@@ -88,7 +88,7 @@ enum NoticePresentationChecks {
         }
         let module = Transfer()
         let queue = NoticeQueue(now: { 0 })
-        let ticket = queue.post(.init(left: .init(text: "下载中")), source: module.id)!
+        let ticket = queue.post(.init(left: .init(text: "下载中")), source: module.id, kind: .progress)!
         let display = NoticeDisplay(queue: queue)
         defer { display.stop() }
         func show(ready: Bool = true) {
