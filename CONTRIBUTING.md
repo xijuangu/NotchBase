@@ -15,6 +15,12 @@
 | 共享卡片 | `Examples/SharedCards/`、`Tests/Contracts/` | 用同一组文件检查两端的读取和拒绝结果 |
 | 原生扩展 | `SDK/`、`windows/SDK/` | 从[独立开发包](docs/NATIVE-MODULES.md)编译示例，导入标准版，再验证个人版兼容 |
 
+## 贡献和评审官方模块
+
+所有新增或重写的官方模块，包括随标准版交付的模块，只依赖公开 SDK 和平台公开接口。先从解压的开发包独立构建同一份模块源码。遇到缺口，先用外装示例复现并补齐 SDK、旧包兼容检查、示例和文档，再让官方模块使用。底座保留安装、窗口和通知管理。评审时检查条件编译、宿主专用调用和按模块标识放行的功能。
+
+在[随附模块清单和验收步骤](docs/SDK-PARITY.md)登记来源和迁移范围。在仓库根目录按平台运行 `python3 scripts/check_bundled_modules.py macos` 或 `python scripts/check_bundled_modules.py windows`。提交时附开发包版本、独立构建结果及标准版实测范围。旧模块沿用清单里列出的现有行为，新增能力同样走公开入口。
+
 ## 如何判断改动有效
 
 在仓库根目录运行 `python3 scripts/check.py --plan` 预览本次需要的检查，去掉 `--plan` 即可执行。默认检查工作区，包含暂存、未暂存和新增的文件。要连同分支上的提交一起检查，运行 `python3 scripts/check.py --base origin/main`。Windows 上可用 `python` 调用同一脚本。
