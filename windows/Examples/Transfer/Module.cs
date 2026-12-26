@@ -9,12 +9,16 @@ using NotchBase.SDK;
 public sealed class TransferModule : IConfigurableModule, IModuleLayoutProvider, ICompactNoticeProvider
 {
     private int percent = 68;
-    private double width = 356, indicatorWidth;
+    private double width = 356;
     private IModuleContext? owner;
     private ICompactNoticeTicket? ticket;
     private Action? render;
 
-    public void Activate(IModuleContext context) => owner = context;
+    public void Activate(IModuleContext context)
+    {
+        owner = context;
+        UpdateIndicator();
+    }
 
     public void Deactivate()
     {
@@ -33,11 +37,6 @@ public sealed class TransferModule : IConfigurableModule, IModuleLayoutProvider,
 
     public void LayoutDidChange(ModuleAllocation allocation)
     {
-        if (allocation.Space.Surface == ModuleSurface.Indicator)
-        {
-            indicatorWidth = allocation.Size.Width;
-            UpdateIndicator();
-        }
         if (allocation.Space.Surface == ModuleSurface.Card && width != allocation.Size.Width)
         {
             width = allocation.Size.Width;
@@ -47,14 +46,9 @@ public sealed class TransferModule : IConfigurableModule, IModuleLayoutProvider,
 
     private void UpdateIndicator()
     {
-        if (owner is not IModulePresentation presentation) return;
-        var value = $"{percent}%";
-        if (indicatorWidth >= 92)
-        {
-            int bars = percent * 4 / 100;
-            value = new string('▰', bars) + new string('▱', 4 - bars) + " " + value;
-        }
-        presentation.SetCompactText(value);
+        // 分开提交数值和进度条。空间不足时，底座优先保留完整百分比。
+        if (owner is ICompactIndicatorHost indicator)
+            indicator.SetCompactIndicator(new(Value: $"{percent}%", Progress: percent / 100d));
     }
 
     private void Change(int value)

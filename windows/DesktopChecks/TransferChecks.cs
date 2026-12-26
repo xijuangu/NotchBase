@@ -102,7 +102,15 @@ internal static class TransferChecks
                 Control<Border>(surface, "UnreadNoticeDot") is { IsVisible: true, IsHitTestVisible: false } &&
                 app.Notices.Recent is [{ Unread: true, Message: "下载完成，182 MB" }],
                 "the latest progress returns with the current indicator allocation");
-        if (legacy == null) Snapshot(surface, "transfer-unread.png");
+        if (legacy == null)
+        {
+            // The old text-only indicator ended in 100% but displayed a truncated percentage.
+            var value = SettingsChecks.Find<TextBlock>(surface).Single(t => t.Text == "100%" && t.IsVisible);
+            Require(app.Extensions.Indicator(id) is { Value: "100%", Progress: 1 } &&
+                value.ActualWidth + 1 >= value.DesiredSize.Width - value.Margin.Left - value.Margin.Right,
+                "the installed example keeps the whole percentage visible beside its unread dot");
+            Snapshot(surface, "transfer-unread.png");
+        }
         if (legacy != null)
         {
             Console.WriteLine("PASS unmodified v2.6.0 module binary, layout callbacks, live progress and restoration");

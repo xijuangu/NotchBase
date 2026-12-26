@@ -104,7 +104,7 @@ if ($?) { .\build\windows\personal\NotchBase.exe }
 
 ### 发送提醒和调整卡片尺寸
 
-紧凑通知和自适应布局都从 2.6.0 开始，可分别启用。[传输助手](../windows/Examples/Transfer/Module.cs)使用这两项和 `SetCompactText`。示例 1.1.0 使用 2.9.0 的显式通知类型和卡片设置入口。面板展开时，进度使用标题，结果显示在标题下方。
+紧凑通知和自适应布局都从 2.6.0 开始，可分别启用。[传输助手](../windows/Examples/Transfer/Module.cs)使用这两项，并通过 `ICompactIndicatorHost` 分开提交 `Value` 和 `Progress`，窄屏优先保留完整百分比。示例 1.1.0 使用 2.9.0 的显式通知类型和卡片设置入口。面板展开时，进度使用标题，结果显示在标题下方。
 
 - **任务进度**　声明 `compactNotices`，实现 `ICompactNoticeProvider`，在 `Activate` 中取得 `context as ICompactNoticeDelivery`。通过 [Post](../windows/SDK/CompactNotice.cs) 发送 `Post(notice, NoticeKind.Progress)`，用 `ticket?.Update(NoticeSide.Right, value: "90%", progress: .9)` 更新已有右段。完成或失败另发 `Post(result, NoticeKind.Result)`。结果保留在最近通知，底座处理提示音、未读和解锁后的摘要。若要支持 2.6.0 至 2.8.1，沿用 `ICompactNoticeHost.Post(notice)`。新底座把带进度条的旧消息识别为进度。`Deactivate` 释放引用。`IModuleContext.Notify` 用于普通反馈。
 - **卡片设置**　实现 `IConfigurableModule`，使用自己的启用上下文，在用户点击可见卡片中的按钮时调用 `(context as IModuleSettingsHost)?.RequestSettings()`。独立窗口支持任务栏和 Alt+Tab。在主设置里打开时仍为子窗口。返回 `true` 表示已显示，包含用户取消的情况。此接口和显式通知类型要求最低宿主 2.9.0。

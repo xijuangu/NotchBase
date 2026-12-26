@@ -92,7 +92,7 @@ public void LayoutDidChange(ModuleAllocation allocation)
 
 **Mac**　实现 `makeCompactLeadingView() -> AnyView?`、`makeCompactTrailingView() -> AnyView?` 中所需的一侧，空侧沿用默认 `nil`。指示按 `.indicator` 的实际分配独立排版。传输助手的左侧小于 36 pt 时用图标，大一点显示百分比，达到 78 pt 再加进度条。使用等宽数字和读屏标签。
 
-**Windows 简单状态**　在 `Activate` 的上下文取得 `IModulePresentation`，调用 `SetCompactText("68%")`。单行上限 24 个 UTF-16 代码单元，传 `null` 恢复默认。`SetCompactText` 可从 2.6.0 开始使用。`Examples/Transfer` 还使用了显式通知类型与设置请求，最低版本为 2.9.0。
+**Windows 简单状态**　在 `Activate` 的上下文取得 `IModulePresentation`，调用 `SetCompactText("68%")`。单行上限 24 个 UTF-16 代码单元，传 `null` 恢复默认。`SetCompactText` 可从 2.6.0 开始使用。`Examples/Transfer` 用 `SetCompactIndicator(new(Value: "68%", Progress: 0.68))` 分开提交百分比和进度，空间紧张时保留数值。示例还使用显式通知类型与设置请求，最低版本为 2.9.0。
 
 **Windows 结构化指示**　若希望图标、名称、数值与进度一起显示，用 `Windows/SDK/CompactIndicator.cs`。只要引用 `ICompactIndicatorHost`、`CompactIndicator` 或 `NaturalSize` 就把最低版本设为 `2.7.0`，包括试探类型的代码。仅用这一入口可保留空 `capabilities`。实现尺寸回调才增加 `moduleLayout`。
 
