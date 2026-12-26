@@ -4,7 +4,6 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
-using System.Windows.Threading;
 using NotchBase.Core;
 using NotchBase.SDK;
 using static NotchBase.Desktop.Program;
@@ -125,22 +124,15 @@ internal static class TransferChecks
 
         void CardAction(string name) => Click(OverlayChecks.FindButton(Card("传输助手"), name) ??
             throw new InvalidOperationException("Missing transfer action " + name));
-        var edit = panel.Dispatcher.InvokeAsync(() =>
+        SettingsChecks.CheckEditor(panel, null, "传输助手", () => CardAction("传输设置"), dialog =>
         {
-            var dialog = Application.Current.Windows.OfType<Window>().Single(w => w.IsVisible && w != panel);
-            try
-            {
-                Require(dialog.Owner == null && dialog.ShowInTaskbar && dialog.Title.Contains("传输助手"),
-                        "the imported card requests its own standalone settings window");
-                var size = SettingsChecks.Find<CheckBox>(dialog).Single(c => c.Content is "完成提醒显示文件大小");
-                Require(size.IsChecked == true, "the demo starts with the sample size visible");
-                size.IsChecked = false;
-                size.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
-            }
-            finally { dialog.Close(); }
-        }, DispatcherPriority.ApplicationIdle);
-        CardAction("传输设置");
-        edit.Task.GetAwaiter().GetResult();
+            Require(dialog.Owner == null && dialog.ShowInTaskbar && dialog.Title.Contains("传输助手"),
+                    "the imported card requests its own standalone settings window");
+            var size = SettingsChecks.Find<CheckBox>(dialog).Single(c => c.Content is "完成提醒显示文件大小");
+            Require(size.IsChecked == true, "the demo starts with the sample size visible");
+            size.IsChecked = false;
+            size.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+        });
         CardAction("模拟下载");
         CardAction("推进至 90%");
         Require(app.Notices.Current is { Source: id, Kind: NoticeKind.Progress, Notice.Right.Value: "90%" }

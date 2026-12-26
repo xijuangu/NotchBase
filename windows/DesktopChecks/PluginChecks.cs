@@ -30,6 +30,8 @@ internal static class PluginChecks
     {
         Directory.CreateDirectory(folder);
         QuotaPackage(Path.Combine(folder, "quota"));
+        Require(!Application.Current.Windows.OfType<SettingsWindow>().Any(w => w.IsVisible),
+            "the quota installation check closes its settings window");
         var first = Path.GetFullPath("Tests/Compatibility/Counter-222-Windows.notchplugin");
         string WithRequirements(string source, params string[] capabilities)
         {
@@ -291,15 +293,20 @@ internal static class PluginChecks
             space.Change(id, null, disk);
             app.Extensions.Sync(space);
             app.OpenSettings();
-            Pump();
-            Review(() => app.ImportModule(package), window =>
+            var settings = app.VisibleSettings ?? throw new InvalidOperationException("Missing quota import settings");
+            try
             {
-                Require(!window.Trusted && !app.IsPlugin(id), "independent module still requires approval");
-                Control<ComboBox>(window, "ImportPage")!.SelectedIndex = 1;
-                Approve(window, "安装并启用");
-            });
-            Require(app.IsPlugin(id) && space.Find(id) is { Active: true, Imported: true, Page: 1 } &&
-                app.HasCustomSettings(id), "approved quota opens on the selected page");
+                Pump();
+                Review(() => app.ImportModule(package), window =>
+                {
+                    Require(!window.Trusted && !app.IsPlugin(id), "independent module still requires approval");
+                    Control<ComboBox>(window, "ImportPage")!.SelectedIndex = 1;
+                    Approve(window, "安装并启用");
+                });
+                Require(app.IsPlugin(id) && space.Find(id) is { Active: true, Imported: true, Page: 1 } &&
+                    app.HasCustomSettings(id), "approved quota opens on the selected page");
+            }
+            finally { settings.Close(); }
         }
         using var next = new DesktopHost(new StateStore(folder), testing: true);
         next.Start(false);

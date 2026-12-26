@@ -15,6 +15,32 @@ namespace NotchBase.Desktop;
 
 internal static class SettingsChecks
 {
+    internal static void CheckEditor(Window panel, Window? main, string module, Action click, Action<Window> inspect)
+    {
+        var before = Application.Current.Windows.OfType<Window>().ToHashSet();
+        Console.WriteLine($"Checking {module} module editor");
+        var inspection = panel.Dispatcher.InvokeAsync(() =>
+        {
+            var visible = Application.Current.Windows.OfType<Window>()
+                .Where(w => w.IsVisible && w != panel && w != main).ToArray();
+            var opened = visible.Except(before).ToArray();
+            try
+            {
+                Require(visible.Length == 1 && opened.Length == 1,
+                    $"{module} expected one new editor, found {visible.Length} visible and {opened.Length} new");
+                inspect(opened[0]);
+            }
+            finally
+            {
+                // ShowDialog must return before this dispatcher task can report a failed assertion.
+                foreach (var window in opened) if (window.IsVisible) window.Close();
+            }
+        }, DispatcherPriority.ApplicationIdle);
+        try { click(); Program.Pump(); }
+        finally { if (inspection.Status == DispatcherOperationStatus.Pending) inspection.Abort(); }
+        inspection.Task.GetAwaiter().GetResult();
+    }
+
     public static void ModuleEditors(string folder)
     {
         Directory.CreateDirectory(folder);
@@ -37,40 +63,32 @@ internal static class SettingsChecks
             string? snapshot = null)
         {
             var state = main?.WindowState;
-            var inspection = panel.Dispatcher.InvokeAsync(() =>
+            CheckEditor(panel, main, module, () => Click(trigger), dialog =>
             {
-                var windows = Application.Current.Windows.OfType<Window>().ToList();
-                var dialog = windows.Single(w => w.IsVisible && w != panel && w is not SettingsWindow);
-                try
+                Require(Application.Current.Windows.OfType<SettingsWindow>().SingleOrDefault() == main &&
+                    main?.WindowState == state,
+                    "opening the module preserves the main window's presence and state");
+                Require(!dialog.Topmost && host.Busy && !panel.IsVisible && dialog.Title.Contains(module),
+                    "only the requested editor is above the panel");
+                Require(fromMain ? dialog.Owner == main && !dialog.ShowInTaskbar :
+                    dialog.Owner == null && dialog.ShowInTaskbar && dialog.Title.Contains("NotchBase"),
+                    "the entry point determines taskbar visibility and ownership");
+                if (snapshot != null) Program.Snapshot((FrameworkElement)dialog.Content, snapshot);
+                if (module == "阅读计划")
+                    Require(Find<TextBlock>(dialog).Any(t => t.Text == "每日阅读目标"),
+                        "the imported card opens its own settings view");
+                if (module == "阅读计划" && main == null)
                 {
-                    Require(windows.OfType<SettingsWindow>().SingleOrDefault() == main && main?.WindowState == state,
-                        "opening the module preserves the main window's presence and state");
-                    Require(!dialog.Topmost && host.Busy && !panel.IsVisible && dialog.Title.Contains(module),
-                        "only the requested editor is above the panel");
-                    Require(fromMain ? dialog.Owner == main && !dialog.ShowInTaskbar :
-                        dialog.Owner == null && dialog.ShowInTaskbar && dialog.Title.Contains("NotchBase"),
-                        "the entry point determines taskbar visibility and ownership");
-                    if (snapshot != null) Program.Snapshot((FrameworkElement)dialog.Content, snapshot);
-                    if (module == "阅读计划")
-                        Require(Find<TextBlock>(dialog).Any(t => t.Text == "每日阅读目标"),
-                            "the imported card opens its own settings view");
-                    if (module == "阅读计划" && main == null)
-                    {
-                        dialog.WindowState = WindowState.Minimized;
-                        host.OpenSettings();
-                        Require(dialog.WindowState == WindowState.Normal && dialog.IsVisible &&
-                            !Application.Current.Windows.OfType<SettingsWindow>().Any(),
-                            "a second request brings back the existing editor without opening another window");
-                    }
-                    if (module == "AI 额度")
-                        Require(Find<CheckBox>(dialog).Any(c => c.Content is "允许紧凑通知"),
-                            "the quota editor includes the host's notification setting");
+                    dialog.WindowState = WindowState.Minimized;
+                    host.OpenSettings();
+                    Require(dialog.WindowState == WindowState.Normal && dialog.IsVisible &&
+                        !Application.Current.Windows.OfType<SettingsWindow>().Any(),
+                        "a second request brings back the existing editor without opening another window");
                 }
-                finally { dialog.Close(); }
-            }, DispatcherPriority.ApplicationIdle);
-            Click(trigger);
-            Program.Pump();
-            inspection.Task.GetAwaiter().GetResult();
+                if (module == "AI 额度")
+                    Require(Find<CheckBox>(dialog).Any(c => c.Content is "允许紧凑通知"),
+                        "the quota editor includes the host's notification setting");
+            });
             Require(!host.Busy && main?.WindowState == state, "close returns to the previous settings state");
         }
 
