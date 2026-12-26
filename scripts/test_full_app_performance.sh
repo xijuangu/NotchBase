@@ -24,7 +24,8 @@ swiftc "${target[@]}" -module-name NotchBaseSDK -emit-module \
     -emit-module-path "$stage/NotchBaseSDK.swiftmodule" -emit-object -o "$stage/NotchBaseSDK.o" \
     SDK/Sources/NotchBaseSDK/*.swift
 swiftc "${target[@]}" -I "$stage" "$stage/NotchBaseSDK.o" \
-    -Xlinker -exported_symbol -Xlinker '_$s12NotchBaseSDK*' -Xlinker -dead_strip \
+    -Xlinker -exported_symbol -Xlinker '_$s12NotchBaseSDK*' \
+        -Xlinker -exported_symbol -Xlinker '_$s*SwiftUI*12NotchBaseSDKE*' -Xlinker -dead_strip \
     Sources/NotchBase/Modules/{NotchModule,ModuleSettings,ModuleRegistry,PageLayout,SharedCard}.swift \
     Sources/NotchBase/Modules/{PluginPackage,NativePluginLoader,PluginStore}.swift \
     Tests/AuthorTools/NativeProfile.swift -o "$stage/NativeProfile"

@@ -119,7 +119,9 @@ final class ModuleLibrary: ObservableObject {
     }
 
     func removePlugin(_ module: any NotchModule, from layout: PageLayout) {
-        plugins.remove(module, from: layout)
+        do { try plugins.remove(module, from: layout) }
+        catch { self.error = error.localizedDescription; return }
+        error = nil
         if pluginReview?.receipt.info.id == module.id { pluginReview = nil }
         if lastImport?.moduleID == module.id { lastImport = nil }
     }

@@ -1,6 +1,6 @@
 # NotchBase Module Kit
 
-用这个开发包做出一张能直接安装的卡片。[从自己的卡片开始](#从自己的卡片开始)，或跟着喝水计数示例完成首次安装和升级。作者只需解压开发包和准备对应平台的工具链。使用者安装 NotchBase 2.9.0 后，双击收到的 `.notchplugin` 即可预览。
+用这个开发包做出一张能直接安装的卡片。[从自己的卡片开始](#从自己的卡片开始)，或跟着喝水计数示例完成首次安装和升级。作者只需解压开发包和准备对应平台的工具链。使用者安装 NotchBase 2.10.0 后，双击收到的 `.notchplugin` 即可预览。
 
 标准版随附的「AI 额度」也可以从同一份源码独立打包。参考 [Mac 版](https://github.com/xijuangu/NotchBase/tree/main/Sources/NotchBase/AIQuota)、[Windows 版](https://github.com/xijuangu/NotchBase/tree/main/windows/NotchBase/AIQuota)与[连接说明](https://github.com/xijuangu/NotchBase/blob/main/docs/AI-QUOTA.md)。开发包的「额度示例」使用合成数据，适合离线试排版。
 
@@ -10,6 +10,7 @@
 | --- | --- |
 | 让 AI 帮忙，或把现有模块改好 | [通用提示词与练习](#让编程助手帮忙) · [模块开发 Skill](skills/notchbase-module-dev/SKILL.md) |
 | 选接口、填清单、做独立设置、拖放和快捷操作 | [接口、版本与数据](skills/notchbase-module-dev/references/authoring.md) |
+| 分文件开发、保护临时工作、跟踪任务 | [多文件工程与任务](skills/notchbase-module-dev/references/authoring.md#按功能拆分源码) · Mac `Examples/Pages` 和 `Examples/Draft` · Windows `Examples/Session` |
 | 提醒一次，更新下载进度，完成或失败再通知 | [紧凑通知与命令行练习](skills/notchbase-module-dev/references/notices.md) |
 | 调整卡片宽高、让内容随空间变化、在顶部长期显示状态 | [尺寸协商与紧凑指示](skills/notchbase-module-dev/references/layout.md) |
 

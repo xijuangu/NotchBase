@@ -1,0 +1,10 @@
+{
+  "id": "org.example.draft",
+  "title": "便笺草稿",
+  "summary": "编辑一条本机便笺，试用关闭提示与移除清理",
+  "author": "NotchBase",
+  "version": "1.0.0",
+  "type": "DraftModule",
+  "minimumHostVersion": "2.10.0",
+  "capabilities": ["actions", "fileDrop"]
+}

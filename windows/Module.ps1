@@ -62,7 +62,7 @@ $source = Join-Path $root 'Module.cs'
 $manifest = Join-Path $root 'module.json'
 $run = $Action -in 'dev', 'test'
 if ($run -and !$Trust) {
-    throw 'Review Module.cs and pass -Trust to run its code with your account permissions. Use check for a build-only inspection.'
+    throw 'Review Module.cs and any files named in sources, then pass -Trust to run its code with your account permissions. Use check for a build-only inspection.'
 }
 
 if ($Action -eq 'init') {

@@ -16,6 +16,7 @@
     <Compile Include="../NotchBase/Panel/NoticeQueue.cs" LinkBase="Host" />
     <Compile Include="../NotchBase/Extensions/ExtensionCatalog.cs" LinkBase="Host" />
     <Compile Include="../NotchBase/Extensions/PluginRuntime.cs" LinkBase="Host" />
+    <Compile Include="../NotchBase/Extensions/ModuleActivity.cs" LinkBase="Host" />
     <Compile Include="../NotchBase/Extensions/ModuleActions.cs" LinkBase="Host" />
     <Compile Include="../NotchBase/Extensions/ModulePresentation.cs" LinkBase="Host" />
     <Compile Include="../NotchBase/Extensions/IndicatorState.cs" LinkBase="Host" />

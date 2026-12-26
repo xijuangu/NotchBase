@@ -263,8 +263,10 @@ private final class PreviewHost: NSObject, ObservableObject, NSApplicationDelega
 
     func show(_ next: Mode) {
         guard mode != next else { return }
+        let leavesPage = active && mode == .expanded
         mode = next
         updateVisibility()
+        if leavesPage { (module as? any PageExitObserving)?.pageDidClose() }
     }
 
     private func updateVisibility() {
@@ -313,6 +315,32 @@ private final class PreviewHost: NSObject, ObservableObject, NSApplicationDelega
         window.makeKeyAndOrderFront(nil)
         editor = window
         return true
+    }
+
+    private func confirm(_ warning: String?, action: String) -> Bool {
+        guard let warning else { return true }
+        let alert = NSAlert()
+        alert.messageText = action + "？"
+        alert.informativeText = warning
+        alert.addButton(withTitle: "取消")
+        alert.addButton(withTitle: action).hasDestructiveAction = true
+        return alert.runModal() == .alertSecondButtonReturn
+    }
+
+    func setEnabled(_ enabled: Bool) {
+        if enabled || confirm((module as? any ModuleWithTemporaryWork)?.disableWarning, action: "停用模块") {
+            enable(enabled)
+        }
+    }
+
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        guard sender === editor else { return true }
+        return confirm((module as? any ModuleWithTemporaryWork)?.editorCloseWarning, action: "放弃未保存的更改")
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        let warning = active ? (module as? any ModuleWithTemporaryWork)?.quitWarning : nil
+        return confirm(warning, action: "退出预览") ? .terminateNow : .terminateCancel
     }
 
     func windowWillClose(_ notification: Notification) {
@@ -436,7 +464,7 @@ private struct PreviewWindow: View {
                     ForEach(Mode.allCases, id: \.self) { Text($0.rawValue) }
                 }
                 .labelsHidden().pickerStyle(.segmented)
-                Toggle("启用", isOn: Binding(get: { host.active }, set: { host.enable($0) })).toggleStyle(.switch)
+                Toggle("启用", isOn: Binding(get: { host.active }, set: { host.setEnabled($0) })).toggleStyle(.switch)
             }
             .padding()
             if host.module is any ModuleLayoutProviding {

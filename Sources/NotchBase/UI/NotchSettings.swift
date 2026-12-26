@@ -1,4 +1,7 @@
 import SwiftUI
+#if canImport(NotchBaseSDK)
+import NotchBaseSDK
+#endif
 
 extension AppSettings {
     func noticeSelection(for id: String) -> Binding<Bool> {

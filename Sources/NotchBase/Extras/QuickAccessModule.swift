@@ -1,5 +1,8 @@
 import AppKit
 import SwiftUI
+#if canImport(NotchBaseSDK)
+import NotchBaseSDK
+#endif
 
 enum QuickAccessTerminal: String, Codable {
     case terminal, iTerm

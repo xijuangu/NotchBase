@@ -34,7 +34,7 @@ enum PluginInstallChecks {
         let saved = root.appendingPathComponent("prefs.plist")
         let archive = root.appendingPathComponent("plugins")
         let defaults = IsolatedDefaults()
-        if !["first", "examples-first", "baseline", "quota-import"].contains(phase) {
+        if !["first", "examples-first", "baseline", "quota-import", "draft-install", "draft-baseline"].contains(phase) {
             let payload = try Data(contentsOf: saved)
             defaults.values = try PropertyListSerialization.propertyList(from: payload, format: nil) as! [String: Any]
         }
@@ -80,6 +80,33 @@ enum PluginInstallChecks {
         }
 
         switch phase {
+        #if PREVIOUS_HOST
+        case "draft-baseline":
+            // 2.9.0 必须在预览和执行前拦截新版包，并保留当前审批与页面。
+            layout.setPageCount(3)
+            try await install("Counter", 2)
+            let counter = registry.enabledModules[0]
+            let receipt = library.plugins.installed(id)
+            registry.setEnabled(false, for: counter)
+            let file = root.appending(path: "org.example.draft-1.0.0.notchplugin")
+            let draft = try JSONDecoder().decode(PluginPackage.Info.self, from: Data(contentsOf: file))
+            precondition(!loaded(draft) && library.open([file]))
+            let deadline = ContinuousClock.now + .seconds(10)
+            while library.reading && .now < deadline { try await Task.sleep(for: .milliseconds(5)) }
+            precondition(!library.reading && library.pluginReview == nil && library.error?.contains("2.10.0") == true)
+            precondition(!loaded(draft) && library.plugins.installed(draft.id) == nil)
+            precondition(receipt != nil && library.plugins.installed(id) == receipt && registry.enabledModules.isEmpty)
+            precondition(registry.modules.count == 1 && layout.pageIndex(forModuleID: id) == 2)
+            library.enablePlugin(counter)
+            active(1)
+        #endif
+        #if WITH_MODULE_LIFECYCLE
+        case "draft-install", "draft-restore", "draft-disabled":
+            let deferred = phase == "draft-disabled" ? library.plugins.installed("org.example.draft")?.info : nil
+            try await InstalledDraftChecks.run(phase: phase, root: root, registry: registry,
+                                                library: library, layout: layout, install: install)
+            if let deferred { precondition(!loaded(deferred), "移除停用模块不应加载代码") }
+        #endif
         #if WITH_NOTICES
         case "quota-import", "quota-upgrade":
             if phase == "quota-import" {
@@ -96,6 +123,9 @@ enum PluginInstallChecks {
             if phase == "quota-upgrade" {
                 library.removePlugin(module, from: layout)
                 precondition(registry.modules.isEmpty && registry.removedBundles.first?.id == quota)
+                #if WITH_MODULE_LIFECYCLE
+                precondition(layout.pageIndex(forModuleID: quota) == 1, "切换来源应保留已选页面")
+                #endif
             }
         #endif
         case "examples-first", "examples-update", "examples-reopen":

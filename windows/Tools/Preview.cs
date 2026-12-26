@@ -70,12 +70,13 @@ internal static class Preview
         };
         // Only saved options survive a restart within this preview process.
         var values = new Dictionary<string, string>();
+        var lists = new Dictionary<string, string[]>();
         PreviewContext? active = null;
         Action<bool>? showCard = null;
         void Start(IEnumerable<string> actions)
         {
             var module = (INotchModule)Activator.CreateInstance(type)!;
-            active = new PreviewContext(module, title, icon, values);
+            active = new PreviewContext(module, title, icon, values, lists);
             module.Activate(active);
             foreach (var encoded in actions)
             {
@@ -147,7 +148,8 @@ internal static class Preview
             var settings = new Expander
             {
                 Header = "模块设置", IsExpanded = test, Padding = new Thickness(12),
-                Content = CheckView(configurable.CreateSettingsView(context)),
+                Content = configurable is IDraftSettingsModule form ? context.EditSettings(form) :
+                    CheckView(configurable.CreateSettingsView(context)),
                 Background = Brushes.WhiteSmoke, Foreground = Brushes.Black
             };
             content.Children.Add(settings);
@@ -164,12 +166,15 @@ internal static class Preview
             body.Visibility = indicator.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
             if (show) context.Present(true);
         }
+        context.Rebuild = () => ShowCard(true);
         var toggle = new CheckBox { Content = "显示卡片", IsChecked = true, Foreground = Brushes.White,
             VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0) };
         toggle.Click += (_, _) => ShowCard(toggle.IsChecked == true);
         controls.Children.Add(toggle);
         controls.Children.Add(ModuleUI.ActionButton("模拟唤醒", context.Resume));
         if (module is IModuleActionProvider) controls.Children.Add(context.CreateActionButton());
+        if (module is IModuleWithPendingWork work)
+            controls.Children.Add(ModuleUI.ActionButton("检查未完成工作", () => context.Notify(work.PendingWorkWarning ?? "无未完成工作")));
         return ShowCard;
     }
 
@@ -177,8 +182,10 @@ internal static class Preview
         view : throw new InvalidDataException("Create a fresh WPF element for each view.");
 }
 
-internal sealed class PreviewContext(INotchModule module, string title, string icon, Dictionary<string, string> values)
-    : IModuleContext, IModulePresentation, ICompactNoticeDelivery, ICompactIndicatorHost, IModuleSettingsHost, IDisposable
+internal sealed class PreviewContext(INotchModule module, string title, string icon, Dictionary<string, string> values,
+    Dictionary<string, string[]> lists)
+    : IModuleContext, IModulePresentation, ICompactNoticeDelivery, ICompactIndicatorHost, IModuleSettingsHost,
+      IModuleActivity, IModuleInteraction, ISystemNotificationHost, IModuleListStorage, IDisposable
 {
     // Inspect the exact space, side and ticket measured by the renderer, including in dev mode.
     private sealed class PreviewLayout(IModuleLayoutProvider provider, PreviewContext context) : IModuleLayoutProvider
@@ -398,6 +405,104 @@ internal sealed class PreviewContext(INotchModule module, string title, string i
         if (Current) indicator.Changed?.Invoke();
     }
 
+    public long Milliseconds => Environment.TickCount64;
+    public bool ReduceMotion => !SystemParameters.ClientAreaAnimation;
+    public event Action? Returning;
+    public event Action? SettingsChanged;
+    internal Action? Rebuild { private get; set; }
+    private ModuleDraft? draft;
+    private int generation;
+    private bool queued;
+
+    internal FrameworkElement EditSettings(IDraftSettingsModule form)
+    {
+        var panel = new StackPanel();
+        var content = new Border();
+        var save = new Button { Content = "保存" };
+        var cancel = new Button { Content = "取消" };
+        var reset = new Button { Content = "恢复默认设置" };
+        void Draw(bool defaults)
+        {
+            draft?.Dispose();
+            save.IsEnabled = true;
+            draft = new ModuleDraft(() => values, Notify, valid => save.IsEnabled = valid, defaults);
+            content.Child = form.CreateSettingsView(draft);
+        }
+        save.Click += (_, _) =>
+        {
+            if (draft?.CanSave != true || !Current) return;
+            var next = draft.Merged();
+            if (next.Count > 32) return;
+            values.Clear();
+            foreach (var item in next) values.Add(item.Key, item.Value);
+            SettingsChanged?.Invoke();
+            Draw(false);
+            RefreshCard();
+        };
+        cancel.Click += (_, _) => Draw(false);
+        reset.Click += (_, _) => Draw(true);
+        panel.Children.Add(content);
+        panel.Children.Add(PanelUi.Inline(reset, cancel, save));
+        Draw(false);
+        return panel;
+    }
+
+    public void SetCompactPriority(CompactPriority priority)
+    {
+        if (Current) Notify($"自动显示优先级 · {priority}");
+    }
+
+    public bool PostSystemNotification(string message)
+    {
+        if (!Current || instance?.GetType().GetCustomAttribute<SystemNotificationAttribute>() == null ||
+            string.IsNullOrWhiteSpace(message) || message.Length > 255) return false;
+        Notify("模拟系统通知 · " + message);
+        return true;
+    }
+
+    public void RefreshCard()
+    {
+        if (queued || !IsVisible) return;
+        queued = true;
+        Message.Dispatcher.InvokeAsync(() =>
+        {
+            queued = false;
+            if (!IsVisible) return;
+            generation++;
+            Rebuild?.Invoke();
+            refreshIndicator?.Invoke();
+        }, DispatcherPriority.Render);
+    }
+
+    public bool ShowMenu(ContextMenu value)
+    {
+        if (!IsVisible || value == null || value.IsOpen || !value.HasItems) return false;
+        menu = value;
+        value.IsOpen = true;
+        return true;
+    }
+
+    public bool RunModal(Action action)
+    {
+        if (!Current || !IsVisible && !handlingActions) return false;
+        action();
+        return true;
+    }
+
+    public void Alert(string message) => Notify(message);
+    public IReadOnlyList<string> ReadList(string key) =>
+        Current && lists.TryGetValue(key, out var saved) ? Array.AsReadOnly(saved) : [];
+
+    public bool WriteList(string key, IReadOnlyList<string> items)
+    {
+        if (!Current || string.IsNullOrWhiteSpace(key) || key.Length > 64 || items == null ||
+            items.Any(item => item == null || item.Length > 32767)) return false;
+        if (items.Count == 0) lists.Remove(key);
+        else if (lists.Count >= 32 && !lists.ContainsKey(key)) return false;
+        else lists[key] = items.ToArray();
+        return true;
+    }
+
     private enum IndicatorPosition { Single, Left, Right }
 
     internal FrameworkElement IndicatorPreview(bool test)
@@ -421,12 +526,15 @@ internal sealed class PreviewContext(INotchModule module, string title, string i
         var bounds = new Size(IndicatorLine.MaxWidth, IndicatorLine.Height);
         ModuleCompactLayout? layout = null;
         IndicatorPosition? mode = null;
+        int drawn = -1;
         double Draw(IndicatorPosition position)
         {
             bool paired = position != IndicatorPosition.Single, right = position == IndicatorPosition.Right;
-            if (sample == null)
+            if (sample == null || drawn != generation || mode != position && instance is ICompactViewProvider)
             {
-                sample = new IndicatorLine(title, icon, VisualTreeHelper.GetDpi(frame), Layout, () => indicator.Value);
+                drawn = generation;
+                var custom = (instance as ICompactViewProvider)?.CreateCompactView(paired);
+                sample = new IndicatorLine(title, icon, VisualTreeHelper.GetDpi(frame), Layout, () => indicator.Value, custom);
                 slot.Child = sample.Body;
             }
             if (mode != position)
@@ -483,12 +591,20 @@ internal sealed class PreviewContext(INotchModule module, string title, string i
         VisibilityChanged?.Invoke(shown);
         if (shown) refreshIndicator?.Invoke();
     }
-    internal void Resume() => Resumed?.Invoke();
+    internal void Resume()
+    {
+        Returning?.Invoke();
+        Resumed?.Invoke();
+    }
     public void Dispose()
     {
         var previous = instance;
         instance = null;
         Settings = null;
+        draft?.Dispose();
+        Rebuild = null;
+        Returning = null;
+        SettingsChanged = null;
         indicator.Changed = refreshIndicator = null;
         layout = null;
         alarm.Stop();

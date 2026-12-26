@@ -71,6 +71,22 @@ public sealed class Preferences : IJsonOnDeserializing
         set => field = value is null or [] ? [] : value.Where(IslandId).Distinct().ToArray();
     } = [];
 
+    [JsonConverter(typeof(MutedSelection))]
+    public string[] SystemNotificationModules
+    {
+        get;
+        set => field = value is null or [] ? [] : value.Where(IslandId).Distinct().ToArray();
+    } = [];
+
+    public bool SystemNotificationEnabled(string id) => SystemNotificationModules.Contains(id);
+
+    public void SetSystemNotification(string id, bool enabled)
+    {
+        if (SystemNotificationEnabled(id) == enabled) return;
+        SystemNotificationModules = enabled ? [.. SystemNotificationModules, id] :
+            SystemNotificationModules.Where(item => item != id).ToArray();
+    }
+
     public bool NoticeEnabled(string id) => !MutedNoticeModules.Contains(id);
 
     public void SetNoticeEnabled(string id, bool enabled)
@@ -117,6 +133,7 @@ public sealed class Preferences : IJsonOnDeserializing
     public Dictionary<string, PluginReceipt> Plugins { get; set; } = [];
     public Dictionary<string, string> Cards { get; set; } = [];
     public Dictionary<string, Dictionary<string, string>> ExtensionData { get; set; } = [];
+    public Dictionary<string, Dictionary<string, string[]>> ExtensionLists { get; set; } = [];
 
     // Validate IDs independently of the installed catalog. A personal build or a
     // reinstalled shared card can make a saved choice available again.
@@ -183,6 +200,13 @@ public sealed class Preferences : IJsonOnDeserializing
         Shortcuts ??= [];
         ExtensionData ??= [];
         Plugins ??= [];
+        ExtensionLists ??= [];
+        foreach (var (id, lists) in ExtensionLists.ToArray())
+        {
+            if (lists == null) repaired |= ExtensionLists.Remove(id);
+            else foreach (var (key, values) in lists.ToArray())
+                if (values == null || values.Any(v => v == null)) repaired |= lists.Remove(key);
+        }
         // Fold only the original untouched two-page layout. Page indices
         // of custom layouts (including intentionally empty pages) stay as assigned.
         if (Pages == 2 && LastPage == 0 && !RememberPage && Cards.Count == 0 && ExtensionData.Count == 0 &&

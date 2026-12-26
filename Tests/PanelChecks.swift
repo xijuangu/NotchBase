@@ -279,7 +279,7 @@ struct PanelChecks {
         var hits = Set<Int>()
         for source in sources {
             let p = source.convert(NSPoint(x: source.bounds.midX, y: source.bounds.midY), to: host.superview)
-            if host.hitTest(p) === source, source.session === controller.session { hits.insert(source.urls.count) }
+            if host.hitTest(p) === source, source.canDrag { hits.insert(source.urls.count) }
         }
         precondition(hits.contains(1) && hits.contains(files.count), "文件行或批量拖出区域无法命中")
         window.ignoresMouseEvents = false

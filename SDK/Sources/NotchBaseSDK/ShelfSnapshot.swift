@@ -1,19 +1,20 @@
 import Foundation
 
-/// 两张暂存卡片共用本机存储，列表与模块偏好分开。未开启恢复时不创建目录。
-struct ShelfSnapshot {
-    enum Kind: String { case files, text }
+/// 用二进制 plist 在这台 Mac 上保存一组明文字符串。空列表会删除副本，文件大小上限为 8 MiB。
+/// 请使用模块自己的稳定标识作为文件名，避免与其他模块冲突。请勿保存凭据。
+public struct ShelfSnapshot {
     private let directory: URL
-    private let url: URL
+    private let url: URL?
     private let byteLimit = 8 * 1024 * 1024
 
-    init(_ kind: Kind, directory: URL? = nil) {
+    public init(_ name: String, directory: URL? = nil) {
         self.directory = directory ?? URL.applicationSupportDirectory
             .appending(path: "NotchBase/Shelves", directoryHint: .isDirectory)
-        url = self.directory.appendingPathComponent(kind.rawValue + ".plist", isDirectory: false)
+        let valid = !name.isEmpty && !name.hasPrefix(".") && !name.contains("/") && !name.contains("\0")
+        url = valid ? self.directory.appendingPathComponent(name + ".plist", isDirectory: false) : nil
     }
 
-    private func existingSize() throws -> Int? {
+    private func existingSize(at url: URL) throws -> Int? {
         let attributes: [FileAttributeKey: Any]
         do { attributes = try FileManager.default.attributesOfItem(atPath: url.path) }
         catch CocoaError.fileReadNoSuchFile { return nil }
@@ -22,14 +23,16 @@ struct ShelfSnapshot {
         return size
     }
 
-    func load() throws -> [String] {
-        guard let size = try existingSize() else { return [] }
+    public func load() throws -> [String] {
+        guard let url else { throw CocoaError(.fileReadInvalidFileName) }
+        guard let size = try existingSize(at: url) else { return [] }
         guard size <= byteLimit else { throw CocoaError(.fileReadTooLarge) }
         return try PropertyListDecoder().decode([String].self, from: Data(contentsOf: url))
     }
 
-    func save(_ values: [String]) throws {
-        let exists = try existingSize() != nil
+    public func save(_ values: [String]) throws {
+        guard let url else { throw CocoaError(.fileWriteInvalidFileName) }
+        let exists = try existingSize(at: url) != nil
         if values.isEmpty {
             if exists { try FileManager.default.removeItem(at: url) }
             return

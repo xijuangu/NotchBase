@@ -197,6 +197,8 @@ internal sealed partial class IslandWindow
     {
         compactHeight = CompactHeightLimit;
         var (first, second) = Model.IslandContent(Clock.Status != TimerStatus.Ready);
+        if (Options.IslandModules.Length == 0 && host.Extensions.AutomaticIndicator() is { } automatic)
+            first = automatic;
         bool paired = second != null;
         var left = NativeIndicator(first);
         var right = NativeIndicator(second);
@@ -220,7 +222,7 @@ internal sealed partial class IslandWindow
             if (id == null || !host.Extensions.Contains(id)) return null;
             var info = Model.Info(id);
             return indicators[id] = new IndicatorLine(info.Title, info.Icon, new DpiScale(current.Scale, current.Scale),
-                host.LayoutProvider(id), () => host.Extensions.Indicator(id));
+                host.LayoutProvider(id), () => host.Extensions.Indicator(id), host.Extensions.CompactView(id, paired));
         }
 
         void Reflow()

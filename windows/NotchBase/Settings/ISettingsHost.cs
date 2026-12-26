@@ -31,6 +31,7 @@ public interface ISettingsHost
     void ShowLegacyRecords();
     bool HasCustomSettings(string id);
     bool SupportsCompactNotices(string id) => id == Core.Workspace.Timer;
+    string? SystemNotificationLabel(string id) => null;
     void Configure(string id);
     void Guard(Action work);
     void Alert(string message);

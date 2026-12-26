@@ -312,6 +312,7 @@ struct RuntimeChecks {
         // 随附与独立两种发行方式共用标识。只有用户移除随附版后才能导入。
         modules.bundle("quota", "quota", package: .available) { Card("quota") }
         let bundled = modules.modules[0]
+        modules.bundle("after", "after") { Card("after") }
         precondition(!modules.registerPlugin(Card("quota")))
         precondition(modules.remove(bundled) && modules.availableForPlugin("quota"))
         let imported = Card("quota")
@@ -319,6 +320,7 @@ struct RuntimeChecks {
         precondition(modules.isPlugin(imported) && !modules.canRemove(imported))
         precondition(!modules.restore("quota") && modules.removedBundles.map(\.id) == ["text"])
         precondition(modules.detach(imported) && modules.restore("quota"))
+        precondition(modules.modules.map(\.id) == ["quota", "after"], "切回随附模块须保持原顺序")
         modules.shutdown()
         // 在旧版先安装独立包的用户，升级时只恢复原有安装。
         let upgrade = ModuleRegistry(defaults: store)

@@ -1,5 +1,8 @@
 import AppKit
 import SwiftUI
+#if canImport(NotchBaseSDK)
+import NotchBaseSDK
+#endif
 
 /// 临时文字仅由用户投放或编辑产生。偏好与内容分开，剪贴板仅在执行复制时写入。
 @MainActor

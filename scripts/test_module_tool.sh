@@ -36,6 +36,21 @@ test -f "$project/module.json"
 reject init "$project"
 echo "PASS standalone module project"
 
+# 多文件项目只编译清单明确列出的本地源码，保留单文件项目的默认入口。
+cp -R "$sdk/Examples/Pages" "$temp/pages"
+printf 'this helper must stay outside the build\n' > "$temp/pages/Other.swift"
+tool pack "$temp/pages"
+for path in '../ListCard.swift' '/ListCard.swift' 'module.json' 'Module.swift' 'Absent.swift'; do
+    sed "s|ListCard.swift|$path|" "$sdk/Examples/Pages/module.json" > "$temp/pages/module.json"
+    reject pack "$temp/pages"
+done
+cp "$sdk/Examples/Pages/module.json" "$temp/pages/module.json"
+mv "$temp/pages/ListCard.swift" "$temp/ListCard.swift"
+ln -s "$temp/ListCard.swift" "$temp/pages/ListCard.swift"
+reject pack "$temp/pages"
+(cd "$temp/pages" && shasum -a 256 -c org.example.pages-1.0.0.notchplugin.sha256)
+echo "PASS explicit multi-source project and rejected source paths"
+
 # Check and pack must compile the project without running its initializer.
 cp "$project/Module.swift" "$temp/template"
 cp "$root/Tests/AuthorTools/Probe.swift" "$project/Module.swift"

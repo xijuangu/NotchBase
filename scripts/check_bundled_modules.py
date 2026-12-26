@@ -82,6 +82,20 @@ def build_project(kit, stage, platform, source):
     copy(source / "module.json", manifest)
     info = json.loads(manifest.read_bytes())
     target = stage / "module.notchplugin"
+    if "sources" in info:
+        # The build inside NotchBase and the author project must compile the same files.
+        suffix = "*.swift" if platform == "macos" else "*.cs"
+        paths = [p.relative_to(source).as_posix() for p in source.rglob(suffix)
+                 if not {"bin", "obj", ".build"}.intersection(p.relative_to(source).parts)]
+        if sorted(info["sources"]) != sorted(paths):
+            raise SystemExit(f"{source.name} 的 sources 与随附版编译的源码不同。")
+        if platform == "macos" or sys.platform == "win32":
+            copy_sources(source, stage, suffix)
+            tool = ([sys.executable, kit / "macOS/module.py"] if platform == "macos" else
+                    ["pwsh", "-NoProfile", "-File", kit / "Windows/Module.ps1"])
+            subprocess.run([*tool, "pack", stage], cwd=stage, check=True)
+            target, = stage.glob("*.notchplugin")
+            return target
     if platform == "macos":
         flags = [f"--{key}={info[key]}" for key in ("id", "title", "summary", "type", "author", "version")]
         if "minimumHostVersion" in info:
@@ -92,7 +106,7 @@ def build_project(kit, stage, platform, source):
                         *sorted(stage.glob("*.swift"))], cwd=stage, check=True)
     else:
         build_windows(kit, source, manifest, target)
-    return json.loads(target.read_bytes())["id"]
+    return target
 
 
 def build_quota(kit, stage, platform):
@@ -116,7 +130,8 @@ def build_quota(kit, stage, platform):
         checksum = hashlib.sha256(output.read_bytes()).hexdigest()
         output.with_suffix(".notchplugin.sha256").write_text(f"{checksum}  {output.name}\n")
     subprocess.run([sys.executable, "Tests/AIQuotaPackageChecks.py", target], cwd=stage, check=True)
-    return info["id"]
+    output, = (stage / "build/release").glob("*.notchplugin")
+    return output
 
 
 def main():
@@ -124,6 +139,7 @@ def main():
     parser.add_argument("platform", choices=BUNDLED)
     parser.add_argument("--project", type=Path, help="单独检查含 module.json 和模块源码的目录")
     parser.add_argument("--archive", type=Path, help="使用可信的同版本 Module Kit ZIP，旁边需有 .sha256 文件")
+    parser.add_argument("--output-dir", type=Path, help="保留独立包及校验值，用于标准版安装演练")
     args = parser.parse_args()
     if args.platform == "windows":
         configure_dotnet()
@@ -142,10 +158,23 @@ def main():
             with ZipFile(archive) as kit:
                 kit.extractall(stage)
             if source == ROOT / (MAC_QUOTA if args.platform == "macos" else WIN_QUOTA):
-                module = build_quota(stage / archive.stem, stage, args.platform)
+                package = build_quota(stage / archive.stem, stage, args.platform)
             else:
-                module = build_project(stage / archive.stem, stage, args.platform, source)
-            print(f"PASS {module} · {args.platform}")
+                package = build_project(stage / archive.stem, stage, args.platform, source)
+            data = package.read_bytes()
+            info = json.loads(data)
+            if args.output_dir:
+                # Only trusted, packer-validated output contributes the filename.
+                out = args.output_dir.resolve()
+                out.mkdir(parents=True, exist_ok=True)
+                filename = f"{info['id']}-{info['version']}.notchplugin"
+                target = out / filename
+                sidecar = out / (filename + ".sha256")
+                if target.parent != out or target.is_symlink() or sidecar.is_symlink():
+                    raise SystemExit("请检查独立包的输出目录。")
+                target.write_bytes(data)
+                sidecar.write_bytes(f"{hashlib.sha256(data).hexdigest()}  {filename}\n".encode("ascii"))
+            print(f"PASS {info['id']} · {args.platform}", flush=True)
 
 
 if __name__ == "__main__":

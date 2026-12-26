@@ -1,5 +1,8 @@
 import Foundation
 import SwiftUI
+#if canImport(NotchBaseSDK)
+import NotchBaseSDK
+#endif
 
 /// CPU 与内存监控。
 ///

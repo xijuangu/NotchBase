@@ -68,8 +68,10 @@ final class ModuleRegistry: ObservableObject {
         _ = install(module)
     }
 
+    func hasBundle(_ id: String) -> Bool { catalog.contains { $0.id == id } }
+
     func isBundled(_ module: any NotchModule) -> Bool {
-        !pluginIDs.contains(module.id) && catalog.contains { $0.id == module.id }
+        !pluginIDs.contains(module.id) && hasBundle(module.id)
     }
 
     func canRemove(_ module: any NotchModule) -> Bool {
@@ -144,10 +146,13 @@ final class ModuleRegistry: ObservableObject {
             presentedIDs.remove(module.id)
             modules.remove(at: index)
             pluginIDs.remove(module.id)
-            order.removeAll { $0 == module.id }
-            enabledOverrides[module.id] = nil
-            defaults.set(order, forKey: Key.order)
-            defaults.set(enabledOverrides, forKey: Key.enabledOverrides)
+            // 同一标识还可切回随附来源，保留它在用户布局里的位置。
+            if !hasBundle(module.id) {
+                order.removeAll { $0 == module.id }
+                enabledOverrides[module.id] = nil
+                defaults.set(order, forKey: Key.order)
+                defaults.set(enabledOverrides, forKey: Key.enabledOverrides)
+            }
             didChangeInstallation?()
         }
         return true

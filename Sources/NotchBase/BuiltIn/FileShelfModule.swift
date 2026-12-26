@@ -1,5 +1,8 @@
 import AppKit
 import SwiftUI
+#if canImport(NotchBaseSDK)
+import NotchBaseSDK
+#endif
 
 /// 文件中转通过本机路径引用原件。恢复列表时沿用投放顺序。
 @MainActor

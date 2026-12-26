@@ -21,6 +21,8 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
     private readonly StateStore disk;
     private readonly bool testing;
     private readonly Action<string> systemNotification;
+    private readonly Func<string, string, bool>? confirm;
+    private bool moduleRefreshQueued;
     private readonly DispatcherTimer alarm = new(DispatcherPriority.Normal);
     private Forms.NotifyIcon? tray;
     private Drawing.Icon? trayIcon;
@@ -64,10 +66,11 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
     }
 
     public DesktopHost(StateStore store, bool testing = false, bool safeMode = false, Func<long>? milliseconds = null,
-        Action<string>? systemNotification = null, Action? resultSound = null)
+        Action<string>? systemNotification = null, Action? resultSound = null, Func<string, string, bool>? confirm = null)
     {
         disk = store;
         this.testing = testing;
+        this.confirm = testing ? confirm : null;
         this.systemNotification = systemNotification ?? Notify;
         var settings = disk.Load();
         Extensions = new ExtensionCatalog(settings, () => disk.Save(settings),
@@ -83,6 +86,17 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
         });
         Extensions.Notices = Notices;
         Panel = new IslandWindow(this, testing);
+        Extensions.Milliseconds = milliseconds ?? Native.TimerTime;
+        Extensions.SystemNotification = this.systemNotification;
+        Extensions.OpenMenu = menu =>
+        {
+            if (Busy || disposed) return;
+            Panel.HoldMenu(menu);
+            menu.IsOpen = true;
+        };
+        Extensions.Modal = action => { if (!Busy && !disposed) Modal(action); };
+        Extensions.Alert = Alert;
+        Extensions.Refresh = QueueModuleRefresh;
         Extensions.Reveal = RevealIfIdle;
         Extensions.OpenSettings = ConfigureFromCard;
         alarm.Tick += (_, _) => RefreshTimer();
@@ -169,6 +183,7 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
     {
         // The UI alarm may have been suspended. Account for a timer that
         // finished while away before closing that absence.
+        if (Notices.IsAway) Extensions.Returning();
         if (Notices.IsAway && Timer.Status == TimerStatus.Running) RefreshTimer();
     }
 
@@ -184,6 +199,20 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
             RefreshTimer();
             Extensions.Resume();
         }, DispatcherPriority.Send);
+    }
+
+    private void QueueModuleRefresh(string id, bool priorityChanged)
+    {
+        if (moduleRefreshQueued || disposed || !started || Busy || priorityChanged && Panel.Session.Expanded) return;
+        moduleRefreshQueued = true;
+        Panel.Dispatcher.InvokeAsync(() =>
+        {
+            moduleRefreshQueued = false;
+            if (disposed || !started || Busy || !Workspace.Active(id) || priorityChanged &&
+                (Panel.Session.Expanded || Options.IslandModules.Length != 0 || Notices.Current != null)) return;
+            Panel.Session.ProtectResize(Native.Now);
+            Panel.Refresh();
+        }, DispatcherPriority.Render);
     }
 
     private bool RevealIfIdle(string id)
@@ -340,7 +369,14 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
 
         Modal(() =>
         {
-            if (Extensions.HasSettings(id)) CustomSettings(id, ShowModuleSettings);
+            if (Extensions.HasDraftSettings(id))
+                Extensions.ConfigureDraft(id, (module, current) =>
+                {
+                    var form = new ModulePreferences(this, id, module, current);
+                    ShowModuleSettings(form);
+                    if (form.Saved) Extensions.SettingsChanged(id);
+                });
+            else if (Extensions.HasSettings(id)) CustomSettings(id, ShowModuleSettings);
             else ShowModuleSettings(new ModulePreferences(this, id));
             settingsWindow?.Refresh();
         });
@@ -348,6 +384,7 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
     }
 
     public bool SupportsCompactNotices(string id) => id == Workspace.Timer || Extensions.SupportsCompactNotices(id);
+    public string? SystemNotificationLabel(string id) => Extensions.SystemNotificationLabel(id);
     public bool HasCustomSettings(string id) => Extensions.HasSettings(id) || Extensions.SupportsCompactNotices(id);
 
     public ICompactNoticeTicket? PostNotice(string id, CompactNotice notice) =>
@@ -428,6 +465,8 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
                 _ when enabled == null => "可从「已移除」重新添加，沿用原来的设置和页面。",
                 _ => ""
             };
+            if (Extensions.PendingWork(id) is { } pending)
+                warning = pending + (enabled == null && warning.Length > 0 ? "\n" + warning : "");
             if ((enabled == null || warning.Length > 0) &&
                 !Ask($"{(enabled == null ? "移除" : "停用")}「{name}」？", warning)) return false;
         }
@@ -474,6 +513,7 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
 
     public bool Ask(string title, string details = "")
     {
+        if (confirm != null) return confirm(title, details);
         bool confirmed = false;
         WithDialog(() =>
         {
@@ -503,6 +543,7 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
         if (canClose) return true;
         if (editor?.IsVisible == true) { editor.Activate(); return false; }
         if (Busy) return false;
+        if (Extensions.PendingWork() is { } warning && !Ask("退出 NotchBase？", warning)) return false;
         if (Timer.Busy && !Ask("退出 NotchBase？", "本轮计时将结束。")) return false;
         return true;
     }

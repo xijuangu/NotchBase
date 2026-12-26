@@ -63,6 +63,8 @@ internal sealed partial class DesktopHost
                 var review = Extensions.Preview(Workspace, path);
                 var preview = new PluginReviewWindow(review, Options.Pages, Panel.Session.Page);
                 if (!Prompt(preview) || review.Installed || !preview.Trusted) return;
+                if (Extensions.PendingWork(review.Id) is { } pending &&
+                    !Ask($"更新「{review.Title}」？", pending)) return;
                 try { Extensions.Install(Workspace, review, preview.Page); }
                 catch (Exception) when (review.InstallFailed)
                 {
@@ -265,9 +267,14 @@ internal sealed partial class DesktopHost
             links.Items.Add(ActionItem("添加文件夹…", () => Choose(true)));
             menu.Items.Add(links);
         }
-        foreach (var (source, choices) in Extensions.ActionGroups())
+        foreach (var (source, choices, extended, direct) in Extensions.ActionGroups())
         {
-            var group = new MenuItem { Header = "模块  ·  " + source.Replace("_", "__") };
+            if (direct)
+            {
+                menu.Items.Add(ActionItem(choices[0].Title, choices[0].Invoke));
+                continue;
+            }
+            var group = new MenuItem { Header = (extended ? "" : "模块  ·  ") + source.Replace("_", "__") };
             foreach (var choice in choices)
                 group.Items.Add(ActionItem(choice.Title, choice.Invoke));
             menu.Items.Add(group);

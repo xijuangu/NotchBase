@@ -1,4 +1,7 @@
 import SwiftUI
+#if canImport(NotchBaseSDK)
+import NotchBaseSDK
+#endif
 
 /// 只有铃铛、紧凑区的未读点和打开的列表需要观察记录变化。
 struct NoticeBell: View {

@@ -17,6 +17,7 @@ description: 用 NotchBase Module Kit 为 macOS 或 Windows 创建、修改、�
 | --- | --- |
 | 顶部一直显示状态、跟随卡片宽度重排、控制进度条长度 | [布局与紧凑指示](references/layout.md)，双端 `Examples/Transfer`，Windows `Examples/Quota` |
 | 完成时提示、更新同一任务进度、取消提醒、静音仍可用 | [紧凑通知与自动演练](references/notices.md)，双端 `Examples/Transfer` |
+| 列表分页、未保存提示、计时与恢复、配置草稿 | [模块生命周期和多文件工程](references/authoring.md#按功能拆分源码)，Mac `Examples/Pages`、`Examples/Draft`，Windows `Examples/Session`，相关新接口要求 2.10.0 |
 | 操作按钮、收文件或文字、保存设置、编辑输入 | [操作和数据](references/authoring.md#操作输入与数据)，`Examples/DropCount` 和根目录 README 的 Mac 编辑器示例 |
 | 定时、休眠恢复、可见时刷新、读取本地状态 | `Examples/FocusLab`、`Examples/LocalStatus` 和根目录 `Data/` |
 

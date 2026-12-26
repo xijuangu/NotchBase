@@ -10,10 +10,10 @@ internal sealed partial class ExtensionCatalog
     public event Action? ActionsRetired;
     private bool handlingActions;
 
-    public IReadOnlyList<(string Source, IReadOnlyList<ModuleAction> Choices)> ActionGroups()
+    public IReadOnlyList<(string Source, IReadOnlyList<ModuleAction> Choices, bool Extended, bool Direct)> ActionGroups()
     {
-        if (disposed || SafeMode || handlingActions || entries.Count == 0) return [];
-        var groups = new List<(string, IReadOnlyList<ModuleAction>)>();
+        if (disposed || handlingActions || entries.Count == 0) return [];
+        var groups = new List<(string, IReadOnlyList<ModuleAction>, bool, bool)>();
         handlingActions = true;
         try
         {
@@ -25,9 +25,11 @@ internal sealed partial class ExtensionCatalog
                 {
                     var offered = ModuleAction.AvailableFrom(provider);
                     if (offered.Count == 0 || !CurrentOwner(slot.Id, owner)) continue;
-                    string source = descriptors.Any(d => d.Id != slot.Id && d.Title == entry.Title)
+                    string source = entries.Any(e => e.Key != slot.Id && e.Value.Title == entry.Title)
                         ? $"{entry.Title}（{slot.Id}）" : entry.Title;
-                    groups.Add((source, offered.Select(a => BindAction(slot.Id, owner, a.Id, a.Title)).ToArray()));
+                    bool direct = offered.Count == 1 && provider is IExtendedModuleActions { SingleAction: true };
+                    groups.Add((source, offered.Select(a => BindAction(slot.Id, owner, a.Id, a.Title)).ToArray(),
+                        provider is IExtendedModuleActions, direct));
                 }
                 catch (Exception) { notify($"暂时无法读取「{entry.Title}」的快捷操作。"); }
             }
@@ -49,7 +51,12 @@ internal sealed partial class ExtensionCatalog
         try
         {
             var choice = ModuleAction.AvailableFrom(provider).FirstOrDefault(a => a.Id == key);
-            if (choice != null && CurrentOwner(id, owner)) choice.Invoke();
+            if (choice != null && CurrentOwner(id, owner))
+            {
+                owner.InAction = true;
+                try { choice.Invoke(); }
+                finally { owner.InAction = false; }
+            }
         }
         catch (Exception) { notify($"「{entry.Title}」的快捷操作未能完成，请重试。"); }
         finally { handlingActions = false; }

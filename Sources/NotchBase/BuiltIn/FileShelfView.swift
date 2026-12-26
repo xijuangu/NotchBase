@@ -1,5 +1,8 @@
 import AppKit
 import SwiftUI
+#if canImport(NotchBaseSDK)
+import NotchBaseSDK
+#endif
 
 struct FileShelfView: View {
     @ObservedObject var model: FileShelfModule

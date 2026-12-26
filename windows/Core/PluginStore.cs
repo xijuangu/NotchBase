@@ -65,10 +65,12 @@ public sealed partial class Workspace
     // The caller prepares the new instance before committing. The old module
     // stays live until both its replacement and the profile have been saved.
     public bool SavePlugin(string id, PluginReceipt? next, PluginFile? package, bool enabled, StateStore store,
-        int page = 0, Dictionary<string, string>? stagedData = null)
+        int page = 0, Dictionary<string, string>? stagedData = null, Dictionary<string, string[]>? stagedLists = null)
     {
         var previous = Settings.Plugins.GetValueOrDefault(id);
         var data = Settings.ExtensionData.GetValueOrDefault(id);
+        var lists = Settings.ExtensionLists.GetValueOrDefault(id);
+        bool system = Settings.SystemNotificationEnabled(id);
         var slot = Settings.Order.Find(m => m.Id == id);
         bool blocked = (slot is { Imported: false } || catalog.ContainsKey(id)) && !CanImportBundle(id);
         if (previous == null && (next == null || package == null || blocked ||
@@ -83,6 +85,8 @@ public sealed partial class Workspace
                 if (next == null)
                 {
                     Settings.ExtensionData.Remove(id);
+                    Settings.ExtensionLists.Remove(id);
+                    Settings.SetSystemNotification(id, false);
                     Settings.Plugins.Remove(id);
                     if (slot != null && packaged.TryGetValue(id, out var bundle))
                     {
@@ -115,6 +119,8 @@ public sealed partial class Workspace
                 SetEnabled(id, enabled);
                 if (stagedData?.Count == 0) Settings.ExtensionData.Remove(id);
                 else if (stagedData != null) Settings.ExtensionData[id] = stagedData;
+                if (stagedLists?.Count == 0) Settings.ExtensionLists.Remove(id);
+                else if (stagedLists != null) Settings.ExtensionLists[id] = stagedLists;
             }, () => cleaned = store.SavePlugin(Settings, package, previous));
         }
         catch
@@ -123,6 +129,9 @@ public sealed partial class Workspace
             else Settings.Plugins[id] = previous;
             if (data == null) Settings.ExtensionData.Remove(id);
             else Settings.ExtensionData[id] = data;
+            if (lists == null) Settings.ExtensionLists.Remove(id);
+            else Settings.ExtensionLists[id] = lists;
+            Settings.SetSystemNotification(id, system);
             throw;
         }
         return cleaned;

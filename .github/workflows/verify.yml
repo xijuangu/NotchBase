@@ -111,6 +111,12 @@ jobs:
           ref: 014fc421429b904bfe28c7b6f46488861bb69379
           path: build/v260
           persist-credentials: false
+      - name: Check out the last host before SDK module migration
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: 4d2d3532c5d5e63faaf624316fc701744fc0317c
+          path: build/v290
+          persist-credentials: false
       - name: Build a module with the standalone SDK and test the installed copy
         run: |
           python3 scripts/package_module_kit.py
@@ -119,7 +125,7 @@ jobs:
           (cd build/release && shasum -a 256 -c "$kit.zip.sha256")
           unzip -q "build/release/$kit.zip" -d "$RUNNER_TEMP/Author Kit"
           python3 Tests/ModuleGuideChecks.py "$RUNNER_TEMP/Author Kit/$kit/macOS" --trust
-          ./scripts/test_plugin_install.sh "$RUNNER_TEMP/Author Kit/$kit/macOS" build/v222 build/v260
+          ./scripts/test_plugin_install.sh "$RUNNER_TEMP/Author Kit/$kit/macOS" build/v222 build/v260 build/v290
           python3 Tests/AIQuotaPackageChecks.py macOS-arm64
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:

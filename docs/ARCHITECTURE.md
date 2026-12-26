@@ -205,7 +205,7 @@ Windows 通过 `IModulePresentation` 提供可见性事件、唤醒、紧凑文�
 
 文件中转和文字暂存各自管理 `restoreOnLaunch`，默认开启。旧配置缺少该字段时沿用默认值，已保存的 `false` 继续生效。1.9.2 在所有选项都等于当时的默认值时会移除整个配置键，这类配置升级后会开启恢复。
 
-[ShelfSnapshot](../Sources/NotchBase/Modules/ShelfSnapshot.swift) 在列表更新时原子写入二进制 plist。目录为 `~/Library/Application Support/NotchBase/Shelves/`，新建目录权限为 `0700`，文件权限为 `0600`。每个文件上限 8 MiB，内容未加密。
+[ShelfSnapshot](../SDK/Sources/NotchBaseSDK/ShelfSnapshot.swift) 在列表更新时原子写入二进制 plist。目录为 `~/Library/Application Support/NotchBase/Shelves/`，新建目录权限为 `0700`，文件权限为 `0600`。每个文件上限 8 MiB，内容未加密。
 
 - `files.plist` 保存按顺序排列的本机绝对路径。恢复时校验格式、去重，保留暂时离线的路径。拖出或在访达中显示时检查原件。
 - `text.plist` 保存已加入列表的文字原文。编辑器中的草稿只保留在内存中。

@@ -11,12 +11,12 @@ stage="$(mktemp -d "$PWD/build/checks/run.XXXXXX")"
 trap 'rm -rf "$stage"' EXIT
 export CLANG_MODULE_CACHE_PATH="${CLANG_MODULE_CACHE_PATH:-$PWD/build/checks/cache}"
 target=(-swift-version 6 -target "$(uname -m)-apple-macos14.0")
-base=(SDK/Sources/NotchBaseSDK/*.swift Sources/NotchBase/Modules/{NotchModule,ModuleRegistry,ModuleSettings,ShelfSnapshot,PageLayout,NoticeQueue}.swift)
+base=(SDK/Sources/NotchBaseSDK/*.swift Sources/NotchBase/Modules/{NotchModule,ModuleRegistry,ModuleSettings,PageLayout,NoticeQueue}.swift)
 settings=(Sources/NotchBase/App/AppSettings.swift)
 builtins=(
     Sources/NotchBase/Core/{Log,IslandMotion,PanelSession,ScreenGeometry,FileTransfer,FileDropController}.swift
     Sources/NotchBase/BuiltIn/*.swift
-    Sources/NotchBase/UI/{IconButton,NotchButton,PreferenceControls,FileDragHandle,PanelFileDrop,ModuleSettingsButton}.swift
+    Sources/NotchBase/UI/{PanelFileDrop,ModuleSettingsButton}.swift
 )
 run_check() {
     local name="$1"
@@ -46,6 +46,5 @@ python3 Tests/LocalCardChecks.py
 for module in QuickAccess TextShelf FocusTimer Calendar; do
     run_check "${module}Checks" "${base[@]}" \
         Sources/NotchBase/Core/{PanelSession,IslandMotion}.swift \
-        Sources/NotchBase/UI/{IconButton,NotchButton,PreferenceControls}.swift \
         "Sources/NotchBase/Extras/${module}"*.swift
 done
