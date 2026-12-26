@@ -51,6 +51,9 @@ try {
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <Deterministic>true</Deterministic>
+    <!-- A temporary build directory can sit inside an unrelated Git checkout. -->
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <GenerateRepositoryUrlAttribute>false</GenerateRepositoryUrlAttribute>
     <DebugType>none</DebugType>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
   </PropertyGroup>

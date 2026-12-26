@@ -236,6 +236,21 @@ static class LoadProbe {
 
     & $cli pack $folder
     Assert-Archive '1.0.0' 'Hydration-v1.notchplugin'
+    $before = (Get-FileHash -Algorithm SHA256 -LiteralPath $path).Hash
+    $revision = $env:SourceRevisionId
+    $repository = $env:RepositoryUrl
+    try {
+        $env:SourceRevisionId = '0123456789012345678901234567890123456789'
+        $env:RepositoryUrl = 'https://example.invalid/unrelated'
+        & $cli pack $folder
+        if ((Get-FileHash -Algorithm SHA256 -LiteralPath $path).Hash -ne $before) {
+            throw 'Rebuilding a module must ignore source control metadata from the temporary directory.'
+        }
+    } finally {
+        $env:SourceRevisionId = $revision
+        $env:RepositoryUrl = $repository
+    }
+    Write-Host 'PASS module build ignores parent repository metadata'
     [IO.File]::WriteAllText($source, $original.Replace('SupportsUndo = false', 'SupportsUndo = true'))
     [IO.File]::WriteAllText($manifest, $json.Replace('1.0.0', '1.1.0'))
     & $cli pack $folder
