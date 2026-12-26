@@ -124,6 +124,8 @@ check_visibility icon 2
 for side in leading trailing both; do check_visibility "$side" 4; done
 PROBE_QUIT=1 reject test "$project" --trust
 grep -q "测试提前结束" "$temp/rejected.log"
+PROBE_QUIT=1 reject dev "$project" --trust
+grep -q "预览提前结束" "$temp/rejected.log"
 PROBE_WINDOW=1 tool dev "$project" --trust
 grep -qx window "$PROBE_MARKER"
 check_isolation

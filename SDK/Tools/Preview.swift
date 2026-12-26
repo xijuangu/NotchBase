@@ -622,6 +622,11 @@ private enum Preview {
         }
         window.center()
         window.makeKeyAndOrderFront(nil)
+        window.displayIfNeeded()
+        let shown = URL(fileURLWithPath: args[2]).deletingPathExtension().appendingPathExtension("shown")
+        guard window.isVisible, FileManager.default.createFile(atPath: shown.path, contents: nil) else {
+            fail("无法确认预览窗口已显示。")
+        }
         app.activate(ignoringOtherApps: true)
         app.run()
     }

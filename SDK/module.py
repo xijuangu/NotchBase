@@ -211,6 +211,8 @@ def preview(command, package, actions, drop):
     finally:
         subprocess.run(["/usr/bin/defaults", "delete", host.name],
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if command == "dev" and not binary.with_suffix(".shown").is_file():
+        sys.exit("预览提前结束，窗口尚未显示。请检查模块初始化和启用回调。")
     if command == "test" and not binary.with_suffix(".tested").is_file():
         sys.exit("模块测试提前结束，请检查启动和生命周期回调。")
 
