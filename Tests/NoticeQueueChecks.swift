@@ -20,6 +20,26 @@ struct NoticeQueueChecks {
         time += 1
         queue.tick()
         precondition(queue.current == nil && !handle.cancel())
+        precondition(queue.recent.map(\.id) == [handle.id] && queue.unreadCount == 1,
+                     "展示结束后仍可从铃铛找到未读结果")
+        let reminder = queue.post(.init(right: .init(value: "45%")), source: "demo.quota")!
+        let timestamp = queue.recent.first?.date
+        precondition(reminder.update(side: .right, value: "30%"))
+        precondition(queue.recent.first?.item.notice.right?.value == "30%" && queue.recent.first?.date == timestamp)
+        queue.markRead(handle.id)
+        precondition(queue.unreadCount == 1 && queue.recent.first?.unread == true)
+        precondition(queue.consume(reminder.id) && queue.unreadCount == 0 && queue.recent.count == 2)
+        queue.remove(source: "demo.quota")
+        precondition(queue.recent.map(\.id) == [handle.id])
+        queue.clear()
+        precondition(queue.recent.isEmpty)
+        let burst = (1...55).map { queue.post(.init(left: .init(text: "第\($0)次完成")), source: "build")! }
+        precondition(queue.unreadCount == 50 && queue.recent.map(\.id) == burst.suffix(50).reversed().map(\.id))
+        queue.markAllRead()
+        precondition(queue.unreadCount == 0 && queue.recent.count == 50)
+        queue.clearRecent()
+        precondition(queue.recent.isEmpty)
+        for event in burst { precondition(queue.consume(event.id), "最近通知容量与播放队列相互独立") }
         let ordered = (0..<5).map { index in
             queue.post(item, source: index.isMultiple(of: 2) ? "demo.a" : "demo.b")!
         }

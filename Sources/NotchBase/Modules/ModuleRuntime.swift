@@ -56,11 +56,15 @@ final class ModuleRuntime {
         func dismissEditor() { runtime?.editor.close(owner: id) }
     }
 
-    private final class NoticeHost: Host, CompactNoticeHost {
+    private final class NoticeHost: Host, CompactNoticeDelivery {
         func post(_ notice: CompactNotice) -> (any CompactNoticeTicket)? {
+            post(notice, kind: notice.inferredKind)
+        }
+
+        func post(_ notice: CompactNotice, kind: NoticeKind) -> (any CompactNoticeTicket)? {
             guard let runtime, runtime.registry.activationIDs[id] != nil,
                   runtime.hosts[id] === self, runtime.allowsNotices(id) else { return nil }
-            return runtime.notices.post(notice, source: id)
+            return runtime.notices.post(notice, source: id, kind: kind)
         }
     }
 

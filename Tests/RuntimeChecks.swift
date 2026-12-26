@@ -112,6 +112,13 @@ struct RuntimeChecks {
         let message = CompactNotice(right: .init(text: "构建完成"))
         precondition(!(legacy.host is any CompactNoticeHost))
         let sender = build.host as! any CompactNoticeHost
+        let delivery = build.host as! any CompactNoticeDelivery
+        let stage = delivery.post(.init(left: .init(text: "正在校验")), kind: .progress)!
+        precondition(notices.current?.id == stage.id && notices.recent.isEmpty)
+        precondition(stage.cancel())
+        let result = delivery.post(.init(right: .init(value: "100%", progress: 1)), kind: .result)!
+        precondition(notices.recent.first?.id == result.id && notices.unreadCount == 1)
+        precondition(result.cancel() && notices.recent.isEmpty)
         let firstNotice = sender.post(message)!
         precondition(notices.current?.id == firstNotice.id && notices.current?.source == build.id)
         precondition(notices.current?.notice == message && firstNotice.cancel() && notices.current == nil)

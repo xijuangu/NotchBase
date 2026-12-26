@@ -43,12 +43,15 @@ private enum PresentationArea: String, CaseIterable {
 
 /// Each activation gets its own route, as in the app.
 @MainActor
-private final class NoticePort: ModuleHost, CompactNoticeHost {
+private final class NoticePort: ModuleHost, CompactNoticeDelivery {
     weak var host: PreviewHost?
     init(_ host: PreviewHost) { self.host = host }
     func post(_ notice: CompactNotice) -> (any CompactNoticeTicket)? {
+        post(notice, kind: notice.inferredKind)
+    }
+    func post(_ notice: CompactNotice, kind: NoticeKind) -> (any CompactNoticeTicket)? {
         guard let host, host.active, host.port === self else { return nil }
-        return host.display.queue.post(notice, source: host.module.id)
+        return host.display.queue.post(notice, source: host.module.id, kind: kind)
     }
     func reveal(for duration: Duration) -> Bool { host?.reveal(for: duration) ?? false }
     func presentEditor(title: String, content: AnyView) -> Bool {

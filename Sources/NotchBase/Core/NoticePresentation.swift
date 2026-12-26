@@ -234,6 +234,8 @@ final class NoticeDisplay: ObservableObject {
     private var pending = false
     var onChange: (() -> Void)?
     var open: (UUID) -> Void = { _ in }
+    var toggleRecent: () -> Void = {}
+    var openRecord: (UUID) -> Void = { _ in }
     var titleSize: CGSize = .zero {
         didSet { if titleSize != oldValue && queue.current != nil { schedule() } }
     }

@@ -46,6 +46,15 @@ if [[ "$(uname -m)" == arm64 ]]; then
     kit="$stage/Module Kit"
     mkdir -p "$kit"
     cp -R SDK/{Sources,Examples,build_plugin.sh} "$kit/"
+    # 新类型即使只用于可选转换，也会给旧进程引入无法解析的符号。
+    sed 's/CompactNoticeHost/CompactNoticeDelivery/g' Tests/AuthorTools/NoticeProbe/Module.swift > "$stage/Notice.swift"
+    if "$kit/build_plugin.sh" --type NoticeProbe --id org.example.notice-probe --title 构建进度 \
+        --author Example --version 1.0.0 --minimum-host-version 2.8.1 --capability compactNotices \
+        -o "$stage/too-old.notchplugin" "$stage/Notice.swift" >"$stage/too-old.log" 2>&1; then
+        echo "引用结果与进度接口的模块应要求 2.9.0" >&2
+        exit 1
+    fi
+    grep -q 'minimumHostVersion.*2.9.0' "$stage/too-old.log"
     (cd "$kit" && ./build_plugin.sh --example -o "$stage/Counter.notchplugin")
     "$kit/build_plugin.sh" --type SelectionCard --id example.selection-count --title 字符统计 \
         --author NotchBase --version 1.0.0 --summary 统计拖入或手动输入的文字，仅保留字符数 \

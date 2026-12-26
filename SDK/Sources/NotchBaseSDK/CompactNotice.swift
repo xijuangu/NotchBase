@@ -10,6 +10,18 @@ public protocol CompactNoticeHost: AnyObject {
     @discardableResult func post(_ notice: CompactNotice) -> (any CompactNoticeTicket)?
 }
 
+/// 进度只短暂显示。结果还会出现在本次运行的「最近通知」中。
+public enum NoticeKind: Sendable, Equatable {
+    case progress, result
+}
+
+/// 从 2.9.0 开始，可在同一个 compactNotices 入口明确区分过程与结果。
+/// 例如用 progress 发送「正在校验」，用 result 发送「下载完成 · 100%」。
+@MainActor
+public protocol CompactNoticeDelivery: CompactNoticeHost {
+    @discardableResult func post(_ notice: CompactNotice, kind: NoticeKind) -> (any CompactNoticeTicket)?
+}
+
 @MainActor
 public protocol CompactNoticeTicket: AnyObject {
     var id: UUID { get }
@@ -87,6 +99,11 @@ public struct CompactNotice: Equatable, Sendable {
     public init(left: NoticeSegment? = nil, right: NoticeSegment? = nil) {
         self.left = left
         self.right = right
+    }
+
+    /// 原有 post 调用按首次发送时是否提供进度值分类，后续刷新沿用同一条提醒。
+    public var inferredKind: NoticeKind {
+        left?.progress != nil || right?.progress != nil ? .progress : .result
     }
 
     public var accessibilityLabel: String {

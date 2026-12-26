@@ -16,6 +16,7 @@ final class PanelSession: ObservableObject {
         didSet { if isPinned != oldValue && isPreviewing { isPreviewing = false } }
     }
     @Published var isPreviewing = false
+    @Published var showsRecent = false
     var staysOpen: Bool { isPinned || isPreviewing }
     /// 无刘海时复用同一个悬浮窗口，在紧凑提示和完整面板之间切换。
     @Published var floatingCompact = false

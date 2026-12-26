@@ -151,6 +151,22 @@ enum NoticePanelChecks {
         await settle(.hidden)
         controller.showPinned()
         await settle(.expanded)
+        let missed = build.post("构建完成 · 12 秒")!
+        await settle(.expanded)
+        clock.now += 10
+        queue.tick()
+        controller.toggleRecentNotices()
+        await settle(.expanded)
+        try? await Task.sleep(for: .milliseconds(240))
+        precondition(controller.session.showsRecent && queue.unreadCount == 1 && layout.currentPage == 0)
+        _ = snapshot("recent")
+        controller.openRecentNotice(missed.id)
+        await settle(.expanded)
+        precondition(!controller.session.showsRecent && queue.unreadCount == 0 && layout.currentPage == 2)
+        precondition(controller.session.isPinned && controller.session.revealRequest?.moduleID == build.id)
+        layout.setCurrentPage(0)
+        await settle(.expanded)
+        try? await Task.sleep(for: .milliseconds(240))
         let original = snapshot("before")
         precondition(layout.currentPage == 0 && controller.session.isPinned)
         // 与正式模块一致，在独立编辑窗口里输入。测试窗口不激活应用、不向系统发送按键。

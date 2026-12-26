@@ -80,7 +80,10 @@ struct NotchPanelView: View {
         return VStack(alignment: .leading, spacing: 10) {
             header
             Group {
-                if simplePage {
+                if session.showsRecent {
+                    RecentNoticesView(queue: notices.queue, registry: registry,
+                                      height: session.contentLimit, open: notices.openRecord)
+                } else if simplePage {
                     ViewThatFits(in: .vertical) {
                         cards(measurement).fixedSize(horizontal: false, vertical: true)
                         scrollingCards
@@ -100,25 +103,34 @@ struct NotchPanelView: View {
         .fixedSize(horizontal: false, vertical: true)
         .foregroundStyle(.white)
         .environmentObject(session)
-        .overlay { PanelFileDrop(session: session) }
+        .overlay { if !session.showsRecent { PanelFileDrop(session: session) } }
         .contentShape(Rectangle())
     }
 
     private var header: some View {
         HStack(spacing: 6) {
-            NoticeTitle(display: notices)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            if pageLayout.pageCount > 1 {
-                pageStrip.animation(motion.page, value: currentPage)
+            if session.showsRecent {
+                IconButton(systemName: "chevron.left", accessibilityLabel: "返回面板", action: notices.toggleRecent)
+                Text("最近通知").font(.system(size: 13, weight: .semibold))
+                Spacer(minLength: 0)
+            } else {
+                NoticeTitle(display: notices)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if pageLayout.pageCount > 1 {
+                    pageStrip.animation(motion.page, value: currentPage)
+                }
             }
             HStack(spacing: 6) {
+                if !session.showsRecent {
+                    NoticeBell(queue: notices.queue, action: notices.toggleRecent)
+                }
                 IconButton(systemName: session.isPinned ? "pin.fill" : "pin",
                            accessibilityLabel: session.isPinned ? "取消固定" : "固定面板",
                            active: session.isPinned) { session.isPinned.toggle() }
                 IconButton(systemName: "gearshape", accessibilityLabel: "设置", action: onOpenSettings)
                 IconButton(systemName: "chevron.up", accessibilityLabel: "收起面板", action: onCollapse)
             }
-            .frame(maxWidth: pageLayout.pageCount > 1 ? .infinity : nil, alignment: .trailing)
+            .frame(maxWidth: pageLayout.pageCount > 1 && !session.showsRecent ? .infinity : nil, alignment: .trailing)
         }
     }
 

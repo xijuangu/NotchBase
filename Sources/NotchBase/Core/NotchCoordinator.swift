@@ -135,6 +135,8 @@ final class NotchCoordinator: ObservableObject {
         isRunning = true
         notices.onChange = { [weak self] in self?.updateNotice() }
         notices.open = { [weak self] id in self?.openNotice(id) }
+        notices.toggleRecent = { [weak self] in self?.toggleRecentNotices() }
+        notices.openRecord = { [weak self] in self?.openRecentNotice($0) }
         settings.didMuteNotices = { [weak self] id in
             if let id { self?.noticeQueue.remove(source: id) }
             else { self?.noticeQueue.clear() }
@@ -309,6 +311,7 @@ final class NotchCoordinator: ObservableObject {
         }
         cancelReveal()
         cancelScheduledHide()
+        setRecent(false)
         pageLayout.reveal(moduleID)
         show(.expanded, preservePage: true)
         session.revealRequest = .init(moduleID: moduleID)
@@ -368,13 +371,42 @@ final class NotchCoordinator: ObservableObject {
         guard isRunning, showsNotice, let item = noticeQueue.current, item.id == id,
               registry.enabledIDs.contains(item.source), !fileDrop.isActive, !session.isExporting,
               targetScreen != nil else { return }
+        showSource(item.source)
+        noticeQueue.consume(id)
+    }
+
+    func toggleRecentNotices() {
+        guard isRunning, desiredMode == .expanded, !fileDrop.isActive, !session.isExporting else { return }
+        setRecent(!session.showsRecent)
+    }
+
+    private func setRecent(_ visible: Bool) {
+        guard session.showsRecent != visible else { return }
+        session.showsRecent = visible
+        noticeQueue.setPaused(visible, reason: "recent")
+        if visible {
+            cancelScheduledHide()
+            visibleCards.removeAll(keepingCapacity: true)
+        }
+        scheduleModuleUpdate()
+    }
+
+    func openRecentNotice(_ id: UUID) {
+        guard isRunning, session.showsRecent, !fileDrop.isActive, !session.isExporting,
+              let record = noticeQueue.recent.first(where: { $0.id == id }),
+              registry.enabledIDs.contains(record.item.source), targetScreen != nil else { return }
+        noticeQueue.openRecord(id)
+        setRecent(false)
+        showSource(record.item.source)
+    }
+
+    private func showSource(_ id: String) {
         cancelReveal()
         cancelScheduledHide()
-        pageLayout.reveal(item.source)
+        pageLayout.reveal(id)
         show(.expanded, anchored: true, preservePage: true)
-        session.revealRequest = .init(moduleID: item.source)
+        session.revealRequest = .init(moduleID: id)
         pointerEnteredPanel = true
-        noticeQueue.consume(id)
     }
 
     func hide() {
@@ -390,6 +422,7 @@ final class NotchCoordinator: ObservableObject {
     /// 设置窗口打开期间复用面板预览各页，保留固定状态和浏览记录。
     func togglePreview(page: Int? = nil, moduleID: String? = nil) {
         guard isRunning, !screens.isEmpty else { return }
+        setRecent(false)
         if session.isPreviewing, moduleID == nil, page == nil || page == pageLayout.currentPage {
             session.isPreviewing = false
             if session.isPinned {
@@ -442,6 +475,7 @@ final class NotchCoordinator: ObservableObject {
             let ids = CompactContent.arrange(registry: registry, settings: settings, session: session)
             registry.present(ids)
         case .expanded:
+            if session.showsRecent { registry.present([]); return }
             let page = Set(pageLayout.visibleModules(in: registry).map(\.id))
             visibleCards.formIntersection(page)
             registry.present(visibleCards, page: page)
@@ -470,6 +504,7 @@ final class NotchCoordinator: ObservableObject {
         pointerReturn.cancel()
         if resolved == .expanded && !preservePage { pageLayout.beginPresentation() }
         if resolved != .expanded {
+            setRecent(false)
             visibleCards.removeAll(keepingCapacity: true)
             session.isPreviewing = false
             cancelReveal()
@@ -660,7 +695,7 @@ final class NotchCoordinator: ObservableObject {
         }
         if event.type == .leftMouseUp {
             defer { swipeOrigin = nil }
-            guard let origin = swipeOrigin, desiredMode == .expanded, !session.isExporting else { return }
+            guard let origin = swipeOrigin, desiredMode == .expanded, !session.showsRecent, !session.isExporting else { return }
             if let delta = PageSwipe.turn(from: origin, to: pointInWindow) { pageLayout.turnPage(by: delta) }
             return
         }
@@ -690,7 +725,7 @@ final class NotchCoordinator: ObservableObject {
     /// 横向滚动每次手势翻一页，滚动量为负时显示下一页。
     /// 事件到达监视器时可能尚未绑定窗口，所以根据指针位置判断是否命中面板。
     func handleScroll(_ event: NSEvent) {
-        guard desiredMode == .expanded, !session.isExporting, !fileDrop.isActive,
+        guard desiredMode == .expanded, !session.showsRecent, !session.isExporting, !fileDrop.isActive,
               !isTrackingMenu, let panelRect else { return }
         guard panelRect.contains(pointerLocation()) else {
             // 面板已经缩到指针上方时，同一次横扫的尾帧不能解除停留保护。
