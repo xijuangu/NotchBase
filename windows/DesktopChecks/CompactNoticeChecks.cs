@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -18,6 +19,7 @@ internal static class CompactNoticeChecks
     {
         Directory.CreateDirectory(folder);
         TimerReminders(Path.Combine(folder, "timer"));
+        ReturnSummary(Path.Combine(folder, "return"));
         var package = Path.Combine(folder, "build.notchplugin");
         var dll = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "NoticeFixture.dll"));
         try
@@ -249,6 +251,66 @@ internal static class CompactNoticeChecks
         reopened.Start(false);
         Pump();
         Require(reopened.Notices.Recent.Count == 0 && reopened.Notices.Current == null, "a new session starts with an empty bell");
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct DisplayEvent
+    {
+        public Guid Setting;
+        public uint Length;
+        public int State;
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern nint SendMessage(nint hwnd, int message, nint parameter, ref DisplayEvent data);
+
+    private static void ReturnSummary(string folder)
+    {
+        long now = 0;
+        int sounds = 0;
+        using var app = new DesktopHost(new StateStore(folder), testing: true, milliseconds: () => now,
+            resultSound: () => sounds++);
+        app.Options.ReduceMotion = true;
+        app.Options.ResultNoticeSound = true;
+        app.Options.Island = false;
+        app.Options.ClickThrough = false;
+        app.Start(false);
+        var panel = app.Panel;
+        var hwnd = new System.Windows.Interop.WindowInteropHelper(panel).Handle;
+        void Display(int state)
+        {
+            var data = new DisplayEvent { Setting = new("2B84C20E-AD23-4DDF-93DB-05FFBD7EFCA5"), Length = 4, State = state };
+            SendMessage(hwnd, 0x218, 0x8013, ref data);
+            Pump();
+        }
+        Display(2);
+        Require(!app.Notices.IsAway, "display dimming keeps the session present");
+        app.Timer.SetSeconds(30);
+        app.Timer.Start();
+        app.RefreshTimer();
+        Display(0);
+        Require(app.Notices.IsAway, "the session display event reaches the hidden overlay");
+        app.SetSessionLocked(true);
+        var other = app.PostNotice(Workspace.Timer, new(new(Text: "休息结束")))!;
+        now += 30000;
+        Display(1);
+        app.Notices.SetPaused(true, "fullscreen");
+        app.SetSessionLocked(false);
+        Pump();
+        Require(!panel.IsVisible && sounds == 0 && app.Notices.Recent.Count == 2,
+            "a timer due during lock joins the held results while fullscreen still masks presentation");
+        app.Notices.SetPaused(false, "fullscreen");
+        Pump();
+        var surface = panel.Surface;
+        var summary = Control<Button>(surface, "CompactNotice")!;
+        Require(sounds == 1 && AutomationProperties.GetName(summary).Contains("离开期间，2 条新提醒") &&
+            app.Notices.Remaining == 6000, "one summary appears and sounds on return");
+        Snapshot(surface, "notice-return.png");
+        Click(summary);
+        Require(panel.Session.Expanded && app.Notices.UnreadCount == 2 && app.Notices.Current == null &&
+            Control<Button>(surface, "RecentNotice-" + other.Id) != null && sounds == 1,
+            "the summary opens the list without marking or replaying individual results");
+        Snapshot(surface, "notice-return-list.png");
     }
 
     private static void CheckBell(DesktopHost app, Button action)

@@ -21,6 +21,7 @@ internal sealed partial class IslandWindow : Window, IDisposable
     private readonly bool testing;
     private readonly nint handle;
     private readonly HwndSource source;
+    private nint displayRegistration;
     internal PanelHotKey Shortcut { get; }
     private readonly DispatcherTimer pointer = new(DispatcherPriority.Background);
     private readonly DispatcherTimer feedback = new(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(1.5) };
@@ -100,7 +101,11 @@ internal sealed partial class IslandWindow : Window, IDisposable
 
     public void Start()
     {
-        if (!testing) SystemEvents.DisplaySettingsChanged += ScreenChange;
+        if (!testing)
+        {
+            SystemEvents.DisplaySettingsChanged += ScreenChange;
+            displayRegistration = Native.WatchSessionDisplay(handle);
+        }
         Refresh();
     }
 
@@ -122,6 +127,12 @@ internal sealed partial class IslandWindow : Window, IDisposable
 
     private nint Messages(nint window, int messageId, nint w, nint l, ref bool handled)
     {
+        if (messageId == Native.WmPowerBroadcast && Native.SessionDisplayState(w, l) is { } state)
+        {
+            Dispatcher.InvokeAsync(() => host.SessionDisplayChanged(state), DispatcherPriority.Send);
+            handled = true;
+            return 1;
+        }
         if (messageId == PanelHotKey.Message && Shortcut.IsActive(w))
         {
             handled = true;
@@ -325,7 +336,7 @@ internal sealed partial class IslandWindow : Window, IDisposable
     {
         pointer.Interval = TimeSpan.FromMilliseconds(Session.Expanded && !Session.Pinned ? 40 : 85);
         bool hidden = !ShowCompact && Options.EdgeWake == EdgeWake.Off && !Session.Expanded;
-        if (!testing && (host.Busy || (hidden || Session.Pinned) && Notices.Current == null))
+        if (!testing && (host.Busy || Notices.IsAway || (hidden || Session.Pinned) && Notices.Current == null))
             pointer.Stop();
         else if (!testing && !pointer.IsEnabled) pointer.Start();
     }
@@ -686,6 +697,7 @@ internal sealed partial class IslandWindow : Window, IDisposable
         if (disposed) return;
         disposed = true;
         if (!testing) SystemEvents.DisplaySettingsChanged -= ScreenChange;
+        if (displayRegistration != 0) Native.UnregisterPowerSettingNotification(displayRegistration);
         pointer.Stop(); feedback.Stop(); StopUpdates(); StopNotices();
         Shortcut.Dispose();
         strip?.Close();

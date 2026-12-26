@@ -28,7 +28,7 @@ internal sealed partial class IslandWindow
     private Border? resultSlot;
     private double HeaderExtent => HeaderHeight + (resultSlot?.Height ?? 0);
     private Grid? titleSlot;
-    private Guid? announcedNotice;
+    private Guid? announcedNotice, announcedSummary;
     private long readyAt;
 
     private void InitNotices()
@@ -138,8 +138,9 @@ internal sealed partial class IslandWindow
 
     // WPF keeps IsVisible true at 0% opacity. A shortcut may follow an
     // already displayed message, but must leave a never-shown one unread.
+    private bool Announced(NoticeQueue.Item item) => (item.IsSummary ? announcedSummary : announcedNotice) == item.Id;
     internal Guid? WakeTarget => VisibleNotice is { } item && item.Id == noticeLine?.Id &&
-        noticeButton is { IsVisible: true } && (announcedNotice == item.Id || CanReadNotice && Surface.Opacity > 0)
+        noticeButton is { IsVisible: true } && (Announced(item) || CanReadNotice && Surface.Opacity > 0)
             ? item.Id : null;
 
     internal void Wake(int hold, Guid? target)
@@ -150,8 +151,16 @@ internal sealed partial class IslandWindow
 
     private void OpenNotice(Guid id, int hold)
     {
-        if (VisibleNotice is not { } current || current.Id != id ||
-            !Model.Active(current.Source) || !Notices.Consume(id)) return;
+        if (VisibleNotice is not { } current || current.Id != id) return;
+        if (current.IsSummary)
+        {
+            if (!Notices.Consume(id)) return;
+            if (!Session.Expanded) Open(null, hold);
+            if (savedCards == null) ToggleRecent();
+            else scroller?.ScrollToTop();
+            return;
+        }
+        if (!Model.Active(current.Source) || !Notices.Consume(id)) return;
         Reveal(current.Source, hold);
     }
 
@@ -232,12 +241,12 @@ internal sealed partial class IslandWindow
 
     private NoticeLine CreateNoticeLine(NoticeQueue.Item item, ModuleSurface surface, Size available)
     {
-        var provider = host.LayoutProvider(item.Source);
-        var line = new NoticeLine(item, provider, Model.Info(item.Source).Title, surface, available,
+        var provider = item.IsSummary ? null : host.LayoutProvider(item.Source);
+        var line = new NoticeLine(item, provider, NoticeSource(item), surface, available,
             new DpiScale(current.Scale, current.Scale),
             !Motion, Notices.Elapsed, reading);
-        reading = line.State;
-        if (delivered != line.Layout)
+        if (!item.IsSummary) reading = line.State;
+        if (!item.IsSummary && delivered != line.Layout)
         {
             delivered = line.Layout;
             delivered.Deliver(provider);
@@ -245,7 +254,10 @@ internal sealed partial class IslandWindow
         return noticeLine = line;
     }
 
-    private string NoticeLabel(NoticeQueue.Item item) => $"查看{Model.Info(item.Source).Title}，{item.Notice.AccessibilityLabel}";
+    private string NoticeSource(NoticeQueue.Item item) => item.IsSummary ? "离开期间" : Model.Info(item.Source).Title;
+
+    private string NoticeLabel(NoticeQueue.Item item) =>
+        $"查看{(item.IsSummary ? "最近通知，" : "")}{NoticeSource(item)}，{item.Notice.AccessibilityLabel}";
 
     private Button NoticeButton(NoticeQueue.Item item, NoticeLine line, double width, double height)
     {
@@ -271,8 +283,9 @@ internal sealed partial class IslandWindow
         if (!CanReadNotice || noticeLine?.Id != item.Id) return;
         Notices.Readable(item.Id, noticeLine.Duration);
         nextPageAt = noticeLine.Show(Notices.Elapsed);
-        if (announcedNotice == item.Id || noticeButton == null) return;
-        announcedNotice = item.Id;
+        if (Announced(item) || noticeButton == null) return;
+        if (item.IsSummary) announcedSummary = item.Id;
+        else announcedNotice = item.Id;
         if (Motion && item.Kind == NoticeKind.Result)
         {
             var end = ((SolidColorBrush)noticeButton.Background).Color;

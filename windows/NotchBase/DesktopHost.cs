@@ -145,8 +145,31 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
         };
         if (reason != null) Panel.Dispatcher.InvokeAsync(() =>
         {
-            if (!disposed) Notices.SetPaused(paused, reason);
+            if (disposed) return;
+            if (reason == "lock") SetSessionLocked(paused);
+            else Notices.SetPaused(paused, reason);
         }, DispatcherPriority.Send);
+    }
+
+    internal void SetSessionLocked(bool locked)
+    {
+        if (disposed) return;
+        if (!locked) CheckTimerOnReturn();
+        Notices.SetLocked(locked);
+    }
+
+    internal void SessionDisplayChanged(int state)
+    {
+        if (disposed) return;
+        if (state is 1 or 2) CheckTimerOnReturn();
+        Notices.DisplayChanged(state);
+    }
+
+    private void CheckTimerOnReturn()
+    {
+        // The UI alarm may have been suspended. Account for a timer that
+        // finished while away before closing that absence.
+        if (Notices.IsAway && Timer.Status == TimerStatus.Running) RefreshTimer();
     }
 
     private void OnPower(object sender, PowerModeChangedEventArgs e)

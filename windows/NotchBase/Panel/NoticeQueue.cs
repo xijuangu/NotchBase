@@ -8,11 +8,14 @@ namespace NotchBase.Desktop;
 internal sealed class NoticeQueue(Func<long>? now = null, Func<DateTimeOffset>? localTime = null,
     Action? playSound = null)
 {
-    internal sealed record Item(Guid Id, string Source, CompactNotice Notice, NoticeKind Kind, DateTimeOffset PostedAt)
+    internal sealed record Item(Guid Id, string Source, CompactNotice Notice, NoticeKind Kind, DateTimeOffset PostedAt,
+        bool IsSummary = false)
     {
         public int MinimumDuration => Kind == NoticeKind.Result ? 6000 : 3000;
     }
-    internal sealed record Result(Guid Id, string Source, DateTimeOffset PostedAt, string Message, bool Unread);
+    // Only a result held for return needs its original content for ticket updates.
+    internal sealed record Result(Guid Id, string Source, DateTimeOffset PostedAt, string Message, bool Unread,
+        CompactNotice? Pending = null);
 
     private sealed class Ticket(Guid id, WeakReference<NoticeQueue> owner, int thread) : ICompactNoticeTicket
     {
@@ -29,6 +32,7 @@ internal sealed class NoticeQueue(Func<long>? now = null, Func<DateTimeOffset>? 
     private long duration;
     private bool needsSurface = true;
     private bool announcedBurst;
+    private (Guid Id, long Played, long Duration)? interrupted;
     private readonly HashSet<string> pauseReasons = new();
     private long played;
     private readonly LinkedList<Item> entries = new();
@@ -42,18 +46,76 @@ internal sealed class NoticeQueue(Func<long>? now = null, Func<DateTimeOffset>? 
     public event Action? RecentChanged;
     private void NotifyChange() => Changed?.Invoke();
     public bool IsPaused => pauseReasons.Count != 0;
+    public bool IsAway => pauseReasons.Contains("lock") || pauseReasons.Contains("display-off");
     public long Elapsed => played + (started.HasValue ? Math.Max(0, clock() - started.Value) : 0);
     public long? Remaining => started.HasValue ? Math.Max(0, duration - Elapsed) : null;
 
+    public void SetLocked(bool locked) => SetPaused(locked, "lock");
+
+    public void DisplayChanged(int state)
+    {
+        // MONITOR_DISPLAY_STATE: 0 off, 1 on, 2 dim.
+        if (state is 0 or 1 or 2) SetPaused(state == 0, "display-off");
+    }
+
     public void SetPaused(bool paused, string reason)
     {
+        if (paused == pauseReasons.Contains(reason)) return;
+        bool wasAway = IsAway;
         bool wasPaused = IsPaused;
         if (paused) pauseReasons.Add(reason);
         else pauseReasons.Remove(reason);
-        if (wasPaused == IsPaused || Current == null) return;
+        // A summary that never became readable can absorb a second absence.
+        // Once seen, its results remain in the bell but must not be counted twice.
+        if (!wasAway && IsAway && duration > 0 && Current is { IsSummary: true } shown)
+        {
+            Dequeue(shown.Id);
+            return;
+        }
+        if (wasAway && !IsAway && Current?.IsSummary != true && recent.Exists(item => item.Pending != null))
+        {
+            ShowReturnSummary();
+            return;
+        }
+        if (wasPaused == IsPaused || Current == null)
+        {
+            if (wasAway != IsAway) NotifyChange();
+            return;
+        }
         played = Elapsed;
         started = IsPaused || needsSurface ? null : clock();
         Changed?.Invoke();
+    }
+
+    private void ShowReturnSummary()
+    {
+        int count = recent.Count(item => item.Pending != null);
+        if (count == 0)
+        {
+            if (Current is { IsSummary: true } empty) Dequeue(empty.Id);
+            return;
+        }
+        var message = new CompactNotice(new(Text: $"{count} 条新提醒"));
+        if (Current is { IsSummary: true } active)
+        {
+            if (active.Notice == message) return;
+            entries.First!.Value = active with { Notice = message };
+            NotifyChange();
+            return;
+        }
+        // Give the summary the next readable turn. The interrupted entry
+        // remains in the normal queue, where its owner may still revoke it.
+        if (Current is { } current) interrupted = (current.Id, Elapsed, duration);
+        var summary = new Item(Guid.NewGuid(), "", message,
+            NoticeKind.Result, default, IsSummary: true);
+        index.Add(summary.Id, entries.AddFirst(summary));
+        Advance();
+    }
+
+    private void NotifyRecent()
+    {
+        if (Current?.IsSummary == true) ShowReturnSummary();
+        RecentChanged?.Invoke();
     }
 
     public ICompactNoticeTicket? Post(CompactNotice notice, string source, NoticeKind? kind = null)
@@ -64,18 +126,20 @@ internal sealed class NoticeQueue(Func<long>? now = null, Func<DateTimeOffset>? 
         var id = Guid.NewGuid();
         var arrival = kind == NoticeKind.Result ? localTime?.Invoke() ?? DateTimeOffset.Now : default;
         Enqueue(new Item(id, source, notice, kind.Value, arrival));
-        if (entries.Count == 1) Changed?.Invoke();
+        if (Current?.Id == id) Changed?.Invoke();
         return new Ticket(id, ticketOwner ??= new(this), Environment.CurrentManagedThreadId);
     }
 
     private void Enqueue(Item item)
     {
-        index.Add(item.Id, entries.AddLast(item));
+        bool away = IsAway;
+        if (!away) index.Add(item.Id, entries.AddLast(item));
         if (item.Kind == NoticeKind.Result)
         {
             if (recent.Count == 50) recent.RemoveAt(recent.Count - 1);
-            recent.Insert(0, new(item.Id, item.Source, item.PostedAt, item.Notice.AccessibilityLabel, true));
-            RecentChanged?.Invoke();
+            recent.Insert(0, new(item.Id, item.Source, item.PostedAt, item.Notice.AccessibilityLabel, true,
+                away ? item.Notice : null));
+            NotifyRecent();
         }
     }
 
@@ -89,7 +153,7 @@ internal sealed class NoticeQueue(Func<long>? now = null, Func<DateTimeOffset>? 
         ticketOwner?.SetTarget(destination);
         ticketOwner = null;
         Clear();
-        if (show) destination.NotifyChange();
+        if (show && destination.Current != null) destination.NotifyChange();
     }
 
     public void AwaitReadability()
@@ -109,8 +173,9 @@ internal sealed class NoticeQueue(Func<long>? now = null, Func<DateTimeOffset>? 
         if (!needsSurface && requested == this.duration) return;
         needsSurface = false;
         started ??= clock();
+        bool sound = item.Kind == NoticeKind.Result && (item.IsSummary ? this.duration == 0 : !announcedBurst);
         this.duration = requested;
-        if (item.Kind == NoticeKind.Result && !announcedBurst)
+        if (sound)
         {
             announcedBurst = true;
             playSound?.Invoke();
@@ -120,8 +185,17 @@ internal sealed class NoticeQueue(Func<long>? now = null, Func<DateTimeOffset>? 
 
     private bool Update(Guid id, NoticeSide side, string? value, double? progress)
     {
-        if (!index.TryGetValue(id, out var node) ||
-            node.Value.Notice.Updating(side, value, progress) is not { } next) return false;
+        if (!index.TryGetValue(id, out var node))
+        {
+            if (!IsAway && Current?.IsSummary != true) return false;
+            int position = recent.FindIndex(item => item.Id == id);
+            if (position < 0 || recent[position].Pending?.Updating(side, value, progress) is not { } pending)
+                return false;
+            recent[position] = recent[position] with { Message = pending.AccessibilityLabel, Pending = pending };
+            NotifyRecent();
+            return true;
+        }
+        if (node.Value.Notice.Updating(side, value, progress) is not { } next) return false;
         if (node.Value.Notice != next)
         {
             node.Value = node.Value with { Notice = next };
@@ -131,7 +205,7 @@ internal sealed class NoticeQueue(Func<long>? now = null, Func<DateTimeOffset>? 
                 if (position >= 0)
                 {
                     recent[position] = recent[position] with { Message = next.AccessibilityLabel };
-                    RecentChanged?.Invoke();
+                    NotifyRecent();
                 }
             }
             if (node == entries.First) NotifyChange();
@@ -147,7 +221,7 @@ internal sealed class NoticeQueue(Func<long>? now = null, Func<DateTimeOffset>? 
     public bool Consume(Guid id)
     {
         if (Current is not { } item || item.Id != id) return false;
-        if (item.Kind == NoticeKind.Result) MarkRead(id);
+        if (!item.IsSummary && item.Kind == NoticeKind.Result) MarkRead(id);
         return Dequeue(id);
     }
 
@@ -163,29 +237,34 @@ internal sealed class NoticeQueue(Func<long>? now = null, Func<DateTimeOffset>? 
     {
         int position = recent.FindIndex(item => item.Id == id && item.Unread);
         if (position < 0) return;
-        recent[position] = recent[position] with { Unread = false };
-        RecentChanged?.Invoke();
+        recent[position] = recent[position] with { Unread = false, Pending = null };
+        NotifyRecent();
     }
 
     public void MarkAllRead()
     {
         for (int i = 0; i < recent.Count; i++)
-            if (recent[i].Unread) recent[i] = recent[i] with { Unread = false };
-        RecentChanged?.Invoke();
+            if (recent[i].Unread) recent[i] = recent[i] with { Unread = false, Pending = null };
+        NotifyRecent();
     }
 
     public void ClearRecent()
     {
         if (recent.Count == 0) return;
         recent.Clear();
-        RecentChanged?.Invoke();
+        NotifyRecent();
     }
 
     private bool Cancel(Guid id)
     {
-        if (!index.TryGetValue(id, out var entry)) return false;
+        if (!index.TryGetValue(id, out var entry))
+        {
+            if (recent.RemoveAll(item => item.Id == id && item.Pending != null) == 0) return false;
+            NotifyRecent();
+            return true;
+        }
         if (entry.Value.Kind == NoticeKind.Result && recent.RemoveAll(item => item.Id == id) != 0)
-            RecentChanged?.Invoke();
+            NotifyRecent();
         return Dequeue(id);
     }
 
@@ -194,13 +273,16 @@ internal sealed class NoticeQueue(Func<long>? now = null, Func<DateTimeOffset>? 
         if (!index.Remove(id, out var node)) return false;
         bool first = node == entries.First;
         entries.Remove(node);
+        if (node.Value.IsSummary)
+            for (int i = 0; i < recent.Count; i++)
+                if (recent[i].Pending != null) recent[i] = recent[i] with { Pending = null };
         if (first) Advance();
         return true;
     }
 
     public void Remove(string source)
     {
-        if (recent.RemoveAll(item => item.Source == source) != 0) RecentChanged?.Invoke();
+        if (recent.RemoveAll(item => item.Source == source) != 0) NotifyRecent();
         bool first = Current?.Source == source;
         var node = entries.First;
         while (node != null)
@@ -236,6 +318,11 @@ internal sealed class NoticeQueue(Func<long>? now = null, Func<DateTimeOffset>? 
         duration = 0;
         needsSurface = true;
         played = 0;
+        if (Current?.IsSummary != true && interrupted is { } saved)
+        {
+            if (saved.Id == Current?.Id) (played, duration) = (saved.Played, saved.Duration);
+            interrupted = null;
+        }
         Changed?.Invoke();
     }
 }

@@ -8,6 +8,10 @@ internal static class NoticeQueueChecks
         Delivery(check);
         RecentResults(check);
         ResultSound(check);
+        ReturnSummary(check);
+        InterruptedReturn(check);
+        FilteredReturn(check);
+        SeparateAbsences(check);
         long time = 0;
         var queue = new NoticeQueue(() => time);
         var item = new CompactNotice(Right: new(Text: "构建完成"));
@@ -256,5 +260,122 @@ internal static class NoticeQueueChecks
         var next = queue.Post(new(new(Text: "已生成")), "build")!;
         queue.Readable(next.Id);
         check(sounds == 2, "a fresh burst sounds after the queue drains");
+    }
+
+    private static void ReturnSummary(Action<bool, string> check)
+    {
+        int sounds = 0;
+        var queue = new NoticeQueue(playSound: () => sounds++);
+        queue.SetLocked(true);
+        var first = queue.Post(new(new(Text: "已完成")), "build")!;
+        queue.DisplayChanged(0);
+        var progress = queue.Post(new(new(Progress: .2)), "transfer")!;
+        queue.SetLocked(false);
+        var second = queue.Post(new(new(Text: "下载完成")), "transfer")!;
+        check(queue.IsPaused && queue.Current == null && !progress.Update(NoticeSide.Left, progress: .3) &&
+            queue.Recent.Count == 2 && sounds == 0, "unlocking with display off holds only results");
+        queue.DisplayChanged(1);
+        var summary = queue.Current!;
+        check(!queue.IsPaused && summary.IsSummary && summary.Notice.AccessibilityLabel == "2 条新提醒" &&
+            queue.Recent.Select(item => item.Id).SequenceEqual([second.Id, first.Id]) && sounds == 0,
+            "one return summary waits for a readable surface without entering history");
+        queue.Readable(summary.Id);
+        queue.DisplayChanged(1);
+        queue.Readable(summary.Id);
+        check(sounds == 1 && queue.Consume(summary.Id) && queue.UnreadCount == 2 && queue.Current == null &&
+            !first.Cancel() && !second.Cancel(), "opening a summary keeps both results unread without individual playback");
+    }
+
+    private static void InterruptedReturn(Action<bool, string> check)
+    {
+        long time = 0;
+        int sounds = 0;
+        var queue = new NoticeQueue(() => time, playSound: () => sounds++);
+        queue.DisplayChanged(2);
+        var first = queue.Post(new(new(Text: "已保存")), "first")!;
+        queue.Readable(first.Id, 8400);
+        time += 1800;
+        check(queue.Remaining == 6600 && sounds == 1, "a dim display still shows ordinary events");
+        queue.SetPaused(true, "fullscreen");
+        var waiting = queue.Post(new(new(Text: "已完成")), "second")!;
+        queue.DisplayChanged(0);
+        queue.SetLocked(true);
+        queue.Post(new(new(Text: "已生成")), "away");
+        queue.DisplayChanged(1);
+        check(queue.IsAway && queue.IsPaused, "powering the display first still waits for unlock");
+        queue.SetLocked(false);
+        var summary = queue.Current!;
+        queue.Readable(summary.Id);
+        time += 50000;
+        check(queue.IsPaused && !queue.IsAway && queue.Remaining == null && sounds == 1 &&
+            summary.IsSummary && summary.Notice.AccessibilityLabel == "1 条新提醒", "fullscreen delays only the new summary");
+        queue.SetPaused(false, "fullscreen");
+        queue.Readable(summary.Id);
+        time += 6000;
+        queue.Tick();
+        check(queue.Current?.Id == first.Id && sounds == 2 && queue.Remaining == null,
+            "a return summary gets its own sound before resuming the interrupted event");
+        queue.Readable(first.Id);
+        check(queue.Remaining == 6600 && queue.Consume(first.Id) && queue.Current?.Id == waiting.Id && sounds == 2,
+            "the interrupted event keeps its read position and ordinary paused arrivals stay in order");
+    }
+
+    private static void FilteredReturn(Action<bool, string> check)
+    {
+        int sounds = 0;
+        var queue = new NoticeQueue(playSound: () => sounds++);
+        queue.SetLocked(true);
+        var edited = queue.Post(new(new(Text: "文件", Value: "1 项")), "editor")!;
+        var cancelled = queue.Post(new(new(Text: "已撤回")), "build")!;
+        var read = queue.Post(new(new(Text: "已读")), "read")!;
+        queue.Post(new(new(Text: "已停用")), "disabled");
+        var muted = queue.Post(new(new(Text: "稍后静音")), "muted")!;
+        check(edited.Update(NoticeSide.Left, "3 项") && cancelled.Cancel() && !cancelled.Cancel(),
+            "authors can still update or retract a held result");
+        queue.Remove("disabled");
+        queue.MarkRead(read.Id);
+        queue.SetPaused(true, "menu");
+        queue.SetLocked(false);
+        var summary = queue.Current!;
+        check(summary.IsSummary && summary.Notice.AccessibilityLabel == "2 条新提醒" &&
+            queue.Recent.Count == 3 && queue.Recent.Last().Message == "文件，3 项",
+            "withdrawn, read, and disabled results do not enter the count");
+        queue.Remove("muted");
+        check(!muted.Cancel() && queue.Current?.Notice.AccessibilityLabel == "1 条新提醒",
+            "muting a source while a menu is open updates the waiting summary");
+        check(edited.Cancel() && queue.Current == null && queue.Recent.Single().Id == read.Id,
+            "the last cancellation retires the summary");
+        queue.SetPaused(false, "menu");
+        check(sounds == 0, "no sound without a summary");
+    }
+
+    private static void SeparateAbsences(Action<bool, string> check)
+    {
+        int sounds = 0;
+        var queue = new NoticeQueue(playSound: () => sounds++);
+        queue.DisplayChanged(0);
+        queue.DisplayChanged(2);
+        check(!queue.IsAway && queue.Current == null && sounds == 0, "an empty return to a dim display is silent");
+        queue.DisplayChanged(0);
+        queue.Post(new(new(Text: "第一次")), "first");
+        queue.DisplayChanged(1);
+        var old = queue.Current!;
+        queue.Readable(old.Id);
+        queue.SetLocked(true);
+        queue.Post(new(new(Text: "第二次")), "second");
+        queue.SetLocked(false);
+        var next = queue.Current!;
+        check(!queue.Consume(old.Id) && next.Id != old.Id && next.Notice.AccessibilityLabel == "1 条新提醒" &&
+            queue.UnreadCount == 2, "a new absence retires a previously shown summary without counting it again");
+        queue.Readable(next.Id);
+        queue.Consume(next.Id);
+        check(sounds == 2 && queue.Current == null, "one summary and sound for each distinct absence");
+        queue.SetLocked(true);
+        for (int i = 1; i <= 55; ++i) queue.Post(new(new(Text: $"任务 {i}")), "batch");
+        queue.SetLocked(false);
+        check(queue.Current?.Notice.AccessibilityLabel == "50 条新提醒" && queue.Recent.Last().Message == "任务 6",
+            "only retained unread results can be listed and counted");
+        queue.MarkAllRead();
+        check(queue.Current == null && sounds == 2, "marking all before playback withdraws the pending summary");
     }
 }

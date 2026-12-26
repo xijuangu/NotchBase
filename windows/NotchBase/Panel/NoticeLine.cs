@@ -107,6 +107,7 @@ internal sealed class NoticeLine
     private sealed class Segment
     {
         private readonly TextBlock? icon, text, value;
+        private readonly string? originalText;
         private readonly Border? progress;
         private readonly ScaleTransform? fill;
         private readonly double fixedWidth, gap;
@@ -120,6 +121,7 @@ internal sealed class NoticeLine
         internal Segment(NoticeSegment content, bool title, DpiScale dpi)
         {
             this.dpi = dpi;
+            originalText = content.Text;
             double font = title ? 12 : 13;
             gap = title ? 4 : 6;
             double width = 0;
@@ -257,7 +259,8 @@ internal sealed class NoticeLine
 
         internal bool Update(NoticeSegment content)
         {
-            if ((value == null) != (content.Value == null) || (fill == null) != (content.Progress == null)) return false;
+            if (originalText != content.Text || (value == null) != (content.Value == null) ||
+                (fill == null) != (content.Progress == null)) return false;
             if (value != null) value.Text = content.Value;
             if (fill != null) fill.ScaleX = content.Progress!.Value;
             return true;
