@@ -36,6 +36,21 @@ test -f "$project/module.json"
 reject init "$project"
 echo "PASS standalone module project"
 
+# Validate the entry type before authorizing a preview or replacing a previous release.
+drops="$sdk/Examples/DropCount"
+cp -R "$drops" "$temp/incomplete"
+tool pack "$temp/incomplete"
+archive=org.example.drop-count-1.0.0.notchplugin
+cp "$temp/incomplete/$archive.sha256" "$temp/published.sha256"
+sed -i '' 's/, "textDrop"//' "$temp/incomplete/module.json"
+for command in check pack; do
+    reject "$command" "$temp/incomplete"
+    grep -q 'module.json.*capabilities.*textDrop' "$temp/rejected.log"
+    grep -Fq '["actions", "fileDrop", "textDrop"]' "$temp/rejected.log"
+done
+(cd "$temp/incomplete" && cmp "$archive.sha256" "$temp/published.sha256" && shasum -a 256 -c "$archive.sha256")
+echo "PASS missing textDrop rejected by check and pack without replacing the last package"
+
 # 多文件项目只编译清单明确列出的本地源码，保留单文件项目的默认入口。
 cp -R "$sdk/Examples/Pages" "$temp/pages"
 printf 'this helper must stay outside the build\n' > "$temp/pages/Other.swift"
@@ -62,6 +77,15 @@ tool pack "$project"
 test ! -e "$PROBE_MARKER"
 (cd "$project" && shasum -a 256 -c org.example.hydration-1.0.0.notchplugin.sha256)
 echo "PASS check and pack keep module code dormant"
+cp "$project/module.json" "$temp/legacy"
+sed 's/^{$/{"minimumHostVersion":"2.6.0","capabilities":["textDrop"],/' "$temp/legacy" > "$project/module.json"
+for command in check pack; do
+    reject "$command" "$project"
+    grep -q 'module.json.*capabilities.*textDrop.*\[\]' "$temp/rejected.log"
+done
+test ! -e "$PROBE_MARKER"
+mv "$temp/legacy" "$project/module.json"
+echo "PASS unimplemented textDrop rejected without running the initializer"
 reject dev "$project"
 grep -q -- '--trust' "$temp/rejected.log"
 reject test "$project"
@@ -156,20 +180,35 @@ data.update(minimumHostVersion=sys.argv[2], capabilities=json.loads(sys.argv[3])
 path.write_text(json.dumps(data, ensure_ascii=False), encoding='utf-8')
 PY
 }
-# Project manifests omit the package format and can default an omitted capability list to [].
-python3 - "$root/Tests/Contracts/plugin-requirements.json" "$sdk/module.py" "$project" <<'PY'
+# Match each accepted contract case to a real entry with exactly the requested capabilities.
+mkdir "$temp/requirements"
+cp "$root/Tests/AuthorTools/Capabilities.swift" "$temp/requirements/Module.swift"
+cp "$project/module.json" "$temp/requirements/"
+python3 - "$root/Tests/Contracts/plugin-requirements.json" "$sdk/module.py" "$temp/requirements" <<'PY'
 import json, pathlib, subprocess, sys
 cases, tool, project = map(pathlib.Path, sys.argv[1:])
 manifest = project / "module.json"
 base = json.loads(manifest.read_bytes())
 archive = project / f"{base['id']}-{base['version']}.notchplugin"
+features = ["actions", "fileDrop", "textDrop", "compactNotices", "moduleLayout"]
+entries = {
+    frozenset(): "BasicCard",
+    frozenset(["actions"]): "ActionCard",
+    frozenset(["actions", "fileDrop", "textDrop"]): "DropCard",
+    frozenset(["compactNotices"]): "NoticeCard",
+    frozenset(["moduleLayout"]): "LayoutCard",
+    frozenset(features): "FullCard",
+}
 for case in json.loads(cases.read_bytes()):
     expected = case.get("projectResult", case["result"])
     if expected == "skip":
         continue
     fields = case["fields"].copy()
     package_format = fields.pop("format")
-    manifest.write_text(json.dumps({**base, **fields}), encoding="utf-8")
+    entry = "DropCard" if package_format == 1 else "BasicCard"
+    if expected == "accept" and package_format == 2:
+        entry = entries[frozenset(fields.get("capabilities", []))]
+    manifest.write_text(json.dumps({**base, "type": entry, **fields}), encoding="utf-8")
     run = subprocess.run([sys.executable, tool, "pack", project], text=True, capture_output=True)
     if expected == "accept":
         assert run.returncode == 0, (case["name"], run.stderr)
@@ -183,7 +222,19 @@ for case in json.loads(cases.read_bytes()):
     else:
         message = fields["minimumHostVersion"] if expected == "upgrade" else case.get("errorField", "module.json")
         assert run.returncode and message in run.stderr and "Traceback" not in run.stderr, (case["name"], run.stderr)
-manifest.write_text(json.dumps(base, ensure_ascii=False), encoding="utf-8")
+
+# Only the entry counts. FullCard gets its five capabilities from parent classes,
+# an extension and protocol inheritance. Other types in the same module never count.
+for entry, fields, correction in [
+    ("BasicCard", dict(minimumHostVersion="2.6.0", capabilities=features), "[]"),
+    ("FullCard", dict(minimumHostVersion="2.5.0"), json.dumps(features)),
+    ("FullCard", {}, "minimumHostVersion 2.6.0"),
+]:
+    manifest.write_text(json.dumps({**base, "type": entry, **fields}), encoding="utf-8")
+    run = subprocess.run([sys.executable, tool, "check", project], text=True, capture_output=True)
+    assert run.returncode and correction in run.stderr and "Traceback" not in run.stderr, (entry, run.stderr)
+    if entry == "FullCard":
+        assert "minimumHostVersion" in run.stderr and "2.6.0" in run.stderr, run.stderr
 PY
 (cd "$project" && shasum -a 256 -c org.example.hydration-*.sha256)
 echo "PASS standalone host features and compatibility"
@@ -196,7 +247,6 @@ tool test "$project" --trust
 echo "PASS declared and actual features agree"
 
 # A test drop must reach the newly activated receiver before the requested quick action.
-drops="$sdk/Examples/DropCount"
 reject check "$drops" --drop files
 reject test "$drops" --drop files
 grep -q -- '--trust' "$temp/rejected.log"

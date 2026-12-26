@@ -50,7 +50,7 @@ if [[ "$(uname -m)" == arm64 ]]; then
     # 新类型即使只用于可选转换，也会给旧进程引入无法解析的符号。
     sed 's/CompactNoticeHost/CompactNoticeDelivery/g' Tests/AuthorTools/NoticeProbe/Module.swift > "$stage/Notice.swift"
     if "$kit/build_plugin.sh" --type NoticeProbe --id org.example.notice-probe --title 构建进度 \
-        --author Example --version 1.0.0 --minimum-host-version 2.8.1 --capability compactNotices \
+        --author Example --version 1.0.0 --minimum-host-version 2.8.1 --capability actions --capability compactNotices \
         -o "$stage/too-old.notchplugin" "$stage/Notice.swift" >"$stage/too-old.log" 2>&1; then
         echo "引用结果与进度接口的模块应要求 2.9.0" >&2
         exit 1
