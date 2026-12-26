@@ -90,7 +90,7 @@ internal static class LocalStatusChecks
             if (dialog == null) return;
             try
             {
-                if (dialog.Title == "本地状态设置" && OverlayChecks.FindButton(dialog, "清除选择") is { IsEnabled: true } button)
+                if (dialog.Title == "本地状态设置 · NotchBase" && OverlayChecks.FindButton(dialog, "清除选择") is { IsEnabled: true } button)
                 {
                     button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                     cleared = !button.IsEnabled;

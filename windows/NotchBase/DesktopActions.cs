@@ -20,12 +20,17 @@ internal sealed partial class DesktopHost
 {
     private ContextMenu? actions;
 
-    private bool Prompt(Window window)
+    private bool Prompt(Window window) => Prompt(window, settingsWindow?.IsActive == true ? settingsWindow : null);
+
+    private bool Prompt(Window window, Window? owner)
     {
-        if (editor?.IsVisible == true) { editor.Activate(); return false; }
+        if (editor?.IsVisible == true) { BringSettingsForward(editor); return false; }
         editor = window;
-        if (settingsWindow?.IsActive == true) window.Owner = settingsWindow;
-        try { return window.ShowDialog() == true; }
+        try
+        {
+            if (owner != null) window.Owner = owner;
+            return window.ShowDialog() == true;
+        }
         finally { editor = null; }
     }
 

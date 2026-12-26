@@ -164,6 +164,16 @@ internal sealed class Pointer : IDisposable
         SendKey(0x10, true);
     }
 
+    public static void AltTab()
+    {
+        try
+        {
+            SendKey(0x12); // Alt
+            SendKey(0x09); // Tab
+        }
+        finally { SendKey(0x09, true); SendKey(0x12, true); }
+    }
+
     public static void Shortcut(ushort key, bool repeat = false)
     {
         try

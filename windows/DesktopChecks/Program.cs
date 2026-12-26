@@ -27,6 +27,7 @@ internal static class Program
                 return 0;
             }
             PersistenceChecks.Run(Path.Combine(folder, "persistence"));
+            SettingsChecks.ModuleEditors(Path.Combine(folder, "module-settings"));
             ModuleActionChecks.Run(Path.Combine(folder, "module-actions"));
             DropChecks.Run();
             PluginChecks.Run(Path.Combine(folder, "plugins"));

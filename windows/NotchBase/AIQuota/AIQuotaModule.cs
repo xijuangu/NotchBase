@@ -3,7 +3,6 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Media;
 using System.Windows.Threading;
 using NotchBase.SDK;
 
@@ -166,22 +165,10 @@ public sealed class AIQuotaModule : IConfigurableModule, ICompactNoticeProvider,
         return root;
     }
 
-    private void Manage(IModuleContext context)
+    private static void Manage(IModuleContext context)
     {
-        var window = new Window
-        {
-            Title = "AI 额度", Width = 400, SizeToContent = SizeToContent.Height,
-            MaxHeight = Math.Max(180, SystemParameters.WorkArea.Height * .85),
-            ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false,
-            WindowStartupLocation = WindowStartupLocation.CenterScreen,
-            Background = Brushes.White, Foreground = Brushes.Black, FontSize = 14,
-            Content = new ScrollViewer
-            {
-                Content = CreateSettingsView(context), Padding = new Thickness(22),
-                VerticalScrollBarVisibility = ScrollBarVisibility.Auto
-            }
-        };
-        window.ShowDialog();
+        if (context is IModuleSettingsHost settings) settings.RequestSettings();
+        else context.Notify("请点击「AI 额度」卡片上的齿轮管理账户。");
     }
 
     public FrameworkElement CreateSettingsView(IModuleContext context)

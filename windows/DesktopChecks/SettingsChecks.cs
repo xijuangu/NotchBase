@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -13,6 +15,103 @@ namespace NotchBase.Desktop;
 
 internal static class SettingsChecks
 {
+    public static void ModuleEditors(string folder)
+    {
+        Directory.CreateDirectory(folder);
+        var package = Path.Combine(folder, "reading.notchplugin");
+        var dll = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "SettingsFixture.dll"));
+        File.WriteAllBytes(package, PluginFile.Pack(dll, "Example", "1.0.0", PluginFile.CurrentHostVersion, []));
+        using var host = new DesktopHost(new StateStore(folder), testing: true);
+        host.Options.ReduceMotion = true;
+        host.Start(false);
+        host.Workspace.Resize(2);
+        const string quota = "dev.notchbase.ai-quota";
+        host.Workspace.Assign(quota, 1);
+        host.Extensions.Install(host.Workspace, host.Extensions.Preview(host.Workspace, package), page: 1);
+        Require(host.Commit(), "save the imported module's page");
+        var panel = host.Panel;
+        panel.Open(1, 5000);
+        Program.Pump();
+
+        void Open(Button trigger, string module, SettingsWindow? main = null, bool fromMain = false,
+            string? snapshot = null)
+        {
+            var state = main?.WindowState;
+            var inspection = panel.Dispatcher.InvokeAsync(() =>
+            {
+                var windows = Application.Current.Windows.OfType<Window>().ToList();
+                var dialog = windows.Single(w => w.IsVisible && w != panel && w is not SettingsWindow);
+                try
+                {
+                    Require(windows.OfType<SettingsWindow>().SingleOrDefault() == main && main?.WindowState == state,
+                        "opening the module preserves the main window's presence and state");
+                    Require(!dialog.Topmost && host.Busy && !panel.IsVisible && dialog.Title.Contains(module),
+                        "only the requested editor is above the panel");
+                    Require(fromMain ? dialog.Owner == main && !dialog.ShowInTaskbar :
+                        dialog.Owner == null && dialog.ShowInTaskbar && dialog.Title.Contains("NotchBase"),
+                        "the entry point determines taskbar visibility and ownership");
+                    if (snapshot != null) Program.Snapshot((FrameworkElement)dialog.Content, snapshot);
+                    if (module == "阅读计划")
+                        Require(Find<TextBlock>(dialog).Any(t => t.Text == "每日阅读目标"),
+                            "the imported card opens its own settings view");
+                    if (module == "阅读计划" && main == null)
+                    {
+                        dialog.WindowState = WindowState.Minimized;
+                        host.OpenSettings();
+                        Require(dialog.WindowState == WindowState.Normal && dialog.IsVisible &&
+                            !Application.Current.Windows.OfType<SettingsWindow>().Any(),
+                            "a second request brings back the existing editor without opening another window");
+                    }
+                    if (module == "AI 额度")
+                        Require(Find<CheckBox>(dialog).Any(c => c.Content is "允许紧凑通知"),
+                            "the quota editor includes the host's notification setting");
+                }
+                finally { dialog.Close(); }
+            }, DispatcherPriority.ApplicationIdle);
+            Click(trigger);
+            Program.Pump();
+            inspection.Task.GetAwaiter().GetResult();
+            Require(!host.Busy && main?.WindowState == state, "close returns to the previous settings state");
+        }
+
+        Button Card(string label) => OverlayChecks.FindButton(panel.Surface, label) ??
+            throw new InvalidOperationException("Missing card control " + label);
+        Open(Card("编辑计划"), "阅读计划", snapshot: "settings-imported-card.png");
+        Require(panel.IsVisible && panel.Session.Expanded && panel.Session.Page == 1,
+            "closing the editor returns to the original card page");
+        Open(Card("添加账户"), "AI 额度");
+        Require(host.ChangeModule(quota, false), "stop the empty quota card");
+        host.Options.ExtensionData[quota] = new()
+        {
+            ["options"] = """{"Minutes":0}""",
+            ["account-0"] = JsonSerializer.Serialize(new AIQuota.QuotaAccount(AIQuota.QuotaProvider.Custom,
+                "https://gateway.example/quota", "remaining", Alias: "示例账户"))
+        };
+        Require(host.ChangeModule(quota, true), "open a synthetic quota account with manual refresh");
+        Program.Pump();
+        Open(Card("管理账户"), "AI 额度", snapshot: "settings-quota-card.png");
+        host.OpenSettings();
+        var window = host.VisibleSettings ?? throw new InvalidOperationException("Missing settings window");
+        try
+        {
+            Settle(window);
+            Open(Control<Button>(window, "Configure-system-monitor"), "CPU 与内存", window, fromMain: true);
+            Require(window.IsEnabled && window.SectionTitle.Text == "模块与页面", "main settings stay on the same page");
+            host.TogglePreview(1);
+            Program.Pump();
+            Open(Card("阅读计划设置"), "阅读计划", window);
+            Require(host.PreviewPage == 1, "a panel gear preserves the main window's preview");
+            host.EndPreview();
+            window.WindowState = WindowState.Minimized;
+            panel.Open(1, 5000);
+            Program.Pump();
+            Open(Card("编辑计划"), "阅读计划", window);
+            Require(window.WindowState == WindowState.Minimized, "a minimized main window stays minimized");
+        }
+        finally { window.Close(); }
+        Console.WriteLine("PASS imported settings button, panel gear and main settings ownership");
+    }
+
     public static void PreviewFromSamePosition(DesktopHost host)
     {
         host.Start(false);

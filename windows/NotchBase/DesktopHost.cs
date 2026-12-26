@@ -80,6 +80,7 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
         Extensions.Notices = Notices;
         Panel = new IslandWindow(this, testing);
         Extensions.Reveal = RevealIfIdle;
+        Extensions.OpenSettings = ConfigureFromCard;
         alarm.Tick += (_, _) => RefreshTimer();
     }
 
@@ -285,28 +286,38 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
         finally { window.Topmost = false; }
     }
 
-    private void ShowModuleSettings(Window dialog)
-    {
-        if (VisibleSettings is { } owner)
-        {
-            dialog.Owner = owner;
-            dialog.WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        }
-        else dialog.WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        dialog.Loaded += (_, _) => BringSettingsForward(dialog);
-        Prompt(dialog);
-    }
+    public void Configure(string id) => Configure(id, VisibleSettings);
 
-    public void Configure(string id)
+    public bool ConfigureFromCard(string id) =>
+        started && !disposed && Panel.IsVisible && Panel.Session.Expanded && Workspace.Active(id) &&
+        Configure(id, owner: null);
+
+    private bool Configure(string id, SettingsWindow? owner)
     {
-        if (Workspace.Find(id) is not { Removed: false }) return;
-        if (IsPlugin(id) && !HasCustomSettings(id)) { InspectPlugin(id); return; }
+        if (disposed || Busy || editor != null || Workspace.Find(id) is not { Removed: false }) return false;
+        if (IsPlugin(id) && !HasCustomSettings(id)) { InspectPlugin(id); return false; }
+        bool presented = false;
+        void ShowModuleSettings(Window dialog)
+        {
+            // A panel click does not activate the overlay. The active window cannot identify the entry point.
+            dialog.ShowInTaskbar = owner == null;
+            dialog.WindowStartupLocation = owner == null ? WindowStartupLocation.CenterScreen : WindowStartupLocation.CenterOwner;
+            if (owner == null)
+            {
+                dialog.Title += " · NotchBase";
+                dialog.ResizeMode = ResizeMode.CanMinimize;
+            }
+            dialog.Loaded += (_, _) => { presented = true; BringSettingsForward(dialog); };
+            Prompt(dialog, owner);
+        }
+
         Modal(() =>
         {
-            if (Extensions.HasSettings(id)) CustomSettings(id);
+            if (Extensions.HasSettings(id)) CustomSettings(id, ShowModuleSettings);
             else ShowModuleSettings(new ModulePreferences(this, id));
             settingsWindow?.Refresh();
         });
+        return presented;
     }
 
     public bool SupportsCompactNotices(string id) => id == Workspace.Timer || Extensions.SupportsCompactNotices(id);
@@ -316,7 +327,7 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
         !disposed && Workspace.Active(id) && Options.CompactNotices && Options.NoticeEnabled(id) &&
         SupportsCompactNotices(id) ? Notices.Post(notice, id) : null;
 
-    public void CustomSettings(string id)
+    private void CustomSettings(string id, Action<Window> present)
     {
         CheckBox? allow = null;
         if (SupportsCompactNotices(id))
@@ -334,7 +345,7 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
                 allow.IsChecked = previous;
             };
         }
-        Extensions.Configure(id, ShowModuleSettings, allow);
+        Extensions.Configure(id, present, allow);
     }
 
     public bool Commit()

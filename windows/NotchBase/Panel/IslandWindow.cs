@@ -594,7 +594,7 @@ internal sealed partial class IslandWindow : Window, IDisposable
             var view = BuildModule(module.Id, out var receiver);
             bool config = Workspace.BuiltIns.Any(item => item.Id == module.Id) || Model.Cards.ContainsKey(module.Id) ||
                           host.HasCustomSettings(module.Id);
-            var card = Card(info.Icon, info.Title, FitCard(module.Id, view), config ? () => host.Configure(module.Id) : null);
+            var card = Card(info.Icon, info.Title, FitCard(module.Id, view), config ? () => host.ConfigureFromCard(module.Id) : null);
             card.Tag = module.Id;
             if (receiver != null)
                 ModuleDrop.Attach(card, () => !disposed && !host.Busy && Session.Expanded &&
