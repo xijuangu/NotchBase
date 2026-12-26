@@ -35,6 +35,7 @@ internal static partial class PluginChecks
         Require(!Application.Current.Windows.OfType<SettingsWindow>().Any(w => w.IsVisible),
             "the quota installation check closes its settings window");
         var first = Path.GetFullPath("Tests/Compatibility/Counter-222-Windows.notchplugin");
+        RecoverCopy(Path.Combine(folder, "unregistered"), first);
         string WithRequirements(string source, params string[] capabilities)
         {
             var output = Path.Combine(folder, Path.GetFileName(source));
@@ -224,6 +225,56 @@ internal static partial class PluginChecks
     {
         Click(OverlayChecks.FindButton(app.Panel.Surface, "加一次")!);
         Require(app.Options.ExtensionData[Counter]["count"] == count, "SDK interaction " + count);
+    }
+
+    private static void RecoverCopy(string folder, string source)
+    {
+        var disk = new StateStore(folder);
+        using (var original = new DesktopHost(disk, testing: true))
+        {
+            original.Workspace.Resize(2);
+            var review = original.Extensions.Preview(original.Workspace, source);
+            original.Extensions.Install(original.Workspace, review, 1);
+        }
+        var profile = disk.Load();
+        var hash = profile.Plugins[Counter].Info.PackageHash;
+        profile.Plugins.Clear();
+        profile.ExtensionData[Counter] = new() { ["count"] = "6" };
+        disk.Save(profile);
+        using (var safe = new DesktopHost(disk, testing: true, safeMode: true))
+            Require(safe.UnregisteredCopies.Count == 0 && !safe.IsPlugin(Counter), "safe mode offers no recovery install");
+        using (var app = new DesktopHost(disk, testing: true))
+        {
+            app.Start(false);
+            app.OpenSettings();
+            Pump();
+            var settings = app.VisibleSettings!;
+            var copy = app.UnregisteredCopies.Single();
+            Require(!app.IsPlugin(Counter) && copy.Hash == hash, "missing approval stays inactive");
+            Click(Control<Button>(settings, "InspectCopies")!);
+            Button? ReviewAction() => Control<Button>(settings, "ReviewCopy-" + hash);
+            for (int i = 0; i < 60 && ReviewAction() == null; ++i) PumpFor(50);
+            Require(ReviewAction() != null, "an unregistered package is available for review");
+            Snapshot((FrameworkElement)settings.Content, "unregistered-copy.png");
+            Review(() => Click(ReviewAction()!), window =>
+            {
+                Require(!window.Trusted && !Control<Button>(window, "ConfirmPlugin")!.IsEnabled &&
+                    Control<ComboBox>(window, "ImportPage") == null, "the saved position is retained, approval is renewed");
+                Click(Control<Button>(window, "DismissPlugin")!);
+            });
+            Require(!app.IsPlugin(Counter) && disk.Load().Plugins.Count == 0 &&
+                disk.Load().Order.Any(m => m.Id == Counter && m.Page == 1), "cancel preserves the layout without authorizing code");
+            Review(() => Click(ReviewAction()!), window => Approve(window, "安装并启用"));
+            Require(app.Workspace.Find(Counter) is { Page: 1, Active: true } &&
+                app.UnregisteredCopies.Count == 0, "approved copy rejoins its page");
+            settings.Close();
+        }
+        using var reopened = new DesktopHost(new StateStore(folder), testing: true, confirm: (_, _) => true);
+        reopened.Start(false);
+        Require(reopened.HasCustomSettings(Counter) && reopened.Options.ExtensionData[Counter]["count"] == "6",
+            "reopen activates the explicitly approved module with the surviving data");
+        Require(reopened.ChangeModule(Counter, null) && reopened.UnregisteredCopies.Count == 0 &&
+            !disk.Load().Plugins.ContainsKey(Counter), "intentional removal does not become a recovery suggestion");
     }
 
     private static void FailedSave(DesktopHost app, string folder, string path)

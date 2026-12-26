@@ -648,6 +648,9 @@ internal static class SettingsChecks
         public void Alert(string message) => throw new InvalidOperationException(message);
         public bool Ask(string title, string details) => true;
         public bool HasLegacyRecords { get; set; }
+        public IReadOnlyList<PluginCopy> UnregisteredCopies => [];
+        public void ReviewCopy(PluginCopy copy) => throw new NotSupportedException();
+        public void ShowCopy(PluginCopy copy) => throw new NotSupportedException();
         public bool Revealed { get; private set; }
         public void ShowLegacyRecords() => Revealed = true;
         public int Imports { get; private set; }

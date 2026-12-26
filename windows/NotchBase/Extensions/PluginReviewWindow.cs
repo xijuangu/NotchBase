@@ -160,7 +160,9 @@ internal sealed class PluginReviewWindow : Window
             if (review.InstallFailed)
                 body.Children.Add(Label(review.SaveHint ?? "请核对模块要求的版本，或将诊断发给作者。", 13, Tone.Muted));
         }
-        if (review.PreviousVersion == null && !readOnly && pages > 1)
+        if (!readOnly && review.RetainedPage is int retained)
+            body.Children.Add(Label($"重新确认来源后，沿用第 {retained + 1} 页的位置和保留的设置。", 13, Tone.Deep));
+        else if (review.PreviousVersion == null && !readOnly && pages > 1)
             body.Children.Add(ImportDestination.Picker(pages, Page, page => Page = page));
         if (update)
         {

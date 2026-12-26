@@ -142,6 +142,11 @@ public sealed partial class Workspace
     }
 }
 
+public sealed record PluginCopy(string Path, string Hash)
+{
+    public PluginIdentity Inspect() => PluginFile.Read(Path, Hash).Info;
+}
+
 public sealed partial class StateStore
 {
     private string PluginDirectory => Path.Combine(DirectoryPath, "Plugins");
@@ -150,6 +155,24 @@ public sealed partial class StateStore
     {
         if (!PluginFile.IsHash(hash)) throw new InvalidDataException("请重新导入模块。");
         return Path.Combine(PluginDirectory, hash + ".notchplugin");
+    }
+
+    // Only enumerate names while building settings. Read the packages themselves
+    // on request, and never treat an installed filename as approval.
+    public IReadOnlyList<PluginCopy> UnregisteredCopies(Preferences settings)
+    {
+        if (!Directory.Exists(PluginDirectory) || IsLink(DirectoryPath) || IsLink(PluginDirectory)) return [];
+        var known = new HashSet<string>();
+        foreach (var receipt in settings.Plugins.Values)
+        {
+            known.Add(receipt.Info.PackageHash);
+            if (receipt.Previous is { } previous) known.Add(previous.Info.PackageHash);
+        }
+        var options = new EnumerationOptions { AttributesToSkip = FileAttributes.ReparsePoint };
+        return Directory.EnumerateFiles(PluginDirectory, "*.notchplugin", options)
+            .Select(path => new PluginCopy(path, Path.GetFileNameWithoutExtension(path)))
+            .Where(copy => PluginFile.IsHash(copy.Hash) && !known.Contains(copy.Hash))
+            .OrderBy(copy => copy.Hash, StringComparer.Ordinal).ToArray();
     }
 
     public PluginFile ReadPlugin(PluginIdentity installed)

@@ -18,6 +18,7 @@ internal static class PluginChecks
         var legacyBytes = File.ReadAllBytes("Tests/Compatibility/Counter-222-Windows.notchplugin");
         var legacy = PluginFile.Parse(legacyBytes);
         ProfileRecovery(check, legacy);
+        UnregisteredCopies(check, legacy, legacyBytes);
         Requirements(check, legacyBytes);
         var modern = JsonNode.Parse(legacyBytes)!.AsObject();
         modern["format"] = 2;
@@ -241,6 +242,41 @@ internal static class PluginChecks
             recovered.Settings.ExtensionLists[Id]["items"] is ["saved"],
             "lost approval cannot start either source or leak imported data into the recovered bundled profile");
         model.SavePlugin(Id, approval, package, true, disk, page: 2);
+    }
+
+    private static void UnregisteredCopies(Action<bool, string> check, PluginFile package, byte[] original)
+    {
+        var root = Directory.CreateDirectory(Path.GetFullPath($"build/checks/nb-unregistered-{Guid.NewGuid():N}"));
+        try
+        {
+            var disk = new StateStore(root.FullName);
+            var initial = disk.Load();
+            var folder = root.CreateSubdirectory("Plugins").FullName;
+            var file = Path.Combine(folder, package.Info.PackageHash + ".notchplugin");
+            File.WriteAllBytes(file, original);
+            File.WriteAllText(Path.Combine(folder, "unrelated.notchplugin"), "skip");
+            File.WriteAllText(Path.Combine(folder, ".write.tmp"), "writing");
+            if (!OperatingSystem.IsWindows())
+                File.CreateSymbolicLink(Path.Combine(folder, new string('b', 64) + ".notchplugin"), file);
+            var copy = disk.UnregisteredCopies(initial).Single();
+            check(copy.Path == file && copy.Inspect() == package.Info && initial.Plugins.Count == 0 &&
+                !File.Exists(Path.Combine(root.FullName, "settings.json")), "discover a local package without granting approval");
+            var other = JsonNode.Parse(original)!;
+            other["version"] = "1.2.0";
+            File.WriteAllBytes(file, JsonSerializer.SerializeToUtf8Bytes(other));
+            check(Rejects(() => copy.Inspect()), "reject a different valid package substituted under the old fingerprint");
+            File.WriteAllBytes(file, original);
+            var newer = PluginFile.Parse(JsonSerializer.SerializeToUtf8Bytes(other));
+            var receipt = new PluginReceipt(package.Info, "Counter.notchplugin", "test");
+            var workspace = ModuleFixtures.Open(initial);
+            workspace.SavePlugin(Id, receipt, package, true, disk);
+            check(!disk.UnregisteredCopies(disk.Load()).Any(), "an approved package leaves the recovery list");
+            workspace.SavePlugin(Id, new(newer.Info, "Update.notchplugin", "test", receipt), newer, false, disk);
+            check(!disk.UnregisteredCopies(disk.Load()).Any() && File.Exists(file), "skip the pending update and its rollback");
+            workspace.SavePlugin(Id, null, null, false, disk);
+            check(!disk.UnregisteredCopies(disk.Load()).Any() && !File.Exists(file), "removed copies are not proposed again");
+        }
+        finally { root.Delete(true); }
     }
 
     private static void ProfileRecovery(Action<bool, string> check, PluginFile package)

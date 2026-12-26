@@ -29,6 +29,7 @@ internal sealed class PluginReview(ExtensionCatalog owner, PluginIdentity info, 
     public string? PreviousVersion => Previous?.Info.Version;
     public bool Installed { get; } = installed;
     public bool Restoring { get; } = restoring;
+    internal int? RetainedPage { get; init; }
     public PluginDiagnostic Diagnostic { get; private set; } = installed ? previous?.Diagnostic ?? default : default;
     internal bool InstallFailed => !Installed && Diagnostic.Stage != PluginStage.None;
 
@@ -125,12 +126,14 @@ internal sealed partial class ExtensionCatalog
         }
     }
 
-    public PluginReview Preview(Workspace workspace, string path)
+    public PluginReview Preview(Workspace workspace, string path, string? copyHash = null)
     {
         RequireAvailable(workspace);
-        var package = PluginFile.Read(path);
+        var package = PluginFile.Read(path, copyHash);
         var info = package.Info;
         var previous = entries.GetValueOrDefault(info.Id)?.Plugin;
+        if (copyHash != null && previous != null)
+            throw new InvalidDataException("此模块已有安装记录。要更新，请导入作者提供的新版。");
         bool installed = false, restoring = false;
         if (previous == null)
         {
@@ -160,7 +163,10 @@ internal sealed partial class ExtensionCatalog
                 throw new InvalidDataException("已安装相同或更高版本的模块。请向作者获取更新的版本。");
         }
         var name = Path.GetFileName(path);
-        return new(this, info, name, package, previous, installed, restoring);
+        return new(this, info, name, package, previous, installed, restoring)
+        {
+            RetainedPage = previous == null ? settings.Order.Find(slot => slot.Id == info.Id && slot.Imported)?.Page : null
+        };
     }
 
     // Called only by the explicit trust action. Never derive approval from a path,
