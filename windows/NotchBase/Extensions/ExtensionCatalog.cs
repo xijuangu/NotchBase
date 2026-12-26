@@ -256,6 +256,12 @@ internal sealed partial class ExtensionCatalog : IDisposable
         public bool Modified { get; private set; }
         public void Stage()
         {
+            if (settings.PendingImports.TryGetValue(id, out var pending))
+            {
+                Draft = pending.Values ?? [];
+                DraftLists = pending.Lists ?? [];
+                return;
+            }
             Draft = settings.ExtensionData.GetValueOrDefault(id) ?? [];
             DraftLists = settings.ExtensionLists.GetValueOrDefault(id) ?? [];
         }

@@ -165,8 +165,7 @@ internal sealed partial class ExtensionCatalog
         var name = Path.GetFileName(path);
         return new(this, info, name, package, previous, installed, restoring)
         {
-            RetainedPlacement = previous == null && settings.Order.Find(slot => slot.Id == info.Id && slot.Imported) is { } retained
-                ? (retained.Page, retained.Active) : null
+            RetainedPlacement = workspace.RetainedImport(info.Id)
         };
     }
 
@@ -182,7 +181,10 @@ internal sealed partial class ExtensionCatalog
             throw new InvalidDataException("模块列表已变化，请重新预览。");
         if (review.Previous == null && workspace.HasBundle(review.Id) && !workspace.CanImportBundle(review.Id))
             throw new InvalidDataException("模块列表已变化，请重新预览。");
-        bool enabled = workspace.CanImportBundle(review.Id) || (settings.Order.Find(m => m.Id == review.Id)?.Active ?? true);
+        if (review.RetainedPlacement != workspace.RetainedImport(review.Id))
+            throw new InvalidDataException("模块位置或开关已变化，请重新预览。");
+        bool enabled = review.RetainedPlacement?.Active ??
+            (workspace.CanImportBundle(review.Id) || (settings.Order.Find(m => m.Id == review.Id)?.Active ?? true));
         // Repairing the same disabled package renews trust without treating the
         // damaged copy as an earlier version.
         var fallback = enabled ? null : review.Previous?.Previous ?? review.Previous;

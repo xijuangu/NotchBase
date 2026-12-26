@@ -30,6 +30,7 @@ internal static partial class PluginChecks
     {
         Directory.CreateDirectory(folder);
         QuotaPackage(Path.Combine(folder, "quota"));
+        RecoverNamesake(Path.Combine(folder, "unregistered-timer"));
         foreach (string id in new[] { Workspace.Monitor, Workspace.Timer, Workspace.Links })
             BundledPackage(Path.Combine(folder, id), id);
         Require(!Application.Current.Windows.OfType<SettingsWindow>().Any(w => w.IsVisible),
@@ -351,6 +352,38 @@ internal static partial class PluginChecks
         Require(Control<CheckBox>(window, "TrustPlugin") == null && Control<Button>(window, "ConfirmPlugin") == null,
             "installed package is informational");
         Click(Control<Button>(window, "DismissPlugin")!);
+    }
+
+    private static void RecoverNamesake(string folder)
+    {
+        const string id = Workspace.Timer;
+        string package = Path.GetFullPath($"build/windows/plugins/{id}-1.0.0.notchplugin");
+        var disk = new StateStore(folder);
+        using (var app = new DesktopHost(disk, testing: true))
+        {
+            app.Workspace.Resize(3);
+            app.Options.ExtensionData[id] = new() { ["FocusSeconds"] = "99" };
+            app.Workspace.Change(id, null, disk);
+            var review = app.Extensions.Preview(app.Workspace, package);
+            app.Extensions.Install(app.Workspace, review, 2);
+        }
+        var profile = disk.Load();
+        profile.Plugins.Remove(id);
+        profile.ExtensionData[id] = new() { ["FocusSeconds"] = "77" };
+        disk.Save(profile);
+        using var recovered = new DesktopHost(new StateStore(folder), testing: true);
+        recovered.Start(false);
+        var model = recovered.Workspace;
+        var copy = recovered.UnregisteredCopies.Single();
+        var preview = recovered.Extensions.Preview(model, copy.Path, copy.Hash);
+        Require(!model.Active(id) && !recovered.IsPlugin(id) && preview.RetainedPlacement is (2, true) &&
+            recovered.Options.ExtensionData[id]["FocusSeconds"] == "99", "choose a source before reusing either profile");
+        recovered.Extensions.Install(model, preview);
+        Require(model.Find(id) is { Active: true, Page: 2, Imported: true } &&
+            disk.Load().ExtensionData[id]["FocusSeconds"] == "77", "reapproval stages the previous import's settings");
+        recovered.Extensions.Change(model, id, null);
+        Require(!model.Active(id) && disk.Load().ExtensionData[id]["FocusSeconds"] == "99",
+            "removing the import still restores its bundled namesake's settings");
     }
 
     private static void QuotaPackage(string folder)

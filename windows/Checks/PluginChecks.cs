@@ -219,6 +219,36 @@ internal static class PluginChecks
         model.Settings.SetSystemNotification(Id, false);
         model.Assign(Id, 1);
         disk.Save(model.Settings);
+        foreach (bool enabled in new[] { false, true })
+        {
+            // Simulate lost approval for a package that replaced an identically named bundled card.
+            var folder = Path.Combine(disk.DirectoryPath, $"unapproved-{enabled}");
+            Directory.CreateDirectory(folder);
+            var copy = new StateStore(folder);
+            var input = disk.Load();
+            input.Plugins.Remove(Id);
+            input.Order.Single(row => row.Id == Id).Enabled = enabled;
+            File.WriteAllBytes(Path.Combine(folder, "settings.json"), JsonSerializer.SerializeToUtf8Bytes(input));
+            var awaiting = new Workspace(copy.Load(), bundled: [bundle]);
+            check(awaiting.CanImportBundle(Id) && !awaiting.Active(Id) &&
+                awaiting.Settings.ExtensionData[Id]["value"] == "bundle",
+                "missing approval leaves both sources off and offers a choice without mixing their settings");
+            copy.Save(awaiting.Settings);
+            var again = new Workspace(copy.Load(), bundled: [bundle]);
+            check(again.RetainedImport(Id) == (1, enabled), "the recovery preview matches the imported slot");
+            again.SavePlugin(Id, approval, package, enabled, copy);
+            var repaired = new Workspace(copy.Load(), [approval.Descriptor], [bundle]);
+            check(repaired.Find(Id) is { Page: 1, Imported: true } row && row.Active == enabled &&
+                repaired.Settings.ExtensionData[Id]["value"] == "package" &&
+                repaired.Settings.ExtensionLists[Id]["items"] is ["imported"] &&
+                repaired.Settings.NoticeEnabled(Id) && !repaired.Settings.SystemNotificationEnabled(Id),
+                "reapproval restores the separate package data, page and notice switches after another launch");
+            repaired.SavePlugin(Id, null, null, false, copy);
+            var original = copy.Load();
+            check(original.ExtensionData[Id]["value"] == "bundle" && original.ExtensionLists[Id]["items"] is ["saved"] &&
+                original.Order.Single(s => s.Id == Id).Page == 0 && original.SystemNotificationEnabled(Id) && !original.NoticeEnabled(Id),
+                "explicit removal still recovers the original source after reapproval");
+        }
         var stale = new Workspace(disk.Load(), [approval.Descriptor], [bundle]);
         model = new Workspace(disk.Load(), [approval.Descriptor], [bundle]);
         model.SavePlugin(Id, null, null, false, disk);

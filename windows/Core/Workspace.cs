@@ -137,6 +137,10 @@ public sealed partial class Preferences : IJsonOnDeserializing
         set { field = value; legacyBundleLayout = false; }
     } = [];
 
+    // A namesake with a missing receipt waits separately while the bundled card is available.
+    [JsonConverter(typeof(ProfileRecords<BundleProfile>))]
+    public Dictionary<string, BundleProfile> PendingImports { get; set; } = [];
+
     // Validate IDs independently of the installed catalog. A personal build or a
     // reinstalled shared card can make a saved choice available again.
     private const int MaxIslandId = 80 + 7; // Card identifier plus the "shared." prefix.
@@ -199,22 +203,24 @@ public sealed partial class Preferences : IJsonOnDeserializing
         if (Schema != 1) throw new InvalidDataException("请使用兼容此配置的 NotchBase 版本。");
         bool repaired = Order == null || Cards is null or IRecoveredRecords || Plugins is null or IRecoveredRecords ||
             ExtensionData is null or IRecoveredRecords || ExtensionLists is null or IRecoveredRecords ||
-            SavedBundles is null or IRecoveredRecords;
+            SavedBundles is null or IRecoveredRecords || PendingImports is null or IRecoveredRecords;
         Order ??= [];
         Cards ??= [];
         ExtensionData ??= [];
         Plugins ??= [];
         ExtensionLists ??= [];
         SavedBundles ??= [];
+        PendingImports ??= [];
         void RemoveInvalidLists(Dictionary<string, string[]> lists)
         {
             foreach (var (key, values) in lists.ToArray())
                 if (values == null || values.Any(v => v == null)) repaired |= lists.Remove(key);
         }
 
-        foreach (var (id, profile) in SavedBundles.ToArray())
+        foreach (var profiles in new[] { SavedBundles, PendingImports })
+        foreach (var (id, profile) in profiles.ToArray())
         {
-            if (profile == null || !CardFile.ValidId(id)) repaired |= SavedBundles.Remove(id);
+            if (profile == null || !CardFile.ValidId(id)) repaired |= profiles.Remove(id);
             else
             {
                 if (profile.Values != null)
@@ -247,6 +253,8 @@ public sealed partial class Preferences : IJsonOnDeserializing
             if (!receipt.Valid(id)) repaired |= Plugins.Remove(id);
             else if (!ids.Contains(id)) Order.Add(new() { Id = id, Enabled = false, Imported = true });
         }
+        foreach (string id in PendingImports.Keys.ToArray())
+            if (Plugins.ContainsKey(id) || !ids.Contains(id)) repaired |= PendingImports.Remove(id);
         foreach (var (id, data) in ExtensionData.ToArray())
         {
             if (data == null) repaired |= ExtensionData.Remove(id);
@@ -300,9 +308,8 @@ public sealed partial class Workspace
             bool missing = !settings.Order.Exists(p => p.Id == module.Id);
             Register(module);
             var slot = Find(module.Id)!;
-            if (slot.Imported) RestoreBundle(slot);
-            if (missing && !fresh || slot.Imported) slot.Enabled = false;
-            slot.Imported = false;
+            if (slot.Imported) HoldUnapprovedImport(slot);
+            else if (missing && !fresh) slot.Enabled = false;
         }
         foreach (var (id, json) in settings.Cards)
         {

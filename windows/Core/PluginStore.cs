@@ -20,7 +20,7 @@ public sealed record PluginReceipt(PluginIdentity Info, string FileName, string 
 }
 
 public sealed record BundleProfile(int Page, int Index, Dictionary<string, string>? Values,
-    Dictionary<string, string[]>? Lists, bool Muted, bool SystemNotifications);
+    Dictionary<string, string[]>? Lists, bool Muted, bool SystemNotifications, bool Enabled = true);
 
 public sealed partial class Workspace
 {
@@ -37,12 +37,39 @@ public sealed partial class Workspace
         catalog[id] = loaded.Descriptor;
     }
 
+    public (int Page, bool Active)? RetainedImport(string id)
+    {
+        if (Settings.Plugins.ContainsKey(id)) return null;
+        if (CanImportBundle(id) && Settings.PendingImports.TryGetValue(id, out var pending))
+            return (Math.Clamp(pending.Page, 0, Settings.Pages - 1), pending.Enabled);
+        return Settings.Order.Find(slot => slot.Id == id && slot.Imported) is { } retained
+            ? (retained.Page, retained.Active) : null;
+    }
+
+    private void HoldUnapprovedImport(Placement slot)
+    {
+        string id = slot.Id;
+        Settings.PendingImports[id] = new(slot.Page, Settings.Order.IndexOf(slot),
+            Settings.ExtensionData.GetValueOrDefault(id), Settings.ExtensionLists.GetValueOrDefault(id),
+            !Settings.NoticeEnabled(id), Settings.SystemNotificationEnabled(id), slot.Active);
+        RestoreBundle(slot);
+        slot.Imported = slot.Enabled = false;
+        slot.Removed = true;
+    }
+
     // A reviewed replacement can change both placement and settings. Keep
     // the original profile separate until the user removes the imported copy.
     private void RestoreBundle(Placement slot)
     {
         string id = slot.Id;
-        if (!Settings.SavedBundles.Remove(id, out var saved)) return;
+        if (!Settings.SavedBundles.Remove(id, out var saved))
+        {
+            Settings.ExtensionData.Remove(id);
+            Settings.ExtensionLists.Remove(id);
+            Settings.SetNoticeEnabled(id, true);
+            Settings.SetSystemNotification(id, false);
+            return;
+        }
         if (saved.Values is { Count: > 0 }) Settings.ExtensionData[id] = saved.Values;
         else Settings.ExtensionData.Remove(id);
         if (saved.Lists is { Count: > 0 }) Settings.ExtensionLists[id] = saved.Lists;
@@ -69,6 +96,7 @@ public sealed partial class Workspace
         bool system = Settings.SystemNotificationEnabled(id);
         bool muted = !Settings.NoticeEnabled(id);
         var saved = Settings.SavedBundles.GetValueOrDefault(id);
+        var pending = Settings.PendingImports.GetValueOrDefault(id);
         var slot = Settings.Order.Find(m => m.Id == id);
         bool blocked = (slot is { Imported: false } || catalog.ContainsKey(id)) && !CanImportBundle(id);
         if (previous == null && (next == null || package == null || blocked ||
@@ -113,7 +141,17 @@ public sealed partial class Workspace
                 {
                     Settings.SavedBundles[id] = new(slot.Page, Settings.BundleIndex(slot),
                         data, lists, muted, system);
-                    slot.Page = Math.Clamp(page, 0, Settings.Pages - 1);
+                    if (pending != null)
+                    {
+                        Settings.PendingImports.Remove(id);
+                        Settings.Order.Remove(slot);
+                        Settings.Order.Insert(Math.Clamp(pending.Index, 0, Settings.Order.Count), slot);
+                        stagedData ??= pending.Values ?? [];
+                        stagedLists ??= pending.Lists ?? [];
+                        Settings.SetNoticeEnabled(id, !pending.Muted);
+                        Settings.SetSystemNotification(id, pending.SystemNotifications);
+                    }
+                    slot.Page = Math.Clamp(pending?.Page ?? page, 0, Settings.Pages - 1);
                     slot.Imported = true;
                     slot.Removed = false;
                 }
@@ -134,6 +172,7 @@ public sealed partial class Workspace
             else Settings.ExtensionLists[id] = lists;
             Settings.SetSystemNotification(id, system);
             Settings.SetNoticeEnabled(id, !muted);
+            if (pending != null) Settings.PendingImports[id] = pending;
             if (saved == null) Settings.SavedBundles.Remove(id);
             else Settings.SavedBundles[id] = saved;
             throw;
