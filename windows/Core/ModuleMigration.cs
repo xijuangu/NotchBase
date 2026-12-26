@@ -45,21 +45,19 @@ public sealed partial class Preferences
 
     private bool MigrateModules()
     {
-        // Some older profiles recorded only the non-default pages.
-        // Missing original slots were implicitly enabled, unlike new add-ons.
-        bool legacy = Order.Exists(m => ModuleId(m.Id) != m.Id) ||
-            Order.Count != 0 && (SampleSeconds != null || FocusSeconds != null || Shortcuts != null ||
-                IslandModules.Any(id => id is Workspace.Monitor or Workspace.Timer or Workspace.Links));
         bool repaired = Shortcuts?.RemoveAll(path => !LocalPaths.ValidPath(path)) > 0;
-        Migrate("system-monitor",
+        bool legacy = Migrate("system-monitor",
             (nameof(SampleSeconds), SampleSeconds == null ? null : SampleSeconds is 1 or 2 or 5 or 10 ? SampleSeconds : 2),
             (nameof(ShowCores), ShowCores));
-        Migrate("focus-timer", (nameof(FocusSeconds), Clamp(FocusSeconds, 359999)),
+        legacy |= Migrate("focus-timer", (nameof(FocusSeconds), Clamp(FocusSeconds, 359999)),
             (nameof(RestSeconds), Clamp(RestSeconds, 359999)));
-        Migrate("quick-access", (nameof(ShortcutCount), Clamp(ShortcutCount, 10)),
+        legacy |= Migrate("quick-access", (nameof(ShortcutCount), Clamp(ShortcutCount, 10)),
             (nameof(ShortcutFolders), ShortcutFolders), (nameof(ShortcutActions), ShortcutActions),
             (nameof(Terminal), Terminal));
-        if (legacy)
+        // Missing original slots were implicitly enabled, unlike new add-ons.
+        bool sparse = legacyBundleLayout && !Order.Exists(m =>
+            m.Id is (Workspace.Monitor or Workspace.Timer or Workspace.Links) && !m.Imported && !Plugins.ContainsKey(m.Id));
+        if (Order.Count != 0 && (legacy || sparse))
             foreach (string id in new[] { Workspace.Monitor, Workspace.Timer, Workspace.Links })
                 if (!Order.Exists(item => item.Id == id)) Order.Add(new() { Id = id });
         SampleSeconds = FocusSeconds = RestSeconds = ShortcutCount = null;
@@ -71,7 +69,7 @@ public sealed partial class Preferences
 
     private static int? Clamp(int? value, int limit) => value == null ? null : Math.Clamp(value.Value, 1, limit);
 
-    private void Migrate(string previous, params (string Key, object? Value)[] fields)
+    private bool Migrate(string previous, params (string Key, object? Value)[] fields)
     {
         string id = ModuleId(previous);
         var old = Order.Find(m => m.Id == previous);
@@ -79,7 +77,7 @@ public sealed partial class Preferences
         bool muted = !NoticeEnabled(previous);
         if (old == null && !muted && fields.All(field => field.Value == null) &&
             !(id == Workspace.Timer && TimerSystemNotifications.HasValue) &&
-            !(id == Workspace.Links && Shortcuts != null)) return;
+            !(id == Workspace.Links && Shortcuts != null)) return false;
         int index = old == null ? Order.Count : Order.IndexOf(old);
         if (old != null)
         {
@@ -102,11 +100,12 @@ public sealed partial class Preferences
         if (imported)
         {
             SavedBundles.TryAdd(id, new(old?.Page ?? 0, index, data, lists, muted, system == true));
-            return;
+            return true;
         }
         if (muted) SetNoticeEnabled(id, false);
         if (data.Count != 0) ExtensionData[id] = data;
         if (lists.Count != 0) ExtensionLists[id] = lists;
         if (system.HasValue) SetSystemNotification(id, system.Value);
+        return true;
     }
 }

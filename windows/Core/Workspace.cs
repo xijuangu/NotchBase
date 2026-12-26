@@ -46,6 +46,7 @@ public sealed partial class Preferences : IJsonOnDeserializing
         Island = false;
         ClickThrough = false;
         edgeWake = null;
+        legacyBundleLayout = true;
         IslandOpacity = 80;
         Hover = true;
         OpenDelay = 180;
@@ -124,7 +125,13 @@ public sealed partial class Preferences : IJsonOnDeserializing
     public Dictionary<string, string> Cards { get; set; } = [];
     public Dictionary<string, Dictionary<string, string>> ExtensionData { get; set; } = [];
     public Dictionary<string, Dictionary<string, string[]>> ExtensionLists { get; set; } = [];
-    public Dictionary<string, BundleProfile> SavedBundles { get; set; } = [];
+    // Since 2.10 even a profile with no bundled slots writes an empty SavedBundles object.
+    private bool legacyBundleLayout;
+    public Dictionary<string, BundleProfile> SavedBundles
+    {
+        get;
+        set { field = value; legacyBundleLayout = false; }
+    } = [];
 
     // Validate IDs independently of the installed catalog. A personal build or a
     // reinstalled shared card can make a saved choice available again.
@@ -193,6 +200,12 @@ public sealed partial class Preferences : IJsonOnDeserializing
         Plugins ??= [];
         ExtensionLists ??= [];
         SavedBundles ??= [];
+        void RemoveInvalidLists(Dictionary<string, string[]> lists)
+        {
+            foreach (var (key, values) in lists.ToArray())
+                if (values == null || values.Any(v => v == null)) repaired |= lists.Remove(key);
+        }
+
         foreach (var (id, profile) in SavedBundles.ToArray())
         {
             if (profile == null || !CardFile.ValidId(id)) repaired |= SavedBundles.Remove(id);
@@ -201,16 +214,13 @@ public sealed partial class Preferences : IJsonOnDeserializing
                 if (profile.Values != null)
                     foreach (var (key, value) in profile.Values.ToArray())
                         if (value == null) repaired |= profile.Values.Remove(key);
-                if (profile.Lists != null)
-                    foreach (var (key, values) in profile.Lists.ToArray())
-                        if (values == null || values.Any(v => v == null)) repaired |= profile.Lists.Remove(key);
+                if (profile.Lists != null) RemoveInvalidLists(profile.Lists);
             }
         }
         foreach (var (id, lists) in ExtensionLists.ToArray())
         {
             if (lists == null) repaired |= ExtensionLists.Remove(id);
-            else foreach (var (key, values) in lists.ToArray())
-                if (values == null || values.Any(v => v == null)) repaired |= lists.Remove(key);
+            else RemoveInvalidLists(lists);
         }
         // Fold only the original untouched two-page layout. Page indices
         // of custom layouts (including intentionally empty pages) stay as assigned.
