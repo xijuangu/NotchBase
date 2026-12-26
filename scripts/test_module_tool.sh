@@ -55,7 +55,7 @@ echo "PASS explicit multi-source project and rejected source paths"
 cp "$project/Module.swift" "$temp/template"
 cp "$root/Tests/AuthorTools/Probe.swift" "$project/Module.swift"
 export PROBE_MARKER="$temp/ran" ORIGINAL_HOME="$HOME"
-tool check "$project"
+TMPDIR="$sdk/" TMP="$sdk/" TEMP="$sdk/" tool check "$project"
 test ! -e "$PROBE_MARKER"
 test ! -e "$project/org.example.hydration-1.0.0.notchplugin"
 tool pack "$project"
@@ -196,14 +196,29 @@ tool test "$project" --trust
 echo "PASS declared and actual features agree"
 
 # Environment checks work without a project, and never create one.
-tool doctor > "$temp/doctor.log"
+TMPDIR="$sdk/" TMP="$sdk/" TEMP="$sdk/" tool doctor > "$temp/doctor.log"
 grep -q 'Swift' "$temp/doctor.log"
 grep -q 'macOS SDK' "$temp/doctor.log"
 DEVELOPER_DIR="$temp/missing" reject doctor
+grep -q 'xcrun' "$temp/rejected.log"
 grep -q 'Xcode' "$temp/rejected.log"
 reject doctor "$project"
 test ! -e "$temp/Module.swift" && test ! -e "$temp/module.json"
 echo "PASS standalone doctor"
+
+# A compiler signal and a failed SDK lookup need different recovery hints.
+mkdir "$temp/compiler-crash"
+cat > "$temp/compiler-crash/xcrun" <<'SH'
+#!/bin/bash
+echo 'SmallVector unable to grow' >&2
+echo 'While evaluating request IRGenRequest' >&2
+kill -TERM "$$"
+SH
+chmod +x "$temp/compiler-crash/xcrun"
+PATH="$temp/compiler-crash:$PATH" reject check "$project"
+grep -q 'set: { model.update(' "$temp/rejected.log"
+grep -q 'xcrun swiftc 收到信号' "$temp/rejected.log"
+echo "PASS compiler signal, original crash diagnostic and actionable SwiftUI hint"
 
 # Custom identities must never interpolate Swift or overwrite an existing project.
 starter="$temp/我的 卡片"

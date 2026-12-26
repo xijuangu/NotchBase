@@ -97,6 +97,10 @@ target = ["-target", "arm64-apple-macos14.0"]
 compiler = ["xcrun", "swiftc", *target, "-swift-version", "6", "-parse-as-library", "-O", "-wmo"]
 
 def build(folder):
+    # The Swift driver can abort with a non-ASCII TMPDIR. Keep the staging folder chosen above.
+    for key in ("TMPDIR", "TMP", "TEMP"):
+        if not os.environ.get(key, "").isascii():
+            del os.environ[key]
     entry = folder / "PluginFactory.swift"
     entry.write_text("""import NotchBaseSDK
 @MainActor @_cdecl("NotchBasePluginCreateV1")
@@ -152,6 +156,8 @@ try:
     with tempfile.TemporaryDirectory(prefix=".notchplugin-", dir=output.absolute().parent) as folder:
         build(Path(folder))
 except subprocess.CalledProcessError as error:
+    if error.returncode < 0:
+        sys.exit(f"{' '.join(error.cmd[:2])} 收到信号 {-error.returncode}，请运行 python3 module.py doctor 检查工具链。")
     sys.exit(error.returncode)
 except OSError as error:
     sys.exit(str(error))

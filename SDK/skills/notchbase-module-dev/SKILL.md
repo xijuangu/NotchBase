@@ -41,7 +41,7 @@ python3 module.py check ../MyModule
 .\Module.ps1 check ..\MyModule
 ```
 
-修改 `Module.swift` 或 `Module.cs` 和清单后再 `check`。先处理第一条编译错误，核对入口类型、标题、最低版本和协议。公开接口位于 `macOS/Sources/NotchBaseSDK/` 或 `Windows/SDK/`。使用可选宿主能力时保留后备行为。
+修改 `Module.swift` 或 `Module.cs` 和清单后再 `check`。先处理第一条编译错误，核对入口类型、标题、最低版本和协议。Mac 用稳定的 `let id`，SwiftUI 的 `Binding` 可用 `set: { model.update($0) }` 转发更新。公开接口位于 `macOS/Sources/NotchBaseSDK/` 或 `Windows/SDK/`。使用可选宿主能力时保留后备行为。
 
 - 从公开 SDK 与平台接口实现完整交互。遇到缺口先用独立项目说明缺少哪个接口，提出兼容旧包的 SDK 变更和验收方法。官方随附模块同样遵循这一步骤。
 - 常驻指示显示当前状态，由用户选择展示位置。事件提醒用 `compactNotices`，先更新卡片，再发通知。进度复用句柄，完成或失败独立发送。把系统通知和展开整个面板留给明确的需求。

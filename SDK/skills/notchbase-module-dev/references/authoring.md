@@ -71,6 +71,7 @@
 - **快捷操作**　在 `moduleActions` 或 `ModuleActions` 返回当前可用的 `ModuleAction`。用稳定的操作 ID 和唯一标题。两端通用设计建议最多 6 项，Windows 从前 64 项选至多 6 项，ID 和标题上限分别为 80、40 个 UTF-16 代码单元。操作在视图生成之前也能被调用。
 - **Mac 键盘输入**　卡片按钮通过 `@Environment(ModuleAction.perform)` 调用 `perform("edit")`。在注册的 `edit` 回调内同步调用 `host?.presentEditor(title:content:)`，失败保留草稿，结束用 `dismissEditor()`。完整接线见开发包根目录 README 的「在 Mac 的卡片上输入文字」。
 - **投放**　Mac 用 `receiveFiles(_ urls: [URL])`、`receiveText(_ text: String)`。Windows 用 `ReceiveFiles(IReadOnlyList<string> paths)`、`ReceiveText(string text)`。接受时返回 `true`，拒绝时返回 `false` 并保持原状态。只处理用户实际投给本卡的内容。先判断类型、数量和大小，大文件在后台处理。
+- **Swift 6 排错**　模块的 `id` 可用稳定的 `let` 常量。Swift 6.3.3 在优化编译时若出现 `SmallVector unable to grow` 和 `IRGenRequest`，检查 `Picker` 的 `Binding`。两个分页示例中，把 `set: model.setPageSize` 改为显式闭包 `set: { model.setPageSize($0) }` 后都能正常编译。其他编译器异常可先用最短视图定位。
 - **Mac 设置**　`ConfigurableModule` 提供 `makeSettingsView()` 和 `restoreDefaults()`。设置可单独打开。用 `ModuleSettingsStore(id, initial: options, defaults: .standard)` 的 `load()` 和 `save(_:)` 保存 `Codable & Equatable` 偏好。业务记录另用含模块 ID 的键，重置偏好时保留记录。参考 `macOS/Examples/Hydration.swift`。
 - **Windows 设置**　`IConfigurableModule.CreateSettingsView(context)` 使用随设置视图传入的临时上下文。`Read(key)` 缺失时返回 `null`，`Write(key, value)` 失败恢复原值，写 `null` 删除。每个模块最多 32 项，键和值上限分别为 64 和 4096 个 UTF-16 代码单元。更新紧凑内容用启用时的上下文。参考 `Windows/Examples/Hydration/Hydration.cs`。
 

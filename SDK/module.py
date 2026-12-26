@@ -19,6 +19,16 @@ TEMPLATE = dict(id="org.example.hydration", title="喝水计数", summary="记�
                 author="Example", version="1.0.0", type="HydrationModule")
 
 
+def compiler_environment():
+    # Swift 6.3.3 can exit before diagnostics with a non-ASCII temp path, including its fallbacks.
+    # Only compiler processes need the system default. Keep the author's preview and output paths.
+    env = os.environ.copy()
+    for key in ("TMPDIR", "TMP", "TEMP"):
+        if not env.get(key, "").isascii():
+            del env[key]
+    return env
+
+
 def doctor():
     if sys.platform != "darwin" or platform.machine() != "arm64":
         raise ValueError("请在 Apple 芯片 Mac 上使用原生终端运行本工具。Windows 请运行 Module.ps1 doctor。")
@@ -26,14 +36,23 @@ def doctor():
     if int(version.split(".")[0]) < 14:
         raise ValueError("请使用 macOS 14 或更高版本。")
     print(f"macOS {version} · arm64 · Python {platform.python_version()}")
-    try:
-        def query(*args):
-            return subprocess.check_output(["xcrun", *args], text=True, stderr=subprocess.STDOUT, timeout=15).strip()
-        sdk = query("--sdk", "macosx", "--show-sdk-version")
-        swift = re.search(r"\bSwift version ([0-9.]+)", query("swiftc", "--version"))
-        query("--find", "nm")
-    except (OSError, subprocess.SubprocessError):
-        raise ValueError("请安装 Xcode 命令行工具（xcode-select --install），或检查当前 Xcode 与 DEVELOPER_DIR。")
+
+    def query(*args):
+        command = ["xcrun", *args]
+        try:
+            return subprocess.run(command, check=True, text=True, capture_output=True,
+                                  timeout=15, env=compiler_environment()).stdout.strip()
+        except subprocess.CalledProcessError as error:
+            reason = f"信号 {-error.returncode}" if error.returncode < 0 else f"退出状态 {error.returncode}"
+            detail = f"{reason} {(error.stderr or error.stdout or '').strip()}".strip()
+        except (OSError, subprocess.TimeoutExpired) as error:
+            detail = str(error)
+        raise ValueError(f"{' '.join(command)} 运行失败 · {detail}\n"
+                         "请检查当前 Xcode 与 DEVELOPER_DIR。缺少命令行工具时可运行 xcode-select --install。")
+
+    sdk = query("--sdk", "macosx", "--show-sdk-version")
+    swift = re.search(r"\bSwift version ([0-9.]+)", query("swiftc", "--version"))
+    query("--find", "nm")
     if not swift or int(swift[1].split(".")[0]) < 6:
         raise ValueError("请选用提供 Swift 6 的 Xcode 或命令行工具。")
     if not shutil.which("codesign"):
@@ -50,6 +69,9 @@ def run_packer(info, *args):
     run = subprocess.run(["/bin/bash", KIT / "build_plugin.sh", *flags, *args],
                          cwd=KIT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     if run.returncode:
+        if "SmallVector unable to grow" in run.stdout and "IRGenRequest" in run.stdout:
+            print("Swift 生成代码时异常退出。若 Binding 使用方法引用，可试将 set: model.update "
+                  "写成 set: { model.update($0) }。", file=sys.stderr)
         if "PluginFactory.swift:" in run.stdout:
             print(f"请检查 module.json 的 type（{info['type']}），应为项目中可用 () 创建的模块类型。", file=sys.stderr)
         sys.exit(run.stdout.strip() or "编译失败，请先运行 python3 module.py doctor。")
@@ -166,16 +188,17 @@ def preview(command, package, actions):
     host = temp / ("NotchBasePreview-" + uuid.uuid4().hex)
     subprocess.run([*compiler, "-module-name", "NotchBaseSDK", "-emit-module",
                     "-emit-module-path", temp / "NotchBaseSDK.swiftmodule", "-emit-object", "-o", sdk,
-                    *sorted((KIT / "Sources/NotchBaseSDK").glob("*.swift"))], cwd=KIT, check=True)
+                    *sorted((KIT / "Sources/NotchBaseSDK").glob("*.swift"))], cwd=KIT, env=compiler_environment(), check=True)
     # The archive carries the same queue and renderer as the app. In a checkout read them in place.
     tools = KIT / "Tools"
     shared = [tools / name for name in ("NoticeQueue.swift", "NoticePresentation.swift", "CompactNoticeView.swift")]
     if not shared[0].is_file() and (KIT.parent / "SDK/module.py").resolve() == Path(__file__).resolve():
         base = KIT.parent / "Sources/NotchBase"
         shared = [base / "Modules/NoticeQueue.swift", base / "Core/NoticePresentation.swift", base / "UI/CompactNoticeView.swift"]
-    subprocess.run([*compiler, "-I", temp, sdk, tools / "Preview.swift", *shared, "-o", host,
+    # Pass the object directly to ld. Older Swift drivers otherwise parse it as source under -wmo.
+    subprocess.run([*compiler, "-I", temp, "-Xlinker", sdk, tools / "Preview.swift", *shared, "-o", host,
                     "-Xlinker", "-exported_symbol", "-Xlinker", "_$s12NotchBaseSDK*",
-                    "-Xlinker", "-exported_symbol", "-Xlinker", "_$s*SwiftUI*12NotchBaseSDKE*"], cwd=KIT, check=True)
+                    "-Xlinker", "-exported_symbol", "-Xlinker", "_$s*SwiftUI*12NotchBaseSDKE*"], cwd=KIT, env=compiler_environment(), check=True)
     home = temp / "profile"
     home.mkdir()
     env = dict(os.environ, HOME=str(home), CFFIXED_USER_HOME=str(home), TMPDIR=str(temp))
