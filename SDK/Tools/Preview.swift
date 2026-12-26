@@ -98,7 +98,7 @@ private final class PreviewHost: NSObject, ObservableObject, NSApplicationDelega
     private(set) var port: PreviewPort?
     @Published var area = PresentationArea.continuous { didSet { layout(); renderNotice() } }
     @Published var reduced = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { didSet { renderNotice() } }
-    @Published var limit: CGFloat = 354 { didSet { layout() } }
+    @Published var limit: CGFloat = 354 { didSet { layout(); renderNotice() } }
     @Published private(set) var card = CGSize(width: 354, height: 0)
     @Published private(set) var indicator: ModuleCompactLayout?
     @Published private(set) var diagnostic: String?
@@ -163,9 +163,12 @@ private final class PreviewHost: NSObject, ObservableObject, NSApplicationDelega
     }
 
     private func renderNotice() {
+        let result = display.queue.current?.kind == .result
+        display.bannerWidth = card.width + 26
         display.titleSize = PresentationArea.title.size
-        display.update(module: active ? layoutProvider ?? module : nil, title: area == .title, compact: area.size,
-                       split: area == .split, ready: true, reduced: reduced)
+        display.update(module: active ? layoutProvider ?? module : nil, title: area == .title,
+                       compact: result ? NoticeDisplay.bannerContent(width: 300) : area.size,
+                       split: area == .split && !result, ready: true, reduced: reduced)
     }
 
     // Validate the actual payloads emitted by the module. No timer or window per waiting item.
@@ -174,17 +177,20 @@ private final class PreviewHost: NSObject, ObservableObject, NSApplicationDelega
         while let item = display.queue.current {
             for place in PresentationArea.allCases {
                 for reduced in [false, true] {
-                    let presentation = NoticePresentation(item: item, sourceTitle: module.title,
-                        available: place.size, split: place == .split, title: place == .title,
-                        reduced: reduced, provider: layoutProvider)
+                    // 与交互预览共用一次真实排版，检查标题切换和刘海分侧。
+                    area = place
+                    self.reduced = reduced
+                    guard let presentation = display.visible, presentation.item.id == item.id,
+                          presentation.title == (place == .title),
+                          presentation.split == (place == .split && item.kind == .progress)
+                    else { fail("无法在\(place.rawValue)位置显示\(item.notice.accessibilityLabel)。") }
                     let layout = presentation.layout
-                    guard presentation.duration.isFinite, presentation.duration >= 3,
-                          layout.size.width <= place.size.width * (place == .split ? 2 : 1),
-                          layout.size.height <= place.size.height,
+                    guard presentation.duration.isFinite, presentation.duration >= item.minimumDuration,
+                          layout.size.width <= presentation.available.width * (presentation.split ? 2 : 1),
+                          layout.size.height <= presentation.available.height,
                           (layout.left != nil) == (item.notice.left != nil),
                           (layout.right != nil) == (item.notice.right != nil)
                     else { fail("请检查紧凑通知的可用空间。") }
-                    layout.deliver(to: layoutProvider)
                     _ = presentation.frame(at: presentation.duration)
                 }
             }
@@ -410,11 +416,11 @@ private struct PreviewNotice: View {
                     Capsule().fill(.white.opacity(0.09)).frame(width: 102, height: 22)
                     CompactNoticeView(display: display, presentation: p, side: .right)
                 } else {
-                    CompactNoticeView(display: display, presentation: p)
+                    CompactNoticeView(display: display, presentation: p, prominent: p.item.kind == .result)
                 }
             }
             .padding(.vertical, 8).padding(.horizontal, 12)
-            .background(Color.black, in: Capsule())
+            .background(Color.black, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             .padding(.bottom, 8)
         }
     }

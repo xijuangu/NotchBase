@@ -213,6 +213,10 @@ internal sealed class PreviewContext(INotchModule module, string title, string i
     public ICompactNoticeTicket? Post(CompactNotice notice, NoticeKind kind) =>
         Current && instance is ICompactNoticeProvider ? queue.Post(notice, title, kind) : null;
 
+    // A result uses the strip below the title. Progress fits in the space beside the page controls.
+    private static Size NoticeSpace(NoticeQueue.Item item, bool header) =>
+        header ? new Size(item.Kind == NoticeKind.Result ? 356 : 120, 21) : new Size(276, 21);
+
     internal void CheckNotices()
     {
         int count = 0;
@@ -221,7 +225,7 @@ internal sealed class PreviewContext(INotchModule module, string title, string i
             foreach (bool reduced in new[] { false, true })
             foreach (bool header in new[] { false, true })
             {
-                var space = header ? new Size(120, 22) : new Size(276, 24);
+                var space = NoticeSpace(item, header);
                 var sample = new NoticeLine(item, Layout, title,
                     header ? ModuleSurface.Title : ModuleSurface.Notice, space, new DpiScale(1, 1), reduced);
                 if (sample.Duration < item.MinimumDuration || sample.Layout.Size.Width > space.Width ||
@@ -268,7 +272,7 @@ internal sealed class PreviewContext(INotchModule module, string title, string i
                 bool titleArea = header.IsChecked == true;
                 var provider = Layout;
                 line = new NoticeLine(item, provider, title, titleArea ? ModuleSurface.Title : ModuleSurface.Notice,
-                    new Size(titleArea ? 120 : 276, 24), VisualTreeHelper.GetDpi(content), reduced.IsChecked == true,
+                    NoticeSpace(item, titleArea), VisualTreeHelper.GetDpi(content), reduced.IsChecked == true,
                     queue.Elapsed, line?.State);
                 row.Child = line.Body;
                 row.Height = Math.Max(32, line.Body.Height + 10);
