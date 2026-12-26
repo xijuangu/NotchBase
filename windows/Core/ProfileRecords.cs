@@ -18,9 +18,11 @@ internal sealed class ProfileRecords<T> : JsonConverter<Dictionary<string, T>> w
         if (reader.TokenType != JsonTokenType.StartObject) { reader.Skip(); return new Recovered(valid); }
         while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
         {
-            string id = reader.GetString()!;
+            string? id;
+            try { id = reader.GetString(); }
+            catch (InvalidOperationException) { id = null; } // An unpaired Unicode escape in the property name.
             if (!reader.Read()) throw new JsonException();
-            if (typeof(T) == typeof(PluginReceipt) && (valid.Count >= Workspace.MaxPlugins || !CardFile.ValidId(id)))
+            if (id == null || typeof(T) == typeof(PluginReceipt) && (valid.Count >= Workspace.MaxPlugins || !CardFile.ValidId(id)))
             {
                 repaired = true;
                 reader.Skip();

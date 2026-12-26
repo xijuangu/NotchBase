@@ -317,10 +317,11 @@ internal static class PluginChecks
                 stagedData: new() { ["elapsed"] = "16" }, stagedLists: new() { ["items"] = ["A", "B"] });
             var original = JsonNode.Parse(File.ReadAllBytes(path))!;
             foreach (var section in new[] { "ExtensionData", "ExtensionLists", "Plugins", "SavedBundles", "Cards" })
+            foreach (var damaged in new[] { """ "org.example.damaged":[{"unreadable":21}] """, """ "\uD800":{} """ })
             {
                 var copy = original.DeepClone();
-                copy[section]!["org.example.damaged"] = new JsonArray(new JsonObject { ["unreadable"] = 21 });
-                var input = JsonSerializer.SerializeToUtf8Bytes(copy);
+                copy[section]!["org.example.damaged"] = false;
+                var input = Encoding.UTF8.GetBytes(copy.ToJsonString().Replace("\"org.example.damaged\":false", damaged));
                 File.WriteAllBytes(path, input);
                 var disk = new StateStore(root.FullName);
                 var settings = disk.Load();
