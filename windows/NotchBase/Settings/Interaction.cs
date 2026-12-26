@@ -82,6 +82,8 @@ public sealed partial class SettingsWindow
     {
         yield return Toggle("CompactNotices", "紧凑通知", "平时隐藏灵动岛时，也会短暂显示提醒。",
             Options.CompactNotices, value => Options.CompactNotices = value);
+        yield return Toggle("ResultNoticeSound", "结果提示音", "连续收到多条结果时只响一次，进度更新保持静音。",
+            Options.ResultNoticeSound, value => Options.ResultNoticeSound = value);
         var modules = Model.Modules.Where(m => !m.Removed && host.SupportsCompactNotices(m.Id)).ToArray();
         var count = modules.Count(m => Options.NoticeEnabled(m.Id));
         var list = ButtonFor($"{count} 个模块", () =>

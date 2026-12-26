@@ -92,11 +92,14 @@ internal static class TransferChecks
         app.Notices.Tick();
         Pump();
         Require(app.Notices.Current?.Notice.Left?.Text == "下载完成", "completion follows the live progress");
-        now += 3000;
+        now += 6000;
         app.Notices.Tick();
         Pump();
-        Require(surface.Width == widthBefore && SettingsChecks.Find<TextBlock>(surface).Any(t => t.Text.EndsWith("100%")),
+        Require(surface.Width == widthBefore && SettingsChecks.Find<TextBlock>(surface).Any(t => t.Text.EndsWith("100%")) &&
+                Control<Border>(surface, "UnreadNoticeDot") is { IsVisible: true, IsHitTestVisible: false } &&
+                app.Notices.Recent is [{ Unread: true, Message: "下载完成，182 MB" }],
                 "the latest progress returns with the current indicator allocation");
+        if (legacy == null) Snapshot(surface, "transfer-unread.png");
         if (legacy != null)
         {
             Console.WriteLine("PASS unmodified v2.6.0 module binary, layout callbacks, live progress and restoration");

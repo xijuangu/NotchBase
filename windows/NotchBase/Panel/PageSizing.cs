@@ -73,7 +73,7 @@ internal sealed partial class IslandWindow
         if (disposed || host.Busy || !Session.Expanded || Session.Page != lastPage || scroller == null ||
             layer.Children.Count != 1 || layer.Children[0] is not FrameworkElement view) return false;
         var viewport = scroller;
-        viewport.MaxHeight = MaxHeightDip - HeaderHeight;
+        viewport.MaxHeight = MaxHeightDip - HeaderExtent;
         MeasurePage(ScrollbarWidth(viewport));
         double old = Surface.ActualWidth;
         if (Wide < old) Session.ProtectResize(Native.Now);

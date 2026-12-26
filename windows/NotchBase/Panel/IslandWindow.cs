@@ -617,7 +617,8 @@ internal sealed partial class IslandWindow : Window, IDisposable
         scroller.SizeChanged += FitExpandedContent;
         scroller.Loaded += UpdateVisibleCards;
         scroller.ScrollChanged += UpdateVisibleCards;
-        return Stack(Header(), scroller);
+        resultSlot = new Border { Height = 0 };
+        return Stack(Header(), resultSlot, scroller);
     }
 
     // A card can finish loading after the first measurement. Keep its controls
@@ -625,7 +626,12 @@ internal sealed partial class IslandWindow : Window, IDisposable
     private void FitExpandedContent(object sender, SizeChangedEventArgs args)
     {
         if (disposed || host.Busy || !Session.Expanded || sender != scroller || !args.HeightChanged) return;
-        double height = Math.Min(MaxHeightDip, Math.Ceiling(HeaderHeight + args.NewSize.Height));
+        FitExpandedHeight(args.NewSize.Height);
+    }
+
+    private void FitExpandedHeight(double viewportHeight)
+    {
+        double height = Math.Min(MaxHeightDip, Math.Ceiling(HeaderExtent + viewportHeight));
         double target = (double)Surface.GetAnimationBaseValue(HeightProperty);
         if (Math.Abs(height - target) <= 1) return;
         if (height < target) Session.ProtectResize(Native.Now);

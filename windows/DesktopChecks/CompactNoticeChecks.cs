@@ -30,7 +30,9 @@ internal static class CompactNoticeChecks
             PluginFile.Pack(dll, "Example", version, "2.9.0", ["compactNotices"]));
         Pack("1.0.0");
         long now = 0;
-        using var app = new DesktopHost(new StateStore(folder), testing: true, milliseconds: () => now);
+        int sounds = 0;
+        using var app = new DesktopHost(new StateStore(folder), testing: true, milliseconds: () => now,
+            resultSound: () => sounds++);
         app.Options.ReduceMotion = true;
         app.Options.ClickThrough = false;
         app.Options.IslandModules = [Workspace.Monitor, Workspace.Timer];
@@ -60,21 +62,26 @@ internal static class CompactNoticeChecks
             app.Notices.Recent.Count == 1 && running.Cancel(), "the installed provider updates and withdraws text-only progress");
         Pump();
         var action = SourceAction();
+        double restingHeight = surface.ActualHeight;
         Snapshot(surface, "notice-before.png");
         Click(action);
         var first = (ICompactNoticeTicket)action.Tag;
         var notice = Control<Button>(surface, "CompactNotice")!;
         Require(first.Id != Guid.Empty && AutomationProperties.GetName(notice).Contains("构建状态") &&
             AutomationProperties.GetName(notice).Contains("构建完成") &&
-            SettingsChecks.Find<TextBlock>(surface).Select(t => t.Text).SequenceEqual(["构建完成"]),
-            "a trusted module outside the compact selection can show pure right-side text with a named source");
+            SettingsChecks.Find<TextBlock>(surface).Select(t => t.Text).SequenceEqual(["构建状态", "构建完成"]) &&
+            surface.ActualHeight > restingHeight && app.Notices.Remaining == 6000,
+            "a result extends the compact surface just enough for its source and message");
         Snapshot(surface, "notice-during.png");
         app.Workspace.Assign(Source, 1);
         Click(notice);
         Require(panel.Session is { Expanded: true, Page: 1 } && !first.Cancel(),
             "clicking marks the notice read and follows the card to its current page");
-        Require(app.Notices.UnreadCount == 0, "the bell reflects clicks on live results");
+        Require(app.Notices.UnreadCount == 0 && sounds == 0, "live results default to silent and clicks mark them read");
+        app.Options.ResultNoticeSound = true;
+        Require(app.Commit(), "opt in to result sounds");
         CheckBell(app, action);
+        Require(sounds == 1, "a burst from different sources has one audible result");
         panel.Collapse();
         Pump();
         Require(OverlayChecks.FindButton(surface, "查看CPU 与内存") != null &&
@@ -87,7 +94,7 @@ internal static class CompactNoticeChecks
         Click(action);
         var hwnd = new System.Windows.Interop.WindowInteropHelper(panel).Handle;
         Require(panel.IsVisible && Native.WindowReady(hwnd, passThrough: true), "a temporary island respects pass-through");
-        now += 3000;
+        now += 6000;
         app.Notices.Tick();
         Pump();
         Require(!panel.IsVisible && !app.Options.Island && app.Notices.UnreadCount == 1,
@@ -121,7 +128,7 @@ internal static class CompactNoticeChecks
         app.ToggleFromTray(retired);
         Pump();
         Require(panel.Session.Expanded && app.Notices.Current?.Id == replacement.Id &&
-            app.Notices.Remaining == 3000 && replacement.Cancel(), "a tray click cannot consume a replacement it never showed");
+            app.Notices.Remaining == 6000 && replacement.Cancel(), "a tray click cannot consume a replacement it never showed");
         panel.Collapse();
         Pump();
         Click(action);
@@ -139,7 +146,7 @@ internal static class CompactNoticeChecks
                 "closing the menu cannot resume playback while a dialog is active");
         });
         Pump();
-        Require(panel.IsVisible && app.Notices.Remaining == 2000, "resume the same notice after the last interruption");
+        Require(panel.IsVisible && app.Notices.Remaining == 5000, "resume the same notice after the last interruption");
         Click(action);
         var waiting = (ICompactNoticeTicket)action.Tag;
         Pack("1.1.0");
@@ -177,10 +184,12 @@ internal static class CompactNoticeChecks
         Require(app.Commit() && !app.Options.NoticeEnabled(Source), "turning notices back on preserves the mute");
         app.Options.SetNoticeEnabled(Source, true);
         Require(app.Commit(), "unmute the updated provider");
+        int silent = sounds;
         var transfer = app.PostNotice(Source,
             new(new(NoticeIcon.Download, "下载中"), new(Value: "68%", Progress: .68)))!;
         Pump();
         var actionView = Control<Button>(surface, "CompactNotice")!;
+        Require(surface.ActualHeight == restingHeight, "progress still uses a single compact line");
         var number = SettingsChecks.Find<TextBlock>(surface).Single(t => t.Text == "68%");
         Snapshot(surface, "notice-progress.png");
         var bounds = (number.TranslatePoint(new Point(), surface), number.RenderSize, surface.RenderSize);
@@ -204,11 +213,13 @@ internal static class CompactNoticeChecks
         var deferred = enabled.Tag as ICompactNoticeTicket ?? throw new InvalidOperationException("Missing deferred notice");
         app.TogglePanel();
         Pump();
-        Require(panel.Session.Expanded && app.Notices.Current?.Id == deferred.Id && !app.Notices.Remaining.HasValue,
+        Require(panel.Session.Expanded && app.Notices.Current?.Id == deferred.Id && !app.Notices.Remaining.HasValue &&
+            sounds == silent,
             "ordinary wake leaves an unseen notification queued");
         app.Notices.SetPaused(false, "fullscreen");
         Pump();
-        Require(Control<Button>(surface, "CompactNotice") != null && app.Notices.Remaining == 3000 &&
+        Require(Control<Button>(surface, "CompactNotice") != null && app.Notices.Remaining == 6000 &&
+            sounds == silent + 1 &&
             deferred.Cancel(), "the deferred notice starts in the panel title");
         panel.Collapse();
         Pump();
@@ -216,13 +227,13 @@ internal static class CompactNoticeChecks
         var message = string.Concat(Enumerable.Repeat("安装包 NotchBase 已就绪 👩🏽‍💻 A\u0301。", 10));
         var longItem = app.PostNotice(Source, new(Right: new(Text: message)))!;
         Pump();
-        Require(app.Notices.Remaining > 3000 &&
+        Require(app.Notices.Remaining > 6000 &&
             AutomationProperties.GetName(Control<Button>(surface, "CompactNotice")!).Contains(message),
             "a long notice is announced whole and stays until the last measured page");
         var read = "";
         while (app.Notices.Current?.Id == longItem.Id && read.Length <= message.Length)
         {
-            var part = SettingsChecks.Find<TextBlock>(surface).Single().Text;
+            var part = SettingsChecks.Find<TextBlock>(surface).Single(t => t.Text != "构建状态").Text;
             Require(part.Length > 0, "each measured page contains readable text");
             read += part;
             now += 1600;
@@ -320,10 +331,14 @@ internal static class CompactNoticeChecks
         advance(1_500_000);
         app.RefreshTimer();
         Pump();
-        Require(Control<Button>(surface, "CompactNotice") != null, "a pinned panel offers a clickable title reminder");
+        var result = Control<Button>(surface, "CompactNotice")!;
+        var brand = SettingsChecks.Find<TextBlock>(surface).Single(t => t.Text == "NotchBase" && t.IsVisible);
+        Require(result.TranslatePoint(new Point(), surface).Y >= brand.TranslatePoint(new Point(0, brand.ActualHeight), surface).Y &&
+            SettingsChecks.Find<TextBlock>(result).Any(t => t.Text == "专注计时" && t.IsVisible),
+            "the clickable result and its source sit below the unchanged title");
         CheckStationary();
         Snapshot(surface, "notice-title-during.png");
-        advance(3000);
+        advance(6000);
         Require(Control<Button>(surface, "CompactNotice") == null &&
             SettingsChecks.Find<TextBlock>(surface).Any(t => t.IsVisible && t.Text == "NotchBase"), "restore the brand");
         CheckStationary();
@@ -339,13 +354,13 @@ internal static class CompactNoticeChecks
         advance(800);
         panel.Collapse();
         Pump();
-        Require(app.Notices.Remaining == 2200 && Control<Button>(surface, "CompactNotice") != null,
+        Require(app.Notices.Remaining == 5200 && Control<Button>(surface, "CompactNotice") != null,
             "collapsing moves the current notice without resetting its deadline");
         app.RevealModule(Source);
         Pump();
         Require(panel.Session.Page == 0 && app.Notices.Current?.Id == next.Id,
             "an explicit card target keeps priority over the currently visible notice");
-        advance(2200);
+        advance(5200);
         var dense = app.PostNotice(Source, new(new(NoticeIcon.Download, "传输", "100%", 1),
             new(NoticeIcon.Check, "完成", "182 MB", 1)))!;
         Pump();
@@ -391,7 +406,7 @@ internal static class CompactNoticeChecks
                 (app.Notices.Current?.Notice.AccessibilityLabel == expected) == compact &&
                 sent == before + (system ? 1 : 0) && app.Timer.Status == TimerStatus.Finished,
                 "one completion per round, independent compact and system choices, rejected delivery retains the result");
-            now += 3000;
+            now += 6000;
             app.Notices.Tick();
             Pump();
             Require(app.Notices.Current == null && !app.Panel.IsVisible, "refresh cannot duplicate a completion");
@@ -415,7 +430,7 @@ internal static class CompactNoticeChecks
         now += 1000;
         app.Panel.Open(0);
         Pump();
-        Require(app.Notices.Current?.Id == completed.Id && app.Notices.Remaining == 2000,
+        Require(app.Notices.Current?.Id == completed.Id && app.Notices.Remaining == 5000,
             "opening a page manually carries the unfinished timer message to its title");
         Snapshot(app.Panel.Surface, "timer-notice-title.png");
     }

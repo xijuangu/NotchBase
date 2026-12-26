@@ -11,11 +11,12 @@ using static NotchBase.Desktop.PanelUi;
 
 namespace NotchBase.Desktop;
 
-/// One composited line, shared by the compact window and the panel title.
+/// Shared notice content for the compact window, expanded panel and author preview.
 /// Keep the live value and progress visuals independent of the text viewport.
 internal sealed class NoticeLine
 {
     private readonly Segment? left, right;
+    private readonly StackPanel row = Inline();
     internal Grid Body { get; } = new() { ClipToBounds = true };
     internal ModuleCompactLayout Layout { get; }
     internal Guid Id { get; }
@@ -24,19 +25,30 @@ internal sealed class NoticeLine
     internal long Duration { get; }
 
     internal NoticeLine(NoticeQueue.Item item, IModuleLayoutProvider? provider,
-        ModuleSurface surface, Size available, DpiScale dpi, bool reduceMotion,
+        string source, ModuleSurface surface, Size available, DpiScale dpi, bool reduceMotion,
         long elapsed = 0, Playback? previous = null)
     {
         Id = item.Id;
         if (previous?.Id != Id) previous = null;
         bool title = surface == ModuleSurface.Title;
+        TextBlock? heading = null;
+        if (item.Kind == NoticeKind.Result)
+        {
+            heading = Caption(source, 11, Accent, true);
+            heading.MaxWidth = title ? available.Width / 3 : available.Width;
+            heading.Height = 16;
+            heading.HorizontalAlignment = HorizontalAlignment.Center;
+            VisualTreeHelper.SetRootDpi(heading, dpi);
+            heading.Measure(available);
+            heading.Width = Math.Min(heading.MaxWidth, Math.Ceiling(heading.DesiredSize.Width) + 1);
+            if (title) available.Width = Math.Max(1, available.Width - heading.Width - 10);
+        }
         if (item.Notice.Left is { } a) left = new(a, title, dpi);
         if (item.Notice.Right is { } b) right = new(b, title, dpi);
         Layout = ModuleCompactLayout.Resolve(provider, surface, Id, available, left?.Natural, right?.Natural,
             title ? 6 : 12, left?.Minimum ?? 0, right?.Minimum ?? 0);
         Body.Width = Layout.Size.Width;
         Body.Height = Layout.Size.Height;
-        var row = Inline();
         if (left != null && Layout.Left is { } leading)
             row.Children.Add(left.Arrange(leading, reduceMotion, elapsed, previous?.Left));
         // In a narrow title give each segment the whole line in turn.
@@ -47,9 +59,21 @@ internal sealed class NoticeLine
         long origin = Math.Max(elapsed, rightAt) - rightElapsed;
         if (right != null && Layout.Right is { } trailing)
             row.Children.Add(right.Arrange(trailing, reduceMotion, rightElapsed, previous?.Right).Gap(Layout.Spacing));
-        Body.Children.Add(row);
+        if (heading == null) Body.Children.Add(row);
+        else if (title)
+        {
+            Body.Width += heading.Width + 10;
+            Body.Children.Add(Inline(heading.Gap(0, 0, 10), row));
+        }
+        else
+        {
+            Body.Height += heading.Height;
+            Body.Width = Math.Max(Body.Width, heading.Width);
+            row.HorizontalAlignment = HorizontalAlignment.Center;
+            Body.Children.Add(Stack(heading, row));
+        }
         State = new(Id, left?.Reading, right?.Reading, rightAt, origin);
-        Duration = Math.Max(3000, Math.Max(left?.Dwell ?? 0, origin + (right?.Dwell ?? 0)));
+        Duration = Math.Max(item.MinimumDuration, Math.Max(left?.Dwell ?? 0, origin + (right?.Dwell ?? 0)));
         SelectSegments(elapsed);
     }
 
@@ -65,7 +89,7 @@ internal sealed class NoticeLine
 
     private void SelectSegments(long elapsed)
     {
-        if (!Layout.Sequential || Body.Children[0] is not StackPanel row) return;
+        if (!Layout.Sequential) return;
         bool first = elapsed < State.RightAt;
         row.Children[0].Visibility = first ? Visibility.Visible : Visibility.Collapsed;
         row.Children[1].Visibility = first ? Visibility.Collapsed : Visibility.Visible;
@@ -221,12 +245,7 @@ internal sealed class NoticeLine
                     translation.BeginAnimation(TranslateTransform.XProperty, scroll);
                 }
             }
-            else if (text.Text != frame.Text)
-            {
-                text.Text = frame.Text;
-                text.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(.5, 1, TimeSpan.FromMilliseconds(110))
-                    { FillBehavior = FillBehavior.Stop });
-            }
+            else if (text.Text != frame.Text) text.Text = frame.Text;
             return frame.NextPageAt;
         }
 

@@ -73,6 +73,8 @@ internal sealed partial class IslandWindow
         visibleCards.Clear();
         bell = null;
         bellDot = null;
+        resultSlot = null;
+        compactDot = null;
         savedCards = null;
         updateTimer = null;
         timerCard = null;
@@ -204,6 +206,14 @@ internal sealed partial class IslandWindow
         var other = paired ? CompactButton(second, true, layout.Right!.Value, right) : null;
         var strip = new IndicatorStrip(compactHeight);
         strip.SetItems(button, other);
+        compactDot = Block(Accent, 3);
+        compactDot.Width = compactDot.Height = 5;
+        compactDot.VerticalAlignment = VerticalAlignment.Top;
+        compactDot.HorizontalAlignment = HorizontalAlignment.Right;
+        compactDot.IsHitTestVisible = false;
+        AutomationProperties.SetAutomationId(compactDot, "UnreadNoticeDot");
+        strip.Children.Add(compactDot.Gap(0, 3, 4));
+        UpdateBell();
         strip.Resize(layout, bounds.Width);
         compactWidth = strip.Width;
         if (indicators.Count > 0) reflowIndicators = Reflow;

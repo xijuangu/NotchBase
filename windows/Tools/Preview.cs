@@ -222,9 +222,9 @@ internal sealed class PreviewContext(INotchModule module, string title, string i
             foreach (bool header in new[] { false, true })
             {
                 var space = header ? new Size(120, 22) : new Size(276, 24);
-                var sample = new NoticeLine(item, Layout,
+                var sample = new NoticeLine(item, Layout, title,
                     header ? ModuleSurface.Title : ModuleSurface.Notice, space, new DpiScale(1, 1), reduced);
-                if (sample.Duration < 3000 || sample.Layout.Size.Width > space.Width ||
+                if (sample.Duration < item.MinimumDuration || sample.Layout.Size.Width > space.Width ||
                     sample.Layout.Size.Height > space.Height ||
                     (sample.Layout.Left != null) != (item.Notice.Left != null) ||
                     (sample.Layout.Right != null) != (item.Notice.Right != null))
@@ -267,10 +267,11 @@ internal sealed class PreviewContext(INotchModule module, string title, string i
                 line?.Stop();
                 bool titleArea = header.IsChecked == true;
                 var provider = Layout;
-                line = new NoticeLine(item, provider, titleArea ? ModuleSurface.Title : ModuleSurface.Notice,
+                line = new NoticeLine(item, provider, title, titleArea ? ModuleSurface.Title : ModuleSurface.Notice,
                     new Size(titleArea ? 120 : 276, 24), VisualTreeHelper.GetDpi(content), reduced.IsChecked == true,
                     queue.Elapsed, line?.State);
                 row.Child = line.Body;
+                row.Height = Math.Max(32, line.Body.Height + 10);
                 row.Visibility = Visibility.Visible;
                 line.Layout.Deliver(provider);
             }

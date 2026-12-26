@@ -5,9 +5,13 @@ using NotchBase.SDK;
 
 namespace NotchBase.Desktop;
 
-internal sealed class NoticeQueue(Func<long>? now = null, Func<DateTimeOffset>? localTime = null)
+internal sealed class NoticeQueue(Func<long>? now = null, Func<DateTimeOffset>? localTime = null,
+    Action? playSound = null)
 {
-    internal sealed record Item(Guid Id, string Source, CompactNotice Notice, NoticeKind Kind, DateTimeOffset PostedAt);
+    internal sealed record Item(Guid Id, string Source, CompactNotice Notice, NoticeKind Kind, DateTimeOffset PostedAt)
+    {
+        public int MinimumDuration => Kind == NoticeKind.Result ? 6000 : 3000;
+    }
     internal sealed record Result(Guid Id, string Source, DateTimeOffset PostedAt, string Message, bool Unread);
 
     private sealed class Ticket(Guid id, WeakReference<NoticeQueue> owner, int thread) : ICompactNoticeTicket
@@ -24,6 +28,7 @@ internal sealed class NoticeQueue(Func<long>? now = null, Func<DateTimeOffset>? 
     private long? started;
     private long duration;
     private bool needsSurface = true;
+    private bool announcedBurst;
     private readonly HashSet<string> pauseReasons = new();
     private long played;
     private readonly LinkedList<Item> entries = new();
@@ -99,11 +104,17 @@ internal sealed class NoticeQueue(Func<long>? now = null, Func<DateTimeOffset>? 
 
     public void Readable(Guid id, long? duration = null)
     {
-        long requested = Math.Max(3000, duration ?? this.duration);
-        if (Current?.Id != id || IsPaused || (!needsSurface && requested == this.duration)) return;
+        if (Current is not { } item || item.Id != id || IsPaused) return;
+        long requested = Math.Max(item.MinimumDuration, duration ?? this.duration);
+        if (!needsSurface && requested == this.duration) return;
         needsSurface = false;
         started ??= clock();
         this.duration = requested;
+        if (item.Kind == NoticeKind.Result && !announcedBurst)
+        {
+            announcedBurst = true;
+            playSound?.Invoke();
+        }
         Changed?.Invoke();
     }
 
@@ -216,7 +227,11 @@ internal sealed class NoticeQueue(Func<long>? now = null, Func<DateTimeOffset>? 
 
     private void Advance()
     {
-        if (entries.Count == 0) index.TrimExcess();
+        if (entries.Count == 0)
+        {
+            index.TrimExcess();
+            announcedBurst = false;
+        }
         started = null;
         duration = 0;
         needsSurface = true;

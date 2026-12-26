@@ -64,7 +64,7 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
     }
 
     public DesktopHost(StateStore store, bool testing = false, bool safeMode = false, Func<long>? milliseconds = null,
-        Action<string>? systemNotification = null)
+        Action<string>? systemNotification = null, Action? resultSound = null)
     {
         disk = store;
         this.testing = testing;
@@ -76,7 +76,11 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
         Extensions.Bundle<AIQuota.AIQuotaModule>();
         Workspace = new Workspace(settings, Extensions.Descriptors, Extensions.Bundles);
         Timer = new Countdown(settings, milliseconds ?? Native.TimerTime);
-        Notices = new NoticeQueue(milliseconds ?? Native.NoticeTime);
+        Notices = new NoticeQueue(milliseconds ?? Native.NoticeTime, playSound: () =>
+        {
+            if (!disposed && settings.ResultNoticeSound)
+                (resultSound ?? System.Media.SystemSounds.Asterisk.Play)();
+        });
         Extensions.Notices = Notices;
         Panel = new IslandWindow(this, testing);
         Extensions.Reveal = RevealIfIdle;

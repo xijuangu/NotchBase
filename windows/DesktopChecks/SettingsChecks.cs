@@ -344,8 +344,12 @@ internal static class SettingsChecks
                 !Present("IslandModule1") && !Present("Hover") && !Present("ClickThrough") && !Present("OpenDelay"),
                 "hidden island remembers appearance and hides unrelated controls");
             Require(Control<CheckBox>(surface, "CompactNotices").IsChecked == true &&
+                Control<CheckBox>(surface, "ResultNoticeSound").IsChecked == false &&
                 Control<CheckBox>(surface, "TimerSystemNotifications").IsChecked == false,
                 "timer reminder defaults work with the island hidden");
+            Control<CheckBox>(surface, "ResultNoticeSound").IsChecked = true;
+            Settle(window);
+            Require(settings.ResultNoticeSound && !settings.TimerSystemNotifications, "result sound is independent of system notifications");
             Click(Control<Button>(surface, "NoticeSources"));
             Settle(window);
             var allow = Control<CheckBox>(surface, "Notice-" + Workspace.Timer);

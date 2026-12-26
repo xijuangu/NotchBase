@@ -411,12 +411,13 @@ internal static class IslandChecks
                     "underlying application has focus");
                 Require(SpinWait.SpinUntil(() => GreenAt(top) < 120, 5000), "completion temporarily shows the island");
                 var notice = FindControl(app.Id, "查看专注计时，专注结束，3 秒");
-                Require(GetForegroundWindow() == handle && WindowFromPoint(notice) == handle,
-                    "temporary notice preserves the foreground window and its input");
+                Require(GetForegroundWindow() == handle && WindowFromPoint(notice) == handle &&
+                    WindowFromPoint(new Point(top.X, top.Y + 39)) == handle,
+                    "the extended result preserves the foreground window and passes through both lines");
                 pointer.Click(notice);
                 Require(SpinWait.SpinUntil(() => clicks == 2, 1500), "ordinary notice click goes to the tab underneath");
                 Require(SpinWait.SpinUntil(() => GreenAt(top) > 245, 1500), "the pointer reveals the whole tab");
-                Thread.Sleep(3250);
+                Thread.Sleep(6250);
                 pointer.Move(outside);
                 Require(SpinWait.SpinUntil(() => GreenAt(top) < 120, 1500), "transparent time does not consume the reminder");
                 pointer.Move(top);
@@ -439,9 +440,13 @@ internal static class IslandChecks
                 Pointer.Shortcut('U');
                 FindControl(app.Id, "CPU 与内存设置");
                 var title = FindControl(app.Id, "查看专注计时，专注结束，3 秒");
-                Require(Hit(title, app.Id), "ordinary wake leaves an entirely unseen reminder readable in the title");
+                Require(Hit(title, app.Id) && title.Y > FindControl(app.Id, "第 1 页").Y,
+                    "ordinary wake leaves an entirely unseen reminder below the page title");
                 pointer.Click(title);
                 Require(Hit(FindControl(app.Id, "开始休息"), app.Id), "the title still opens the timer");
+                pointer.Click(FindControl(app.Id, "最近通知", true));
+                pointer.Click(FindControl(app.Id, "清空", true));
+                Require(Hit(FindControl(app.Id, "暂无通知"), app.Id), "physical clicks open the bell and clear read results");
             }
             finally
             {

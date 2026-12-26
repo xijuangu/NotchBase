@@ -7,6 +7,7 @@ internal static class NoticeQueueChecks
     {
         Delivery(check);
         RecentResults(check);
+        ResultSound(check);
         long time = 0;
         var queue = new NoticeQueue(() => time);
         var item = new CompactNotice(Right: new(Text: "构建完成"));
@@ -19,8 +20,8 @@ internal static class NoticeQueueChecks
         queue.Readable(handle.Id);
         time += 2000;
         queue.Tick();
-        check(queue.Remaining == 1000, "three seconds from presentation");
-        time += 1000;
+        check(queue.Remaining == 4000, "a short result lasts six seconds from first readable presentation");
+        time += 4000;
         queue.Tick();
         check(queue.Current == null && !handle.Cancel(), "finished ticket cannot cancel");
         var ordered = Enumerable.Range(0, 5).Select(i => queue.Post(item, i % 2 == 0 ? "a" : "b")!).ToList();
@@ -28,7 +29,7 @@ internal static class NoticeQueueChecks
         {
             check(queue.Current?.Id == entry.Id, "all five events play in arrival order");
             queue.Readable(entry.Id);
-            time += 3000;
+            time += 6000;
             queue.Tick();
         }
         check(queue.Current == null, "queue drains");
@@ -44,8 +45,8 @@ internal static class NoticeQueueChecks
         check(queue.IsPaused && queue.Remaining == null && queue.Elapsed == 1000, "overlapping interruptions suspend playback");
         queue.SetPaused(false, "drag");
         queue.Readable(pause.Id);
-        check(queue.Remaining == 2000, "resume without resetting duration");
-        time += 2000;
+        check(queue.Remaining == 5000, "resume without resetting duration");
+        time += 5000;
         queue.Tick();
         check(queue.Current?.Id == second.Id && queue.Elapsed == 0, "arrivals during pause wait for a full turn");
         queue.Consume(second.Id);
@@ -77,7 +78,7 @@ internal static class NoticeQueueChecks
             queue.Tick();
             check(queue.Current?.Id == next.Id && !job.Update(NoticeSide.Right, "68%", .68), "separate timer and completion");
             queue.Readable(next.Id);
-            time += 2000;
+            time += 5000;
             queue.Tick();
             check(queue.Remaining == 1000, "each has full duration");
         }
@@ -132,7 +133,7 @@ internal static class NoticeQueueChecks
         queue.Readable(reading.Id);
         check(queue.Remaining == 5000, "transitions preserve remaining duration");
         queue.Readable(reading.Id, 4600);
-        check(queue.Remaining == 1600, "a wider surface shortens only the unread part");
+        check(queue.Remaining == 3000, "a wider surface shortens only the unread part, respecting the result minimum");
         queue.Clear();
         var presentations = 0;
         queue.Changed += () => { if (queue.Current != null) presentations++; };
@@ -226,5 +227,34 @@ internal static class NoticeQueueChecks
         queue.Remove("author");
         check(queue.Recent.Single().Id == survivor.Id && !queue.OpenRecent(expired.Id),
             "muting or disabling the source retires even expired results");
+    }
+
+    private static void ResultSound(Action<bool, string> check)
+    {
+        int sounds = 0;
+        long time = 0;
+        var queue = new NoticeQueue(() => time, playSound: () => sounds++);
+        var progress = queue.Post(new(new(Progress: .1)), "download")!;
+        var first = queue.Post(new(new(Text: "已下载")), "download")!;
+        var second = queue.Post(new(new(Text: "已生成")), "build")!;
+        queue.Readable(progress.Id);
+        time += 3000;
+        queue.Tick();
+        queue.SetPaused(true, "fullscreen");
+        queue.Readable(first.Id);
+        queue.SetPaused(false, "fullscreen");
+        check(sounds == 0, "progress, waiting and paused results are silent");
+        queue.Readable(first.Id);
+        check(sounds == 1, "the first readable result sounds once");
+        queue.AwaitReadability();
+        queue.Readable(first.Id);
+        queue.Consume(first.Id);
+        queue.Readable(second.Id);
+        check(sounds == 1, "reflow and consecutive results stay silent");
+        time += 6000;
+        queue.Tick();
+        var next = queue.Post(new(new(Text: "已生成")), "build")!;
+        queue.Readable(next.Id);
+        check(sounds == 2, "a fresh burst sounds after the queue drains");
     }
 }

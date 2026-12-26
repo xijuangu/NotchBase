@@ -12,7 +12,7 @@ namespace NotchBase.Desktop;
 internal sealed partial class IslandWindow
 {
     private Button? bell;
-    private Border? bellDot;
+    private Border? bellDot, compactDot;
     private StackPanel? savedCards;
     private double savedOffset;
     private bool recentQueued;
@@ -33,8 +33,13 @@ internal sealed partial class IslandWindow
 
     private void UpdateBell()
     {
-        if (bell == null || bellDot == null) return;
         int unread = Notices.UnreadCount;
+        if (compactDot != null)
+        {
+            compactDot.Visibility = unread > 0 ? Visibility.Visible : Visibility.Collapsed;
+            AutomationProperties.SetName(compactDot, $"最近通知，{unread} 条未读");
+        }
+        if (bell == null || bellDot == null) return;
         bellDot.Visibility = unread > 0 ? Visibility.Visible : Visibility.Collapsed;
         bell.Background = savedCards == null ? Paint(0x191919) : Active;
         string title = savedCards == null ? "最近通知" : "返回面板";
@@ -44,12 +49,12 @@ internal sealed partial class IslandWindow
 
     private void RecentChanged()
     {
-        if (recentQueued || disposed || bell == null) return;
+        if (recentQueued || disposed || bell == null && compactDot == null) return;
         recentQueued = true;
         Dispatcher.InvokeAsync(() =>
         {
             recentQueued = false;
-            if (disposed || !Session.Expanded) return;
+            if (disposed) return;
             UpdateBell();
             if (savedCards != null && scroller != null) scroller.Content = RecentList();
         }, DispatcherPriority.Render);

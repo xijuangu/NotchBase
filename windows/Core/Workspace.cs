@@ -61,6 +61,8 @@ public sealed class Preferences : IJsonOnDeserializing
     [JsonConverter(typeof(InteractionValue<bool>))]
     public bool CompactNotices { get; set; } = true;
     [JsonConverter(typeof(InteractionValue<bool>))]
+    public bool ResultNoticeSound { get; set; }
+    [JsonConverter(typeof(InteractionValue<bool>))]
     public bool TimerSystemNotifications { get; set; }
     [JsonConverter(typeof(MutedSelection))]
     public string[] MutedNoticeModules

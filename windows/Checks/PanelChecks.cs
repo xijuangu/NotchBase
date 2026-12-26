@@ -194,7 +194,7 @@ internal static class PanelChecks
             File.WriteAllText(path, """{"Island":false,"IslandModules":["quick-access","focus-timer"],"Pages":4}""");
             var store = new StateStore(folder.FullName);
             var options = store.Load();
-            check(options.CompactNotices && options.NoticeEnabled(source) && options.NoticeEnabled(Workspace.Timer),
+            check(options.CompactNotices && !options.ResultNoticeSound && options.NoticeEnabled(source) && options.NoticeEnabled(Workspace.Timer),
                 "old profiles allow new notifications independently of normal island visibility");
             options.SetNoticeEnabled(source, false);
             options.CompactNotices = false;
@@ -211,10 +211,10 @@ internal static class PanelChecks
                 !options.NoticeEnabled(Workspace.Timer) && options.NoticeEnabled(source),
                 "unmuting one source keeps the other preferences and indicator selection");
             File.WriteAllText(path, """
-                {"Pages":4,"MutedNoticeModules":["org.example.build",1,"system-monitor",null,"focus-timer"]}
+                {"Pages":4,"ResultNoticeSound":"bad","MutedNoticeModules":["org.example.build",1,"system-monitor",null,"focus-timer"]}
                 """);
             options = store.Load();
-            check(options.Pages == 4 && !options.NoticeEnabled(Workspace.Timer) && !options.NoticeEnabled(source),
+            check(options.Pages == 4 && !options.ResultNoticeSound && !options.NoticeEnabled(Workspace.Timer) && !options.NoticeEnabled(source),
                 "a damaged mute entry leaves valid module preferences and pages intact");
         }
         finally { folder.Delete(true); }
