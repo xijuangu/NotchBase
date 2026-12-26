@@ -1,10 +1,10 @@
 # NotchBase Module Kit
 
-用这个开发包做出一张能直接安装的卡片。[从自己的卡片开始](#从自己的卡片开始)，或跟着喝水计数示例完成首次安装和升级。作者只需解压开发包和准备对应平台的工具链。使用者安装 NotchBase 2.10.0 后，双击收到的 `.notchplugin` 即可预览。
+用这个开发包做出一张能直接安装的卡片。[从自己的卡片开始](#从自己的卡片开始)，或跟着喝水计数示例完成首次安装和升级。作者只需解压开发包和准备对应平台的工具链。使用者安装 NotchBase 2.10.1 后，双击收到的 `.notchplugin` 即可预览。
 
-**想从现成的卡片开始？** Mac 的 7 个随附模块与 Windows 的 4 个随附模块都能用公开 SDK 独立构建。打开[对应版本的源码清单](https://github.com/xijuangu/NotchBase/blob/v2.10.0/docs/SDK-PARITY.md#随附模块源码)，选一个带 `module.json` 的项目，例如「专注计时」。复制整个目录，在源码和清单里使用自己的标识、名称、署名与存储键，再用 `pack` 打包。
+**想从现成的卡片开始？** Mac 的 7 个随附模块与 Windows 的 4 个随附模块都能用公开 SDK 独立构建。打开[对应版本的源码清单](https://github.com/xijuangu/NotchBase/blob/v2.10.1/docs/SDK-PARITY.md#随附模块源码)，选一个带 `module.json` 的项目，例如「专注计时」。复制整个目录，在源码和清单里使用自己的标识、名称、署名与存储键，再用 `pack` 打包。
 
-「AI 额度」另有[独立构建步骤](https://github.com/xijuangu/NotchBase/blob/v2.10.0/docs/RELEASING.md#ai-额度)和[连接说明](https://github.com/xijuangu/NotchBase/blob/v2.10.0/docs/AI-QUOTA.md)。下载对应版本的仓库源码，把解压后的开发包路径传给 Mac 或 Windows 的构建脚本。开发包的「额度示例」使用合成数据，适合离线试排版。
+「AI 额度」另有[独立构建步骤](https://github.com/xijuangu/NotchBase/blob/v2.10.1/docs/RELEASING.md#ai-额度)和[连接说明](https://github.com/xijuangu/NotchBase/blob/v2.10.1/docs/AI-QUOTA.md)。下载对应版本的仓库源码，把解压后的开发包路径传给 Mac 或 Windows 的构建脚本。开发包的「额度示例」使用合成数据，适合离线试排版。
 
 ## 从这里找答案
 
@@ -12,7 +12,7 @@
 | --- | --- |
 | 让 AI 帮忙，或把现有模块改好 | [通用提示词与练习](#让编程助手帮忙) · [模块开发 Skill](skills/notchbase-module-dev/SKILL.md) |
 | 选接口、填清单、做独立设置、拖放和快捷操作 | [接口、版本与数据](skills/notchbase-module-dev/references/authoring.md) |
-| 分文件开发、保护临时工作、跟踪任务 | [多文件工程与任务](skills/notchbase-module-dev/references/authoring.md#按功能拆分源码) · Mac `Examples/Pages` 和 `Examples/Draft` · Windows `Examples/Session` |
+| 分文件开发、保护临时工作、跟踪任务 | [多文件工程与任务](skills/notchbase-module-dev/references/authoring.md#按功能拆分源码) · [双端分组清单](#试用分组清单) · Mac `Examples/Draft` · Windows `Examples/Session` |
 | 提醒一次，更新下载进度，完成或失败再通知 | [紧凑通知与命令行练习](skills/notchbase-module-dev/references/notices.md) |
 | 调整卡片宽高、让内容随空间变化、在顶部长期显示状态 | [尺寸协商与紧凑指示](skills/notchbase-module-dev/references/layout.md) |
 
@@ -74,6 +74,22 @@ Windows 的 `check` 还会读取程序集元数据，将标识、标题、简介
 
 看到 `PASS drop files` 表示模块已接收样例。再用 `dev` 打开展开预览，在 Mac 拖入预览窗口，在 Windows 拖到卡片上，核对显示的数量和清除结果。换成自己的模块时，把 `clear` 改为已注册的操作标识，或省略操作参数。只收特定文件的模块，可以在预览中拖入符合条件的样例。
 
+## 试用分组清单
+
+在 `macOS` 或 `Windows` 目录打开 `Examples/Pages`，阅读 `module.json` 和两个源码文件。下面的命令依次送入两行文字、逐项完成、清理已完成项，预期收到一次结果提醒。预览用临时数据。
+
+- Mac　`python3 module.py test Examples/Pages --trust --drop text --action complete --action complete --action clear`
+- Windows　`.\Module.ps1 test .\Examples\Pages -Trust -Drop text -InvokeAction complete,complete,clear`
+
+用 `python3 module.py pack Examples/Pages` 或 `.\Module.ps1 pack .\Examples\Pages` 打包，双击生成的 `.notchplugin`，核对来源后在标准版安装。
+
+1. 点「新增」或拖入六行文字。默认每页两项，试着在第一和第三页各勾选一项。
+2. 将每页项数改为四项，先取消，检查仍有三页。再保存，确认列表变为两页。
+3. 从应用菜单完全退出并重开。确认顺序和两处勾选都保留，剩下四项。
+4. 完成最后一项，打开铃铛核对只有一条结果。再取消勾选并重新完成同一项，确认提醒仍只有一条。清理已完成项后重开，检查空列表。
+
+想改成自己的清单，可以在副本中更换标识、标题和署名，再试着增加每页三项的选项。参阅[存储边界与失败处理](skills/notchbase-module-dev/references/authoring.md#保存和验证分页清单)。
+
 ## 从自己的卡片开始
 
 在平台目录运行一条命令，用自己的标识、标题和署名创建项目。把示例里的标识和作者换成自己的。命令会检查这三项并生成最小卡片，保留已有目录里的内容。
@@ -96,6 +112,8 @@ Windows 的 `check` 还会读取程序集元数据，将标识、标题、简介
 | `moduleLayout` | `ModuleLayoutProviding` | `IModuleLayoutProvider` |
 
 最后两项需要把 `minimumHostVersion` 设为 `2.6.0` 或更高。快捷操作和拖放可以从 `2.5.0` 开始。Windows 引用结构化指示或 `NaturalSize` 时最低为 `2.7.0`。显式指定通知类型或请求从卡片打开设置需要 2.9.0。原来的六字段项目继续使用格式 1。可对照[完整项目清单](skills/notchbase-module-dev/references/authoring.md#项目与版本)。
+
+从 2.10.1 开发包起，`check` 和 `pack` 会核对入口类型与 `capabilities`，指出可以静态确认的缺项和多写项。若 `DropCount` 漏了 `textDrop`，按提示补成 `["actions", "fileDrop", "textDrop"]`，再跑 `check`。Windows 的外部基类可能提供额外能力，可信预览与安装还会核对实际实现。
 
 ### 试用传输助手
 

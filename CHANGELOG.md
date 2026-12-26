@@ -2,6 +2,13 @@
 
 [首页](README.md) · [Mac 使用指南](docs/USAGE.md) · [Windows 使用指南](docs/WINDOWS.md) · [公开下载](https://github.com/xijuangu/NotchBase/releases) · [路线图](docs/ROADMAP.md)
 
+## [2.10.1](https://github.com/xijuangu/NotchBase/releases/tag/v2.10.1) · 2026-12-27
+
+- **在 Windows 找回模块。** 安装时会重新核对写入的记录。若安装记录丢失、本机仍有模块包，可在「模块与页面」点「查看副本」，核对来源后逐个装回。保留的页码和设置会继续使用。[了解找回步骤](docs/INSTALL-MODULES.md#在-windows-找回模块)
+- **升级时保留自定义分页。** 从旧版升级时，已选常驻项或有模块列表的两页布局会保留。个别模块记录损坏时，应用备份原件并保留其他可读记录。
+- **从一份清单开始写模块。** 双端开发包都带有[分组清单](SDK/README.md#试用分组清单)。拖入多行文字，跨页勾选，完成最后一项时收到一次提醒。完整源码可直接修改。
+- **更早发现开发问题。** `check` 和 `pack` 会指出可确认的功能声明错漏。Mac 改进了中文路径下的构建，Windows 改进了 PowerShell 5.1 的预览结果与报错定位。两端都能用命令模拟投放。
+
 ## [2.10.0](https://github.com/xijuangu/NotchBase/releases/tag/v2.10.0) · 2026-12-26
 
 - **把随附模块改成自己的工具。** Mac 上的 7 个模块和 Windows 上的 4 个模块都用公开 SDK 开发。你可以[复制专注计时的源码](docs/SDK-PARITY.md#试做一个自己的计时器)，改成适合自己的时间安排，单独打包并安装。

@@ -14,7 +14,7 @@
 
 **从 2.0.0 或 2.0.1 升级**　Windows 2.2.0 移除了文件中转和文字暂存。升级前，请先保存正在编辑的内容。若关闭了退出恢复，先将需要的文字和文件路径另存，再从托盘退出。已保存的[旧版记录可以从通用设置取回](#退出后保留什么)。原来的默认布局会合为一页，自定义分页和顺序继续保留。
 
-1. 从 [v2.10.0 发布页](https://github.com/xijuangu/NotchBase/releases/tag/v2.10.0) 下载 [Windows 11 x64 安装包](https://github.com/xijuangu/NotchBase/releases/download/v2.10.0/NotchBase-v2.10.0-Windows-x64-Setup.exe) 和 [SHA-256 校验文件](https://github.com/xijuangu/NotchBase/releases/download/v2.10.0/NotchBase-v2.10.0-Windows-x64-Setup.exe.sha256)。
+1. 从 [v2.10.1 发布页](https://github.com/xijuangu/NotchBase/releases/tag/v2.10.1) 下载 [Windows 11 x64 安装包](https://github.com/xijuangu/NotchBase/releases/download/v2.10.1/NotchBase-v2.10.1-Windows-x64-Setup.exe) 和 [SHA-256 校验文件](https://github.com/xijuangu/NotchBase/releases/download/v2.10.1/NotchBase-v2.10.1-Windows-x64-Setup.exe.sha256)。
 2. 核对下载内容后运行安装包。安装范围为当前账户，默认目录是 `%LOCALAPPDATA%\Programs\NotchBase`。安装包已包含运行所需的 .NET。
 3. 点「完成」打开 NotchBase，也可以从开始菜单搜索 **NotchBase**。想登录时自动打开，请在「设置 → 通用」打开「登录时启动」。
 
@@ -26,7 +26,7 @@
 让安装包和校验文件保持原名，放在同一个文件夹。在该目录打开 PowerShell，用 [Get-FileHash](https://learn.microsoft.com/zh-cn/powershell/module/microsoft.powershell.utility/get-filehash) 比较校验值。
 
 ```powershell
-$file = 'NotchBase-v2.10.0-Windows-x64-Setup.exe'
+$file = 'NotchBase-v2.10.1-Windows-x64-Setup.exe'
 $expected = ((Get-Content -LiteralPath "$file.sha256" -Raw) -split '\s+')[0]
 (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -eq $expected
 ```
@@ -155,6 +155,7 @@ $expected = ((Get-Content -LiteralPath "$file.sha256" -Raw) -split '\s+')[0]
 
 ## 常见问题
 
+- **重开后找不到模块**　在「模块与页面」点「查看副本」，核对来源后重新安装。[查看哪些数据可以找回](INSTALL-MODULES.md#在-windows-找回模块)
 - **看到设置损坏的提示**　可在数据目录的 `settings.recovered.json` 查看原设置。
 - **提示其他会话已更新设置**　请关闭其他会话中的 NotchBase，重新打开应用读取最新设置。
 - **在灵动岛上停留后没有展开**　新装默认在屏幕顶边正中间唤醒。请先松开鼠标，移开后再贴着顶边停留。全屏应用会暂时隐藏灵动岛并暂停顶边唤醒，此时可使用任务栏图标或已设的快捷键。

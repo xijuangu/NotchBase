@@ -14,7 +14,7 @@ import sys
 import tempfile
 import unicodedata
 
-CURRENT_HOST_VERSION = "2.10.0"
+CURRENT_HOST_VERSION = "2.10.1"
 CAPABILITY_PROTOCOLS = {
     "actions": "ModuleActionProviding",
     "fileDrop": "FileDropReceiving",
