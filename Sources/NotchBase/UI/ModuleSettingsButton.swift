@@ -26,6 +26,7 @@ struct ModuleSettingsButton: View {
 struct ModuleSettingsSheet: View {
     let module: any NotchModule
     var notices: Binding<Bool>?
+    var editorContent: AnyView?
     @Environment(\.dismiss) private var dismiss
     @State private var confirmingReset = false
 
@@ -37,7 +38,8 @@ struct ModuleSettingsSheet: View {
                     PreferenceRow { PreferenceToggle("紧凑通知", isOn: notices) }
                 }
             }
-            if let configurable = module as? any ConfigurableModule { configurable.makeSettingsView() }
+            if let editorContent { editorContent }
+            else if let configurable = module as? any ConfigurableModule { configurable.makeSettingsView() }
         }
     }
 
@@ -74,8 +76,9 @@ struct ModuleSettingsSheet: View {
                 Button("完成") { dismiss() }.keyboardShortcut(.defaultAction)
             }
         }
-        .padding(22)
-        .frame(width: 428)
+        // 独立编辑窗口已经提供边距，两个入口保留相同的表单宽度。
+        .frame(width: 384)
+        .padding(editorContent == nil ? 22 : 0)
         .toggleStyle(.switch)
         .onExitCommand { dismiss() }
     }

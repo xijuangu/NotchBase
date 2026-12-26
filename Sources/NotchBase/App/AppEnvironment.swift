@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 
 /// 创建应用服务，连接模块、面板与设置窗口。
 @MainActor
@@ -24,6 +25,12 @@ final class AppEnvironment {
         (registry?.modules.first { $0.id == id } as? any ModuleWithTemporaryWork)?.editorCloseWarning
     }), notices: coordinator.noticeQueue, allowsNotices: { [settings] id in
         settings.compactNotices && settings.allowsNotices(from: id)
+    }, settingsView: { [settings, weak registry] module, content in
+        let notices = module.supportsCompactNotices ? settings.noticeSelection(for: module.id) : nil
+        return AnyView(ModuleSettingsSheet(module: module, notices: notices, editorContent: content)
+            .onDisappear {
+                if let registry, registry.isEnabled(module) { registry.objectWillChange.send() }
+            })
     }) { [weak self] id, duration, selected in
         self?.coordinator.reveal(moduleID: id, duration: duration, userSelected: selected) ?? false
     }

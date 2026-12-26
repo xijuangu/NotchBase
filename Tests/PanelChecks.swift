@@ -17,18 +17,58 @@ struct PanelChecks {
                 await NoticePanelChecks.run()
                 exit(0)
             }
+            if CommandLine.arguments.contains("--module-settings") {
+                await exerciseModuleSettings()
+                exit(0)
+            }
             do { try await PluginReviewChecks.run() }
             catch { print("模块预览失败 · \(error.localizedDescription)"); exit(1) }
             if CommandLine.arguments.contains("--plugin-review") { exit(0) }
             await CompactPanelChecks.run()
             if CommandLine.arguments.contains("--compact") { exit(0) }
             await NoticePanelChecks.run()
+            await exerciseModuleSettings()
             await exerciseResize()
             await PagedCardChecks.run()
             await exercisePanel()
             exit(0)
         }
         app.run()
+    }
+
+    @MainActor
+    private static func exerciseModuleSettings() async {
+        let suite = "dev.notchbase.module-settings." + UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let registry = ModuleRegistry(defaults: defaults)
+        let editor = ModuleEditor()
+        let runtime = ModuleRuntime(registry: registry, editor: editor, settingsView: { module, content in
+            AnyView(ModuleSettingsSheet(module: module, editorContent: content))
+        }) { _, _, _ in false }
+        runtime.connect()
+        let module = SettingsProbe()
+        registry.register(module)
+        registry.present([module.id], page: [module.id])
+        let open = ModuleRuntime.ActionKey(moduleID: module.id, actionID: "settings")
+        precondition(runtime.perform(open))
+        guard let panel = NSApp.windows.first(where: { $0.isVisible && $0.title == module.title + "设置" }) else {
+            fatalError("未打开模块自己的设置窗口")
+        }
+        panel.alphaValue = 0
+        try? await Task.sleep(for: .milliseconds(200))
+        precondition(panel.frame.width <= 428, "独立窗口的设置表单重复留白")
+        // 只向测试窗口投递默认按钮的回车键，不发送系统事件。
+        let enter = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+            windowNumber: panel.windowNumber, context: nil, characters: "\r", charactersIgnoringModifiers: "\r",
+            isARepeat: false, keyCode: 36)!
+        precondition(panel.performKeyEquivalent(with: enter))
+        try? await Task.sleep(for: .milliseconds(200))
+        precondition(!panel.isVisible && !editor.isEditing, "完成按钮未关闭设置窗口")
+        precondition(runtime.perform(open) && editor.isEditing)
+        registry.setEnabled(false, for: module)
+        precondition(!editor.isEditing, "停用后应关闭设置窗口")
+        print("卡片设置窗口通过 · 表单、完成、再次打开与停用")
     }
 
     @MainActor

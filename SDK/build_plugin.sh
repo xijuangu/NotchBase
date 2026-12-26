@@ -117,6 +117,8 @@ public func createNotchBaseModule() -> UnsafeMutableRawPointer? {
     imports = []
     for symbol in symbols:
         if symbol.startswith("_$s12NotchBaseSDK"):
+            if "ModuleSettingsHost" in symbol and (not args.minimum_host_version or minimum < (2, 9, 0)):
+                p.error("从卡片打开模块设置需要 minimumHostVersion 为 2.9.0 或更高版本。")
             if any(token in symbol for token in ("CompactNoticeDelivery", "NoticeKind", "inferredKind")):
                 if not args.minimum_host_version or minimum < (2, 9, 0):
                     p.error("区分结果与进度需要 minimumHostVersion 为 2.9.0 或更高版本。")

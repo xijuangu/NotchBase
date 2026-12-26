@@ -43,9 +43,18 @@ private enum PresentationArea: String, CaseIterable {
 
 /// Each activation gets its own route, as in the app.
 @MainActor
-private final class NoticePort: ModuleHost, CompactNoticeDelivery {
+private class PreviewPort: ModuleSettingsHost {
     weak var host: PreviewHost?
     init(_ host: PreviewHost) { self.host = host }
+    func requestSettings() -> Bool { host?.requestSettings() ?? false }
+    func reveal(for duration: Duration) -> Bool { host?.reveal(for: duration) ?? false }
+    func presentEditor(title: String, content: AnyView) -> Bool {
+        host?.presentEditor(title: title, content: content) ?? false
+    }
+    func dismissEditor() { host?.dismissEditor() }
+}
+
+private final class NoticePort: PreviewPort, CompactNoticeDelivery {
     func post(_ notice: CompactNotice) -> (any CompactNoticeTicket)? {
         post(notice, kind: notice.inferredKind)
     }
@@ -53,11 +62,6 @@ private final class NoticePort: ModuleHost, CompactNoticeDelivery {
         guard let host, host.active, host.port === self else { return nil }
         return host.display.queue.post(notice, source: host.module.id, kind: kind)
     }
-    func reveal(for duration: Duration) -> Bool { host?.reveal(for: duration) ?? false }
-    func presentEditor(title: String, content: AnyView) -> Bool {
-        host?.presentEditor(title: title, content: content) ?? false
-    }
-    func dismissEditor() { host?.dismissEditor() }
 }
 
 /// 在真实分配时检查作者返回的原始字段，避免为诊断再次请求尺寸。
@@ -88,10 +92,10 @@ private final class PreviewLayout: ModuleLayoutProviding {
 }
 
 @MainActor
-private final class PreviewHost: NSObject, ObservableObject, ModuleHost, NSApplicationDelegate, NSWindowDelegate {
+private final class PreviewHost: NSObject, ObservableObject, NSApplicationDelegate, NSWindowDelegate {
     let module: any NotchModule
     let display = NoticeDisplay(queue: NoticeQueue())
-    private(set) var port: NoticePort?
+    private(set) var port: PreviewPort?
     @Published var area = PresentationArea.continuous { didSet { layout(); renderNotice() } }
     @Published var reduced = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { didSet { renderNotice() } }
     @Published var limit: CGFloat = 354 { didSet { layout() } }
@@ -223,7 +227,6 @@ private final class PreviewHost: NSObject, ObservableObject, ModuleHost, NSAppli
     init(module: any NotchModule) {
         self.module = module
         super.init()
-        if !(module is any CompactNoticeProviding) { (module as? any HostedModule)?.connect(to: self) }
         display.onChange = { [weak self] in self?.renderNotice() }
         display.open = { [weak self] id in
             guard let self, display.queue.consume(id) else { return }
@@ -235,8 +238,8 @@ private final class PreviewHost: NSObject, ObservableObject, ModuleHost, NSAppli
         guard active != value else { return }
         if value { activation = UUID() }
         active = value
-        if value, let source = module as? any CompactNoticeProviding {
-            let port = NoticePort(self)
+        if value, let source = module as? any HostedModule {
+            let port = source is any CompactNoticeProviding ? NoticePort(self) : PreviewPort(self)
             self.port = port
             source.connect(to: port)
         }
@@ -276,6 +279,13 @@ private final class PreviewHost: NSObject, ObservableObject, ModuleHost, NSAppli
         return true
     }
 
+    func requestSettings() -> Bool {
+        guard active, visible, mode == .expanded, module is any ConfigurableModule,
+              editor == nil, testingEditor == nil else { return false }
+        show(.settings)
+        return true
+    }
+
     func presentEditor(title: String, content: AnyView) -> Bool {
         guard active, acting, testingEditor == nil else { return false }
         if let editor {
@@ -306,7 +316,12 @@ private final class PreviewHost: NSObject, ObservableObject, ModuleHost, NSAppli
         editor = nil
     }
 
-    func dismissEditor() { editor?.close(); editor = nil; testingEditor = nil }
+    func dismissEditor() {
+        editor?.close()
+        editor = nil
+        testingEditor = nil
+        if mode == .settings { show(.expanded) }
+    }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
     func applicationWillTerminate(_ notification: Notification) { enable(false); display.stop() }
 

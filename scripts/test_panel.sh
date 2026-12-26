@@ -21,5 +21,6 @@ swiftc -swift-version 6 -target "$(uname -m)-apple-macos14.0" "${library[@]}" \
     Sources/NotchBase/Extras/{QuickAccessModule,CalendarModule,CalendarEditor,TextShelfModule,FocusTimerModule}.swift \
     Sources/NotchBase/UI/{SettingsView,LayoutSettings,ModuleSettingsButton,NotchSettings,SharedCardReview,PluginReview}.swift \
     Sources/NotchBase/UI/{CompactSlotView,CompactNoticeView,EmptyStateView,IconButton,NotchMark,NotchButton,ModuleCardView,NotchPanelView,RecentNoticesView,PanelFileDrop,PreferenceControls,FileDragHandle}.swift \
+    Tests/AuthorTools/SettingsProbe/Module.swift \
     Tests/{TestDrag,CompactPanelChecks,NoticePanelChecks,PagedCardChecks,PanelChecks,PluginReviewChecks}.swift -o build/checks/panel-checks
 build/checks/panel-checks "$@"

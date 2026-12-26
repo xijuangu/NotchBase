@@ -1,0 +1,10 @@
+{
+  "id": "org.example.settings-probe",
+  "title": "设置示例",
+  "summary": "",
+  "author": "Example",
+  "version": "1.0.0",
+  "type": "SettingsProbe",
+  "minimumHostVersion": "2.9.0",
+  "capabilities": ["actions"]
+}

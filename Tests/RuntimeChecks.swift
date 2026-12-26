@@ -3,11 +3,13 @@ import SwiftUI
 @MainActor
 private final class EditorSpy: ModuleEditorPresenting {
     var owner: String?
+    var title = ""
     var isEditing: Bool { owner != nil }
     var opens = 0
     func open(owner: String, title: String, content: AnyView) -> Bool {
         guard self.owner == nil || self.owner == owner else { return false }
         self.owner = owner
+        self.title = title
         opens += 1
         return true
     }
@@ -46,13 +48,80 @@ private class Card: HostedModule, ModuleActionProviding, TextDropReceiving {
 
 private final class NoticeCard: Card, CompactNoticeProviding {}
 
+@MainActor
+private class SettingsCard: HostedModule, ConfigurableModule {
+    let id = "org.example.options"
+    let title = "偏好示例"
+    let icon = "gear"
+    weak var host: (any ModuleHost)?
+    var preparingSettings: (() -> Void)?
+    func connect(to host: any ModuleHost) { self.host = host }
+    func makeExpandedView() -> AnyView { AnyView(EmptyView()) }
+    func makeSettingsView() -> AnyView {
+        let callback = preparingSettings
+        preparingSettings = nil
+        callback?()
+        return AnyView(Text("显示详情"))
+    }
+    func restoreDefaults() {}
+}
+
 @main
 struct RuntimeChecks {
+    @MainActor
+    private static func checkSettings(defaults: UserDefaults) {
+        let registry = ModuleRegistry(defaults: defaults)
+        let editor = EditorSpy()
+        let runtime = ModuleRuntime(registry: registry, editor: editor) { _, _, _ in
+            fatalError("打开设置不能切换面板")
+        }
+        runtime.connect()
+        defer { withExtendedLifetime(runtime) {} }
+        let module = SettingsCard()
+        registry.register(module)
+        precondition(ModuleCapability.provided(by: module).isEmpty)
+        let settings = module.host as! any ModuleSettingsHost
+        precondition(!settings.requestSettings(), "卡片尚未显示")
+        registry.present([module.id])
+        precondition(!settings.requestSettings(), "仅显示紧凑指示")
+        registry.present([], page: [module.id])
+        precondition(!settings.requestSettings(), "页内卡片已滚出视野")
+        let plain = Card("plain")
+        registry.register(plain)
+        registry.present([module.id, plain.id], page: [module.id, plain.id])
+        precondition((plain.host as? any ModuleSettingsHost)?.requestSettings() != true)
+        module.preparingSettings = { precondition(!settings.requestSettings(), "构建设置时不能重入") }
+        precondition(settings.requestSettings())
+        precondition(editor.owner == module.id && editor.title == "偏好示例设置")
+        precondition(!settings.requestSettings() && editor.opens == 1, "避免重复打开设置")
+        registry.present([])
+        precondition(editor.isEditing, "面板收起后保留设置窗口")
+        registry.setEnabled(false, for: module)
+        precondition(!editor.isEditing && !settings.requestSettings())
+        registry.setEnabled(true, for: module)
+        registry.present([module.id], page: [module.id])
+        precondition(!settings.requestSettings(), "上次启用的设置入口已经失效")
+        let current = module.host as! any ModuleSettingsHost
+        precondition(current.requestSettings())
+        settings.dismissEditor()
+        precondition(editor.isEditing, "旧入口不能关闭新窗口")
+        current.dismissEditor()
+        precondition(!editor.isEditing)
+        module.preparingSettings = { registry.present([]) }
+        precondition(!current.requestSettings() && !editor.isEditing, "设置准备期间已离开卡片")
+        registry.present([module.id], page: [module.id])
+        precondition(current.requestSettings())
+        registry.shutdown()
+        precondition(!editor.isEditing && !current.requestSettings())
+        print("模块设置入口通过 · 当前卡片、紧凑指示、滚动、停用与重新启用")
+    }
+
     @MainActor
     static func main() {
         let suite = "dev.notchbase.runtime." + UUID().uuidString
         let store = UserDefaults(suiteName: suite)!
         defer { store.removePersistentDomain(forName: suite) }
+        checkSettings(defaults: store)
         // 旧版和个性化构建可以交替使用。排序时不能抹掉暂时不可见的扩展。
         store.set(["a", "local-card", "b", "b"], forKey: "modules.order")
         store.set(["local-card": false], forKey: "modules.enabledOverrides")

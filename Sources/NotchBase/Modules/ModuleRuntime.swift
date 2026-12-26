@@ -3,7 +3,7 @@ import SwiftUI
 import NotchBaseSDK
 #endif
 
-/// 编辑器只在用户选择快捷操作时由宿主创建。常规面板始终保持非激活状态。
+/// 用户选择快捷操作或卡片设置时由宿主创建编辑器。常规面板始终保持非激活状态。
 @MainActor
 protocol ModuleEditorPresenting: AnyObject {
     var isEditing: Bool { get }
@@ -14,6 +14,8 @@ protocol ModuleEditorPresenting: AnyObject {
 /// 每个模块只拿到绑定自己 ID 的入口。菜单快照不保留模块的动作闭包。
 @MainActor
 final class ModuleRuntime {
+    typealias SettingsView = @MainActor (any ConfigurableModule, AnyView) -> AnyView
+
     struct ActionKey {
         let moduleID: String
         let actionID: String?
@@ -32,7 +34,7 @@ final class ModuleRuntime {
         let entries: [Entry]
     }
 
-    private class Host: ModuleHost {
+    private class Host: ModuleSettingsHost {
         let id: String
         weak var owner: (any NotchModule)?
         weak var runtime: ModuleRuntime?
@@ -45,6 +47,21 @@ final class ModuleRuntime {
 
         func reveal(for duration: Duration) -> Bool {
             runtime?.show(id, for: duration) ?? false
+        }
+
+        func requestSettings() -> Bool {
+            guard let runtime, !runtime.openingSettings,
+                  let module = owner as? any ConfigurableModule else { return false }
+            func canOpen() -> Bool {
+                runtime.hosts[id] === self && runtime.registry.isCardVisible(module) && !runtime.editor.isEditing
+            }
+            guard canOpen() else { return false }
+            runtime.openingSettings = true
+            defer { runtime.openingSettings = false }
+            let content = runtime.settingsView(module, module.makeSettingsView())
+            // 视图由模块提供。构建期间模块可能切走页面或结束本次启用。
+            guard canOpen() else { return false }
+            return runtime.editor.open(owner: id, title: module.title + "设置", content: content)
         }
 
         func presentEditor(title: String, content: AnyView) -> Bool {
@@ -72,6 +89,8 @@ final class ModuleRuntime {
     private let editor: any ModuleEditorPresenting
     private let notices: NoticeQueue
     private let allowsNotices: (String) -> Bool
+    private let settingsView: SettingsView
+    private var openingSettings = false
     private let reveal: (String, Duration, Bool) -> Bool
     private var hosts: [String: Host] = [:]
     private var revision = UUID()
@@ -79,19 +98,21 @@ final class ModuleRuntime {
 
     init(registry: ModuleRegistry, editor: any ModuleEditorPresenting,
          notices: NoticeQueue = NoticeQueue(), allowsNotices: @escaping (String) -> Bool = { _ in true },
+         settingsView: @escaping SettingsView = { _, content in content },
          reveal: @escaping (String, Duration, Bool) -> Bool) {
         self.registry = registry
         self.editor = editor
         self.notices = notices
         self.allowsNotices = allowsNotices
+        self.settingsView = settingsView
         self.reveal = reveal
         registry.didDisable = { [weak self] id in
             guard let self else { return }
             // A menu from the previous activation must stay invalid after a quick restart.
             revision = UUID()
-            if hosts[id] is NoticeHost {
+            if let host = hosts[id], host is NoticeHost || host.owner is any ConfigurableModule {
                 hosts.removeValue(forKey: id)?.runtime = nil
-                self.notices.remove(source: id)
+                if host is NoticeHost { self.notices.remove(source: id) }
             }
             self.editor.close(owner: id)
         }
@@ -112,9 +133,11 @@ final class ModuleRuntime {
 
     private func connect(_ candidate: any NotchModule) {
         guard let module = candidate as? any HostedModule, hosts[module.id] == nil else { return }
-        // 需要通知能力的模块每次启用都换一个宿主，上一轮保留的回调随停用失效。
+        // 通知和设置入口只对本次启用有效，重新启用时交付新入口。
         let supportsNotices = module is any CompactNoticeProviding
-        guard !supportsNotices || registry.isEnabled(module) else { return }
+        if supportsNotices || module is any ConfigurableModule {
+            guard registry.isEnabled(module) else { return }
+        }
         let host = supportsNotices ? NoticeHost(module, runtime: self) : Host(module, runtime: self)
         hosts[module.id] = host
         module.connect(to: host)

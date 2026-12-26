@@ -190,6 +190,12 @@ final class ModuleRegistry: ObservableObject {
         enabledIDs.contains(module.id) && modules.contains { $0 === module }
     }
 
+    /// 紧凑指示也会收到可见回调。只有当前页视口内的卡片才能发起设置请求。
+    func isCardVisible(_ module: any NotchModule) -> Bool {
+        !deliveringPresentation && activationIDs[module.id] != nil && isEnabled(module)
+            && pageIDs.contains(module.id) && presentedIDs.contains(module.id)
+    }
+
     func setEnabled(_ enabled: Bool, for module: any NotchModule) {
         guard !(enabled && module is any DeferredModule), modules.contains(where: { $0 === module }),
               isEnabled(module) != enabled else { return }
