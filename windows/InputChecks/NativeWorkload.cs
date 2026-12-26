@@ -28,6 +28,7 @@ internal static class NativeWorkload
         var owned = new List<string>();
         try
         {
+            ReopenImports(pointer, exe, settings, plugins, owned);
             BundledImports(pointer, exe, settings, plugins, owned);
             var probes = Enumerable.Range(1, 12).Select(i => Package(temp.FullName, i)).ToArray();
             using (var file = new FileStream(settings, FileMode.CreateNew, FileAccess.Write))
@@ -77,6 +78,75 @@ internal static class NativeWorkload
             clean &= Remove(() => temp.Delete(true));
             Require(clean, "removed only the native sample profile and its installed copies");
         }
+    }
+
+    // The same 2.9 profile gets four separate SDK packages in one desktop session.
+    // Normal exit matters here: the old settings must not replace the new registrations.
+    private static void ReopenImports(Pointer pointer, string exe, string settings, string plugins, List<string> owned)
+    {
+        Probe Get(string file)
+        {
+            string path = Path.Combine(Environment.GetEnvironmentVariable("GITHUB_WORKSPACE")!,
+                "build", "windows", "plugins", file + ".notchplugin");
+            var bytes = File.ReadAllBytes(path);
+            using var info = JsonDocument.Parse(bytes);
+            return new(info.RootElement.GetProperty("id").GetString()!, info.RootElement.GetProperty("title").GetString()!,
+                path, Digest(bytes));
+        }
+        Probe[] cards = [Get("org.example.pages-1.1.0"), Get("DropCount"),
+            Get("org.example.transfer-1.1.0"), Get("org.example.session-1.0.0")];
+        using (var file = new FileStream(settings, FileMode.CreateNew, FileAccess.Write))
+        {
+            owned.Add(settings);
+            JsonSerializer.Serialize(file, new
+            {
+                Island = true, Hover = false, ClickThrough = false, ReduceMotion = true, Pages = 2, IslandOpacity = 50,
+                IslandModules = new[] { "quick-access", "system-monitor" }, FocusSeconds = 83,
+                Order = new[] { new { Id = "system-monitor", Page = 0 }, new { Id = "focus-timer", Page = 0 },
+                    new { Id = "quick-access", Page = 1 } }
+            });
+        }
+        using var input = new CardSource(text: "校对标题\n准备图片\n检查链接\n试读\n留档\n分发");
+        foreach (bool first in new[] { true, false })
+        {
+            pointer.Move(input.Position);
+            FullAppProbe.Launch(pointer, exe, first ? "install four SDK examples" : "reload four approved examples", app =>
+            {
+                pointer.Click(FindControl(app.Id, "查看常用入口", requireEnabled: true));
+                if (first)
+                {
+                    FindControl(app.Id, "添加常用入口");
+                    foreach (var card in cards)
+                    {
+                        var archive = Path.Combine(plugins, card.Hash + ".notchplugin");
+                        Require(!File.Exists(archive), "fresh copy of " + card.Id);
+                        owned.Add(archive);
+                        Install(pointer, exe, app.Id, card, settings);
+                        Require(Digest(File.ReadAllBytes(archive)) == card.Hash, "installed " + card.Id);
+                        if (card != cards[0]) continue;
+                        var target = FindControl(app.Id, "待办 0 / 0");
+                        input.DropOn(pointer, target, expandedHost: app.Id);
+                        FindControl(app.Id, "待办 6 / 6");
+                        pointer.Click(FindControl(app.Id, "校对标题", requireEnabled: true));
+                        FindControl(app.Id, "待办 5 / 6");
+                    }
+                }
+                else FindControl(app.Id, "待办 5 / 6");
+                pointer.Move(input.Position);
+                InstallerChecks.ExitFromSettings(exe, app);
+            });
+            using var saved = ReadSettings(settings);
+            var root = saved.RootElement;
+            var registrations = root.GetProperty("Plugins");
+            var layout = root.GetProperty("Order").EnumerateArray().ToArray();
+            Require(root.GetProperty("Pages").GetInt32() == 2 && root.GetProperty("IslandOpacity").GetInt32() == 50 &&
+                registrations.EnumerateObject().Count() == 4 && cards.All(card =>
+                    registrations.GetProperty(card.Id).GetProperty("Info").GetProperty("PackageHash").GetString() == card.Hash &&
+                    layout.Any(row => row.GetProperty("Id").GetString() == card.Id && row.GetProperty("Enabled").GetBoolean() &&
+                        row.GetProperty("Page").GetInt32() == 1)), "four approved examples remain enabled on the second page");
+        }
+        foreach (var path in owned) Require(Remove(() => File.Delete(path)), "removed verified import fixture");
+        owned.Clear();
     }
 
     // Use the published binary to approve the three packages built by the author tools.

@@ -1,4 +1,3 @@
-using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace NotchBase.Core;
@@ -18,33 +17,6 @@ public sealed record PluginReceipt(PluginIdentity Info, string FileName, string 
     internal bool Valid(string id) => Info != null && Info.Id == id && PluginFile.Valid(Info) &&
         PluginFile.ValidName(FileName) && (Previous == null || Previous.Previous == null && Previous.Valid(id) &&
             Previous.Info.PackageHash != Info.PackageHash);
-}
-
-// Corruption in one approval must not reset the timer, placement or other modules.
-internal sealed class PluginReceipts : JsonConverter<Dictionary<string, PluginReceipt>>
-{
-    public override Dictionary<string, PluginReceipt> Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options)
-    {
-        var receipts = new Dictionary<string, PluginReceipt>();
-        if (reader.TokenType != JsonTokenType.StartObject) { reader.Skip(); return receipts; }
-        while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
-        {
-            string id = reader.GetString()!;
-            if (!reader.Read()) throw new JsonException();
-            if (receipts.Count >= Workspace.MaxPlugins || !CardFile.ValidId(id)) { reader.Skip(); continue; }
-            using var doc = JsonDocument.ParseValue(ref reader);
-            try
-            {
-                if (doc.RootElement.Deserialize<PluginReceipt>(options) is { } receipt)
-                    receipts.TryAdd(id, receipt);
-            }
-            catch (JsonException) { /* Skip this unreadable record. */ }
-        }
-        return receipts;
-    }
-
-    public override void Write(Utf8JsonWriter writer, Dictionary<string, PluginReceipt> value, JsonSerializerOptions options) =>
-        JsonSerializer.Serialize(writer, value, options);
 }
 
 public sealed record BundleProfile(int Page, int Index, Dictionary<string, string>? Values,
@@ -196,7 +168,8 @@ public sealed partial class StateStore
         {
             CheckRevision(settings.Revision);
             bool added = package != null && StoreCopy(package);
-            try { SaveSettings(settings); }
+            try { SaveSettings(settings, confirm: true); }
+            catch (ProfileConfirmationException) { throw; } // The committed profile may already refer to this copy.
             catch
             {
                 if (added) DeleteCopy(package!.Info.PackageHash);

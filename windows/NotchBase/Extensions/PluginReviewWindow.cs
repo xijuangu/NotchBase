@@ -158,9 +158,7 @@ internal sealed class PluginReviewWindow : Window
             if (review.Problem is { } issue) rows.Add(Detail("最近问题", issue));
             body.Children.Add(Group(rows));
             if (review.InstallFailed)
-                body.Children.Add(Label(review.Diagnostic.Stage == PluginStage.Save
-                    ? "请检查当前账户能否保存模块，再试一次。"
-                    : "请核对模块要求的版本，或将诊断发给作者。", 13, Tone.Muted));
+                body.Children.Add(Label(review.SaveHint ?? "请核对模块要求的版本，或将诊断发给作者。", 13, Tone.Muted));
         }
         if (review.PreviousVersion == null && !readOnly && pages > 1)
             body.Children.Add(ImportDestination.Picker(pages, Page, page => Page = page));

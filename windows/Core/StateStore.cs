@@ -5,6 +5,9 @@ using System.Security.Cryptography;
 
 namespace NotchBase.Core;
 
+public sealed class ProfileConfirmationException(Exception cause)
+    : IOException("无法确认保存结果。请重新打开 NotchBase，在「模块与页面」核对安装记录。", cause);
+
 public sealed partial class StateStore(string folder)
 {
     private const int MaxSize = 8 * 1024 * 1024;
@@ -74,21 +77,31 @@ public sealed partial class StateStore(string folder)
 
     // Keep the revision check and replacement under the same short file lease
     // across all desktop sessions for this user.
+    private FileStream OpenLease()
+    {
+        var guard = Path.Combine(DirectoryPath, "profile.lock");
+        if (IsLink(DirectoryPath) || IsLink(guard) || IsLink(SettingsPath))
+            throw new IOException("设置文件或数据文件夹指向其他位置，请检查文件链接。");
+        try { return File.Open(guard, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
+        catch (IOException error)
+        {
+            throw new IOException("暂时无法保存设置。请检查文件占用和磁盘空间，稍后重试。", error);
+        }
+    }
+
     private void Update(Action changes)
     {
         lock (gate)
         {
             Directory.CreateDirectory(DirectoryPath);
-            var guard = Path.Combine(DirectoryPath, "profile.lock");
-            if (IsLink(DirectoryPath) || IsLink(guard)) throw new IOException("数据文件夹指向其他位置，请检查文件链接。");
-            using var lease = File.Open(guard, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            using var lease = OpenLease();
             changes();
         }
     }
 
     public void Save(Preferences value) => Update(() => SaveSettings(value));
 
-    private void SaveSettings(Preferences value)
+    private void SaveSettings(Preferences value, bool confirm = false)
     {
         CheckRevision(value.Revision);
         var bytes = JsonSerializer.SerializeToUtf8Bytes(value, Json);
@@ -99,10 +112,21 @@ public sealed partial class StateStore(string folder)
             using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
                 stream.Write(bytes);
-                stream.Flush();
+                if (confirm) stream.Flush(flushToDisk: true);
             }
             File.Move(temp, SettingsPath, true);
-            value.Revision = Convert.ToHexString(SHA256.HashData(bytes));
+            var revision = Convert.ToHexString(SHA256.HashData(bytes));
+            if (confirm)
+            {
+                // Imports are infrequent. Read the committed name through the same path
+                // a fresh process will use before reporting success or deleting a fallback.
+                try { CheckRevision(revision); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)
+                {
+                    throw new ProfileConfirmationException(e);
+                }
+            }
+            value.Revision = revision;
         }
         finally { if (File.Exists(temp)) File.Delete(temp); }
     }

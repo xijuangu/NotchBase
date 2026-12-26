@@ -33,9 +33,23 @@ internal sealed class PluginReview(ExtensionCatalog owner, PluginIdentity info, 
     internal bool InstallFailed => !Installed && Diagnostic.Stage != PluginStage.None;
 
     // A failed first install has no receipt. Its report lives only until this dialog closes.
-    internal void FirstFailure(PluginStage stage)
+    internal string? SaveHint { get; private set; }
+    private bool unconfirmed;
+
+    internal void FirstFailure(PluginStage stage, Exception? error = null)
     {
-        if (Previous == null) Diagnostic = new(null, stage);
+        if (Previous != null) return;
+        Diagnostic = new(null, stage);
+        if (stage != PluginStage.Save) return;
+        unconfirmed = error is ProfileConfirmationException;
+        SaveHint = error switch
+        {
+            ProfileConfirmationException => error.Message,
+            UnauthorizedAccessException => "请检查当前账户对 NotchBase 数据文件夹的写入权限，重试导入。",
+            InvalidDataException => "请核对模块列表和已保存内容的大小，调整后重试。",
+            IOException => "请检查磁盘空间和文件占用。如在其他会话中改过设置，请重新打开 NotchBase 后重试。",
+            _ => "无法保存当前账户的授权。请检查 Windows 账户后重试。"
+        };
     }
     public string LastGood => Diagnostic.LastGood ?? "暂无记录";
     public string? Problem => Diagnostic.Stage == PluginStage.None ? null :
@@ -53,7 +67,7 @@ internal sealed class PluginReview(ExtensionCatalog owner, PluginIdentity info, 
         PluginStage.View => "创建界面", PluginStage.Save => "保存模块", _ => "暂无记录"
     };
 
-    private string Recovery => InstallFailed ? "未安装" : Diagnostic.Recovery switch
+    private string Recovery => unconfirmed ? "请重开核对" : InstallFailed ? "未安装" : Diagnostic.Recovery switch
     {
         PluginRecovery.Kept => "已保留原版", PluginRecovery.Restored => "已恢复原版",
         PluginRecovery.Paused => "已暂停加载", PluginRecovery.Reimport => "请重新导入",
@@ -175,7 +189,7 @@ internal sealed partial class ExtensionCatalog
         }
         catch (CryptographicException e)
         {
-            review.FirstFailure(PluginStage.Save);
+            review.FirstFailure(PluginStage.Save, e);
             throw new InvalidDataException("无法为当前 Windows 账户保存授权。", e);
         }
         var prior = review.Previous?.Diagnostic ?? default;
@@ -200,7 +214,7 @@ internal sealed partial class ExtensionCatalog
         }
         catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException)
         {
-            review.FirstFailure(PluginStage.Save);
+            review.FirstFailure(PluginStage.Save, e);
             throw;
         }
     }

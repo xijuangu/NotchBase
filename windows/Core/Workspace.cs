@@ -120,13 +120,17 @@ public sealed partial class Preferences : IJsonOnDeserializing
     public PanelWidth PanelWidth { get; set; }
     public bool ReduceMotion { get; set; }
     public List<Placement> Order { get; set; } = [];
-    [JsonConverter(typeof(PluginReceipts))]
+    [JsonConverter(typeof(ProfileRecords<PluginReceipt>))]
     public Dictionary<string, PluginReceipt> Plugins { get; set; } = [];
+    [JsonConverter(typeof(ProfileRecords<string>))]
     public Dictionary<string, string> Cards { get; set; } = [];
+    [JsonConverter(typeof(ProfileRecords<Dictionary<string, string>>))]
     public Dictionary<string, Dictionary<string, string>> ExtensionData { get; set; } = [];
+    [JsonConverter(typeof(ProfileRecords<Dictionary<string, string[]>>))]
     public Dictionary<string, Dictionary<string, string[]>> ExtensionLists { get; set; } = [];
     // Since 2.10 even a profile with no bundled slots writes an empty SavedBundles object.
     private bool legacyBundleLayout;
+    [JsonConverter(typeof(ProfileRecords<BundleProfile>))]
     public Dictionary<string, BundleProfile> SavedBundles
     {
         get;
@@ -193,7 +197,9 @@ public sealed partial class Preferences : IJsonOnDeserializing
     internal bool Normalize()
     {
         if (Schema != 1) throw new InvalidDataException("请使用兼容此配置的 NotchBase 版本。");
-        bool repaired = Order == null || Cards == null || ExtensionData == null || ExtensionLists == null || SavedBundles == null;
+        bool repaired = Order == null || Cards is null or IRecoveredRecords || Plugins is null or IRecoveredRecords ||
+            ExtensionData is null or IRecoveredRecords || ExtensionLists is null or IRecoveredRecords ||
+            SavedBundles is null or IRecoveredRecords;
         Order ??= [];
         Cards ??= [];
         ExtensionData ??= [];
@@ -224,7 +230,8 @@ public sealed partial class Preferences : IJsonOnDeserializing
         }
         // Fold only the original untouched two-page layout. Page indices
         // of custom layouts (including intentionally empty pages) stay as assigned.
-        if (Pages == 2 && LastPage == 0 && !RememberPage && Cards.Count == 0 && ExtensionData.Count == 0 &&
+        if (!repaired && Pages == 2 && LastPage == 0 && !RememberPage && Cards.Count == 0 && ExtensionData.Count == 0 &&
+            IslandModules.Length == 0 && ExtensionLists.Count == 0 && Plugins.Count == 0 && SavedBundles.Count == 0 &&
             Order is [
                 { Id: "system-monitor", Page: 0, Active: true },
                 { Id: "file-shelf", Page: 0, Active: true },

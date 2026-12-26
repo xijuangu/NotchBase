@@ -53,6 +53,7 @@ internal static partial class PluginChecks
             app.OpenSettings();
             Pump();
             FailedFirstInstall(app, folder);
+            FailedSave(app, folder, first);
             Review(() => app.ImportModule(first), window =>
             {
                 var cancel = Control<Button>(window, "DismissPlugin")!;
@@ -223,6 +224,26 @@ internal static partial class PluginChecks
     {
         Click(OverlayChecks.FindButton(app.Panel.Surface, "加一次")!);
         Require(app.Options.ExtensionData[Counter]["count"] == count, "SDK interaction " + count);
+    }
+
+    private static void FailedSave(DesktopHost app, string folder, string path)
+    {
+        var review = app.Extensions.Preview(app.Workspace, path);
+        var before = File.ReadAllBytes(Path.Combine(folder, "settings.json"));
+        using (File.Open(Path.Combine(folder, "profile.lock"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            try { app.Extensions.Install(app.Workspace, review); }
+            catch (IOException) { }
+        }
+        Require(review.InstallFailed && review.Diagnostic.Stage == PluginStage.Save &&
+            !app.IsPlugin(Counter) && before.SequenceEqual(File.ReadAllBytes(Path.Combine(folder, "settings.json"))),
+            "busy storage keeps the original profile and reports a failed installation");
+        Review(() => new PluginReviewWindow(review).ShowDialog(), window =>
+        {
+            Require(SettingsChecks.Find<TextBlock>(window).Any(t => t.Text.Contains("重试")) &&
+                !review.DiagnosticText!.Contains(folder), "the failed install offers a retry path and a shareable diagnostic");
+            Click(Control<Button>(window, "DismissPlugin")!);
+        });
     }
 
     private static void FailedFirstInstall(DesktopHost app, string folder)

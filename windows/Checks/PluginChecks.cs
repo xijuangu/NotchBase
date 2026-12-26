@@ -17,6 +17,7 @@ internal static class PluginChecks
 
         var legacyBytes = File.ReadAllBytes("Tests/Compatibility/Counter-222-Windows.notchplugin");
         var legacy = PluginFile.Parse(legacyBytes);
+        ProfileRecovery(check, legacy);
         Requirements(check, legacyBytes);
         var modern = JsonNode.Parse(legacyBytes)!.AsObject();
         modern["format"] = 2;
@@ -240,6 +241,64 @@ internal static class PluginChecks
             recovered.Settings.ExtensionLists[Id]["items"] is ["saved"],
             "lost approval cannot start either source or leak imported data into the recovered bundled profile");
         model.SavePlugin(Id, approval, package, true, disk, page: 2);
+    }
+
+    private static void ProfileRecovery(Action<bool, string> check, PluginFile package)
+    {
+        var root = Directory.CreateTempSubdirectory("nb-profile-");
+        try
+        {
+            var path = Path.Combine(root.FullName, "settings.json");
+            var backup = Path.Combine(root.FullName, "settings.recovered.json");
+            var store = new StateStore(root.FullName);
+            var workspace = ModuleFixtures.Open(store.Load());
+            workspace.Resize(2);
+            var receipt = new PluginReceipt(package.Info, "Counter.notchplugin", "test");
+            store.Save(workspace.Settings);
+            var layout = File.ReadAllBytes(path);
+            using (File.Open(Path.Combine(root.FullName, "profile.lock"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                bool retry = false;
+                try { workspace.SavePlugin(Id, receipt, package, true, store, page: 1); }
+                catch (IOException error) { retry = error.Message.Contains("重试"); }
+                check(retry && !workspace.Active(Id) && !workspace.Settings.Plugins.Any() &&
+                    File.ReadAllBytes(path).SequenceEqual(layout), "a busy profile explains how to retry without claiming installation");
+            }
+            if (!OperatingSystem.IsWindows())
+            {
+                var moved = Path.Combine(root.FullName, "moved.json");
+                File.Move(path, moved);
+                File.CreateSymbolicLink(path, moved);
+                bool blocked = false;
+                try { workspace.SavePlugin(Id, receipt, package, true, store, page: 1); }
+                catch (IOException error) { blocked = error.Message.Contains("链接"); }
+                check(blocked && !workspace.Active(Id) && File.ResolveLinkTarget(path, false) != null &&
+                    File.ReadAllBytes(moved).SequenceEqual(layout), "avoid split writes when a profile has been redirected");
+                File.Delete(path);
+                File.Move(moved, path);
+            }
+            workspace.SavePlugin(Id, receipt, package, true, store, page: 1,
+                stagedData: new() { ["elapsed"] = "16" }, stagedLists: new() { ["items"] = ["A", "B"] });
+            var original = JsonNode.Parse(File.ReadAllBytes(path))!;
+            foreach (var section in new[] { "ExtensionData", "ExtensionLists", "Plugins", "SavedBundles", "Cards" })
+            {
+                var copy = original.DeepClone();
+                copy[section]!["org.example.damaged"] = new JsonArray(new JsonObject { ["unreadable"] = 21 });
+                var input = JsonSerializer.SerializeToUtf8Bytes(copy);
+                File.WriteAllBytes(path, input);
+                var disk = new StateStore(root.FullName);
+                var settings = disk.Load();
+                check(settings.Pages == 2 && settings.Plugins.Count == 1 && settings.Plugins[Id] == receipt &&
+                    settings.ExtensionData[Id]["elapsed"] == "16" && settings.ExtensionLists[Id]["items"] is ["A", "B"] &&
+                    settings.Order.Any(slot => slot.Id == Id && slot.Page == 1),
+                    $"a malformed {section} entry leaves the other modules, layout and approvals intact");
+                check(disk.RecoveryNotices.Count == 1 && File.ReadAllBytes(backup).SequenceEqual(input),
+                    $"record recovery preserves the original {section} before the next write");
+                disk.Save(settings);
+                check(new StateStore(root.FullName).Load().Plugins[Id] == receipt, "repaired profile reopens");
+            }
+        }
+        finally { root.Delete(true); }
     }
 
     private static void RestoreLegacyOrder(Action<bool, string> check, DirectoryInfo root, PluginReceipt receipt)

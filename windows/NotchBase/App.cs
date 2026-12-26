@@ -44,7 +44,10 @@ internal sealed class App : Application
         }
         try
         {
-            string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NotchBase");
+            string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            if (!Path.IsPathFullyQualified(local))
+                throw new IOException("无法定位当前账户的本地应用数据目录。请检查账户权限后重试。");
+            string root = Path.Combine(local, "NotchBase");
             var fresh = !File.Exists(Path.Combine(root, "settings.json"));
             using var host = new DesktopHost(new StateStore(root), safeMode: safe);
             using var broker = new LaunchBroker(app.Dispatcher, path =>
