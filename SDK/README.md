@@ -2,9 +2,9 @@
 
 用这个开发包做出一张能直接安装的卡片。[从自己的卡片开始](#从自己的卡片开始)，或跟着喝水计数示例完成首次安装和升级。作者只需解压开发包和准备对应平台的工具链。使用者安装 NotchBase 2.10.0 后，双击收到的 `.notchplugin` 即可预览。
 
-**想从现成的卡片开始？** Mac 的 7 个随附模块与 Windows 的 4 个随附模块都能用公开 SDK 独立构建。打开[对应版本的源码清单](https://github.com/xijuangu/NotchBase/blob/v2.10.0/docs/SDK-PARITY.md#随附模块源码)，复制一个项目，在源码和清单里使用自己的标识、名称、署名与独立存储键，再用开发包的 `pack` 打包。
+**想从现成的卡片开始？** Mac 的 7 个随附模块与 Windows 的 4 个随附模块都能用公开 SDK 独立构建。打开[对应版本的源码清单](https://github.com/xijuangu/NotchBase/blob/v2.10.0/docs/SDK-PARITY.md#随附模块源码)，选一个带 `module.json` 的项目，例如「专注计时」。复制整个目录，在源码和清单里使用自己的标识、名称、署名与存储键，再用 `pack` 打包。
 
-「AI 额度」也提供单独下载。参考 [Mac 版](https://github.com/xijuangu/NotchBase/tree/main/Sources/NotchBase/AIQuota)、[Windows 版](https://github.com/xijuangu/NotchBase/tree/main/windows/NotchBase/AIQuota)与[连接说明](https://github.com/xijuangu/NotchBase/blob/main/docs/AI-QUOTA.md)。开发包的「额度示例」使用合成数据，适合离线试排版。
+「AI 额度」另有[独立构建步骤](https://github.com/xijuangu/NotchBase/blob/v2.10.0/docs/RELEASING.md#ai-额度)和[连接说明](https://github.com/xijuangu/NotchBase/blob/v2.10.0/docs/AI-QUOTA.md)。下载对应版本的仓库源码，把解压后的开发包路径传给 Mac 或 Windows 的构建脚本。开发包的「额度示例」使用合成数据，适合离线试排版。
 
 ## 从这里找答案
 

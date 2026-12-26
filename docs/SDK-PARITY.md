@@ -43,6 +43,8 @@
 | 日历日程 | [Calendar](../Sources/NotchBase/Calendar) | — | EventKit 授权、编辑与取消、跨日和列表更新 |
 | AI 额度 | [AIQuota](../Sources/NotchBase/AIQuota) | [AIQuota](../windows/NotchBase/AIQuota) | 随附与外装切换、账户入口、合成响应与重启 |
 
+上表前六行的项目可直接用开发包的 `pack` 命令打包。AI 额度沿用原有的跨版本构建方式，请在对应版本的仓库根目录运行[平台构建脚本](RELEASING.md#ai-额度)，指定解压后的开发包路径。
+
 ### 试做一个自己的计时器
 
 1. 从与开发包对应的源码标签复制上表中自己平台的 `FocusTimer` 整个目录，放在开发包目录旁边。保留原目录作为对照。
