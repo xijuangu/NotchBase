@@ -2,6 +2,10 @@
 
 [首页](README.md) · [Mac 使用指南](docs/USAGE.md) · [Windows 使用指南](docs/WINDOWS.md) · [公开下载](https://github.com/xijuangu/NotchBase/releases) · [路线图](docs/ROADMAP.md)
 
+## [2.10.0] · 开发中
+
+- 随附模块采用公开 SDK。模块作者可以用独立开发包构建同一份源码，在标准版里试用。升级沿用已有的开关、顺序、分页和模块设置。
+
 ## [2.9.0](https://github.com/xijuangu/NotchBase/releases/tag/v2.9.0) · 2026-12-26
 
 - **错过提醒，点铃铛找回。** 结果在屏幕顶部停留约 6 秒，面板展开时显示在标题下。最近通知保留本次运行的 50 条结果，点开一条可回到对应卡片。进度照常短暂显示。

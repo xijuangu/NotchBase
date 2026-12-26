@@ -14,7 +14,7 @@ import sys
 import tempfile
 import unicodedata
 
-CURRENT_HOST_VERSION = "2.9.0"
+CURRENT_HOST_VERSION = "2.10.0"
 sdk = Path(sys.argv[1])
 p = argparse.ArgumentParser(prog="build_plugin.sh", description="将使用 NotchBase SDK 的 Swift 类打包成 macOS 原生模块。")
 p.add_argument("--validate-info", action="store_true", help="只核对项目清单，供创建项目时使用")

@@ -24,7 +24,7 @@ public sealed class PluginFile
 {
     public const string Platform = "windows-x64";
     // The extracted Module Kit builds this reader without the repository's VERSION file.
-    public const string CurrentHostVersion = "2.9.0";
+    public const string CurrentHostVersion = "2.10.0";
     private const PluginCapabilities AddedIn260 = PluginCapabilities.CompactNotices | PluginCapabilities.ModuleLayout;
     private static readonly Version FirstVersionWithCapabilities = new(2, 5, 0);
     public const int MaxBytes = 12 * 1024 * 1024;

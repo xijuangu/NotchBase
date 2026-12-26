@@ -173,8 +173,8 @@ enum PluginChecks {
         precondition(library.pluginReview?.diagnosticText == library.plugins.details(id)?.diagnosticText)
         library.pluginReview = nil
         // An incompatible update must not reach the module, even when replacing a trusted version.
-        try await inspect(library, sample("2.0.0", ["format": 2, "minimumHostVersion": "2.10.0", "capabilities": []]))
-        precondition(library.pluginReview == nil && library.error?.contains("2.10.0") == true)
+        try await inspect(library, sample("2.0.0", ["format": 2, "minimumHostVersion": "99.0.0", "capabilities": []]))
+        precondition(library.pluginReview == nil && library.error?.contains("99.0.0") == true)
         precondition(requests == ["1.0.0"] && first.isEnabled(installed) && installed.visible)
 
         // The module has no action provider. Even with consent it cannot replace the old instance.
