@@ -89,9 +89,18 @@ function setupBrief() {
   const prompt = sample.querySelector('#module-prompt');
   const copy = sample.querySelector('button');
   const error = sample.querySelector('#brief-error');
+  const ideas = [...fields.querySelectorAll('.ideas [aria-pressed]')];
+  const resume = fields.querySelector('#resume-idea');
+  let draft = '';
+  const prompts = [
+    idea.defaultValue,
+    '做一个喝水记录。点一次记一杯，误点能撤销，重启后保留记录。每天自动归零，可以设定每天的目标杯数。',
+    '做一张纪念日倒数卡片。可以设置标题和日期，顶部显示还剩几天。到了当天提醒我一次，重开后保留日期。'
+  ];
   let mac;
 
   function render() {
+    ideas.forEach((button, i) => button.setAttribute('aria-pressed', String(idea.value === prompts[i])));
     size.hidden = !layout.checked;
     const invalid = layout.checked && dimensions.some(input =>
       !input.validity.valid || (input.value && !Number.isSafeInteger(input.valueAsNumber)));
@@ -109,13 +118,20 @@ function setupBrief() {
     if (notices.checked) refs.push('notices.md');
     if (layout.checked || indicator.checked) refs.push('layout.md');
     const usesTransfer = notices.checked || settings.checked;
-    const minimum = usesTransfer ? '2.9.0' :
+    const checklist = idea.value.trim() === prompts[0];
+    const minimum = checklist ? '2.10.0' : usesTransfer ? '2.9.0' :
       !mac && indicator.checked ? '2.7.0' : layout.checked ? '2.6.0' : '2.5.0';
     const parts = [
-      '请只用 NotchBase 2.10.1 开发包的公开接口，在独立目录为 ' + platform + '制作可导入的原生模块。' + idea.value.trim(),
+      '请只用 NotchBase 2.10.1 开发包的公开接口，在独立目录为 ' + platform + ' 制作可导入的原生模块。' + idea.value.trim(),
       '先读 VERSION、README.md 和 skills/notchbase-module-dev/SKILL.md，再读技能目录 references/ 下的 ' + refs.join('、') + '。核对平台公开 API' +
         (usesTransfer ? '，参考 ' + (mac ? 'macOS' : 'Windows') + '/Examples/Transfer' : '') + '。'
     ];
+    const omitted = [!indicator.checked && '常驻指示', !notices.checked && '紧凑通知',
+      !settings.checked && '独立设置界面', !layout.checked && '尺寸声明'].filter(Boolean);
+    if (omitted.length) parts.push('以本次的功能选择为准，先略过' + omitted.join('、') + '。');
+    if (checklist) {
+      parts.push('以 ' + (mac ? 'macOS' : 'Windows') + '/Examples/Pages 为起点，复制到自己的目录并更换模块标识、名称和署名。在保留 2、4、6 项的基础上补上每页 3 项并设为默认。用六行文字验收两页、跨页勾选与重开恢复。');
+    }
     if (indicator.checked) {
       parts.push(mac
         ? '提供 SwiftUI 紧凑指示，平时显示最新状态。空间紧张时优先保留关键信息，兼顾刘海分侧。'
@@ -149,6 +165,21 @@ function setupBrief() {
     prompt.textContent = parts.join('\n\n');
   }
 
+  ideas.forEach((button, i) => {
+    button.addEventListener('click', () => {
+      if (idea.value.trim() && !prompts.includes(idea.value)) draft = idea.value;
+      resume.hidden = !draft;
+      idea.value = prompts[i];
+      render();
+    });
+  });
+  resume.addEventListener('click', () => {
+    idea.value = draft;
+    draft = '';
+    resume.hidden = true;
+    render();
+    idea.focus({preventScroll:true});
+  });
   fields.addEventListener('input', render);
   fields.hidden = sample.hidden = false;
   return os => { mac = os === 'mac'; render(); };
