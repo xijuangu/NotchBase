@@ -90,19 +90,8 @@ import NotchBaseSDK
 
     #if WITH_NOTICES
     #if !QUOTA_BASELINE
-    private final class TransferEditor: ModuleEditorPresenting {
-        var content: AnyView?
-        var isEditing: Bool { content != nil }
-        func open(owner: String, title: String, content: AnyView) -> Bool {
-            precondition(owner == "org.example.transfer" && title.contains("传输助手"))
-            self.content = content
-            return true
-        }
-        func close(owner: String) { content = nil }
-    }
-
-    private static func checkTransfer(_ transfer: any NotchModule, card: NSView, editor: TransferEditor,
-                                      notices: NoticeQueue, registry: ModuleRegistry, layout: PageLayout) {
+    private static func checkTransfer(_ transfer: any NotchModule, card: NSView, editor: ModuleEditor,
+                                      notices: NoticeQueue, registry: ModuleRegistry, layout: PageLayout) async {
         guard let settings = transfer as? any ConfigurableModule else { fatalError("传输助手缺少模块设置") }
         registry.present([transfer.id], page: [transfer.id])
         let panel = NSPanel(contentRect: CGRect(origin: .zero, size: card.fittingSize),
@@ -116,22 +105,33 @@ import NotchBaseSDK
             registry.present([])
             settings.restoreDefaults()
         }
-        // 只给测试面板发送事件，点击 354 点宽卡片底部的四个按钮和设置中的开关。
-        func click(_ x: CGFloat, _ y: CGFloat = 15) {
-            panel.displayIfNeeded()
+        // 只给本进程的卡片和设置窗口发送事件。
+        func click(_ x: CGFloat, _ y: CGFloat = 15, in target: NSWindow? = nil) {
+            let window = target ?? panel
+            window.displayIfNeeded()
             for type: NSEvent.EventType in [.leftMouseDown, .leftMouseUp] {
                 let event = NSEvent.mouseEvent(with: type, location: CGPoint(x: x, y: y), modifierFlags: [],
-                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber,
+                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
                     context: nil, eventNumber: 1, clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0)!
-                panel.sendEvent(event)
+                window.sendEvent(event)
             }
         }
         click(36)
-        guard let content = editor.content else { fatalError("卡片未打开传输设置") }
-        panel.contentView = NSHostingView(rootView: content.frame(width: 354, height: 145))
-        click(177, 72)
-        editor.close(owner: transfer.id)
-        panel.contentView = card
+        guard let form = NSApp.windows.first(where: { $0.isVisible && $0.title == transfer.title + "设置" }),
+              let content = form.contentView else { fatalError("卡片未打开传输设置") }
+        form.alphaValue = 0
+        try? await Task.sleep(for: .milliseconds(200))
+        func switches(_ view: NSView) -> [NSSwitch] {
+            if let toggle = view as? NSSwitch { return [toggle] }
+            return view.subviews.flatMap(switches)
+        }
+        let controls = switches(content)
+        precondition(controls.count == 1 && controls[0].state == .on, "传输设置应允许显示文件大小")
+        controls[0].performClick(nil)
+        click(form.contentLayoutRect.maxX - 45, 32, in: form) // 「完成」
+        let deadline = ContinuousClock.now + .seconds(2)
+        while editor.isEditing && .now < deadline { try? await Task.sleep(for: .milliseconds(20)) }
+        precondition(!form.isVisible && !editor.isEditing, "点击「完成」应关闭传输设置")
         click(150)
         guard let progress = notices.current else { fatalError("模拟下载未产生进度") }
         precondition(progress.kind == .progress && progress.notice.right?.value == "68%")
@@ -147,20 +147,22 @@ import NotchBaseSDK
         notices.openRecord(result.id)
         layout.reveal(result.source)
         precondition(notices.current == nil && notices.unreadCount == 0 && layout.currentPage == 1)
-        print("PASS Transfer · 卡片打开设置、进度更新、完成提醒与来源页")
+        print("PASS Transfer · 卡片打开设置、点击完成关闭、进度更新、完成提醒与来源页")
     }
     #endif
 
     private static func checkModernModules(_ transfer: any NotchModule, probe: any NotchModule,
-                                           registry: ModuleRegistry, layout: PageLayout) {
+                                           registry: ModuleRegistry, layout: PageLayout) async {
         var now: TimeInterval = 0
         let notices = NoticeQueue(now: { now })
-        #if QUOTA_BASELINE
         let editor = ModuleEditor()
-        #else
-        let editor = TransferEditor()
-        #endif
+        #if QUOTA_BASELINE
         let runtime = ModuleRuntime(registry: registry, editor: editor, notices: notices) { _, _, _ in false }
+        #else
+        let runtime = ModuleRuntime(registry: registry, editor: editor, notices: notices, settingsView: { module, content in
+            AnyView(ModuleSettingsSheet(module: module, editorContent: content))
+        }) { _, _, _ in false }
+        #endif
         runtime.connect()
         guard let provider = transfer as? any ModuleLayoutProviding,
               transfer is any CompactNoticeProviding, probe is any CompactNoticeProviding,
@@ -177,7 +179,7 @@ import NotchBaseSDK
             precondition(card.fittingSize == actual, "安装后卡片按实际分配重排")
             #if !QUOTA_BASELINE
             if width == 354 {
-                checkTransfer(transfer, card: card, editor: editor, notices: notices, registry: registry, layout: layout)
+                await checkTransfer(transfer, card: card, editor: editor, notices: notices, registry: registry, layout: layout)
             }
             #endif
         }
@@ -293,8 +295,8 @@ import NotchBaseSDK
         }
         try checkDrops(find(drop), registry: registry, layout: layout)
         #if WITH_NOTICES
-        checkModernModules(find("org.example.transfer"), probe: find("org.example.notice-probe"),
-                           registry: registry, layout: layout)
+        await checkModernModules(find("org.example.transfer"), probe: find("org.example.notice-probe"),
+                                 registry: registry, layout: layout)
         #endif
         let local = find(status)
         precondition(local.makeCompactLeadingView() != nil)
