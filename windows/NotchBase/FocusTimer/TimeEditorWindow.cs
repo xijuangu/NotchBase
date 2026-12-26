@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using NotchBase.SDK;
+using Tone = NotchBase.SDK.ModuleSettingsUI.Tone;
 using static NotchBase.SDK.ModuleCardUI;
 
 namespace NotchBase.FocusTimer;
@@ -44,7 +45,7 @@ internal sealed class TimeEditorWindow : Window
         duration = new(initial);
         var heading = ModuleSettingsUI.Label(timer.Phase + (paused ? "剩余时间" : "时长"), 18, strong: true);
         Reset = ModuleSettingsUI.ButtonFor(paused ? "还原剩余时间" : "恢复默认",
-            () => duration.Show(paused ? initial : timer.Default), style: "Quiet");
+            () => duration.Show(paused ? initial : timer.Default), style: ModuleSettingsUI.ButtonStyle.Quiet);
         var header = Line(heading, ModuleSettingsUI.Badge("\uE916"), Reset);
         int[] presets = rest ? [30, 60, 300, 600] : [300, 900, 1500, 2700];
         foreach (int preset in presets)
@@ -56,11 +57,11 @@ internal sealed class TimeEditorWindow : Window
             button.FontSize = 13;
             Presets.Children.Add(button);
         }
-        var hint = ModuleSettingsUI.Label("", 12.5, "Muted");
+        var hint = ModuleSettingsUI.Label("", 12.5, Tone.Muted);
         AutomationProperties.SetLiveSetting(hint, AutomationLiveSetting.Polite);
-        Cancel = ModuleSettingsUI.ButtonFor("取消", Close, style: "Quiet");
+        Cancel = ModuleSettingsUI.ButtonFor("取消", Close, style: ModuleSettingsUI.ButtonStyle.Quiet);
         Cancel.IsCancel = true;
-        Save = ModuleSettingsUI.ButtonFor("确定", style: "Primary");
+        Save = ModuleSettingsUI.ButtonFor("确定", style: ModuleSettingsUI.ButtonStyle.Primary);
         Save.IsDefault = true;
         Save.Click += (_, _) => Confirm();
         Save.MinWidth = 68;
@@ -87,11 +88,11 @@ internal sealed class TimeEditorWindow : Window
             hint.Text = !current ? "计时状态已改变，请重新打开时间设置。" :
                 duration.Seconds == null ? "小时范围为 0–99，分钟和秒为 0–59。" :
                 Seconds == 0 ? "最短时长为 1 秒。" : "用 ↑ ↓ 微调，按 Tab 切换";
-            hint.Foreground = Save.IsEnabled ? ModuleSettingsUI.Color("Muted") : Brushes.Firebrick;
+            hint.Foreground = Save.IsEnabled ? ModuleSettingsUI.Color(Tone.Muted) : Brushes.Firebrick;
             for (int i = 0; i < presets.Length; i++)
             {
                 var item = (Button)Presets.Children[i];
-                item.Background = ModuleSettingsUI.Color(Seconds == presets[i] ? "Mint" : "Wash");
+                item.Background = ModuleSettingsUI.Color(Seconds == presets[i] ? Tone.Mint : Tone.Wash);
                 item.FontWeight = Seconds == presets[i] ? FontWeights.SemiBold : FontWeights.Normal;
             }
         }

@@ -6,6 +6,7 @@ using System.Windows.Automation;
 using NotchBase.Core;
 using NotchBase.SDK;
 using static NotchBase.Desktop.SettingsUi;
+using static NotchBase.SDK.ModuleSettingsUI;
 
 namespace NotchBase.Desktop;
 
@@ -25,7 +26,7 @@ internal sealed partial class ModulePreferences : Window
         var info = host.Workspace.Info(id);
         var shared = host.Workspace.Cards.GetValueOrDefault(id);
         Title = info.Title + (shared == null ? "设置" : "");
-        Header.Children.Add(Badge(info));
+        Header.Children.Add(Badge(info.Icon));
         Header.Children.Add(Label(Title, 18, strong: true));
 
         if (shared != null)
@@ -34,7 +35,7 @@ internal sealed partial class ModulePreferences : Window
             Save.Content = "导出副本…";
             Cancel.Content = "关闭";
             Save.Click += (_, _) => host.ExportCard(id);
-            Body.Children.Add(Label($"{shared.Author}   ·   v{shared.Version}", 13, "Muted"));
+            Body.Children.Add(Label($"{shared.Author}   ·   v{shared.Version}", 13, Tone.Muted));
             Body.Children.Add(Group(shared.Items.Select(row => Caption(row.Title, row.Value))));
             return;
         }
@@ -66,7 +67,7 @@ internal sealed partial class ModulePreferences : Window
             {
                 editor.Dispose();
                 Save.IsEnabled = false;
-                Body.Children.Add(Label("暂时无法显示模块设置，请重新打开。", 13, "Error"));
+                Body.Children.Add(Label("暂时无法显示模块设置，请重新打开。", 13, Tone.Error));
                 return;
             }
 
@@ -82,7 +83,7 @@ internal sealed partial class ModulePreferences : Window
                 Toggle(label, "ModuleSystemNotifications", system, v => system = v);
             if (rows.Count > 0) Body.Children.Add(Group(rows));
             if (host.SupportsCompactNotices(id) && !Settings.CompactNotices)
-                Body.Children.Add(Label("在「面板与交互」开启紧凑通知后生效。", 13, "Muted"));
+                Body.Children.Add(Label("在「面板与交互」开启紧凑通知后生效。", 13, Tone.Muted));
         }
 
         void ApplyDraft()

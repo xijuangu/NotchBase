@@ -91,7 +91,7 @@ Mac 的 `AdaptiveCardModule` 可让 SwiftUI 使用分配的卡片宽度，清单
 | 计时与唤醒 | 读 `IModuleActivity.Milliseconds` 计算本次运行的相对截止时间。用 `Returning` 与 `IModulePresentation.Resumed` 补查到期时间，同一任务只发一次结果。跨重启的任务另存可恢复的时间。 |
 | 紧凑内容 | `ICompactViewProvider.CreateCompactView(paired)` 每次返回新视图，按单侧或双侧排版。用 `SetCompactPriority` 建议自动模式的显示顺序。点击、跳转及手动选择交给底座。 |
 | 快捷操作及对话框 | `IExtendedModuleActions` 声明 `actions`，最多八项，单项可用 `SingleAction`。从卡片调用 `IModuleInteraction` 打开菜单或系统选择器。布局结构改变时调用 `RefreshCard()`，倒计时就地更新。 |
-| 数据与设置 | 用 `IModuleListStorage` 读写模块的字符串列表并检查保存结果。`IDraftSettingsModule` 在 `CreateSettingsView` 接收的草稿上下文中写入，按需设置 `IModuleSettingsDraft.CanSave`，重置时按 `RestoringDefaults` 填写当前表单默认值。保存后用 `SettingsChanged` 刷新卡片。可复用 `ModuleSettingsUI` 和 `ModuleCardUI`。 |
+| 数据与设置 | 用 `IModuleListStorage` 读写模块的字符串列表并检查保存结果。`IDraftSettingsModule` 在 `CreateSettingsView` 接收的草稿上下文中写入，按需设置 `IModuleSettingsDraft.CanSave`，重置时按 `RestoringDefaults` 填写当前表单默认值。保存后用 `SettingsChanged` 刷新卡片。可复用 `ModuleSettingsUI` 和 `ModuleCardUI`。前者用 `ModuleSettingsUI.Tone.Muted` 等枚举指定颜色，用 `ModuleSettingsUI.ButtonStyle.Primary` 等枚举设置按钮样式。 |
 | 离开与提醒 | 有未完成操作时用 `IModuleWithPendingWork.PendingWorkWarning` 说明影响，空闲时返回 `null`。需要额外的 Windows 系统通知时用 `SystemNotificationAttribute` 声明开关，再通过 `ISystemNotificationHost` 发送。开关默认关闭，模块内的结果提醒仍用[紧凑通知](notices.md)。 |
 
 ## 在 Mac 上保护草稿和拖出文件
@@ -100,13 +100,15 @@ Mac 的 `AdaptiveCardModule` 可让 SwiftUI 使用分配的卡片宽度，清单
 
 1. 打开「编辑便笺」，输入一行合成文字。点关闭按钮，取消放弃后仍能继续编辑。用 ⌘S 保存。切换到紧凑区再展开，卡片会从「已保存」恢复为字符数。预览使用临时配置。
 2. 用 `python3 module.py pack Examples/Draft` 打包，在标准版导入。输入文字，分别尝试停用和退出，取消后继续编辑。保存后重新启动，核对文字。打开预览开关，再恢复默认设置，文字仍应保留。
-3. 将便笺排在本页其他文件接收模块之前。拖入一个临时文件，按住卡片上的附件名称向其他应用拖动。取消时显示「已取消拖出」。移动原件后再拖，卡片会提示重新拖入。附件仅保留在本次启用的内存中。
-4. 在模块已加载时确认移除，再导入检查便笺已清空、原文件仍在。安全模式和停用后重启的模块只有安装信息，宿主不会为移除而执行模块代码。请向使用者说明这时可能保留的副本及其位置。
+3. 将便笺排在本页其他文件接收模块之前。拖入一个临时文件，按住卡片上的附件名称向其他应用拖动。取消时显示「已取消拖出」。移动原件后再拖，卡片会提示重新拖入。附件只在内存中保留到退出应用。
+4. 把 `module.json` 的 `version` 改成 `1.1.0`，重新打包。分别在启用和停用时尝试更新，核对两次都提示处理临时附件。重新启用后，点卡片上的「移除附件」，再导入新版。已保存的便笺和原文件都应保留。
+5. 在模块已加载时确认移除，再导入检查便笺已清空、原文件仍在。安全模式和停用后重启的模块只有安装信息，宿主不会为移除而执行模块代码。请向使用者说明这时可能保留的副本及其位置。
 
 | 要处理的情况 | 公开入口与行为 |
 | --- | --- |
 | 只在离开页面时清除反馈 | 遵循 `PageExitObserving`，在 `pageDidClose()` 清除反馈。页内滚动隐藏卡片时保留撤销机会，停用时另在 `activationDidChange(isActive: false)` 清理会话。 |
-| 保护未完成的工作 | `ModuleWithTemporaryWork` 的 `disableWarning`、`quitWarning`、`editorCloseWarning` 分别说明停用、退出和关闭编辑器的后果。没有风险时返回 `nil`。宿主负责确认。更新前先保存或确认停用。主动调用 `dismissEditor()` 会直接关闭窗口，保存失败时应继续显示编辑器。 |
+| 保护未完成的工作 | `ModuleWithTemporaryWork` 的 `disableWarning`、`quitWarning`、`editorCloseWarning` 分别说明停用、退出和关闭编辑器的后果。没有风险时返回 `nil`。宿主负责确认。主动调用 `dismissEditor()` 会直接关闭窗口，保存失败时应继续显示编辑器。 |
+| 保留停用后仍在内存中的内容 | 更新或重新安装会替换实例。用 `ModuleWithTemporaryWork.replacementWarning` 说明如何保存或清空临时内容。宿主会保留旧版，用户处理后可重新导入。默认返回 `nil`，不影响已有的编辑器和停用提醒。 |
 | 分离偏好和恢复数据 | `ShelfSnapshot(id)` 用明文 plist 保存字符串数组，默认位于 `~/Library/Application Support/NotchBase/Shelves/<模块标识>.plist`，上限 8 MiB。使用自己的稳定标识。读取失败时保留旧文件并提供重试。传入空数组会删除副本。 |
 | 说明重置和移除的影响 | `ShelfRestoring.resetDescription` 说明 `ConfigurableModule.restoreDefaults()` 的效果，`removalDescription` 说明清理范围。用户确认移除后，`discardRestoredContent()` 只清理本模块的副本。失败返回 `false` 保留安装。更新、停用与退出时不会调用此方法。 |
 | 向其他应用拖出本机文件 | 用 `FileDragHandle` 覆盖 SwiftUI 文件行。批量拖出前会检查所有文件，`onMissingFile` 返回首个缺失项。只在 `onCompletion` 的 `copied` 为真时移出列表，保留原件。 |

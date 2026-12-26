@@ -8,6 +8,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using NotchBase.Core;
 using static NotchBase.Desktop.SettingsUi;
+using static NotchBase.SDK.ModuleSettingsUI;
 
 namespace NotchBase.Desktop;
 
@@ -64,10 +65,10 @@ internal sealed class PluginReviewWindow : Window
         if (!readOnly)
         {
             var permission = Label("模块会在 NotchBase 内运行，拥有相同权限，可访问文件和网络。署名由分享者填写，请核对来源。", 13);
-            permission.Foreground = new SolidColorBrush(Color.FromRgb(110, 65, 10));
+            permission.Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(110, 65, 10));
             footer.Children.Add(new Border
             {
-                Child = permission, Background = new SolidColorBrush(Color.FromRgb(255, 245, 226)),
+                Child = permission, Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(255, 245, 226)),
                 CornerRadius = new CornerRadius(9), Padding = new Thickness(13, 10, 13, 10)
             });
             trust.Margin = new Thickness(2, 14, 0, 18);
@@ -78,7 +79,7 @@ internal sealed class PluginReviewWindow : Window
             AutomationProperties.SetName(trust, (string)trust.Content);
             footer.Children.Add(trust);
             var confirm = ButtonFor(review.Restoring ? "恢复原版" : repair ? "重新安装" : update ? "确认更新" : "安装并启用",
-                () => { if (Trusted) DialogResult = true; }, style: "Primary");
+                () => { if (Trusted) DialogResult = true; }, style: ButtonStyle.Primary);
             AutomationProperties.SetAutomationId(confirm, "ConfirmPlugin");
             confirm.Margin = Gap;
             confirm.IsEnabled = false;
@@ -99,7 +100,7 @@ internal sealed class PluginReviewWindow : Window
         var body = new StackPanel { Margin = new Thickness(22, 21, 22, 4) };
         var heading = new DockPanel();
         var icon = review.Snapshot?.Icon ?? review.Previous?.Descriptor.Icon ?? "\uE74C";
-        var badge = Badge(new(review.Id, review.Title, review.Summary, icon));
+        var badge = Badge(icon);
         badge.Width = badge.Height = 44;
         heading.Children.Add(badge);
         var identity = new StackPanel();
@@ -107,7 +108,7 @@ internal sealed class PluginReviewWindow : Window
         string version = update && review.PreviousVersion != review.Version
             ? $"{review.PreviousVersion} → {review.Version}" : review.Version;
         string platform = review.Platform is "win-x64" or "windows-x64" ? "Windows x64" : review.Platform;
-        identity.Children.Add(Label($"原生模块  ·  {platform}  ·  {version}" + (review.Installed ? "  ·  已安装" : ""), 13, "Muted"));
+        identity.Children.Add(Label($"原生模块  ·  {platform}  ·  {version}" + (review.Installed ? "  ·  已安装" : ""), 13, Tone.Muted));
         heading.Children.Add(identity);
         body.Children.Add(heading);
 
@@ -135,7 +136,7 @@ internal sealed class PluginReviewWindow : Window
         body.Children.Add(Group(metadata));
         if (review.DiagnosticText is { } report)
         {
-            var feedback = Label("", 12, "Deep");
+            var feedback = Label("", 12, Tone.Deep);
             var button = ButtonFor("复制诊断", () =>
             {
                 try
@@ -159,14 +160,14 @@ internal sealed class PluginReviewWindow : Window
             if (review.InstallFailed)
                 body.Children.Add(Label(review.Diagnostic.Stage == PluginStage.Save
                     ? "请检查当前账户能否保存模块，再试一次。"
-                    : "请核对模块要求的版本，或将诊断发给作者。", 13, "Muted"));
+                    : "请核对模块要求的版本，或将诊断发给作者。", 13, Tone.Muted));
         }
         if (review.PreviousVersion == null && !readOnly && pages > 1)
             body.Children.Add(ImportDestination.Picker(pages, Page, page => Page = page));
         if (update)
         {
             var note = Label(review.Restoring ? "恢复后保留原有设置、页码和顺序，模块保持停用。" :
-                repair ? "将修复本机副本，保留所在页、顺序和启用状态。" : "更新后保留所在页、顺序和启用状态。", 13, "Deep");
+                repair ? "将修复本机副本，保留所在页、顺序和启用状态。" : "更新后保留所在页、顺序和启用状态。", 13, Tone.Deep);
             note.Margin = new Thickness(0, 0, 0, 12);
             body.Children.Add(note);
         }
@@ -188,7 +189,7 @@ internal sealed class PluginReviewWindow : Window
     private static FrameworkElement Detail(string name, string text)
     {
         var row = new DockPanel();
-        var label = Label(name, 13, "Muted");
+        var label = Label(name, 13, Tone.Muted);
         label.Width = 120;
         row.Children.Add(label);
         row.Children.Add(Label(text));
@@ -205,7 +206,7 @@ internal sealed class PluginReviewWindow : Window
         AutomationProperties.SetName(box, name);
         AutomationProperties.SetAutomationId(box, id);
         var block = new StackPanel { Margin = new Thickness(0, 10, 0, 0) };
-        block.Children.Add(Label(name, 12, "Muted"));
+        block.Children.Add(Label(name, 12, Tone.Muted));
         block.Children.Add(box);
         return block;
     }

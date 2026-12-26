@@ -2,7 +2,9 @@
 
 用这个开发包做出一张能直接安装的卡片。[从自己的卡片开始](#从自己的卡片开始)，或跟着喝水计数示例完成首次安装和升级。作者只需解压开发包和准备对应平台的工具链。使用者安装 NotchBase 2.10.0 后，双击收到的 `.notchplugin` 即可预览。
 
-标准版随附的「AI 额度」也可以从同一份源码独立打包。参考 [Mac 版](https://github.com/xijuangu/NotchBase/tree/main/Sources/NotchBase/AIQuota)、[Windows 版](https://github.com/xijuangu/NotchBase/tree/main/windows/NotchBase/AIQuota)与[连接说明](https://github.com/xijuangu/NotchBase/blob/main/docs/AI-QUOTA.md)。开发包的「额度示例」使用合成数据，适合离线试排版。
+**想从现成的卡片开始？** Mac 的 7 个随附模块与 Windows 的 4 个随附模块都能用公开 SDK 独立构建。打开[对应版本的源码清单](https://github.com/xijuangu/NotchBase/blob/v2.10.0/docs/SDK-PARITY.md#随附模块源码)，复制一个项目，在源码和清单里使用自己的标识、名称、署名与独立存储键，再用开发包的 `pack` 打包。
+
+「AI 额度」也提供单独下载。参考 [Mac 版](https://github.com/xijuangu/NotchBase/tree/main/Sources/NotchBase/AIQuota)、[Windows 版](https://github.com/xijuangu/NotchBase/tree/main/windows/NotchBase/AIQuota)与[连接说明](https://github.com/xijuangu/NotchBase/blob/main/docs/AI-QUOTA.md)。开发包的「额度示例」使用合成数据，适合离线试排版。
 
 ## 从这里找答案
 
@@ -157,6 +159,7 @@ if (context is ICompactIndicatorHost host)
 两端都带有 `Examples/DropCount`、`Examples/FocusLab` 和 `Examples/LocalStatus`。从上面的平台目录继续执行，把命令中的 `../Water` 或 `..\Water` 换成对应示例目录，直接从 `check` 开始。
 
 - **投放计数**　把 `Examples/DropCount` 打包安装。在 Windows 上将两个本地文件拖到展开的「投放计数」卡片。Mac 先把它排在本页其他接收模块之前，拖到顶部，看到目标名称「投放计数」时松手。核对「2 个文件或文件夹」。再拖入一段选中的文字，核对字符数。从「快捷操作」点「清除结果」。示例只在内存中保留数量。
+- **便笺草稿（Mac）**　给 `Examples/Draft` 拖入一个临时附件，停用再启用，附件仍在。更新和重新安装前，`replacementWarning` 会提示先移除附件。[试用步骤](skills/notchbase-module-dev/references/authoring.md#在-mac-上保护草稿和拖出文件)也覆盖编辑器保存和移除后的清理。
 - **轻计时**　选择 15 秒并开始，收起面板。到点后重新展开查看完成状态。暂停、继续、重置后核对所选时长。退出应用或停用后保留时长，下一次手动开始。面板由宿主控制，固定、全屏或编辑时可稍后查看。
 - **本地状态**　将开发包中的 `Data/Quota.json` 复制到本机普通文件夹，在卡片中选中这份副本。把副本里的 `percent` 从 36 改为 0，保存后点「刷新」，剩余额度应变为 0%。还可以试用 `Data/Build.json` 和 `Data/Services.json`。卡片或紧凑指示可见时约每 30 秒复查。选取的路径保存在本机，上次有效数据留在本次内存中。换文件或清除选择时重新开始。
 - **随手计数**　旧版作者入口继续可用。在 `macOS` 下运行 `bash build_plugin.sh --example`，或在 `Windows` 下运行 `.\Build-Plugin.ps1 -Source .\Examples\Counter\Counter.cs -Author NotchBase -Version 1.0.0 -Output .\Counter.notchplugin`。此示例展示最初的平台接口，喝水计数提供统一的升级练习。

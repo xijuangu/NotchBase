@@ -18,10 +18,30 @@ internal static class BundledViewChecks
 {
     public static void Run()
     {
+        SettingsControls();
         Shortcuts();
         Monitor();
         FocusTimer();
         Console.WriteLine("PASS Windows bundled module settings, actions and lifecycle");
+    }
+
+    private static void SettingsControls()
+    {
+        foreach (var tone in Enum.GetValues<ModuleSettingsUI.Tone>())
+        {
+            var label = ModuleSettingsUI.Label("说明", color: tone);
+            Require(label.Foreground is SolidColorBrush { Color.A: 255 } brush &&
+                ModuleSettingsUI.Color(tone) is SolidColorBrush paint && paint.Color == brush.Color,
+                $"a module can use the {tone} color for a label and a custom control");
+        }
+        foreach (var style in Enum.GetValues<ModuleSettingsUI.ButtonStyle>())
+        {
+            int clicks = 0;
+            var button = ModuleSettingsUI.ButtonFor("保存", () => clicks++, style: style);
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Require(button.Style != null && AutomationProperties.GetName(button) == "保存" && clicks == 1,
+                $"a {style} settings button has a name and invokes its action once");
+        }
     }
 
     private static void Shortcuts()

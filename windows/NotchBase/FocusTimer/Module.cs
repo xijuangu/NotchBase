@@ -7,6 +7,7 @@ using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Threading;
 using NotchBase.SDK;
+using Tone = NotchBase.SDK.ModuleSettingsUI.Tone;
 using static NotchBase.SDK.ModuleCardUI;
 
 namespace NotchBase.FocusTimer;
@@ -198,7 +199,7 @@ public sealed partial class FocusTimerModule : IDraftSettingsModule, IModuleLayo
             ? fallback : Countdown.ReadSeconds(context.Read(key), fallback);
         var focus = new DurationFields(Default("FocusSeconds", Countdown.DefaultFocus), "专注");
         var rest = new DurationFields(Default("RestSeconds", Countdown.DefaultRest), "休息");
-        var hint = ModuleSettingsUI.Label("", 13, "Muted");
+        var hint = ModuleSettingsUI.Label("", 13, Tone.Muted);
         void Validate()
         {
             bool valid = focus.Seconds > 0 && rest.Seconds > 0;
@@ -207,7 +208,7 @@ public sealed partial class FocusTimerModule : IDraftSettingsModule, IModuleLayo
                 context.Write("RestSeconds", rest.Seconds?.ToString(CultureInfo.InvariantCulture));
             hint.Text = !valid ? "每段至少 1 秒。小时范围为 0–99，分钟和秒为 0–59。" :
                 !draft.CanSave ? "无法更新时长，请重试。" : "在这里设置默认时长。临时调整本轮时长，请点击面板上的时间。";
-            hint.Foreground = ModuleSettingsUI.Color(draft.CanSave ? "Muted" : "Error");
+            hint.Foreground = ModuleSettingsUI.Color(draft.CanSave ? Tone.Muted : Tone.Error);
         }
         focus.Changed += Validate;
         rest.Changed += Validate;

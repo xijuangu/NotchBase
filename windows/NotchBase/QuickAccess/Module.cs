@@ -151,6 +151,6 @@ public sealed partial class QuickAccessModule : IDraftSettingsModule, IModuleLay
             Row("首选终端", ModuleSettingsUI.Choice("首选终端", current.Terminal,
                 [("auto", "自动选择"), ("wt", "Windows Terminal"), ("powershell", "PowerShell"), ("cmd", "命令提示符")],
                 t => ApplyOptions(current with { Terminal = t }), 185))
-        ]), ModuleSettingsUI.Label("用「… → 在终端中打开」进入文件夹或文件所在目录。", 13, "Muted"));
+        ]), ModuleSettingsUI.Label("用「… → 在终端中打开」进入文件夹或文件所在目录。", 13, ModuleSettingsUI.Tone.Muted));
     }
 }

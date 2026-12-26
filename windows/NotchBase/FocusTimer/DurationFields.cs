@@ -7,6 +7,7 @@ using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using NotchBase.SDK;
+using Tone = NotchBase.SDK.ModuleSettingsUI.Tone;
 using static NotchBase.SDK.ModuleCardUI;
 
 namespace NotchBase.FocusTimer;
@@ -34,22 +35,22 @@ internal sealed class DurationFields
         var grid = new Grid();
         for (int index = 0; index < fields.Length; index++)
         {
-            var unit = ModuleSettingsUI.Label(units[index], editor ? 12.5 : 13, "Muted");
+            var unit = ModuleSettingsUI.Label(units[index], editor ? 12.5 : 13, Tone.Muted);
             unit.HorizontalAlignment = HorizontalAlignment.Center;
             var number = fields[index] = new TextBox
             {
                 MaxLength = 2, FontSize = editor ? 34 : 16, FontWeight = FontWeights.SemiBold,
                 VerticalContentAlignment = VerticalAlignment.Center, TextAlignment = TextAlignment.Center,
                 Width = editor ? double.NaN : 44, Height = editor ? 46 : 32,
-                Foreground = ModuleSettingsUI.Color("Ink"), Background = Brushes.Transparent, BorderThickness = new(0),
-                CaretBrush = ModuleSettingsUI.Color("Accent"), SelectionBrush = ModuleSettingsUI.Color("Accent")
+                Foreground = ModuleSettingsUI.Color(Tone.Ink), Background = Brushes.Transparent, BorderThickness = new(0),
+                CaretBrush = ModuleSettingsUI.Color(Tone.Accent), SelectionBrush = ModuleSettingsUI.Color(Tone.Accent)
             };
             InputMethod.SetIsInputMethodEnabled(number, false);
             Typography.SetNumeralAlignment(number, FontNumeralAlignment.Tabular);
             AutomationProperties.SetName(number, phase + units[index]);
             if (editor && index > 0)
             {
-                var colon = ModuleSettingsUI.Label(":", 28, "Muted", true);
+                var colon = ModuleSettingsUI.Label(":", 28, Tone.Muted, true);
                 colon.HorizontalAlignment = HorizontalAlignment.Center;
                 Add(Gap(colon, 0, 0, 0, 20), new GridLength(25));
             }
@@ -87,8 +88,8 @@ internal sealed class DurationFields
         void Highlight()
         {
             frame.Background = editor && number.IsKeyboardFocused ? Brushes.White :
-                ModuleSettingsUI.Color(editor && frame.IsMouseOver ? "Mint" : "Wash");
-            frame.BorderBrush = number.IsKeyboardFocused ? ModuleSettingsUI.Color("Accent") :
+                ModuleSettingsUI.Color(editor && frame.IsMouseOver ? Tone.Mint : Tone.Wash);
+            frame.BorderBrush = number.IsKeyboardFocused ? ModuleSettingsUI.Color(Tone.Accent) :
                 Read(index) == null ? Brushes.Firebrick : Brushes.Transparent;
         }
         void Step(int direction)

@@ -12,14 +12,15 @@ namespace NotchBase.SDK;
 /// <summary>Light controls for settings and editors. Requires NotchBase 2.10.</summary>
 public static class ModuleSettingsUI
 {
-    /// <summary>Use Ink, Muted, Edge, Mint, Accent, Deep, Error or Wash.</summary>
-    public static Brush Color(string name) => ModuleTheme.Resources[name] as Brush ??
-        throw new ArgumentOutOfRangeException(nameof(name));
+    public enum Tone { Ink, Muted, Edge, Mint, Accent, Deep, Error, Wash }
+    public enum ButtonStyle { Action, Primary, Quiet }
+
+    public static Brush Color(Tone tone) => ModuleTheme.Resources[tone.ToString()] as Brush ??
+        throw new ArgumentOutOfRangeException(nameof(tone));
     private static Style StyleFor(string name) => ModuleTheme.Resources[name] as Style ??
         throw new ArgumentOutOfRangeException(nameof(name));
-    private static readonly Thickness Gap = new(8, 0, 0, 0);
 
-    public static TextBlock Label(string text, double size = 14, string color = "Ink", bool strong = false)
+    public static TextBlock Label(string text, double size = 14, Tone color = Tone.Ink, bool strong = false)
     {
         var label = new TextBlock
         {
@@ -41,13 +42,13 @@ public static class ModuleSettingsUI
     {
         var glyph = Glyph(symbol, 17);
         glyph.HorizontalAlignment = HorizontalAlignment.Center;
-        glyph.Foreground = Color(enabled ? "Deep" : "Muted");
+        glyph.Foreground = Color(enabled ? Tone.Deep : Tone.Muted);
         var box = new Border
         {
             Width = 36, Height = 36, CornerRadius = new(10), Margin = new(0, 0, 12, 0),
             Child = glyph, VerticalAlignment = VerticalAlignment.Center
         };
-        box.Background = Color(enabled ? "Mint" : "Wash");
+        box.Background = Color(enabled ? Tone.Mint : Tone.Wash);
         return box;
     }
 
@@ -71,7 +72,7 @@ public static class ModuleSettingsUI
             if (stack.Children.Count > 0)
             {
                 var line = new Border { Height = 1, Margin = new(inset, 0, 14, 0) };
-                line.Background = Color("Edge");
+                line.Background = Color(Tone.Edge);
                 stack.Children.Add(line);
             }
             row.Margin = new(13, verticalPadding, 12, verticalPadding);
@@ -83,15 +84,14 @@ public static class ModuleSettingsUI
             BorderThickness = new(1), CornerRadius = new(13), Child = stack,
             Margin = new(0, 7, 0, 18)
         };
-        group.BorderBrush = Color("Edge");
+        group.BorderBrush = Color(Tone.Edge);
         return group;
     }
 
-    /// <summary>Use Action, Primary or Quiet for the button style.</summary>
-    public static Button ButtonFor(string caption, Action? action = null, string symbol = "", string style = "Action",
-                                   string? name = null)
+    public static Button ButtonFor(string caption, Action? action = null, string symbol = "",
+                                   ButtonStyle style = ButtonStyle.Action, string? name = null)
     {
-        var button = new Button { Style = StyleFor(style) };
+        var button = new Button { Style = StyleFor(style.ToString()) };
         if (symbol == "") button.Content = caption;
         else if (caption == "")
         {

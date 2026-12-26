@@ -97,7 +97,7 @@ if ($?) { .\build\windows\personal\NotchBase.exe }
 
 - 用 [`IModuleActivity`](../windows/SDK/ModuleActivity.cs) 的单调时间计算本轮任务。隐藏后保留截止任务，停止纯显示刷新。返回事件与唤醒回调可能相继到达，完成的任务只提交一次结果。
 - `ICompactViewProvider` 提供新的只读 WPF 视图。按 `paired` 调整单项和并排布局，使用 `SetCompactPriority` 提议自动模式的优先级。用户的手动选择优先。
-- 实现 `IDraftSettingsModule` 时，通过传入设置视图的草稿上下文写入，取消会放弃修改。保存后用 `SettingsChanged` 更新卡片。共享控件见 [ModuleSettingsUI](../windows/SDK/ModuleSettingsUI.cs) 与 [ModuleCardUI](../windows/SDK/ModuleCardUI.cs)。
+- 实现 `IDraftSettingsModule` 时，通过传入设置视图的草稿上下文写入，取消会放弃修改。保存后用 `SettingsChanged` 更新卡片。共享控件见 [ModuleSettingsUI](../windows/SDK/ModuleSettingsUI.cs) 和 [ModuleCardUI](../windows/SDK/ModuleCardUI.cs)。例如，说明文字可用 `ModuleSettingsUI.Label("每秒刷新", color: ModuleSettingsUI.Tone.Muted)`，主按钮可用 `ModuleSettingsUI.ButtonFor("应用", apply, style: ModuleSettingsUI.ButtonStyle.Primary)`。
 - 活动中退出会打断工作时，返回 `IModuleWithPendingWork.PendingWorkWarning`。如需系统通知，使用 `SystemNotificationAttribute` 公开单独开关，再从当前上下文取得 `ISystemNotificationHost`。详细约定见[任务接入指南](../SDK/skills/notchbase-module-dev/references/authoring.md#在-windows-上处理持续任务)。
 
 ### 紧凑状态、可见性和唤醒

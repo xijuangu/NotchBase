@@ -172,6 +172,6 @@ public sealed partial class SystemMonitorModule : IDraftSettingsModule, IModuleL
         return Stack(ModuleSettingsUI.Group([
             ModuleSettingsUI.Pair(ModuleSettingsUI.Label("刷新间隔"), choice),
             ModuleSettingsUI.Pair(ModuleSettingsUI.Label("显示各核心负载"), toggle)
-        ]), ModuleSettingsUI.Label("面板和灵动岛都未显示此模块时，暂停采样。", 13, "Muted"));
+        ]), ModuleSettingsUI.Label("面板和灵动岛都未显示此模块时，暂停采样。", 13, ModuleSettingsUI.Tone.Muted));
     }
 }

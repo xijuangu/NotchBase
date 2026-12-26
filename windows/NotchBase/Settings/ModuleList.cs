@@ -7,6 +7,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using NotchBase.Core;
 using static NotchBase.Desktop.SettingsUi;
+using static NotchBase.SDK.ModuleSettingsUI;
 
 namespace NotchBase.Desktop;
 
@@ -33,7 +34,7 @@ public sealed partial class SettingsWindow
     private void Modules()
     {
         var modules = Model.Modules;
-        var import = ButtonFor("导入模块", () => host.ImportModule(null), "\uE896", "Primary");
+        var import = ButtonFor("导入模块", () => host.ImportModule(null), "\uE896", ButtonStyle.Primary);
         Identify(import, "ImportModule");
         AutomationProperties.SetAcceleratorKey(import, "Ctrl+O");
         import.ToolTip = "选择模块文件（Ctrl+O）";
@@ -43,7 +44,7 @@ public sealed partial class SettingsWindow
         var intake = Group([Pair(destination, import)]);
         intake.SetResourceReference(Border.BackgroundProperty, "Wash");
         Body.Children.Add(intake);
-        var hint = Label(OpenHint + "用「…」调整顺序或移除模块。", 13, "Muted");
+        var hint = Label(OpenHint + "用「…」调整顺序或移除模块。", 13, Tone.Muted);
         hint.Margin = new(0, 0, 0, 15);
         Body.Children.Add(hint);
         var disabled = modules.Where(m => !m.Enabled && !m.Removed).ToArray();
@@ -82,7 +83,7 @@ public sealed partial class SettingsWindow
         pageCount.Margin = Gap;
         Identify(pageCount, "PageCount");
         toolbar.Children.Add(pageCount);
-        Body.Children.Add(Pair(Label($"已启用 · {modules.Count(m => m.Active)}", 14, "Muted"), toolbar));
+        Body.Children.Add(Pair(Label($"已启用 · {modules.Count(m => m.Active)}", 14, Tone.Muted), toolbar));
 
         foreach (int page in Enumerable.Range(0, Options.Pages))
         {
@@ -90,14 +91,14 @@ public sealed partial class SettingsWindow
             bool selected = host.PreviewPage == page;
             string title = $"第 {page + 1} 页";
             string previewName = selected ? $"结束{title}预览" : $"预览{title}";
-            var button = ButtonFor(title, () => Preview(page, $"PageTitle{page + 1}"), style: "Quiet", name: previewName);
+            var button = ButtonFor(title, () => Preview(page, $"PageTitle{page + 1}"), style: ButtonStyle.Quiet, name: previewName);
             Identify(button, $"PageTitle{page + 1}");
             button.ToolTip = previewName;
             button.FontWeight = FontWeights.SemiBold;
             button.FontSize = 15;
             button.Padding = new(0, 0, 8, 0);
             button.SetResourceReference(ForegroundProperty, selected ? "Deep" : "Ink");
-            var heading = Inline(button, Label(rows.Length == 0 ? "空白页" : $"{rows.Length} 个模块", 12.5, "Muted"));
+            var heading = Inline(button, Label(rows.Length == 0 ? "空白页" : $"{rows.Length} 个模块", 12.5, Tone.Muted));
             var actions = Inline();
             if (rows.Length == 0 && modules.Any(m => m.Active))
             {
@@ -106,10 +107,10 @@ public sealed partial class SettingsWindow
                     foreach (var item in modules.Where(m => m.Active))
                         AddItem(menu, $"{Model.Info(item.Id).Title}   ·   第 {item.Page + 1} 页",
                             () => Assign(item.Id, page));
-                }, "Quiet"));
+                }, ButtonStyle.Quiet));
             }
             var preview = ButtonFor(selected ? "结束预览" : "预览", () => Preview(page, $"PreviewPage{page + 1}"),
-                selected ? "\uE70E" : "\uE7B3", selected ? "Action" : "Quiet", previewName);
+                selected ? "\uE70E" : "\uE7B3", selected ? ButtonStyle.Action : ButtonStyle.Quiet, previewName);
             Identify(preview, $"PreviewPage{page + 1}");
             actions.Children.Add(preview);
             var bar = Pair(heading, actions);
@@ -125,7 +126,7 @@ public sealed partial class SettingsWindow
             {
                 string emptyHint = disabled.Length > 0 ? "在下方启用模块" : removed.Length > 0 ? "从「已移除」重新添加模块" : "点击上方的「导入模块」";
                 if (!modules.Any(m => m.Active) && page == 0)
-                    Body.Children.Add(Group([Label(emptyHint, 13, "Muted")]));
+                    Body.Children.Add(Group([Label(emptyHint, 13, Tone.Muted)]));
                 else bar.Margin = new(0, 0, 0, 14);
             }
         }
@@ -176,13 +177,13 @@ public sealed partial class SettingsWindow
             if (shared) AddItem(menu, "查看与导出…", () => Configure(item.Id));
             if (plugin) AddItem(menu, "来源与版本…", () => host.InspectPlugin(item.Id));
             AddItem(menu, shared ? "移除共享卡片…" : plugin ? "移除原生模块…" : "移除模块…", () => Change(item.Id, null));
-        }, "Quiet");
+        }, ButtonStyle.Quiet);
         more.Margin = new(5, 0, 0, 0);
         Identify(more, "More-" + item.Id);
         controls.Children.Add(more);
 
         var details = new DockPanel();
-        details.Children.Add(Badge(module, item.Active));
+        details.Children.Add(Badge(module.Icon, item.Active));
         var description = plugin && host.SafeMode ? "安全模式下已暂停" : module.Description;
         details.Children.Add(Caption(module.Title, description, brief: true));
         return Pair(details, controls);
@@ -219,7 +220,7 @@ public sealed partial class SettingsWindow
     }
 
     private static Button MenuButton(string text, string symbol, string name, Action<ContextMenu> populate,
-        string style = "Action")
+        ButtonStyle style = ButtonStyle.Action)
     {
         var menu = new ContextMenu { Placement = PlacementMode.Bottom, FontSize = 14 };
         populate(menu);
