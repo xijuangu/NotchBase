@@ -135,19 +135,19 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
 
     private void OnSessionSwitch(object sender, SessionSwitchEventArgs e)
     {
-        var (reason, paused) = e.Reason switch
+        (NoticePause? Reason, bool Paused) change = e.Reason switch
         {
-            SessionSwitchReason.SessionLock => ("lock", true),
-            SessionSwitchReason.SessionUnlock => ("lock", false),
-            SessionSwitchReason.RemoteDisconnect or SessionSwitchReason.ConsoleDisconnect => ("disconnect", true),
-            SessionSwitchReason.RemoteConnect or SessionSwitchReason.ConsoleConnect => ("disconnect", false),
+            SessionSwitchReason.SessionLock => (NoticePause.Lock, true),
+            SessionSwitchReason.SessionUnlock => (NoticePause.Lock, false),
+            SessionSwitchReason.RemoteDisconnect or SessionSwitchReason.ConsoleDisconnect => (NoticePause.Disconnect, true),
+            SessionSwitchReason.RemoteConnect or SessionSwitchReason.ConsoleConnect => (NoticePause.Disconnect, false),
             _ => (null, false)
         };
-        if (reason != null) Panel.Dispatcher.InvokeAsync(() =>
+        if (change.Reason is { } cause) Panel.Dispatcher.InvokeAsync(() =>
         {
             if (disposed) return;
-            if (reason == "lock") SetSessionLocked(paused);
-            else Notices.SetPaused(paused, reason);
+            if (cause == NoticePause.Lock) SetSessionLocked(change.Paused);
+            else Notices.SetPaused(change.Paused, cause);
         }, DispatcherPriority.Send);
     }
 
@@ -178,7 +178,7 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
         Panel.Dispatcher.InvokeAsync(() =>
         {
             if (disposed) return;
-            Notices.SetPaused(e.Mode == PowerModes.Suspend, "sleep");
+            Notices.SetPaused(e.Mode == PowerModes.Suspend, NoticePause.Sleep);
             if (e.Mode == PowerModes.Suspend) return;
             Panel.DisplaysChanged();
             RefreshTimer();
@@ -247,7 +247,7 @@ internal sealed partial class DesktopHost : ISettingsHost, IDisposable
     internal void ToggleFromTray(Guid? pressedNotice)
     {
         if (disposed) return;
-        Notices.SetPaused(false, "gesture");
+        Notices.SetPaused(false, NoticePause.Gesture);
         TogglePanel(pressedNotice);
     }
 

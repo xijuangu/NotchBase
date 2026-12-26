@@ -235,13 +235,13 @@ internal sealed partial class IslandWindow : Window, IDisposable
     {
         edge.SuppressUntilExit();
         ++menuCount;
-        Notices.SetPaused(true, "menu");
+        Notices.SetPaused(true, NoticePause.Menu);
         UpdateEdgeStrip(false);
         UpdateCompactOpacity(animate: true);
         menu.Closed += (_, _) =>
         {
             menuCount = Math.Max(0, menuCount - 1);
-            Notices.SetPaused(Interacting, "menu");
+            Notices.SetPaused(Interacting, NoticePause.Menu);
             Session.ProtectResize(Native.Now);
             if (!disposed && !Interacting && !host.Busy && !Session.Expanded) Observe();
         };
@@ -352,7 +352,7 @@ internal sealed partial class IslandWindow : Window, IDisposable
     {
         if (disposed) return;
         DetachNotice();
-        Notices.SetPaused(host.Busy, "dialog");
+        Notices.SetPaused(host.Busy, NoticePause.Dialog);
         if (host.Busy)
         {
             pointer.Stop();

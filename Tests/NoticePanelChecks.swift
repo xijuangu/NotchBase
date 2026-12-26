@@ -307,7 +307,7 @@ enum NoticePanelChecks {
         NotificationCenter.default.post(name: NSMenu.didBeginTrackingNotification, object: menu)
         await settle(.compact)
         precondition(build.visible && entry.visible && queue.isPaused)
-        queue.setPaused(true, reason: "fullScreen")
+        queue.setPaused(true, reason: .fullScreen)
         NotificationCenter.default.post(name: NSMenu.didEndTrackingNotification, object: menu)
         await settle(.compact)
         controller.openNotice(b.id)
@@ -318,7 +318,7 @@ enum NoticePanelChecks {
         controller.hide()
         await settle(.compact)
         precondition(build.visible && entry.visible)
-        queue.setPaused(false, reason: "fullScreen")
+        queue.setPaused(false, reason: .fullScreen)
         await settle(.compact)
         precondition(!build.visible && !entry.visible && queue.remaining == 6)
         clock.now += 6
@@ -395,7 +395,7 @@ enum NoticePanelChecks {
         settings.setNotices(true, for: build.id)
         let alternate = entry.host as! any CompactNoticeHost
         let batchCount = 250
-        queue.setPaused(true, reason: "menu")
+        queue.setPaused(true, reason: .menu)
         let batch = (0..<batchCount).map { index in
             let source = index.isMultiple(of: 2) ? sender : alternate
             return source.post(.init(left: .init(icon: .download, text: "下载"),
@@ -403,7 +403,7 @@ enum NoticePanelChecks {
         }
         await settle(.hidden)
         precondition(Set(batch.map(\.id)).count == batchCount && queue.remaining == nil)
-        queue.setPaused(false, reason: "menu")
+        queue.setPaused(false, reason: .menu)
         await settle(.compact)
         let burstWindow = NSApp.windows.first { $0.isVisible && $0.level == IslandWindowLevel.panel }!
         for step in 1...5_000 {
@@ -421,15 +421,15 @@ enum NoticePanelChecks {
         await settle(.hidden)
         precondition(!burstWindow.isVisible && queue.current == nil && batch.allSatisfy { !$0.cancel() })
         queue.clear()
-        queue.setPaused(true, reason: "lock")
-        queue.setPaused(true, reason: "screenSleep")
+        queue.setPaused(true, reason: .lock)
+        queue.setPaused(true, reason: .screenSleep)
         timer.start(.rest)
         timerClock.advance(by: 5 * 60)
         let away = entry.post("资料已整理")!
-        queue.setPaused(false, reason: "screenSleep")
+        queue.setPaused(false, reason: .screenSleep)
         await settle(.hidden)
         precondition(queue.unreadCount == 2 && !controller.session.showsRecent)
-        queue.setPaused(false, reason: "lock")
+        queue.setPaused(false, reason: .lock)
         await settle(.compact)
         let summary = queue.current!
         precondition(summary.isSummary && queue.remaining == 6 && queue.unreadCount == 2)

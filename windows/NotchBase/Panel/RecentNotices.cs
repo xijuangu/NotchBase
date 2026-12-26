@@ -17,12 +17,19 @@ internal sealed partial class IslandWindow
     private double savedOffset;
     private bool recentQueued;
 
+    private static Border UnreadDot(double size)
+    {
+        var dot = Block(Accent, size / 2);
+        dot.Width = dot.Height = size;
+        dot.VerticalAlignment = VerticalAlignment.Top;
+        dot.HorizontalAlignment = HorizontalAlignment.Right;
+        dot.IsHitTestVisible = false;
+        return dot;
+    }
+
     private Button NoticeBell()
     {
-        bellDot = Block(Accent, 3);
-        bellDot.Width = bellDot.Height = 6;
-        bellDot.VerticalAlignment = VerticalAlignment.Top;
-        bellDot.HorizontalAlignment = HorizontalAlignment.Right;
+        bellDot = UnreadDot(6);
         var icon = new Grid { Width = 19, Height = 19, Children = { Glyph("\uEA8F", 14), bellDot } };
         bell = Tap(icon, "最近通知", ToggleRecent, 26, 26, Paint(0x191919));
         bell.Focusable = true;

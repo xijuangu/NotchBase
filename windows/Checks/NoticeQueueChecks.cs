@@ -40,14 +40,14 @@ internal static class NoticeQueueChecks
         var pause = queue.Post(item, "a")!;
         queue.Readable(pause.Id);
         time += 1000;
-        queue.SetPaused(true, "menu");
-        queue.SetPaused(true, "drag");
+        queue.SetPaused(true, NoticePause.Menu);
+        queue.SetPaused(true, NoticePause.Gesture);
         var second = queue.Post(item, "b")!;
-        queue.SetPaused(false, "menu");
+        queue.SetPaused(false, NoticePause.Menu);
         time += 1_200_000;
         queue.Tick();
         check(queue.IsPaused && queue.Remaining == null && queue.Elapsed == 1000, "overlapping interruptions suspend playback");
-        queue.SetPaused(false, "drag");
+        queue.SetPaused(false, NoticePause.Gesture);
         queue.Readable(pause.Id);
         check(queue.Remaining == 5000, "resume without resetting duration");
         time += 5000;
@@ -123,9 +123,9 @@ internal static class NoticeQueueChecks
         var reading = queue.Post(item, "a")!;
         queue.Readable(reading.Id, 8000);
         time += 1000;
-        queue.SetPaused(true, "lock");
+        queue.SetPaused(true, NoticePause.Lock);
         queue.AwaitReadability();
-        queue.SetPaused(false, "lock");
+        queue.SetPaused(false, NoticePause.Lock);
         time += 10000;
         queue.Tick();
         check(queue.Current?.Id == reading.Id && queue.Elapsed == 1000 && queue.Remaining == null, "wait for visible surface");
@@ -244,9 +244,9 @@ internal static class NoticeQueueChecks
         queue.Readable(progress.Id);
         time += 3000;
         queue.Tick();
-        queue.SetPaused(true, "fullscreen");
+        queue.SetPaused(true, NoticePause.FullScreen);
         queue.Readable(first.Id);
-        queue.SetPaused(false, "fullscreen");
+        queue.SetPaused(false, NoticePause.FullScreen);
         check(sounds == 0, "progress, waiting and paused results are silent");
         queue.Readable(first.Id);
         check(sounds == 1, "the first readable result sounds once");
@@ -296,7 +296,7 @@ internal static class NoticeQueueChecks
         queue.Readable(first.Id, 8400);
         time += 1800;
         check(queue.Remaining == 6600 && sounds == 1, "a dim display still shows ordinary events");
-        queue.SetPaused(true, "fullscreen");
+        queue.SetPaused(true, NoticePause.FullScreen);
         var waiting = queue.Post(new(new(Text: "已完成")), "second")!;
         queue.DisplayChanged(0);
         queue.SetLocked(true);
@@ -309,7 +309,7 @@ internal static class NoticeQueueChecks
         time += 50000;
         check(queue.IsPaused && !queue.IsAway && queue.Remaining == null && sounds == 1 &&
             summary.IsSummary && summary.Notice.AccessibilityLabel == "1 条新提醒", "fullscreen delays only the new summary");
-        queue.SetPaused(false, "fullscreen");
+        queue.SetPaused(false, NoticePause.FullScreen);
         queue.Readable(summary.Id);
         time += 6000;
         queue.Tick();
@@ -334,7 +334,7 @@ internal static class NoticeQueueChecks
             "authors can still update or retract a held result");
         queue.Remove("disabled");
         queue.MarkRead(read.Id);
-        queue.SetPaused(true, "menu");
+        queue.SetPaused(true, NoticePause.Menu);
         queue.SetLocked(false);
         var summary = queue.Current!;
         check(summary.IsSummary && summary.Notice.AccessibilityLabel == "2 条新提醒" &&
@@ -345,7 +345,7 @@ internal static class NoticeQueueChecks
             "muting a source while a menu is open updates the waiting summary");
         check(edited.Cancel() && queue.Current == null && queue.Recent.Single().Id == read.Id,
             "the last cancellation retires the summary");
-        queue.SetPaused(false, "menu");
+        queue.SetPaused(false, NoticePause.Menu);
         check(sounds == 0, "no sound without a summary");
     }
 

@@ -4,6 +4,11 @@ import Combine
 import NotchBaseSDK
 #endif
 
+enum NoticePause: Hashable {
+    case lock, sleep, screenSleep
+    case menu, fullScreen, drag, drop, export, session, display, recent
+}
+
 @MainActor
 final class NoticeQueue: ObservableObject {
     struct Item: Equatable {
@@ -52,7 +57,7 @@ final class NoticeQueue: ObservableObject {
     private var started: TimeInterval?
     private var duration: TimeInterval = 0
     private var needsSurface = true
-    private var pauseReasons = Set<String>()
+    private var pauseReasons = Set<NoticePause>()
     private var played: TimeInterval = 0
     private var order: ArraySlice<UUID> = []
     private var items: [UUID: Item] = [:]
@@ -62,7 +67,7 @@ final class NoticeQueue: ObservableObject {
     var onResultBurst: (() -> Void)?
     private var resultAnnounced = false
     // 这几个事件有各自的恢复信号。切换用户、全屏和菜单只暂停播放。
-    private var away: Bool { !pauseReasons.isDisjoint(with: ["lock", "sleep", "screenSleep"]) }
+    private var away: Bool { !pauseReasons.isDisjoint(with: [.lock, .sleep, .screenSleep]) }
     private var awayIDs = Set<UUID>()
     private var suspended: (id: UUID, played: TimeInterval, duration: TimeInterval)?
 
@@ -74,7 +79,7 @@ final class NoticeQueue: ObservableObject {
     var elapsed: TimeInterval { played + (started.map { max(0, now() - $0) } ?? 0) }
     var remaining: TimeInterval? { started == nil ? nil : max(0, duration - elapsed) }
 
-    func setPaused(_ paused: Bool, reason: String) {
+    func setPaused(_ paused: Bool, reason: NoticePause) {
         guard pauseReasons.contains(reason) != paused else { return }
         let wasPaused = isPaused
         let wasAway = away

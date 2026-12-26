@@ -5,6 +5,8 @@ using NotchBase.SDK;
 
 namespace NotchBase.Desktop;
 
+internal enum NoticePause { Lock, DisplayOff, Menu, Gesture, Dialog, FullScreen, Sleep, Disconnect }
+
 internal sealed class NoticeQueue(Func<long>? now = null, Func<DateTimeOffset>? localTime = null,
     Action? playSound = null)
 {
@@ -33,7 +35,7 @@ internal sealed class NoticeQueue(Func<long>? now = null, Func<DateTimeOffset>? 
     private bool needsSurface = true;
     private bool announcedBurst;
     private (Guid Id, long Played, long Duration)? interrupted;
-    private readonly HashSet<string> pauseReasons = new();
+    private readonly HashSet<NoticePause> pauseReasons = new();
     private long played;
     private readonly LinkedList<Item> entries = new();
     private readonly Dictionary<Guid, LinkedListNode<Item>> index = new();
@@ -46,19 +48,19 @@ internal sealed class NoticeQueue(Func<long>? now = null, Func<DateTimeOffset>? 
     public event Action? RecentChanged;
     private void NotifyChange() => Changed?.Invoke();
     public bool IsPaused => pauseReasons.Count != 0;
-    public bool IsAway => pauseReasons.Contains("lock") || pauseReasons.Contains("display-off");
+    public bool IsAway => pauseReasons.Contains(NoticePause.Lock) || pauseReasons.Contains(NoticePause.DisplayOff);
     public long Elapsed => played + (started.HasValue ? Math.Max(0, clock() - started.Value) : 0);
     public long? Remaining => started.HasValue ? Math.Max(0, duration - Elapsed) : null;
 
-    public void SetLocked(bool locked) => SetPaused(locked, "lock");
+    public void SetLocked(bool locked) => SetPaused(locked, NoticePause.Lock);
 
     public void DisplayChanged(int state)
     {
         // MONITOR_DISPLAY_STATE: 0 off, 1 on, 2 dim.
-        if (state is 0 or 1 or 2) SetPaused(state == 0, "display-off");
+        if (state is 0 or 1 or 2) SetPaused(state == 0, NoticePause.DisplayOff);
     }
 
-    public void SetPaused(bool paused, string reason)
+    public void SetPaused(bool paused, NoticePause reason)
     {
         if (paused == pauseReasons.Contains(reason)) return;
         bool wasAway = IsAway;

@@ -45,7 +45,6 @@ final class NotchCoordinator: ObservableObject {
     private var borrowedCompact = false
     private var dragging = false
     private var changingWindow = false
-    private var announcedNotice: UUID?
 
     var noticeMenuEntry: (id: UUID, title: String)? {
         guard let item = noticeQueue.current else { return nil }
@@ -167,7 +166,7 @@ final class NotchCoordinator: ObservableObject {
             .sink { [weak self] note in
                 guard let self, let menu = note.object as? NSMenu else { return }
                 self.trackingMenus.insert(ObjectIdentifier(menu))
-                self.noticeQueue.setPaused(true, reason: "menu")
+                self.noticeQueue.setPaused(true, reason: .menu)
                 self.swipeOrigin = nil
                 self.cancelScheduledHide()
             }.store(in: &subscriptions)
@@ -175,7 +174,7 @@ final class NotchCoordinator: ObservableObject {
             .sink { [weak self] note in
                 guard let self, let menu = note.object as? NSMenu,
                       self.trackingMenus.remove(ObjectIdentifier(menu)) != nil, !self.isTrackingMenu else { return }
-                self.noticeQueue.setPaused(false, reason: "menu")
+                self.noticeQueue.setPaused(false, reason: .menu)
                 if self.borrowedCompact { self.notices.schedule() }
                 Task { @MainActor [weak self] in
                     guard let self, self.isRunning, !self.isTrackingMenu, self.desiredMode != .hidden else { return }
@@ -188,8 +187,8 @@ final class NotchCoordinator: ObservableObject {
             .sink { [weak self] _ in Task { @MainActor in self?.handleScreenChange() } }
             .store(in: &subscriptions)
         for (begin, end, reason) in [
-            (NSWorkspace.willSleepNotification, NSWorkspace.didWakeNotification, "sleep"),
-            (NSWorkspace.screensDidSleepNotification, NSWorkspace.screensDidWakeNotification, "screenSleep")
+            (NSWorkspace.willSleepNotification, NSWorkspace.didWakeNotification, NoticePause.sleep),
+            (NSWorkspace.screensDidSleepNotification, NSWorkspace.screensDidWakeNotification, NoticePause.screenSleep)
         ] {
             workspace.publisher(for: begin).sink { [weak self] _ in
                 Task { @MainActor in
@@ -222,7 +221,7 @@ final class NotchCoordinator: ObservableObject {
 
         session.$isExporting.dropFirst().sink { [weak self] exporting in
             guard let self else { return }
-            self.noticeQueue.setPaused(exporting, reason: "export")
+            self.noticeQueue.setPaused(exporting, reason: .export)
             self.swipeOrigin = nil
             if exporting {
                 self.pointerReturn.cancel()
@@ -258,8 +257,8 @@ final class NotchCoordinator: ObservableObject {
         let workspace = NSWorkspace.shared.notificationCenter
         let distributed = DistributedNotificationCenter.default()
         for (center, begin, end, reason) in [
-            (workspace, NSWorkspace.sessionDidResignActiveNotification, NSWorkspace.sessionDidBecomeActiveNotification, "session"),
-            (distributed, Notification.Name("com.apple.screenIsLocked"), Notification.Name("com.apple.screenIsUnlocked"), "lock")
+            (workspace, NSWorkspace.sessionDidResignActiveNotification, NSWorkspace.sessionDidBecomeActiveNotification, NoticePause.session),
+            (distributed, Notification.Name("com.apple.screenIsLocked"), Notification.Name("com.apple.screenIsUnlocked"), NoticePause.lock)
         ] {
             center.publisher(for: begin).merge(with: center.publisher(for: end)).sink { [weak self] note in
                 let paused = note.name == begin
@@ -268,10 +267,10 @@ final class NotchCoordinator: ObservableObject {
         }
         NSApp.publisher(for: \.currentSystemPresentationOptions, options: [.initial, .new])
             .map { $0.contains(.fullScreen) }.removeDuplicates()
-            .sink { [weak self] fullScreen in self?.noticeQueue.setPaused(fullScreen, reason: "fullScreen") }
+            .sink { [weak self] fullScreen in self?.noticeQueue.setPaused(fullScreen, reason: .fullScreen) }
             .store(in: &subscriptions)
         session.$dropPrompt.map { $0 != nil }.removeDuplicates()
-            .sink { [weak self] active in self?.noticeQueue.setPaused(active, reason: "drop") }
+            .sink { [weak self] active in self?.noticeQueue.setPaused(active, reason: .drop) }
             .store(in: &subscriptions)
     }
 
@@ -369,12 +368,9 @@ final class NotchCoordinator: ObservableObject {
         notices.update(module: module, title: desiredMode == .expanded,
                        compact: showsResult ? NoticeDisplay.bannerContent(width: width) : session.compactAvailable,
                        split: session.compactSplit && !showsResult, ready: ready)
-        if ready, let current = notices.visible, current.item.id != announcedNotice {
-            announcedNotice = current.item.id
-            if NSWorkspace.shared.isVoiceOverEnabled {
-                NSAccessibility.post(element: NSApplication.shared, notification: .announcementRequested,
-                                     userInfo: [.announcement: current.label, .priority: NSAccessibilityPriorityLevel.medium.rawValue])
-            }
+        if ready, let message = notices.takeAnnouncement(), NSWorkspace.shared.isVoiceOverEnabled {
+            NSAccessibility.post(element: NSApplication.shared, notification: .announcementRequested,
+                                 userInfo: [.announcement: message, .priority: NSAccessibilityPriorityLevel.medium.rawValue])
         }
     }
 
@@ -405,7 +401,7 @@ final class NotchCoordinator: ObservableObject {
     private func setRecent(_ visible: Bool) {
         guard session.showsRecent != visible else { return }
         session.showsRecent = visible
-        noticeQueue.setPaused(visible, reason: "recent")
+        noticeQueue.setPaused(visible, reason: .recent)
         if visible {
             cancelScheduledHide()
             visibleCards.removeAll(keepingCapacity: true)
@@ -573,7 +569,7 @@ final class NotchCoordinator: ObservableObject {
     func handlePointerMove(_ point: NSPoint, dragging: Bool = false) {
         if dragging != self.dragging {
             self.dragging = dragging
-            noticeQueue.setPaused(dragging, reason: "drag")
+            noticeQueue.setPaused(dragging, reason: .drag)
         }
         guard !isTrackingMenu, !session.isExporting, !fileDrop.isActive else { return }
         if settings.display == .followPointer {
@@ -659,7 +655,7 @@ final class NotchCoordinator: ObservableObject {
     private func finishDrop(deliveredTo id: String?) {
         guard isRunning else { return }
         dragging = false
-        noticeQueue.setPaused(false, reason: "drag")
+        noticeQueue.setPaused(false, reason: .drag)
         if borrowedCompact { notices.schedule() }
         if let id {
             cancelReveal()
@@ -831,7 +827,7 @@ final class NotchCoordinator: ObservableObject {
     }
 
     private func selectScreen(_ index: Int?) {
-        noticeQueue.setPaused(index == nil, reason: "display")
+        noticeQueue.setPaused(index == nil, reason: .display)
         guard index != currentScreen else { return }
         cancelHover()
         hoverSuppressed = false

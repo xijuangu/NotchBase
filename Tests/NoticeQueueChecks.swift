@@ -48,10 +48,10 @@ struct NoticeQueueChecks {
         let later = queue.post(item, source: "second")!
         queue.readable(prepare.id)
         queue.consume(prepare.id)
-        queue.setPaused(true, reason: "menu")
+        queue.setPaused(true, reason: .menu)
         queue.readable(short.id)
         precondition(chimes == 0)
-        queue.setPaused(false, reason: "menu")
+        queue.setPaused(false, reason: .menu)
         queue.readable(short.id)
         queue.awaitReadability()
         queue.readable(short.id)
@@ -76,14 +76,14 @@ struct NoticeQueueChecks {
         let pause = queue.post(item, source: "a")!
         queue.readable(pause.id)
         time += 1
-        queue.setPaused(true, reason: "menu")
-        queue.setPaused(true, reason: "drag")
+        queue.setPaused(true, reason: .menu)
+        queue.setPaused(true, reason: .drag)
         let second = queue.post(item, source: "b")!
-        queue.setPaused(false, reason: "menu")
+        queue.setPaused(false, reason: .menu)
         time += 1200
         queue.tick()
         precondition(queue.isPaused && queue.remaining == nil && queue.elapsed == 1)
-        queue.setPaused(false, reason: "drag")
+        queue.setPaused(false, reason: .drag)
         queue.readable(pause.id)
         precondition(queue.remaining == 5)
         time += 5
@@ -161,9 +161,9 @@ struct NoticeQueueChecks {
         let reading = queue.post(item, source: "a")!
         queue.readable(reading.id, duration: 8)
         time += 1
-        queue.setPaused(true, reason: "lock")
+        queue.setPaused(true, reason: .lock)
         queue.awaitReadability()
-        queue.setPaused(false, reason: "lock")
+        queue.setPaused(false, reason: .lock)
         time += 10
         queue.tick()
         precondition(queue.current?.id == reading.id && queue.elapsed == 1 && queue.remaining == nil)
@@ -202,9 +202,9 @@ struct NoticeQueueChecks {
         let old = queue.post(finished, source: "old")!
         queue.readable(old.id, duration: 6)
         time += 2
-        queue.setPaused(true, reason: "lock")
-        queue.setPaused(true, reason: "screenSleep")
-        queue.setPaused(true, reason: "menu")
+        queue.setPaused(true, reason: .lock)
+        queue.setPaused(true, reason: .screenSleep)
+        queue.setPaused(true, reason: .menu)
         let done = queue.post(finished, source: "transfer")!
         let second = queue.post(.init(left: .init(value: "1")), source: "build")!
         let progress = queue.post(.init(left: .init(progress: 0.8)), source: "transfer")!
@@ -214,17 +214,17 @@ struct NoticeQueueChecks {
         queue.remove(source: "muted")
         precondition(withdrawn.cancel() && !stale.cancel())
         precondition(second.update(side: .left, value: "2") && queue.unreadCount == 3)
-        queue.setPaused(false, reason: "lock")
+        queue.setPaused(false, reason: .lock)
         time += 1000
         queue.tick()
         precondition(queue.isPaused && queue.remaining == nil && sounds == 1)
-        queue.setPaused(false, reason: "screenSleep")
+        queue.setPaused(false, reason: .screenSleep)
         precondition(queue.isPaused && sounds == 1)
-        queue.setPaused(false, reason: "menu")
+        queue.setPaused(false, reason: .menu)
         let summary = queue.current!
         precondition(summary.notice.accessibilityLabel == "2 条新提醒" && queue.recent.count == 3)
         queue.readable(summary.id, duration: 6)
-        queue.setPaused(false, reason: "lock")
+        queue.setPaused(false, reason: .lock)
         queue.readable(summary.id, duration: 6)
         precondition(sounds == 2 && queue.remaining == 6)
         queue.markRead(done.id)
@@ -235,38 +235,38 @@ struct NoticeQueueChecks {
         precondition(queue.remaining == 4 && sounds == 2)
         queue.consume(old.id)
         precondition(queue.current == nil)
-        for reason in ["menu", "fullScreen", "drag", "session", "display"] {
+        for reason in [NoticePause.menu, .fullScreen, .drag, .session, .display] {
             queue.setPaused(true, reason: reason)
             let regular = queue.post(finished, source: "build")!
             time += 8000
             queue.setPaused(false, reason: reason)
             precondition(queue.current?.id == regular.id && queue.consume(regular.id))
         }
-        queue.setPaused(true, reason: "screenSleep")
-        queue.setPaused(false, reason: "screenSleep")
+        queue.setPaused(true, reason: .screenSleep)
+        queue.setPaused(false, reason: .screenSleep)
         precondition(queue.current == nil && queue.unreadCount == 1)
-        queue.setPaused(true, reason: "screenSleep")
-        queue.setPaused(true, reason: "lock")
+        queue.setPaused(true, reason: .screenSleep)
+        queue.setPaused(true, reason: .lock)
         for _ in 0..<65 { queue.post(finished, source: "transfer") }
-        queue.setPaused(false, reason: "screenSleep")
+        queue.setPaused(false, reason: .screenSleep)
         precondition(queue.current == nil)
-        queue.setPaused(false, reason: "lock")
+        queue.setPaused(false, reason: .lock)
         precondition(queue.current?.notice.accessibilityLabel == "50 条新提醒")
         queue.remove(source: "transfer")
         precondition(queue.current == nil && queue.recent.isEmpty)
-        queue.setPaused(true, reason: "lock")
+        queue.setPaused(true, reason: .lock)
         queue.post(finished, source: "build")
         queue.markAllRead()
-        queue.setPaused(false, reason: "lock")
+        queue.setPaused(false, reason: .lock)
         precondition(queue.current == nil && queue.unreadCount == 0)
-        queue.setPaused(true, reason: "lock")
+        queue.setPaused(true, reason: .lock)
         queue.post(finished, source: "one")
-        queue.setPaused(false, reason: "lock")
+        queue.setPaused(false, reason: .lock)
         let firstReturn = queue.current!
         queue.readable(firstReturn.id)
-        queue.setPaused(true, reason: "lock")
+        queue.setPaused(true, reason: .lock)
         queue.post(finished, source: "two")
-        queue.setPaused(false, reason: "lock")
+        queue.setPaused(false, reason: .lock)
         precondition(queue.current?.notice.accessibilityLabel == "1 条新提醒")
         precondition(queue.current?.id != firstReturn.id && queue.unreadCount == 2)
         queue.clearRecent()
@@ -274,12 +274,12 @@ struct NoticeQueueChecks {
         let original = queue.post(finished, source: "build")!
         queue.readable(original.id)
         let originalSounds = sounds
-        queue.setPaused(true, reason: "lock")
+        queue.setPaused(true, reason: .lock)
         let gone = queue.post(finished, source: "transfer")!
-        queue.setPaused(true, reason: "fullScreen")
-        queue.setPaused(false, reason: "lock")
+        queue.setPaused(true, reason: .fullScreen)
+        queue.setPaused(false, reason: .lock)
         precondition(queue.current?.isSummary == true && gone.cancel())
-        queue.setPaused(false, reason: "fullScreen")
+        queue.setPaused(false, reason: .fullScreen)
         queue.readable(original.id)
         precondition(queue.current?.id == original.id && sounds == originalSounds,
                      "摘要尚未出现就被撤回，旧提醒恢复时应保持安静")

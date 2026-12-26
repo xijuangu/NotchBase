@@ -234,6 +234,8 @@ final class NoticeDisplay: ObservableObject {
     @Published private(set) var visible: NoticePresentation?
     @Published private(set) var readingStarted: Date?
     private var lastModule: NoticePresentation?
+    private var announcedNotice: UUID?
+    private var announcedSummary: UUID?
     private var wake: Task<Void, Never>?
     private var deadline: (id: UUID, time: TimeInterval)?
     private var pending = false
@@ -256,6 +258,20 @@ final class NoticeDisplay: ObservableObject {
     init(queue: NoticeQueue) {
         self.queue = queue
         queue.onChange = { [weak self] in self?.schedule() }
+    }
+
+    /// 更新读屏标签时保持安静。每条消息或返回摘要只主动播报一次。
+    func takeAnnouncement() -> String? {
+        guard let visible, queue.remaining != nil, visible.item.id == queue.current?.id else { return nil }
+        let item = visible.item
+        if item.isSummary {
+            guard announcedSummary != item.id else { return nil }
+            announcedSummary = item.id
+        } else {
+            guard announcedNotice != item.id else { return nil }
+            announcedNotice = item.id
+        }
+        return visible.label
     }
 
     func schedule() {

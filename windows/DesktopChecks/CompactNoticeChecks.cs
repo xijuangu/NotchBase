@@ -111,7 +111,7 @@ internal static class CompactNoticeChecks
         Pump();
         Click(action);
         var pressed = panel.WakeTarget;
-        app.Notices.SetPaused(true, "gesture");
+        app.Notices.SetPaused(true, NoticePause.Gesture);
         Pump();
         now += 170;
         Require(pressed.HasValue && !panel.IsVisible, "an external press lasting two pointer samples masks the island");
@@ -123,7 +123,7 @@ internal static class CompactNoticeChecks
         Pump();
         Click(action);
         var retired = panel.WakeTarget;
-        app.Notices.SetPaused(true, "gesture");
+        app.Notices.SetPaused(true, NoticePause.Gesture);
         Pump();
         Require(((ICompactNoticeTicket)action.Tag).Cancel(), "withdraw the notice during a tray click");
         Click(action);
@@ -211,7 +211,7 @@ internal static class CompactNoticeChecks
         Pump();
         Require(!panel.IsVisible && !transfer.Update(NoticeSide.Right, "100%", 1), "late progress cannot reopen a finished event");
 
-        app.Notices.SetPaused(true, "fullscreen");
+        app.Notices.SetPaused(true, NoticePause.FullScreen);
         Click(enabled);
         var deferred = enabled.Tag as ICompactNoticeTicket ?? throw new InvalidOperationException("Missing deferred notice");
         app.TogglePanel();
@@ -219,7 +219,7 @@ internal static class CompactNoticeChecks
         Require(panel.Session.Expanded && app.Notices.Current?.Id == deferred.Id && !app.Notices.Remaining.HasValue &&
             sounds == silent,
             "ordinary wake leaves an unseen notification queued");
-        app.Notices.SetPaused(false, "fullscreen");
+        app.Notices.SetPaused(false, NoticePause.FullScreen);
         Pump();
         Require(Control<Button>(surface, "CompactNotice") != null && app.Notices.Remaining == 6000 &&
             sounds == silent + 1 &&
@@ -295,12 +295,12 @@ internal static class CompactNoticeChecks
         var other = app.PostNotice(Workspace.Timer, new(new(Text: "休息结束")))!;
         now += 30000;
         Display(1);
-        app.Notices.SetPaused(true, "fullscreen");
+        app.Notices.SetPaused(true, NoticePause.FullScreen);
         app.SetSessionLocked(false);
         Pump();
         Require(!panel.IsVisible && sounds == 0 && app.Notices.Recent.Count == 2,
             "a timer due during lock joins the held results while fullscreen still masks presentation");
-        app.Notices.SetPaused(false, "fullscreen");
+        app.Notices.SetPaused(false, NoticePause.FullScreen);
         Pump();
         var surface = panel.Surface;
         var summary = Control<Button>(surface, "CompactNotice")!;
@@ -476,13 +476,13 @@ internal static class CompactNoticeChecks
         Pump();
 
         release = panel.BeginEdgeClick();
-        app.Notices.SetPaused(true, "gesture");
+        app.Notices.SetPaused(true, NoticePause.Gesture);
         Pump();
         release();
         Pump();
         Require(panel.Session is { Expanded: true, Page: 0 } && app.Notices.UnreadCount == 2,
                 "an edge click leaves a hidden result unread");
-        app.Notices.SetPaused(false, "gesture");
+        app.Notices.SetPaused(false, NoticePause.Gesture);
         panel.Collapse();
         Pump();
 

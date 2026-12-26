@@ -50,8 +50,8 @@ internal sealed partial class IslandWindow
     {
         if (testing || Notices.Current == null) return;
         bool ownClick = IsMouseCaptureWithin || strip?.IsMouseCaptured == true;
-        Notices.SetPaused(!ownClick && ((held ?? Native.MouseButtons().Held) || Native.ForegroundIsInteracting()), "gesture");
-        Notices.SetPaused(Native.FullScreen(Session.Expanded ? current : SelectedDisplay(), handle), "fullscreen");
+        Notices.SetPaused(!ownClick && ((held ?? Native.MouseButtons().Held) || Native.ForegroundIsInteracting()), NoticePause.Gesture);
+        Notices.SetPaused(Native.FullScreen(Session.Expanded ? current : SelectedDisplay(), handle), NoticePause.FullScreen);
     }
 
     private void StopNotices()

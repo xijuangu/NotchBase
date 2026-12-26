@@ -140,22 +140,27 @@ enum NoticePresentationChecks {
         let text = "先看这里，再看第二部分，最后检查每一个字都接着上次的内容显示，没有从头播放。"
         let original = queue.post(.init(left: .init(text: text)), source: module.id)!
         render()
+        precondition(display.takeAnnouncement() == "传输助手，" + text)
+        precondition(display.takeAnnouncement() == nil)
         now = 3.5
         let line = display.visible!.frame(at: queue.elapsed).left!
         let remaining = queue.remaining!
-        queue.setPaused(true, reason: "lock")
+        queue.setPaused(true, reason: .lock)
         render()
         queue.post(.init(left: .init(text: "下载完成")), source: module.id)
-        queue.setPaused(true, reason: "menu")
-        queue.setPaused(false, reason: "lock")
+        queue.setPaused(true, reason: .menu)
+        queue.setPaused(false, reason: .lock)
         render()
-        queue.setPaused(false, reason: "menu")
+        precondition(display.takeAnnouncement() == nil)
+        queue.setPaused(false, reason: .menu)
         render()
         precondition(display.visible?.item.isSummary == true)
+        precondition(display.takeAnnouncement() == "离开期间，1 条新提醒")
         now += 6
         queue.tick()
         render()
         let resumed = display.visible!.frame(at: queue.elapsed).left!
+        precondition(display.takeAnnouncement() == nil, "摘要后继续展示时应避免重复播报原通知")
         precondition(queue.current?.id == original.id && resumed.text == line.text && resumed.offset == line.offset,
                      "摘要结束后应从之前的滚动位置或当前分段继续")
         precondition(queue.remaining == remaining)
