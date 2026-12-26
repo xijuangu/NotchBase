@@ -11,6 +11,14 @@ param(
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+# Read dotnet's exit status ourselves so a caller's native error preference
+# cannot replace a compiler location or a packer diagnostic with an exit code.
+$PSNativeCommandUseErrorActionPreference = $false
+# This legacy entry point can also run directly, without Module.ps1.
+$management = [IO.Path]::Combine($PSHOME, 'Modules', 'Microsoft.PowerShell.Management')
+Import-Module -Name ([IO.Path]::Combine($management, 'Microsoft.PowerShell.Management.psd1')) -Scope Local
+$dotnet = Get-Command dotnet -CommandType Application -ErrorAction SilentlyContinue
+if (!$dotnet) { throw 'Cannot find dotnet. Add the .NET 10 SDK to PATH in this shell and run Module.ps1 doctor.' }
 $sourceItem = Get-Item -LiteralPath $Source -Force
 if ($sourceItem.PSIsContainer -or $sourceItem.Extension -notin '.cs', '.dll' -or
     ($sourceItem.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
@@ -25,7 +33,7 @@ $config = Join-Path $temp 'NuGet.Config'
 
 $origins = @{}
 function Invoke-PluginBuild([string] $Project) {
-    $log = & dotnet build $Project --configfile $config -c Release --nologo --verbosity quiet --disable-build-servers --tl:off
+    $log = & $dotnet.Source build $Project --configfile $config -c Release --nologo --verbosity quiet --disable-build-servers --tl:off
     if ($LASTEXITCODE -ne 0) {
         # The compiler sees a byte-for-byte copy. Keep its line and column, but point to the editable file.
         foreach ($line in $log) {
@@ -83,7 +91,7 @@ try {
         Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'SDK/ModuleTheme.xaml') -Destination $sdk
         $origins['Plugin.cs'] = $dll
         if ($PSCmdlet.ParameterSetName -eq 'Project') {
-            $names = @(& dotnet $packer --sources $Manifest 2>&1)
+            $names = @(& $dotnet.Source $packer --sources $Manifest 2>&1)
             if ($LASTEXITCODE -ne 0) { throw ($names -join [Environment]::NewLine) }
             if ($names.Count -and ($sourceItem.Name -ine 'Module.cs' -or
                     $sourceItem.DirectoryName -ine (Get-Item -LiteralPath $Manifest).DirectoryName)) {
@@ -124,7 +132,7 @@ try {
     else {
         $arguments = @($dll, $Author, $Version, $target)
     }
-    $report = & dotnet $packer @arguments 2>&1
+    $report = & $dotnet.Source $packer @arguments 2>&1
     if ($LASTEXITCODE -ne 0) {
         if ($report) { throw ($report -join [Environment]::NewLine) }
         throw 'Packaging failed. Check module metadata, author and version.'

@@ -14,6 +14,12 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+# A PowerShell 7 parent can pass a module path without Windows PowerShell's built-ins.
+# Import from this shell only and leave the caller's environment and policy intact.
+foreach ($name in 'Microsoft.PowerShell.Management', 'Microsoft.PowerShell.Utility') {
+    Import-Module -Name ([IO.Path]::Combine($PSHOME, 'Modules', $name, "$name.psd1")) -Scope Local
+}
+
 if ($Drop -and $Action -ne 'test') { throw 'Use -Drop only with test.' }
 if ($InvokeAction.Count -and $Action -ne 'test') { throw 'Use -InvokeAction only with test.' }
 if ($Trust -and $Action -notin 'dev', 'test') { throw 'Use -Trust only with dev or test.' }
@@ -178,14 +184,17 @@ try {
         $start = [Diagnostics.ProcessStartInfo]::new($preview, ($arguments -join ' '))
         $start.WorkingDirectory = $stage
         $start.UseShellExecute = $false
-        $child = [Diagnostics.Process]::Start($start)
+        try { $child = [Diagnostics.Process]::Start($start) }
+        catch { throw "Cannot start the $Action preview. Run Module.ps1 doctor. $($_.Exception.Message)" }
         try {
             if ($Action -eq 'test' -and !$child.WaitForExit(30000)) { throw 'Module test timed out after 30 seconds.' }
             $child.WaitForExit()
-            if ($child.ExitCode -ne 0) { throw "Module $Action failed. Review the preview output." }
+            $code = $child.ExitCode
+            if ($code -ne 0) { throw "Module $Action failed. Preview exit code $code. Review the preview output." }
             if ($Action -eq 'test' -and ![IO.File]::Exists([IO.Path]::ChangeExtension($package, '.tested'))) {
-                throw 'Module test exited before completing the preview. Check startup and lifecycle callbacks.'
+                throw 'Module test exited before completing the preview (exit code 0, no completion record). Check startup and lifecycle callbacks.'
             }
+            Write-Output "PASS module $Action (preview exit code $code)"
         }
         finally {
             if (!$child.HasExited) { $child.Kill(); $child.WaitForExit() }

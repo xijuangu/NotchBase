@@ -124,6 +124,7 @@ try {
     }
     finally { $env:PATH = $originalPath }
     Write-Host 'PASS doctor reports the SDK and platform-specific WPF support without a project'
+    & (Join-Path $PSScriptRoot 'Test-AuthorShell.ps1') -Kit ([IO.Path]::GetDirectoryName($cli)) -Root $root
 
     $drop = Join-Path $root 'DropCount'
     Copy-Item -LiteralPath (Join-Path ([IO.Path]::GetDirectoryName($cli)) 'Examples/DropCount') -Destination $drop -Recurse
