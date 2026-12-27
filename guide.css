@@ -2,12 +2,12 @@
 :root {
   --section-space: clamp(46px, 4.2vw, 72px);
   --body-size: clamp(16px, 1.18vw, 19px);
-  --wash: #e6f0eb;
+  --wash: #f1f6f5;
 }
 .bar nav { gap: clamp(20px, 2.35vw, 38px); }
 .bar .nav-text { white-space: nowrap; }
 :is(section, details)[id] { scroll-margin-top: 12px; }
-.guide, .workshop, .install, .downloads { padding-block: var(--section-space); }
+.guide, .workshop, .install { padding-block: var(--section-space); }
 .section-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 22px; }
 .section-head h1, .install h1 { font-size: clamp(38px, 3.7vw, 58px); margin: .42em 0 0; }
 .section-head .eyebrow, .install .eyebrow { gap: 10px; }
@@ -689,7 +689,29 @@
 .brand span { font-size: .73em; color: var(--muted); font-weight: 580; letter-spacing: 0; border-left: 1px solid var(--rule); padding-left: 10px; margin-left: 3px; }
 .doc-nav a { color: var(--muted); white-space: nowrap; border-block: 3px solid transparent; }
 .doc-nav a[aria-current=page] { color: var(--accent); border-bottom-color: currentColor; }
-#setup { scroll-margin-top: 250px; }
+.docs .mast { box-shadow: 0 1px 0 #0e242414; }
+.docs .bar .small { min-height: 41px; }
+.docs .eyebrow { font-size: 14px; }
+.docs h1 { letter-spacing: -.042em; line-height: 1.23; text-wrap: pretty; }
+.docs .section-head:has(.topics) { align-items: center; margin-bottom: 20px; }
+.topics { display: flex; flex-wrap: wrap; gap: 0 clamp(18px,2vw,32px); margin-top: 14px; }
+.topics a { color: var(--accent); font-size: 15px; }
+.topics a:hover { text-decoration: underline; text-underline-offset: 5px; }
+#setup { scroll-margin-top: min(230px,24vh); }
+#tour, .everyday-body [id] { scroll-margin-top: 16px; }
+.everyday-body div:target { background: #e7f7f3; border-radius: 4px; box-shadow: 0 0 0 7px #e7f7f3; }
+.everyday-body div:target dt { color: var(--accent); }
+@media (max-width: 960px) {
+  .docs .section-head:has(.topics) { flex-direction: column; align-items: flex-start; gap: 15px; }
+  .topics { gap: 0 18px; margin-top: 12px; }
+  .topics a { font-size: 14px; min-height: 38px; }
+}
+@media (max-width: 450px) {
+  .docs h1 { font-size: clamp(26px,7.6vw,34px); }
+  .docs .brand span { display: none; }
+  .topics { display: grid; grid-template-columns: repeat(3,max-content); gap: 0 22px; }
+  .topics a { min-height: 36px; }
+}
 @media (min-width:721px) and (max-width:920px) {
   .brand span { display: none; }
   .bar .doc-nav { gap: 14px; }

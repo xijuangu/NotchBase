@@ -68,11 +68,8 @@ function setupDownloads() {
     if (os !== platform) continue;
     primary.href = link.href;
     primary.querySelector('span').textContent = os === 'windows' ? '下载 Windows 版' : '下载 Mac 版';
-    document.querySelector('.version-note a').textContent = link.querySelector('small').textContent;
   }
-  for (const item of document.querySelectorAll('.reasons [data-os]')) {
-    item.hidden = item.dataset.os !== (platform || 'mac');
-  }
+
   choose.hidden = false;
 }
 

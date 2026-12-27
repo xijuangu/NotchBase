@@ -3,14 +3,14 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#faf9f5">
+  <meta name="theme-color" content="#ffffff">
   <title>安装模块 · NotchBase 文档</title>
-  <meta name="description" content="试试世界时钟，导入朋友分享的卡片或原生模块，了解安装和更新方式。">
+  <meta name="description" content="区分共享卡片和原生模块，导入 .notchmodule 或 .notchplugin。用世界时钟创建一张可以直接安装的卡片。">
   <link rel="canonical" href="https://xijuangu.github.io/NotchBase/docs/install.html">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="zh_CN">
   <meta property="og:title" content="安装模块 · NotchBase 文档">
-  <meta property="og:description" content="试试世界时钟，导入朋友分享的卡片或原生模块，了解安装和更新方式。">
+  <meta property="og:description" content="区分共享卡片和原生模块，导入 .notchmodule 或 .notchplugin。用世界时钟创建一张可以直接安装的卡片。">
   <meta property="og:url" content="https://xijuangu.github.io/NotchBase/docs/install.html">
   <meta property="og:image" content="https://xijuangu.github.io/NotchBase/media/NotchBase-2.10.1-Cover.webp">
   <meta property="og:image:width" content="1920">
@@ -21,11 +21,11 @@
   <link rel="apple-touch-icon" href="../assets/mark.png">
   <link rel="preload" href="../assets/manrope.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="../assets/han.woff2?v=260" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="../site.css?v=2101-film1">
-  <link rel="stylesheet" href="../guide.css?v=2101-film1">
-  <script src="../site.js?v=2101-film1" defer></script>
-  <script src="../film.js?v=2101-film1" defer></script>
-  <script src="../guide.js?v=2101-film1" defer></script>
+  <link rel="stylesheet" href="../site.css?v=2101-coast1">
+  <link rel="stylesheet" href="../guide.css?v=2101-coast1">
+  <script src="../site.js?v=2101-coast1" defer></script>
+  <script src="../film.js?v=2101-coast1" defer></script>
+  <script src="../guide.js?v=2101-coast1" defer></script>
 </head>
 <body id="top" class="docs docs-1">
 <a class="skip" href="#main">跳到主要内容</a>
@@ -59,12 +59,12 @@
       <div class="install-inner">
         <div class="install-copy">
           <p class="eyebrow"><span class="dash"></span>安装模块</p>
-          <h1 id="install-heading">安装别人分享的模块</h1>
-          <p class="lead">收到 <a href="#import-plugin"><code>.notchplugin</code> 原生模块</a>？按对应平台安装。收到 <code>.notchmodule</code> 共享卡片？Mac 和 Windows 可以用同一份文件。先试试影片里的世界时钟。</p>
+          <h1 id="install-heading">导入别人分享的模块</h1>
+          <p class="lead">先看文件后缀。<code>.notchmodule</code> 是两端通用的共享卡片，可以用下面的世界时钟试一次。<code>.notchplugin</code> 需要匹配系统，请看<a href="#import-plugin">原生模块安装说明</a>。</p>
           <ol class="install-steps">
-            <li><strong>选好城市，下载卡片。</strong>拿到朋友分享的 ZIP 时，先解压。</li>
-            <li><strong>点齿轮进入「模块与页面」。</strong>将文件拖进设置里的模块列表，或点「导入模块」。</li>
-            <li><strong>核对预览，点「安装并启用」。</strong>点「查看模块」，就能看到三个城市的当地时间。</li>
+            <li><strong>准备卡片。</strong>选三个城市，点「下载这张卡片」。如果收到的是 ZIP 压缩包，先解压。</li>
+            <li><strong>导入文件。</strong>点面板上的齿轮，进入「模块与页面」。把文件拖到模块列表，或点「导入模块」。</li>
+            <li><strong>安装并启用。</strong>核对预览后点「安装并启用」，再点「查看模块」确认当地时间。</li>
           </ol>
           <div class="chapter-links"><a class="text-link play-fragment" href="../media/NotchBase-2.10.1-Web-1080p60.mp4#t=20.61" data-start="20.61" aria-haspopup="dialog"><svg class="icon" aria-hidden="true"><use href="#icon-play"></use></svg>看世界时钟安装片段</a>
             <a class="text-link manual" href="https://github.com/xijuangu/NotchBase/blob/main/docs/INSTALL-MODULES.md">安装、更新与分享 <svg class="icon" aria-hidden="true"><use href="#icon-out"></use></svg></a>
@@ -135,18 +135,18 @@
         </div>
       </div>
       <details class="fold" id="import-plugin">
-        <summary>收到原生模块，怎么安装？<span class="fold-meta" translate="no">.notchplugin</span><svg class="icon" aria-hidden="true"><use href="#icon-chevron"></use></svg></summary>
+        <summary>安装原生模块<span class="fold-meta" translate="no">.notchplugin</span><svg class="icon" aria-hidden="true"><use href="#icon-chevron"></use></svg></summary>
         <div class="native-import">
-          <p>选与电脑匹配的文件，Mac 选 Apple 芯片版，Windows 选 x64 版。双击 <code>.notchplugin</code>，或在「模块与页面」点「导入模块」。</p>
+          <p>Mac 选 Apple 芯片版，Windows 选 x64 版。双击 <code>.notchplugin</code>，或在「模块与页面」点「导入模块」。</p>
           <p>原生模块会使用应用已有的权限。请确认来源可信，查看所需版本和功能，在「来源与校验」核对作者提供的文件 SHA-256。选好页码，勾选「我信任此模块的来源」，再点「安装并启用」。</p>
           <p><a class="text-link play-fragment" href="../media/NotchBase-2.10.1-Web-1080p60.mp4#t=30.85" data-start="30.85" aria-haspopup="dialog"><svg class="icon" aria-hidden="true"><use href="#icon-play"></use></svg>看原生模块安装片段</a>　<a class="text-link manual" href="https://github.com/xijuangu/NotchBase/blob/v2.10.1/docs/INSTALL-MODULES.md#在-windows-找回模块">在 Windows 找回本机模块 <svg class="icon" aria-hidden="true"><use href="#icon-out"></use></svg></a></p>
         </div>
       </details>
       <details class="fold card-source" id="card-format" hidden>
-        <summary>自己写一张共享卡片<span class="fold-meta" translate="no">.notchmodule</span><svg class="icon" aria-hidden="true"><use href="#icon-chevron"></use></svg></summary>
+        <summary>制作自己的共享卡片<span class="fold-meta" translate="no">.notchmodule</span><svg class="icon" aria-hidden="true"><use href="#icon-chevron"></use></svg></summary>
         <div class="sample-grid">
           <div class="sample-notes">
-            <h2>从刚才选的城市开始。</h2>
+            <h2>世界时钟的卡片文件</h2>
             <p>复制这份 JSON，改好 <code>title</code> 和 <code>author</code>，给 <code>id</code> 起一个独有的名字，例如 <code>org.example.teamtime</code>。</p>
             <p>在 <code>items</code> 里放 1 到 6 行。时钟用 <code>clock</code> 和时区，复制文字用 <code>copy</code> 和原文，网页用 <code>link</code> 和完整的 HTTPS 网址。</p>
             <p>用纯文本编辑器以 UTF-8 保存为 <code>Team.notchmodule</code>，拖进「模块与页面」预览。更新时沿用标识和署名，把 <code>version</code> 加一。</p>
@@ -169,8 +169,8 @@
   <span>NotchBase © 2026 xijuangu</span>
   <nav aria-label="项目资料">
     <a href="https://github.com/xijuangu/NotchBase#readme">GitHub</a>
-    <a href="install.html">安装模块</a>
-    <a href="develop.html">开发示例</a>
+    <a href="../">产品首页</a>
+    <a href="https://github.com/xijuangu/NotchBase/releases/download/v2.10.1/NotchBase-v2.10.1-ModuleKit.zip">下载开发包</a>
     <a href="../media/NotchBase-2.10.1-Web-1080p60.mp4" data-start="0" aria-haspopup="dialog">产品影片</a>
     <a href="../credits/index.html">许可与署名</a>
   </nav>

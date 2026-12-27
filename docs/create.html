@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#faf9f5">
+  <meta name="theme-color" content="#ffffff">
   <title>用 AI 做模块 · NotchBase 文档</title>
   <meta name="description" content="从待办清单、喝水记录或纪念日开始。写下你的想法，为 Mac 或 Windows 定制模块开发提示词。">
   <link rel="canonical" href="https://xijuangu.github.io/NotchBase/docs/create.html">
@@ -21,11 +21,11 @@
   <link rel="apple-touch-icon" href="../assets/mark.png">
   <link rel="preload" href="../assets/manrope.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="../assets/han.woff2?v=260" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="../site.css?v=2101-film1">
-  <link rel="stylesheet" href="../guide.css?v=2101-film1">
-  <script src="../site.js?v=2101-film1" defer></script>
-  <script src="../film.js?v=2101-film1" defer></script>
-  <script src="../guide.js?v=2101-film1" defer></script>
+  <link rel="stylesheet" href="../site.css?v=2101-coast1">
+  <link rel="stylesheet" href="../guide.css?v=2101-coast1">
+  <script src="../site.js?v=2101-coast1" defer></script>
+  <script src="../film.js?v=2101-coast1" defer></script>
+  <script src="../guide.js?v=2101-coast1" defer></script>
 </head>
 <body id="top" class="docs docs-2">
 <a class="skip" href="#main">跳到主要内容</a>
@@ -38,7 +38,7 @@
   <symbol id="icon-close" viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5"/></symbol>
   <symbol id="icon-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="12" height="12" rx="2.5"/><path d="M14.5 5V4.5A1.5 1.5 0 0 0 13 3H5a2 2 0 0 0-2 2v8c0 1 .8 1.7 2 1.7"/></symbol>
   <symbol id="icon-up" viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></symbol>
-  <symbol id="icon-mac" viewBox="0 0 24 24"><path d="M9 9h6v6H9zm0 0H6a3 3 0 1 1 3-3v3Zm6 0V6a3 3 0 1 1 3 3h-3ZM9 15v3a3 3 0 1 1-3-3h3Zm6 0h3a3 3 0 1 1-3 3v-3Z"/></symbol>
+  <symbol id="icon-mac" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M17.08 12.53c.03 3.18 2.79 4.24 2.83 4.26-.03.08-.44 1.52-1.46 3.02-.88 1.3-1.79 2.58-3.24 2.6-1.41.03-1.87-.85-3.5-.85-1.62 0-2.12.83-3.46.88-1.4.05-2.49-1.4-3.4-2.7-1.84-2.66-3.23-7.52-1.35-10.8.94-1.61 2.62-2.64 4.45-2.67 1.4-.03 2.71.94 3.56.94.85 0 2.43-1.17 4.13-.99.71.02 2.69.29 3.95 2.15-.11.07-2.54 1.49-2.51 4.16ZM14.47 4.46c.76-.9 1.25-2.16 1.11-3.4-1.08.04-2.4.72-3.18 1.63-.69.8-1.31 2.1-1.14 3.31 1.21.09 2.44-.61 3.21-1.54Z"/></symbol>
   <symbol id="icon-win" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M2 2h9v9H2zm11 0h9v9h-9zM2 13h9v9H2zm11 0h9v9h-9z"/></symbol>
   <symbol id="icon-list" viewBox="0 0 24 24"><path d="m2 6 1.5 1.5L7 4m3 2h12M2 13l1.5 1.5L7 11m3 2h12m-12 7h12"/><circle cx="4" cy="20" r=".9"/></symbol>
 </svg>
@@ -60,17 +60,17 @@
       <section id="module-ai" class="create" aria-labelledby="compose-title">
         <div class="inspiration">
           <p class="eyebrow"><span class="dash"></span>用 AI 做模块</p>
-          <h1 id="compose-title">把想法说给 AI 听。</h1>
-          <p>从影片里的分组清单开始。选好运行平台，改一改需求，就能得到一份适合你的开发提示词。</p>
+          <h1 id="compose-title">生成模块开发提示词</h1>
+          <p>写下希望模块接收什么、显示什么、何时提醒你。这里会把需求和对应平台的开发要求整理成一份提示词。</p>
           <ol class="install-steps">
-            <li>下载开发包，解压后用 AI 编程助手打开文件夹。</li>
-            <li>选好系统，写下想法，把提示词发给编程助手。</li>
+            <li>下载并解压模块开发包，用你的 AI 编程助手打开解压后的文件夹。</li>
+            <li>选择运行平台，填好需求。复制提示词，发给编程助手，让它构建并测试模块。</li>
             <li>拿到 <code>.notchplugin</code> 文件后，在「模块与页面」中<a href="install.html#import-plugin">核对并导入</a>。</li>
           </ol>
           <div class="actions">
             <a class="pill kit-button" href="https://github.com/xijuangu/NotchBase/releases/download/v2.10.1/NotchBase-v2.10.1-ModuleKit.zip"><svg class="icon" aria-hidden="true"><use href="#icon-down"></use></svg>下载模块开发包</a>
             <a href="develop.html#build" class="text-link">查看开发教程 <svg class="icon" aria-hidden="true"><use href="#icon-out"></use></svg></a>
-            <div class="chapter-links"><a class="text-link play-fragment" href="../media/NotchBase-2.10.1-Web-1080p60.mp4#t=24.55" data-start="24.55" aria-haspopup="dialog"><svg class="icon" aria-hidden="true"><use href="#icon-play"></use></svg>看 AI 制作过程</a><a class="text-link" href="../?demo=list#try">试用分组清单 <svg class="icon" aria-hidden="true"><use href="#icon-out"></use></svg></a></div>
+            <div class="chapter-links"><a class="text-link play-fragment" href="../media/NotchBase-2.10.1-Web-1080p60.mp4#t=24.55" data-start="24.55" aria-haspopup="dialog"><svg class="icon" aria-hidden="true"><use href="#icon-play"></use></svg>观看清单开发片段</a><a class="text-link" href="../?demo=list#try">试用分组清单 <svg class="icon" aria-hidden="true"><use href="#icon-out"></use></svg></a></div>
         </div>
         </div>
         <div class="composer">
@@ -104,16 +104,16 @@
                   <input type="number" inputmode="numeric" id="ideal-height" name="ideal-height" autocomplete="off" aria-label="理想内容高度" min="1" step="1" value="" placeholder="自动…">
                   <span data-os="mac" lang="en">pt</span><span data-os="windows" lang="en">DIP</span>
                 </div>
-              <p class="brief-help"><a href="develop.html#transfer">看看提醒和卡片怎样配合</a></p>
+              <p class="brief-help"><a href="develop.html#transfer">试用提醒与卡片尺寸示例</a></p>
             </details>
           </div>
           <div class="brief-sample" hidden>
-            <details class="prompt-reader"><summary>预览完整提示词 <svg class="icon" aria-hidden="true"><use href="#icon-chevron"></use></svg></summary>
+            <details class="prompt-reader"><summary>查看完整提示词 <svg class="icon" aria-hidden="true"><use href="#icon-chevron"></use></svg></summary>
               <p translate="no" id="module-prompt" tabindex="0"></p>
             </details>
             <p id="brief-error" role="status" aria-live="polite"></p>
             <button type="button" class="pill copy-prompt" data-copy="module-prompt" data-label="模块提示词"><svg class="icon" aria-hidden="true"><use href="#icon-copy"></use></svg><span>复制提示词</span></button>
-            <p class="local-only">在本页生成，复制后发给你常用的 AI 编程助手。</p>
+            <p class="local-only">提示词在当前浏览器里生成。</p>
           </div>
           <noscript><p>打开开发包内的 README.md，复制「让编程助手帮忙」中的通用提示词。</p></noscript>
         </div>
@@ -129,8 +129,8 @@
   <span>NotchBase © 2026 xijuangu</span>
   <nav aria-label="项目资料">
     <a href="https://github.com/xijuangu/NotchBase#readme">GitHub</a>
-    <a href="install.html">安装模块</a>
-    <a href="develop.html">开发示例</a>
+    <a href="../">产品首页</a>
+    <a href="https://github.com/xijuangu/NotchBase/releases/download/v2.10.1/NotchBase-v2.10.1-ModuleKit.zip">下载开发包</a>
     <a href="../media/NotchBase-2.10.1-Web-1080p60.mp4" data-start="0" aria-haspopup="dialog">产品影片</a>
     <a href="../credits/index.html">许可与署名</a>
   </nav>

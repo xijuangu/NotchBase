@@ -11,15 +11,14 @@
   font-display: swap;
 }
 :root {
-  --paper: #faf9f5;
-  --ink: #101e22;
-  --muted: #505e5e;
-  --accent: #00766d;
-  --aqua: #42e6ce;
+  --paper: #fff;
+  --ink: #0b161b;
+  --muted: #516166;
+  --accent: #00675d;
+  --aqua: #5eecd6;
   --rule: #132d3029;
   --page: min(86vw, 1300px);
   --nav-height: clamp(74px, 6.25vw, 94px);
-  --hero-height: clamp(520px, min(46.5vw, 70svh), 730px);
   --ease: cubic-bezier(.2,.72,.18,1);
   font-family: Manrope, 'NB Han', 'PingFang SC', 'Microsoft YaHei', sans-serif;
   color: var(--ink);
@@ -97,7 +96,7 @@ nav a { min-height: 44px; gap: 4px; font-weight: 620; font-size: 15px; }
 .dash { width: 22px; height: 6px; border-radius: 5px; background: currentColor; }
 h1, h2 { font-weight: 750; letter-spacing: -.035em; line-height: 1.16; text-wrap: balance; }
 h1 em { font-style: normal; color: var(--accent); }
-.intro, .module-copy > p:not(.eyebrow), .download-intro > p:not(.eyebrow) {
+.module-copy > p:not(.eyebrow) {
   color: var(--muted);
   font-size: clamp(17px, 1.27vw, 20px);
   line-height: 1.75;
@@ -110,7 +109,7 @@ h1 em { font-style: normal; color: var(--accent); }
   position: sticky;
   top: 0;
   z-index: 20;
-  background: #faf9f5f5;
+  background: #ffffffef;
   backdrop-filter: blur(14px);
 }
 .bar { gap: clamp(16px, 2.65vw, 43px); }
@@ -150,12 +149,12 @@ h1 em { font-style: normal; color: var(--accent); }
 
 /* The five swatches are the exact colors used in the film. */
 .workshop {
-  background: #0c1d21;
-  color: #fdfcf6;
+  background: #091619;
+  color: #f9fbfb;
   padding-block: clamp(76px, 8.6vw, 144px);
 }
 .workshop :focus-visible { outline-color: var(--aqua); }
-.workshop-inner, .downloads { display: grid; grid-template-columns: .9fr 1fr; gap: 8%; align-items: center; }
+.workshop-inner { display: grid; grid-template-columns: .9fr 1fr; gap: 8%; align-items: center; }
 .workshop .eyebrow { color: var(--aqua); }
 h2 { font-size: clamp(38px, 4vw, 68px); margin-block: .5em; }
 .module-copy > p:not(.eyebrow) { max-width: 25em; color: #bfd0d1; }
@@ -212,10 +211,6 @@ h2 { font-size: clamp(38px, 4vw, 68px); margin-block: .5em; }
   transform: translateX(-50%);
 }
 .notice:empty { opacity: 0; transform: translate(-50%,8px); }
-.downloads { padding-block: clamp(75px, 8vw, 128px); }
-.download-intro h2 { font-size: clamp(34px, 3.48vw, 58px); }
-.download-intro > p:not(.eyebrow) { max-width: 23em; }
-.download-intro .text-link { margin-top: 18px; color: var(--accent); }
 .platform { display: flex; align-items: center; justify-content: space-between; padding-block: 27px; gap: 12px; }
 .platform + .platform { border-top: 1px solid var(--rule); }
 .platform h3 { font-size: 24px; font-weight: 750; letter-spacing: -.035em; margin-bottom: 10px; display: flex; align-items: center; gap: 11px; }
@@ -247,11 +242,11 @@ footer nav a { font-size: 14px; font-weight: 550; }
 @media (pointer:fine) { html { overscroll-behavior: none; } }
 @media (max-width:1120px) {
   :root { --page: 89vw; }
-  .workshop-inner, .downloads { gap: 6%; }
+  .workshop-inner { gap: 6%; }
   .module-copy .actions { gap: 16px; }
 }
 @media (max-width:940px) {
-  :root { --page: 90vw; --hero-height: 510px; }
+  :root { --page: 90vw; }
   .workshop .actions { gap: 14px; }
   .workshop .actions .pill { min-height: 50px; padding-inline: 18px; font-size: 14px; }
   .colors { gap: 1%; }
@@ -262,10 +257,9 @@ footer nav a { font-size: 14px; font-weight: 550; }
   .platforms { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
   .platforms .platform { border-top: 0; }
   .platform .download { margin-top: auto; }
-  .downloads { grid-template-columns: .8fr 1.2fr; gap: 3%; }
 }
 @media (max-width:720px) {
-  :root { --page: min(89vw, 530px); --nav-height: 68px; --hero-height: auto; }
+  :root { --page: min(89vw, 530px); --nav-height: 68px; }
   .brand { gap: 6px; font-size: 20px; }
   .brand img { width: 37px; height: 37px; }
   nav { gap: 16px; }
@@ -273,14 +267,13 @@ footer nav a { font-size: 14px; font-weight: 550; }
   .small { padding: 0 14px; min-height: 42px; gap: 5px; font-size: 13px; }
   .workshop .actions { gap: 10px 22px; margin-top: 24px; }
   .workshop .actions .pill { padding: 0 20px; }
-  .workshop-inner, .downloads { grid-template-columns: 1fr; gap: 36px; }
-  .workshop, .downloads { padding-block: 64px; }
+  .workshop-inner { grid-template-columns: 1fr; gap: 36px; }
+  .workshop { padding-block: 64px; }
   h2 { font-size: clamp(36px, 8vw, 46px); }
   .module-copy > p:not(.eyebrow) { font-size: 16px; }
   .palette-label { margin-block: 18px 12px; }
   .hint { margin-top: 14px; }
   .colors button { font-size: clamp(10px, 2.75vw, 13px); }
-  .downloads { gap: 20px; }
   .platforms { display: block; }
   .platforms .platform { flex-direction: row; align-items: center; border-top: 1px solid var(--rule); }
   .platform-info p { font-size: 13px; display: block; }

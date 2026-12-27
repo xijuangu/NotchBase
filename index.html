@@ -3,14 +3,14 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#faf9f5">
+  <meta name="theme-color" content="#d7e9e4">
   <title>NotchBase · 你的屏幕顶部，由你定义</title>
-  <meta name="description" content="把常用工具放在屏幕顶部，打开项目、计时、查看 AI 额度。安装别人分享的模块，或让 AI 帮你做一个。macOS 与 Windows 原生支持，免费开源。">
+  <meta name="description" content="NotchBase 是一款免费开源的屏幕顶部工具箱，原生支持 macOS 和 Windows。收起看倒计时和 AI 额度，展开直达项目。自由组合模块，或让 AI 编程助手帮你做一个。">
   <link rel="canonical" href="https://xijuangu.github.io/NotchBase/">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="zh_CN">
   <meta property="og:title" content="NotchBase · 你的屏幕顶部，由你定义">
-  <meta property="og:description" content="把常用工具放在屏幕顶部，打开项目、计时、查看 AI 额度。安装别人分享的模块，或让 AI 帮你做一个。macOS 与 Windows 原生支持，免费开源。">
+  <meta property="og:description" content="NotchBase 是一款免费开源的屏幕顶部工具箱，原生支持 macOS 和 Windows。收起看倒计时和 AI 额度，展开直达项目。自由组合模块，或让 AI 编程助手帮你做一个。">
   <meta property="og:url" content="https://xijuangu.github.io/NotchBase/">
   <meta property="og:image" content="https://xijuangu.github.io/NotchBase/media/NotchBase-2.10.1-Cover.webp">
   <meta property="og:image:width" content="1920">
@@ -42,15 +42,14 @@
   <link rel="apple-touch-icon" href="assets/mark.png">
   <link rel="preload" href="assets/manrope.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/han.woff2?v=260" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="site.css?v=2101-film1">
-  <link rel="stylesheet" href="home.css?v=2101-film1">
-  <script src="site.js?v=2101-film1" defer></script>
-  <script src="film.js?v=2101-film1" defer></script>
-  <script src="preview.js?v=2101-film1" defer></script>
+  <link rel="stylesheet" href="site.css?v=2101-coast1">
+  <link rel="stylesheet" href="home.css?v=2101-coast1">
+  <script src="site.js?v=2101-coast1" defer></script>
+  <script src="film.js?v=2101-coast1" defer></script>
+  <script src="preview.js?v=2101-coast1" defer></script>
 </head>
 <body id="top" class="home">
 <a class="skip" href="#main">跳到主要内容</a>
-
 <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
   <symbol id="icon-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
   <symbol id="icon-play" viewBox="0 0 24 24"><path stroke="none" fill="currentColor" d="M5 4.75c0-1.62 1.75-2.58 3.12-1.78l12.23 7.25c1.34.8 1.34 2.76 0 3.56L8.12 21.03C6.75 21.83 5 20.87 5 19.25z"/></symbol>
@@ -59,7 +58,7 @@
   <symbol id="icon-close" viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5"/></symbol>
   <symbol id="icon-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="12" height="12" rx="2.5"/><path d="M14.5 5V4.5A1.5 1.5 0 0 0 13 3H5a2 2 0 0 0-2 2v8c0 1 .8 1.7 2 1.7"/></symbol>
   <symbol id="icon-up" viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></symbol>
-  <symbol id="icon-mac" viewBox="0 0 24 24"><path d="M9 9h6v6H9zm0 0H6a3 3 0 1 1 3-3v3Zm6 0V6a3 3 0 1 1 3 3h-3ZM9 15v3a3 3 0 1 1-3-3h3Zm6 0h3a3 3 0 1 1-3 3v-3Z"/></symbol>
+  <symbol id="icon-mac" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M17.08 12.53c.03 3.18 2.79 4.24 2.83 4.26-.03.08-.44 1.52-1.46 3.02-.88 1.3-1.79 2.58-3.24 2.6-1.41.03-1.87-.85-3.5-.85-1.62 0-2.12.83-3.46.88-1.4.05-2.49-1.4-3.4-2.7-1.84-2.66-3.23-7.52-1.35-10.8.94-1.61 2.62-2.64 4.45-2.67 1.4-.03 2.71.94 3.56.94.85 0 2.43-1.17 4.13-.99.71.02 2.69.29 3.95 2.15-.11.07-2.54 1.49-2.51 4.16ZM14.47 4.46c.76-.9 1.25-2.16 1.11-3.4-1.08.04-2.4.72-3.18 1.63-.69.8-1.31 2.1-1.14 3.31 1.21.09 2.44-.61 3.21-1.54Z"/></symbol>
   <symbol id="icon-win" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M2 2h9v9H2zm11 0h9v9h-9zM2 13h9v9H2zm11 0h9v9h-9z"/></symbol>
   <symbol id="icon-watch" viewBox="0 0 24 24"><circle cx="12" cy="14" r="8"/><path d="M9 2h6m-3 0v4m6 2 2-2m-8 8 3-4"/></symbol>
   <symbol id="icon-paint" viewBox="0 0 24 24"><path d="M19 15a4 4 0 0 0 3-4 10 10 0 1 0-10 11c2 0 3-1 2-3s-1-4 2-4Z"/><circle cx="7" cy="12" r=".8"/><circle cx="10" cy="7.5" r=".8"/><circle cx="15" cy="7.5" r=".8"/><circle cx="18" cy="11" r=".8"/></symbol>
@@ -68,85 +67,50 @@
   <symbol id="icon-restart" viewBox="0 0 24 24"><path d="M3 4v6h6M3 10a9 9 0 1 1 1.7 8"/></symbol>
   <symbol id="icon-menu" viewBox="0 0 24 24"><path d="M3 8h18M3 16h18"/></symbol>
   <symbol id="icon-custom" viewBox="0 0 24 24"><path d="M12 2c1.1 7.2 2.8 8.9 10 10-7.2 1.1-8.9 2.8-10 10-1.1-7.2-2.8-8.9-10-10C9.2 10.9 10.9 9.2 12 2Z"/></symbol>
-  <symbol id="icon-panel" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="15" rx="3"/><path d="M8 4v2a2 2 0 0 0 2 2h4a2 2 0 0 0 2-2V4"/></symbol>
   <symbol id="icon-layers" viewBox="0 0 24 24"><path d="M12 2 2 8l10 6 10-6L12 2Zm-10 10 10 6 10-6M2 16l10 6 10-6"/></symbol>
   <symbol id="icon-bell" viewBox="0 0 24 24"><path d="M5 10C5 1 19 1 19 10c0 4 1 5 2 7H3c1-2 2-3 2-7m5 10a2.5 2.5 0 0 0 4 0"/></symbol>
   <symbol id="icon-pause" viewBox="0 0 24 24"><path stroke-width="3.6" d="M8 5.5v13M16 5.5v13"/></symbol>
+  <symbol id="icon-codehost" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 .55a11.75 11.75 0 0 0-3.72 22.9c.59.11.8-.25.8-.57v-2.19c-3.28.71-3.97-1.39-3.97-1.39-.53-1.37-1.3-1.74-1.3-1.74-1.06-.73.08-.71.08-.71 1.18.08 1.8 1.21 1.8 1.21 1.05 1.82 2.75 1.3 3.43.99.1-.76.41-1.28.75-1.57-2.61-.3-5.35-1.31-5.35-5.82 0-1.29.46-2.34 1.21-3.17-.12-.3-.53-1.5.12-3.13 0 0 .99-.31 3.24 1.21a11.2 11.2 0 0 1 5.9 0c2.24-1.52 3.23-1.21 3.23-1.21.65 1.63.24 2.83.12 3.13.76.83 1.21 1.88 1.21 3.17 0 4.52-2.76 5.52-5.38 5.81.43.37.8 1.08.8 2.18v3.23c0 .32.21.68.81.57A11.75 11.75 0 0 0 12 .55Z"/></symbol>
+  <symbol id="icon-star" viewBox="0 0 24 24"><path d="m12 2 3.02 6.37L22 9.39l-5.06 4.98L18.14 21 12 17.77 5.86 21l1.2-6.63L2 9.39l6.98-1.02Z"/></symbol>
+  <symbol id="icon-cpu" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="3"/><path d="M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3M9 9h6v6H9Z"/></symbol>
+  <symbol id="icon-text" viewBox="0 0 24 24"><path d="M4 4h16M4 9h12M4 14h16M4 19h10"/></symbol>
+  <symbol id="icon-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-12 5h.01m3.99 0h.01"/></symbol>
+  <symbol id="icon-tray" viewBox="0 0 24 24"><path d="M5 9 2 15v4a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-4l-3-6M2 15h6l1 2h6l1-2h6M12 2v10m-4-4 4 4 4-4"/></symbol>
+  <symbol id="icon-refresh" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 1 2.6 6.4M3 5v7h7"/></symbol>
+  <symbol id="icon-arrow" viewBox="0 0 24 24"><path d="M3 12h17m-6-7 7 7-7 7"/></symbol>
+  <symbol id="icon-braces" viewBox="0 0 24 24"><path d="m7 7-5 5 5 5m10-10 5 5-5 5m-3-14-4 18"/></symbol>
+  <symbol id="icon-check" viewBox="0 0 24 24"><path d="m5 12 4.5 4.5L19 7"/></symbol>
+  <symbol id="icon-folder" viewBox="0 0 24 24"><path d="M3 19V6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zm0-10h18"/></symbol>
+  <symbol id="icon-plus" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></symbol>
 </svg>
+<noscript>
+  <style>
+    @media (max-width:720px) {
+      .home .mast { position: relative; background: white; }
+      .horizon { padding-top: 0; }
+      .home .bar nav { display: flex; gap: 8px; }
+    }
+    .chooser noscript a { color: var(--accent); display: inline-flex; align-items: center; min-height: 48px; }
+  </style>
+</noscript>
 <header class="mast">
   <div class="bar wrap">
     <a class="brand" translate="no" href="#top" aria-label="NotchBase 首页"><img src="assets/mark.png" width="43" height="43" alt="">NotchBase</a>
     <button type="button" class="menu-button" aria-expanded="false" aria-controls="navigation" aria-label="导航菜单" hidden><svg class="icon" aria-hidden="true"><use href="#icon-menu"></use></svg><svg class="icon" aria-hidden="true"><use href="#icon-close"></use></svg></button>
-    <nav id="navigation" aria-label="页面导航">
-      <a href="#try" class="nav-text">在线体验</a>
-      <a href="docs/" class="nav-text">使用文档</a>
-      <a href="docs/create.html" class="nav-text">用 AI 做模块</a>
-      <a href="https://github.com/xijuangu/NotchBase" class="nav-text">GitHub <svg class="icon" aria-hidden="true"><use href="#icon-out"></use></svg></a>
+    <nav id="navigation" aria-label="网站导航">
+      <a href="#edge" class="nav-text overview">特色</a>
+      <a href="#tools" class="nav-text">模块</a>
+      <a href="#extend" class="nav-text">自定义</a>
+      <a href="docs/" class="nav-text">文档</a>
+      <a href="https://github.com/xijuangu/NotchBase" aria-label="GitHub 源码" class="nav-text repo"><svg class="icon" aria-hidden="true"><use href="#icon-codehost"></use></svg><span>GitHub</span></a>
     </nav>
-    <a class="pill small" href="#download"><svg class="icon" aria-hidden="true"><use href="#icon-down"></use></svg>免费下载</a>
+    <a class="pill small" href="#download">下载</a>
   </div>
 </header>
 <main id="main">
-  <section class="showcase" id="film" aria-labelledby="hero-title">
-    <div class="stage">
-      <div class="cover wrap">
-        <div class="title-block">
-          <p class="eyebrow benefits"><span class="dash"></span>原生支持 macOS 与 Windows<span aria-hidden="true">·</span>免费开源</p>
-          <h1 id="hero-title"><span translate="no">NotchBase</span><strong>你的屏幕顶部，<em>由你定义。</em></strong></h1>
-          <p class="intro">把项目入口、计时器和 AI 额度放进一个面板。<br>装上别人分享的模块，或<a href="docs/create.html">让 AI 帮你做一个</a>。</p>
-          <div class="actions">
-            <div class="download-action">
-              <a class="pill primary" href="#download"><svg class="icon" aria-hidden="true"><use href="#icon-down"></use></svg><span>免费下载</span></a>
-              <button type="button" id="alternative" aria-expanded="false" aria-label="选择下载平台" aria-controls="choices" hidden><svg class="icon" aria-hidden="true"><use href="#icon-chevron"></use></svg></button>
-              <div id="choices" hidden>
-                <a href="#download" data-pick="mac"><svg class="icon" aria-hidden="true"><use href="#icon-mac"></use></svg><span>Mac 版<small>Apple 芯片 · macOS 14+</small></span><svg class="icon" aria-hidden="true"><use href="#icon-down"></use></svg></a>
-                <a href="#download" data-pick="windows"><svg class="icon" aria-hidden="true"><use href="#icon-win"></use></svg><span>Windows 版<small>Windows 11 · x64</small></span><svg class="icon" aria-hidden="true"><use href="#icon-down"></use></svg></a>
-                <a href="#download">安装指南与校验值 <svg class="icon" aria-hidden="true"><use href="#icon-chevron"></use></svg></a>
-              </div>
-            </div>
-            <a class="play" href="media/NotchBase-2.10.1-Web-1080p60.mp4" data-start="0" aria-haspopup="dialog"><svg class="icon" aria-hidden="true"><use href="#icon-play"></use></svg>观看完整影片 <span class="runtime">00:54</span></a>
-          </div>
-          <p class="version-note">v2.10.1<span></span><a href="#download" title="查看下载和安装说明">查看下载选项</a></p>
-        </div>
-        <div class="teaser">
-          <a class="loop-frame" href="media/NotchBase-2.10.1-Web-1080p60.mp4" data-start="0" aria-haspopup="dialog" aria-label="观看完整影片，54 秒">
-            <video id="loop" width="1280" height="720" poster="media/NotchBase-2.10.1-Loop-Poster.webp" preload="none" muted playsinline loop aria-hidden="true"
-              data-wide="media/NotchBase-2.10.1-Loop-720p60.mp4" data-small="media/NotchBase-2.10.1-Loop-540p30.mp4"></video>
-            <span class="visually-hidden">把插画拖到顶部的自制取色板，点选橙色，给海报里的太阳上色。</span>
-          </a>
-          <div class="loop-tools">
-            <button type="button" id="loop-toggle" hidden aria-controls="loop" aria-label="播放无声预览">
-              <svg class="icon" aria-hidden="true"><use href="#icon-play"></use></svg><svg class="icon" aria-hidden="true"><use href="#icon-pause"></use></svg><span>播放</span>
-              <span class="track" aria-hidden="true"></span><span aria-hidden="true">00:11</span>
-            </button>
-            <a href="#try">在线试一试 <svg class="icon" aria-hidden="true"><use href="#icon-chevron"></use></svg></a>
-          </div>
-        </div>
-      </div>
-    </div>
-    <div class="reasons">
-      <div class="wrap">
-        <a href="docs/"><svg class="icon" aria-hidden="true"><use href="#icon-panel"></use></svg><span data-os="mac"><strong>轻量常驻，随用随收</strong><span>收起后也能看到倒计时和电脑负载。</span></span><span data-os="windows" hidden><strong>常驻顶部，鼠标穿透</strong><span>轻松点击下方标签页，停在顶边就能唤醒。</span></span></a>
-        <a href="docs/install.html"><svg class="icon" aria-hidden="true"><use href="#icon-layers"></use></svg><span><strong>自由分页，随时扩展</strong><span>一页留给项目，另一页装上朋友的世界时钟。</span></span></a>
-        <a href="docs/create.html"><svg class="icon" aria-hidden="true"><use href="#icon-custom"></use></svg><span><strong>把想法做成模块</strong><span>告诉 AI 清单怎么排、何时提醒，做完就能装。</span></span></a>
-      </div>
-    </div>
-  </section>
-
-  <section class="tryout" id="try" aria-labelledby="try-title">
-    <div class="wrap playground">
-      <div class="demo-intro">
-        <p class="eyebrow"><span class="dash"></span> 在线体验</p>
-        <h2 id="try-title">试试顶部面板。</h2>
-        <div class="try-scenes" role="group" aria-label="切换演示页面" hidden>
-          <button type="button" aria-pressed="true" aria-controls="try-tools"><svg class="icon" aria-hidden="true"><use href="#icon-paint"></use></svg><span>计时与取色<small>复制海报里的橙色，开始一次 5 秒专注。</small></span><svg class="icon" aria-hidden="true"><use href="#icon-chevron"></use></svg></button>
-          <button type="button" aria-pressed="false" aria-controls="try-quota"><svg class="icon" aria-hidden="true"><use href="#icon-usage"></use></svg><span>AI 额度<small>一眼看清 Kimi、Codex 和 DeepSeek 还剩多少。</small></span><svg class="icon" aria-hidden="true"><use href="#icon-chevron"></use></svg></button>
-          <button type="button" aria-pressed="false" aria-controls="try-list"><svg class="icon" aria-hidden="true"><use href="#icon-list"></use></svg><span>分组清单<small>试试影片里的自制模块，勾完两页就会收到提醒。</small></span><svg class="icon" aria-hidden="true"><use href="#icon-chevron"></use></svg></button>
-        </div>
-        <noscript><p><a href="docs/">查看双端界面和使用文档</a></p></noscript>
-      </div>
-      <div class="desktop" role="group" aria-label="可操作的网页演示">
-        <img class="wallpaper" src="assets/tide.jpg" srcset="assets/tide-small.jpg 1080w, assets/tide.jpg 2048w" sizes="(max-width: 800px) 90vw, 50vw" alt="" width="2048" height="1536" loading="lazy" decoding="async">
+  <section id="try" class="horizon" aria-labelledby="hero-title">
+    <img class="coast" src="assets/coast.jpg" width="1942" height="809" fetchpriority="high" alt="">
+    <div class="live-demo" role="group" aria-label="顶部面板在线体验">
         <div class="desk-demo" hidden>
           <div class="island" id="try-island">
             <button type="button" id="reveal" aria-label="展开演示面板" aria-controls="demo-panel" aria-expanded="false" hidden>
@@ -158,13 +122,13 @@
                 <div class="island-nav" role="group" aria-label="面板页码">
                   <button type="button" aria-controls="try-tools" aria-label="第 1 页，计时与取色" aria-pressed="true"></button>
                   <button type="button" aria-controls="try-quota" aria-label="第 2 页，AI 额度" aria-pressed="false"></button>
-                  <button type="button" aria-controls="try-list" aria-label="第 3 页，待办清单" aria-pressed="false"></button>
+                  <button type="button" aria-controls="try-list" aria-label="第 3 页，分组清单" aria-pressed="false"></button>
                 </div>
                 <button type="button" id="minimise" aria-label="收起演示面板" title="收起演示面板"><svg class="icon" aria-hidden="true"><use href="#icon-chevron"></use></svg></button>
               </div>
               <div id="try-tools" class="scene">
                 <section class="sample-timer" aria-label="专注计时">
-                  <div class="sample-title"><svg class="icon" aria-hidden="true"><use href="#icon-watch"></use></svg>专注计时<button type="button" id="trial">体验 5 秒 <svg class="icon" aria-hidden="true"><use href="#icon-play"></use></svg></button></div>
+                  <div class="sample-title"><svg class="icon" aria-hidden="true"><use href="#icon-watch"></use></svg>专注计时<button type="button" id="trial">5 秒预览 <svg class="icon" aria-hidden="true"><use href="#icon-play"></use></svg></button></div>
                   <div class="timer-line">
                     <div class="duration">
                       <span class="clock-face" aria-hidden="true">25:00</span><svg class="icon" aria-hidden="true"><use href="#icon-chevron"></use></svg>
@@ -177,7 +141,7 @@
                   </div>
                 </section>
                 <section class="sample-palette" aria-label="取色板">
-                  <div class="sample-title"><svg class="icon" aria-hidden="true"><use href="#icon-paint"></use></svg>取色板<a href="docs/develop.html#palette">自制模块 <svg class="icon" aria-hidden="true"><use href="#icon-out"></use></svg></a></div>
+                  <div class="sample-title"><svg class="icon" aria-hidden="true"><use href="#icon-paint"></use></svg>取色板<a href="docs/develop.html#palette" aria-label="自制模块，查看取色板源码">自制模块 <svg class="icon" aria-hidden="true"><use href="#icon-out"></use></svg></a></div>
                   <div class="sample-inks" role="group" aria-label="点色块复制色值">
                     <button type="button" style="--color:#08384A" data-ink="#08384A" aria-label="复制 #08384A"><svg class="icon" aria-hidden="true"><use href="#icon-copy"></use></svg></button>
                     <button type="button" style="--color:#107279" data-ink="#107279" aria-label="复制 #107279"><svg class="icon" aria-hidden="true"><use href="#icon-copy"></use></svg></button>
@@ -190,20 +154,20 @@
               </div>
               <div id="try-quota" class="scene" hidden>
                 <section aria-label="AI 额度示例">
-                  <div class="sample-title"><svg class="icon" aria-hidden="true"><use href="#icon-usage"></use></svg>AI 额度<a href="docs/#quota">如何连接 <svg class="icon" aria-hidden="true"><use href="#icon-out"></use></svg></a></div>
+                  <div class="sample-title"><svg class="icon" aria-hidden="true"><use href="#icon-usage"></use></svg>AI 额度<a href="docs/#quota">连接账户 <svg class="icon" aria-hidden="true"><use href="#icon-out"></use></svg></a></div>
                   <div class="account"><div><strong>Kimi Coding Plan</strong><span>5 小时</span></div>
                   <div><meter min="0" max="100" value="32" aria-label="Kimi 5 小时额度剩余"></meter>剩余 32%</div></div>
                   <div class="account"><div><strong>Codex</strong><span>5 小时</span></div>
                   <div><meter min="0" max="100" value="75" aria-label="Codex 5 小时额度剩余"></meter>剩余 75%</div></div>
                   <div class="account"><div><strong>DeepSeek</strong><span>账户余额</span></div>
                   <div><b>¥110.00</b>可用</div></div>
-                  <div class="ink-meta">示例数据<span>支持自定义接口</span></div>
+                  <div class="ink-meta">示例数据<span>支持自定义 API</span></div>
                 </section>
               </div>
               <div id="try-list" class="scene" hidden>
-                <section aria-label="分组清单">
-                  <div class="sample-title"><svg class="icon" aria-hidden="true"><use href="#icon-list"></use></svg>分组清单<a href="docs/create.html">用 AI 做一个 <svg class="icon" aria-hidden="true"><use href="#icon-out"></use></svg></a></div>
-                  <div class="task-totals"><span>待办 <span id="left">6</span> / 6</span><button type="button" id="restore-tasks">重新体验</button></div>
+                <section aria-label="分组清单示例">
+                  <div class="sample-title"><svg class="icon" aria-hidden="true"><use href="#icon-list"></use></svg>分组清单<a href="docs/create.html" aria-label="自制模块，用 AI 做分组清单">自制模块 <svg class="icon" aria-hidden="true"><use href="#icon-out"></use></svg></a></div>
+                  <div class="task-totals"><span>待办 <span id="left">6</span> / 6</span><button type="button" id="restore-tasks">重置</button></div>
                   <div class="tasks" id="tasks-1">
                     <label><input type="checkbox" name="task-0" autocomplete="off"><span>校对标题</span></label>
                     <label><input type="checkbox" name="task-1" autocomplete="off"><span>调整字距</span></label>
@@ -215,7 +179,7 @@
                     <label><input type="checkbox" name="task-5" autocomplete="off"><span>归档源文件</span></label>
                   </div>
                   <div class="task-footer">
-                    <span id="tasks-note">全部完成时提醒</span>
+                    <span id="tasks-note">完成时提醒</span>
                     <button type="button" id="prev-tasks" aria-label="上一页待办" disabled><svg class="icon" aria-hidden="true"><use href="#icon-chevron"></use></svg></button>
                     <span id="task-page" aria-live="polite">1 / 2</span>
                     <button type="button" id="next-tasks" aria-label="下一页待办"><svg class="icon" aria-hidden="true"><use href="#icon-chevron"></use></svg></button>
@@ -228,34 +192,246 @@
           <span class="visually-hidden" id="demo-status" role="status" aria-live="polite"></span>
         </div>
         <noscript><img src="assets/panel.png" class="static-panel" width="820" height="782" alt="展开后显示专注计时和常用入口"></noscript>
-      </div>
     </div>
-  </section>
-
-  <section class="invitation" aria-labelledby="invite-title">
-    <div class="wrap">
-      <div>
-        <p class="eyebrow"><span class="dash"></span>用 AI 做模块</p>
-        <h2 id="invite-title">下一个工具，你来定义。</h2>
-        <p>从一句话开始，让 AI 编程助手把你的习惯做成随手可用的模块。</p>
-        <div class="actions">
-          <a class="pill" href="docs/create.html">定制我的提示词 <svg class="icon" aria-hidden="true"><use href="#icon-out"></use></svg></a>
-          <a class="text-link" href="docs/develop.html">复现影片里的取色板 <svg class="icon" aria-hidden="true"><use href="#icon-out"></use></svg></a>
+    <div class="hero-base wrap">
+      <div class="hero-copy">
+        <h1 id="hero-title"><span translate="no">NotchBase</span><strong>你的屏幕顶部，由你定义。</strong></h1>
+        <p class="hero-lead">macOS 与 Windows 上的免费开源工具箱。<br>安装别人分享的模块，也能请 AI 帮你做一个。</p>
+        <div class="hero-actions">
+          <div class="download-action">
+            <a class="pill primary" href="#download"><svg class="icon" aria-hidden="true"><use href="#icon-down"></use></svg><span>免费下载</span></a>
+            <button type="button" id="alternative" aria-expanded="false" aria-label="选择下载平台" aria-controls="choices" hidden><svg class="icon" aria-hidden="true"><use href="#icon-chevron"></use></svg></button>
+            <div id="choices" hidden>
+              <a href="#download" data-pick="mac"><svg class="icon" aria-hidden="true"><use href="#icon-mac"></use></svg><span>Mac 版<small>Apple 芯片 · macOS 14+</small></span><svg class="icon" aria-hidden="true"><use href="#icon-down"></use></svg></a>
+              <a href="#download" data-pick="windows"><svg class="icon" aria-hidden="true"><use href="#icon-win"></use></svg><span>Windows 版<small>Windows 11 · x64</small></span><svg class="icon" aria-hidden="true"><use href="#icon-down"></use></svg></a>
+              <a href="#download">安装指南与校验值 <svg class="icon" aria-hidden="true"><use href="#icon-chevron"></use></svg></a>
+            </div>
+          </div>
+          <a class="play" href="media/NotchBase-2.10.1-Web-1080p60.mp4" data-start="0" aria-haspopup="dialog"><svg class="icon" aria-hidden="true"><use href="#icon-play"></use></svg>观看影片<span class="runtime">00:54</span></a>
         </div>
       </div>
-      <figure>
-        <blockquote>帮我做一个能拖入待办的清单，每页显示三项，全部完成时提醒我。</blockquote>
-        <figcaption><a href="media/NotchBase-2.10.1-Web-1080p60.mp4#t=24.55" data-start="24.55" aria-haspopup="dialog"><svg class="icon" aria-hidden="true"><use href="#icon-play"></use></svg> 看这句话如何变成分组清单</a></figcaption>
-      </figure>
+      <div class="try-scenes" role="group" aria-label="切换顶部面板" hidden>
+        <button type="button" aria-controls="try-tools" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#icon-paint"></use></svg><span>专注与取色</span></button>
+        <button type="button" aria-controls="try-quota" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#icon-usage"></use></svg><span>AI 额度</span></button>
+        <button type="button" aria-controls="try-list" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#icon-list"></use></svg><span>分组清单</span></button>
+      </div>
+    </div>
+  </section>
+  <section class="edge wrap" id="edge" aria-labelledby="edge-title">
+    <div class="edge-head">
+      <h2 id="edge-title">收起看进度，展开用工具。</h2>
+      <p>剪视频时瞄一眼电脑负载，写作时只看倒计时。<br class="wide-break">专注结束，提醒从顶部展开。锁屏时错过的提醒，解锁后一起看。</p>
+    </div>
+    <div class="systems">
+      <article>
+        <div class="edge-art edge-mac" aria-hidden="true">
+          <div class="bezel">
+            <div class="screen">
+              <div class="system-bar" aria-hidden="true">
+  <div class="menuleft"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M17.08 12.53c.03 3.18 2.79 4.24 2.83 4.26-.03.08-.44 1.52-1.46 3.02-.88 1.3-1.79 2.58-3.24 2.6-1.41.03-1.87-.85-3.5-.85-1.62 0-2.12.83-3.46.88-1.4.05-2.49-1.4-3.4-2.7-1.84-2.66-3.23-7.52-1.35-10.8.94-1.61 2.62-2.64 4.45-2.67 1.4-.03 2.71.94 3.56.94.85 0 2.43-1.17 4.13-.99.71.02 2.69.29 3.95 2.15-.11.07-2.54 1.49-2.51 4.16ZM14.47 4.46c.76-.9 1.25-2.16 1.11-3.4-1.08.04-2.4.72-3.18 1.63-.69.8-1.31 2.1-1.14 3.31 1.21.09 2.44-.61 3.21-1.54Z"/></svg><b>访达</b></div>
+  <div class="menuright">
+    <svg width="28" viewBox="0 0 28 14" fill="none" stroke="currentColor"><rect x="1" y="1" width="23" height="12" rx="3.5" opacity=".66"/><rect x="3" y="3" width="16" height="8" rx="1.6" fill="currentColor" stroke="none"/><path d="M26 5.1a2.5 2.5 0 0 1 0 3.8Z" fill="currentColor"/></svg>
+    <svg width="20" viewBox="0 0 24 19" fill="currentColor"><path d="M.5 5.1Q12-4.6 23.5 5.1l-2.35 2.6q-9.15-7.6-18.3 0Zm4 4.6q7.5-6.3 15 0l-2.45 2.7q-5.05-4.2-10.1 0Zm4.15 4.63q3.35-2.72 6.7 0L12 18.5Z"/></svg>
+    <svg viewBox="0 0 20 20" width="17" fill="none" stroke="currentColor" stroke-width="2"><circle cx="8" cy="8" r="6.2"/><path stroke-linecap="round" d="m13 13 5 5"/></svg>
+    <svg viewBox="0 0 20 18" width="17" fill="currentColor"><path fill-rule="evenodd" d="M4 1h12a3.5 3.5 0 0 1 0 7H4a3.5 3.5 0 0 1 0-7Zm0 1.57a1.94 1.94 0 1 0-.01 3.87A1.94 1.94 0 0 0 4 2.57ZM4 10h12a3.5 3.5 0 0 1 0 7H4a3.5 3.5 0 0 1 0-7Zm12 1.57a1.94 1.94 0 1 0-.01 3.87 1.94 1.94 0 0 0 .01-3.87Z"/></svg>
+    <span>9:41</span>
+  </div>
+</div>
+              <div class="edge-island"><svg class="icon" aria-hidden="true"><use href="#icon-watch"></use></svg><b>18:42</b><span></span><i></i><i></i></div>
+            </div>
+          </div>
+        </div>
+        <h3><svg class="icon" aria-hidden="true"><use href="#icon-mac"></use></svg>macOS</h3>
+        <p>倒计时和 CPU 用量分居刘海两侧。接上外接显示器，也能让它们浮在菜单栏下方。</p>
+      </article>
+      <article>
+        <div class="edge-art edge-win" aria-hidden="true">
+          <div class="bezel">
+            <div class="screen">
+              <div class="win-tabs"><span><svg class="icon" aria-hidden="true"><use href="#icon-braces"></use></svg>项目</span><span><svg class="icon" aria-hidden="true"><use href="#icon-paint"></use></svg>配色</span><span><svg class="icon" aria-hidden="true"><use href="#icon-codehost"></use></svg>NotchBase</span><svg class="icon" aria-hidden="true"><use href="#icon-plus"></use></svg></div>
+              <div class="address"><b>←</b><b>→</b><svg class="icon" aria-hidden="true"><use href="#icon-refresh"></use></svg><span>github.com/xijuangu/NotchBase</span><svg class="icon" aria-hidden="true"><use href="#icon-star"></use></svg></div>
+              <div class="browser-files"><svg class="icon" aria-hidden="true"><use href="#icon-codehost"></use></svg><span>NotchBase</span><svg class="icon" aria-hidden="true"><use href="#icon-star"></use></svg><svg class="icon" aria-hidden="true"><use href="#icon-bell"></use></svg></div>
+              <div class="edge-island"><svg class="icon" aria-hidden="true"><use href="#icon-watch"></use></svg>18:42<span></span><svg class="icon" aria-hidden="true"><use href="#icon-cpu"></use></svg>24%</div>
+              <svg class="pointer" viewBox="0 0 26 30"><path d="M3 2v23l6-6 5 9 4-2-5-9h9L3 2Z" fill="#121718" stroke="white" stroke-width="1.8" stroke-linejoin="round"/></svg>
+            </div>
+          </div>
+        </div>
+        <h3><svg class="icon" aria-hidden="true"><use href="#icon-win"></use></svg>Windows</h3>
+        <p>鼠标经过时自动淡出，下方的标签页照常点击和拖动。要用面板，移到顶边中央稍停片刻。</p>
+      </article>
     </div>
   </section>
 
-  <section class="downloads wrap" id="download" aria-labelledby="downloads-heading">
-    <div class="download-intro">
-      <p class="eyebrow"><span class="dash"></span>免费开源 · v2.10.1</p>
+  <section class="tools wrap" id="tools" aria-labelledby="tools-title">
+    <div class="intro-pair">
+      <h2 id="tools-title">常用的，放在第一页。</h2>
+      <p>给项目入口和 AI 额度留一页，日程单独放。<br class="wide-break">最多六页，模块随你增减、排列。</p>
+    </div>
+    <div class="chooser">
+      <div class="toolstrip" role="group" aria-label="浏览随附模块" hidden>
+        <button type="button" aria-controls="tool-quota" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#icon-usage"></use></svg>AI 额度</button>
+        <button type="button" aria-controls="tool-projects" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#icon-star"></use></svg>常用入口</button>
+        <button type="button" aria-controls="tool-timer" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#icon-watch"></use></svg>专注计时</button>
+        <button type="button" aria-controls="tool-load" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#icon-cpu"></use></svg>CPU 与内存</button>
+        <button type="button" aria-controls="tool-shelf" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#icon-tray"></use></svg>文件中转<small>Mac</small></button>
+        <button type="button" aria-controls="tool-notes" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#icon-text"></use></svg>文字暂存<small>Mac</small></button>
+        <button type="button" aria-controls="tool-dates" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#icon-calendar"></use></svg>日历日程<small>Mac</small></button>
+      </div>
+      <span class="visually-hidden" id="tool-description" role="status"></span>
+      <noscript><p><a href="docs/#built-ins">查看 macOS 和 Windows 的全部随附模块 →</a></p></noscript>
+      <article class="feature" id="tool-quota">
+        <div class="feature-story">
+          <p class="device"><svg class="icon" aria-hidden="true"><use href="#icon-mac"></use></svg>macOS <span></span> <svg class="icon" aria-hidden="true"><use href="#icon-win"></use></svg> Windows</p>
+          <h3>额度什么时候重置？</h3>
+          <p>一眼看清 Codex 和 Kimi 剩多少、何时重置，也能查 DeepSeek 余额。余量偏低时，顶部会提醒你。</p>
+          <a class="more" href="docs/#quota">连接支持的账户 <svg class="icon" aria-hidden="true"><use href="#icon-arrow"></use></svg></a>
+        </div>
+        <div class="feature-art" aria-hidden="true">
+          <div class="sample">
+            <div class="sample-bar"><svg class="icon" aria-hidden="true"><use href="#icon-usage"></use></svg>AI 额度<span>示例数据</span></div>
+            <div class="sample-account">Kimi Coding Plan<svg class="icon" aria-hidden="true"><use href="#icon-check"></use></svg><div class="meter"><span>5 小时</span><span><i style="width:32%"></i></span><b>32%</b><span>08:00 重置</span></div><div class="meter"><span>月度</span><span><i style="width:90%"></i></span><b>90%</b><span>1/31 重置</span></div></div><div class="sample-account">Codex<div class="meter"><span>5 小时</span><span><i style="width:75%"></i></span><b>75%</b><span>08:00 重置</span></div><div class="meter"><span>7 天</span><span><i style="width:16%"></i></span><b>16%</b><span>1/05 重置</span></div></div>
+          </div>
+        </div>
+      </article>
+      <article class="feature" id="tool-projects" hidden>
+        <div class="feature-story">
+          <p class="device"><svg class="icon" aria-hidden="true"><use href="#icon-mac"></use></svg>macOS <span></span> <svg class="icon" aria-hidden="true"><use href="#icon-win"></use></svg> Windows</p>
+          <h3>打开项目，直接开工。</h3>
+          <p>让常用的应用和文档都在手边。准备写代码时，首选终端可以直接打开你的项目目录。</p>
+          <a class="more" href="docs/#use-projects">在终端中打开项目 <svg class="icon" aria-hidden="true"><use href="#icon-arrow"></use></svg></a>
+        </div>
+        <div class="feature-art" aria-hidden="true">
+          <div class="sample">
+            <div class="sample-bar"><svg class="icon" aria-hidden="true"><use href="#icon-star"></use></svg>常用入口</div>
+            <div class="sample-line"><svg class="icon" aria-hidden="true"><use href="#icon-folder"></use></svg><div>潮汐 · 海报设计<small>设计项目</small></div><b>···</b></div><div class="sample-line"><svg class="icon" aria-hidden="true"><use href="#icon-braces"></use></svg><div>notchbase<small>Developer</small></div><b>···</b></div><div class="sample-line"><svg class="icon" aria-hidden="true"><use href="#icon-text"></use></svg><div>发布清单.md<small>潮汐 · 海报设计</small></div><b>···</b></div>
+          </div>
+        </div>
+      </article>
+      <article class="feature" id="tool-timer" hidden>
+        <div class="feature-story">
+          <p class="device"><svg class="icon" aria-hidden="true"><use href="#icon-mac"></use></svg>macOS <span></span> <svg class="icon" aria-hidden="true"><use href="#icon-win"></use></svg> Windows</p>
+          <h3>再来一个 25 分钟。</h3>
+          <p>专注时只留一行倒计时。休息回来，点一下就能按上次的时长再来一轮。</p>
+          <a class="more" href="docs/#use-timer">设置专注与休息时长 <svg class="icon" aria-hidden="true"><use href="#icon-arrow"></use></svg></a>
+        </div>
+        <div class="feature-art" aria-hidden="true">
+          <div class="sample">
+            <div class="sample-bar"><svg class="icon" aria-hidden="true"><use href="#icon-watch"></use></svg>专注计时</div>
+            <div class="sample-running"><small>专注中</small><b>18:42</b><span>暂停</span></div><div class="sample-progress"><i></i></div>
+          </div>
+        </div>
+      </article>
+      <article class="feature" id="tool-load" hidden>
+        <div class="feature-story">
+          <p class="device"><svg class="icon" aria-hidden="true"><use href="#icon-mac"></use></svg>macOS <span></span> <svg class="icon" aria-hidden="true"><use href="#icon-win"></use></svg> Windows</p>
+          <h3>风扇响了，抬眼看看。</h3>
+          <p>渲染视频或编译项目时，随时查看 CPU 和内存占用。当面板和顶部都不显示负载时，采样自动暂停。</p>
+          <a class="more" href="docs/#use-load">调整采样频率 <svg class="icon" aria-hidden="true"><use href="#icon-arrow"></use></svg></a>
+        </div>
+        <div class="feature-art" aria-hidden="true">
+          <div class="sample">
+            <div class="sample-bar"><svg class="icon" aria-hidden="true"><use href="#icon-cpu"></use></svg>CPU 与内存</div>
+            <div class="meter"><span>CPU</span><span><i style="width:24%"></i></span><b>24%</b></div><div class="meter"><span>内存</span><span><i style="width:73%"></i></span><b>73%</b></div><div class="key"><span>应用 7.2 GB</span><span>联动 2.8 GB</span><span>压缩 1.7 GB</span></div>
+          </div>
+        </div>
+      </article>
+      <article class="feature" id="tool-shelf" hidden>
+        <div class="feature-story">
+          <p class="device"><svg class="icon" aria-hidden="true"><use href="#icon-mac"></use></svg>仅 macOS</p>
+          <h3>文件先放这儿。</h3>
+          <p>从访达拖来一组文件，切到聊天窗口再拖出去。中转只记住文件的位置，重启后也能接着用。</p>
+          <a class="more" href="docs/?platform=mac#use-shelf">了解文件如何保存 <svg class="icon" aria-hidden="true"><use href="#icon-arrow"></use></svg></a>
+        </div>
+        <div class="feature-art" aria-hidden="true">
+          <div class="sample">
+            <div class="sample-bar"><svg class="icon" aria-hidden="true"><use href="#icon-tray"></use></svg>文件中转</div>
+            <div class="sample-line"><svg class="icon" aria-hidden="true"><use href="#icon-folder"></use></svg><div>插画原稿<small>项目</small></div><b>···</b></div><div class="sample-line"><svg class="icon" aria-hidden="true"><use href="#icon-paint"></use></svg><div>海报终稿.png<small>桌面</small></div><b>···</b></div><div class="sample-line"><svg class="icon" aria-hidden="true"><use href="#icon-text"></use></svg><div>设计说明.pdf<small>文稿</small></div><b>···</b></div>
+          </div>
+        </div>
+      </article>
+      <article class="feature" id="tool-notes" hidden>
+        <div class="feature-story">
+          <p class="device"><svg class="icon" aria-hidden="true"><use href="#icon-mac"></use></svg>仅 macOS</p>
+          <h3>刚才那段话，还在。</h3>
+          <p>一段文案、一个链接、一串色值，拖进来留着用，点一下就能复制。文字默认保存在这台 Mac 上。</p>
+          <a class="more" href="docs/?platform=mac#use-notes">暂存和复制文字 <svg class="icon" aria-hidden="true"><use href="#icon-arrow"></use></svg></a>
+        </div>
+        <div class="feature-art" aria-hidden="true">
+          <div class="sample">
+            <div class="sample-bar"><svg class="icon" aria-hidden="true"><use href="#icon-text"></use></svg>文字暂存</div>
+            <div class="sample-line"><svg class="icon" aria-hidden="true"><use href="#icon-copy"></use></svg><div>十一月，和潮汐一起出发。</div><b>···</b></div><div class="sample-line"><svg class="icon" aria-hidden="true"><use href="#icon-copy"></use></svg><div>xijuangu.github.io/NotchBase/</div><b>···</b></div><div class="sample-line"><svg class="icon" aria-hidden="true"><use href="#icon-copy"></use></svg><div>#F38050</div><b>···</b></div>
+          </div>
+        </div>
+      </article>
+      <article class="feature" id="tool-dates" hidden>
+        <div class="feature-story">
+          <p class="device"><svg class="icon" aria-hidden="true"><use href="#icon-mac"></use></svg>仅 macOS</p>
+          <h3>下次见面，就定周五。</h3>
+          <p>聊到下次会议，展开面板看看当天的安排。新建日程，或把会议挪到下午，变动会同步到系统日历。</p>
+          <a class="more" href="docs/?platform=mac#use-dates">连接并管理日程 <svg class="icon" aria-hidden="true"><use href="#icon-arrow"></use></svg></a>
+        </div>
+        <div class="feature-art" aria-hidden="true">
+          <div class="sample">
+            <div class="sample-bar"><svg class="icon" aria-hidden="true"><use href="#icon-calendar"></use></svg>日历日程</div>
+            <div class="week"><span>一<b>2</b></span><span>二<b>3</b></span><span>三<b>4</b></span><span>四<b>5</b></span><span>五<b>6</b></span><span>六<b>7</b></span><span>日<b>8</b></span></div><div class="agenda"><b>10:00</b>新品发布会</div><div class="agenda"><b>14:30</b>海报设计评审</div>
+          </div>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <section class="create" id="extend" aria-labelledby="extend-title">
+    <div class="wrap">
+      <div class="create-story" id="film">
+        <div class="film-copy">
+          <h2 id="extend-title">从一句话，<br>到一个新模块。</h2>
+          <blockquote>“把拖进来的待办分成几页，每页三项，全部完成时提醒我。”</blockquote>
+          <p>影片里的分组清单就从这句话开始。它和开场的取色板，都是用 NotchBase 开发包做的独立模块。</p>
+          <a href="media/NotchBase-2.10.1-Web-1080p60.mp4#t=24.55" data-start="24.55" class="more" aria-haspopup="dialog"><svg class="icon" aria-hidden="true"><use href="#icon-play"></use></svg> 观看清单制作过程</a>
+        </div>
+        <div class="teaser">
+          <a class="loop-frame" href="media/NotchBase-2.10.1-Web-1080p60.mp4" data-start="0" aria-haspopup="dialog" aria-label="观看完整影片，54 秒">
+            <video id="loop" width="1280" height="720" poster="media/NotchBase-2.10.1-Loop-Poster.webp" preload="none" muted playsinline loop aria-hidden="true"
+              data-wide="media/NotchBase-2.10.1-Loop-720p60.mp4" data-small="media/NotchBase-2.10.1-Loop-540p30.mp4"></video>
+            <span class="visually-hidden">把插画拖到顶部的自制取色板，点选橙色，给海报里的太阳上色。</span>
+          </a>
+          <div class="loop-tools">
+            <button type="button" id="loop-toggle" hidden aria-controls="loop" aria-label="播放无声预览">
+              <svg class="icon" aria-hidden="true"><use href="#icon-play"></use></svg><svg class="icon" aria-hidden="true"><use href="#icon-pause"></use></svg><span>播放</span>
+              <span class="track" aria-hidden="true"></span><span aria-hidden="true">00:11</span>
+            </button>
+            <a href="media/NotchBase-2.10.1-Web-1080p60.mp4" data-start="0" aria-haspopup="dialog"><svg class="icon" aria-hidden="true"><use href="#icon-play"></use></svg> 观看完整影片 · 00:54</a>
+          </div>
+        </div>
+      </div>
+      <div class="pathways">
+        <article>
+          <svg class="icon" aria-hidden="true"><use href="#icon-layers"></use></svg>
+          <h3>用别人分享的模块</h3>
+          <p>一张世界时钟卡片，Mac 和 Windows 都能用。改成你关心的城市，再分享给同事。</p>
+          <a class="more" href="docs/install.html">试试世界时钟 <svg class="icon" aria-hidden="true"><use href="#icon-arrow"></use></svg></a>
+        </article>
+        <article>
+          <svg class="icon" aria-hidden="true"><use href="#icon-custom"></use></svg>
+          <h3>把想法交给 AI</h3>
+          <p>挑一个你每天都会重复的动作，写下自己的需求。带上开发包，交给常用的 AI 编程助手。</p>
+          <a class="more" href="docs/create.html">生成我的提示词 <svg class="icon" aria-hidden="true"><use href="#icon-arrow"></use></svg></a>
+        </article>
+        <article>
+          <svg class="icon" aria-hidden="true"><use href="#icon-braces"></use></svg>
+          <h3>和我们用同一套 SDK</h3>
+          <p>所有随附模块都用公开 SDK 开发。从取色板源码开始，你也能独立构建、打包和分享自己的版本。</p>
+          <a class="more" href="docs/develop.html#palette">查看取色板源码 <svg class="icon" aria-hidden="true"><use href="#icon-arrow"></use></svg></a>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="get wrap" id="download" aria-labelledby="downloads-heading">
+    <div class="get-head">
+      <img src="assets/mark.png" width="80" height="80" alt="" loading="lazy">
       <h2 id="downloads-heading">下载 NotchBase</h2>
-      <p>两端都有专注计时、常用入口、CPU 与内存、<a href="docs/#quota">AI 额度</a>。Mac 还提供文件中转、文字暂存和日历日程。</p>
-      <a class="text-link" href="https://github.com/xijuangu/NotchBase/releases/latest">最新版本与校验值 <svg class="icon" aria-hidden="true"><use href="#icon-out"></use></svg></a>
+      <p>原生桌面应用<span> · </span>免费开源<span> · </span><a href="https://github.com/xijuangu/NotchBase/releases/latest">v2.10.1 <svg class="icon" aria-hidden="true"><use href="#icon-out"></use></svg></a></p>
     </div>
     <div class="platforms">
       <div class="platform">
@@ -264,7 +440,7 @@
           <p>Apple 芯片 · macOS 14 或以上</p>
           <p><a href="docs/?platform=mac#setup" aria-label="Mac 安装指南">安装指南</a> · <a href="https://github.com/xijuangu/NotchBase/releases/download/v2.10.1/NotchBase-v2.10.1-macOS-arm64-adhoc.zip.sha256" aria-label="Mac 版 ZIP 的 SHA-256">SHA-256</a></p>
         </div>
-        <a class="pill download" href="https://github.com/xijuangu/NotchBase/releases/download/v2.10.1/NotchBase-v2.10.1-macOS-arm64-adhoc.zip" aria-label="下载 Mac 版"><svg class="icon" aria-hidden="true"><use href="#icon-down"></use></svg>下载 ZIP</a>
+        <div class="file-choice"><a class="pill download" href="https://github.com/xijuangu/NotchBase/releases/download/v2.10.1/NotchBase-v2.10.1-macOS-arm64-adhoc.zip" aria-label="下载 Mac 版"><svg class="icon" aria-hidden="true"><use href="#icon-down"></use></svg>下载 ZIP</a><small>3.4&nbsp;MB</small></div>
       </div>
       <div class="platform">
         <div class="platform-info">
@@ -272,7 +448,7 @@
           <p>Windows 11 · x64</p>
           <p><a href="docs/?platform=windows#setup" aria-label="Windows 安装指南">安装指南</a> · <a href="https://github.com/xijuangu/NotchBase/releases/download/v2.10.1/NotchBase-v2.10.1-Windows-x64-Setup.exe.sha256" aria-label="Windows 安装包的 SHA-256">SHA-256</a></p>
         </div>
-        <a class="pill download" href="https://github.com/xijuangu/NotchBase/releases/download/v2.10.1/NotchBase-v2.10.1-Windows-x64-Setup.exe" aria-label="下载 Windows 版"><svg class="icon" aria-hidden="true"><use href="#icon-down"></use></svg>下载 EXE</a>
+        <div class="file-choice"><a class="pill download" href="https://github.com/xijuangu/NotchBase/releases/download/v2.10.1/NotchBase-v2.10.1-Windows-x64-Setup.exe" aria-label="下载 Windows 版"><svg class="icon" aria-hidden="true"><use href="#icon-down"></use></svg>下载 EXE</a><small>54.0&nbsp;MB</small></div>
       </div>
     </div>
   </section>
@@ -280,11 +456,10 @@
 <footer class="wrap">
   <span>NotchBase © 2026 xijuangu</span>
   <nav aria-label="项目资料">
+    <a href="docs/">使用文档</a>
+    <a href="https://github.com/xijuangu/NotchBase/releases/download/v2.10.1/NotchBase-v2.10.1-ModuleKit.zip">下载开发包</a>
     <a href="https://github.com/xijuangu/NotchBase#readme">GitHub</a>
-    <a href="docs/install.html">安装模块</a>
-    <a href="docs/develop.html">开发示例</a>
-    <a href="media/NotchBase-2.10.1-Web-1080p60.mp4" data-start="0" aria-haspopup="dialog">产品影片</a>
-    <a href="credits/index.html">许可与署名</a>
+    <a href="credits/index.html">MIT 许可与署名</a>
   </nav>
   <a class="to-top" href="#top" aria-label="回到顶部"><svg class="icon" aria-hidden="true"><use href="#icon-up"></use></svg></a>
 </footer>

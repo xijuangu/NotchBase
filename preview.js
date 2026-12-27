@@ -60,6 +60,7 @@ function setupDemo(demo) {
     button.addEventListener('click', () => {
       page(button.getAttribute('aria-controls'));
       toggle(true);
+      if (button.closest('.try-scenes') && window.scrollY > 60) demo.scrollIntoView({block:'start'});
     });
   });
   find('minimise').addEventListener('click', e => toggle(false, !e.detail));
@@ -148,7 +149,7 @@ function setupDemo(demo) {
   function countTasks() {
     const count = tasks.filter(input => !input.checked).length;
     find('left').textContent = count;
-    find('tasks-note').textContent = count ? '全部完成时提醒' : '全部完成';
+    find('tasks-note').textContent = count ? '完成时提醒' : '全部完成';
     if (count === 0) notify('清单已完成 · 6 项', 'try-list');
     else if (returnTo === 'try-list') notice.hidden = true;
   }
@@ -164,3 +165,47 @@ function setupDemo(demo) {
   demo.querySelector('.try-scenes').hidden = false;
 }
 setupDemo(document.getElementById('try'));
+
+// Keep the real navigation clear of the interactive island on the first screen.
+const mast = document.querySelector('.mast');
+if ('IntersectionObserver' in window) {
+  new IntersectionObserver(([entry]) => {
+    mast.classList.toggle('docked', !entry.isIntersecting && entry.boundingClientRect.bottom <= 0);
+  }).observe(document.querySelector('.horizon'));
+}
+
+const strip = document.querySelector('.toolstrip');
+const modules = [...strip.querySelectorAll('button')];
+const detail = document.querySelector('#tool-description');
+function showModule(button, share = true) {
+  for (const choice of modules) {
+    const active = choice === button;
+    const feature = document.getElementById(choice.getAttribute('aria-controls'));
+    choice.setAttribute('aria-pressed', String(active));
+    feature.hidden = !active;
+    if (active && share) {
+      detail.textContent = feature.querySelector('h3').textContent + feature.querySelector('h3 + p').textContent;
+    }
+  }
+  if (share && location.protocol !== 'file:') {
+    const url = new URL(location.href);
+    url.searchParams.set('tool', button.getAttribute('aria-controls').slice(5));
+    url.hash = 'tools';
+    history.replaceState(history.state, '', url);
+  }
+}
+for (const [idx, button] of modules.entries()) {
+  button.addEventListener('click', () => showModule(button));
+  button.addEventListener('keydown', event => {
+    const offset = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+    if (!offset) return;
+    event.preventDefault();
+    const target = modules[(idx + offset + modules.length) % modules.length];
+    target.focus();
+    showModule(target);
+  });
+}
+const pick = 'tool-' + new URLSearchParams(location.search).get('tool');
+const requestedModule = modules.find(button => button.getAttribute('aria-controls') === pick);
+if (requestedModule) showModule(requestedModule, false);
+strip.hidden = false;
