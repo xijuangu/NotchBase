@@ -21,7 +21,7 @@ function setupDemo(demo) {
       const url = new URL(location.href);
       if (id === 'try-tools') url.searchParams.delete('demo');
       else url.searchParams.set('demo', id.slice(4));
-      url.hash = '';
+      url.hash = 'try';
       history.replaceState(history.state, '', url);
     }
   }
@@ -51,8 +51,11 @@ function setupDemo(demo) {
   }
 
   const link = new URL(location.href);
-  const requested = 'try-' + link.searchParams.get('demo');
-  if (choices.some(button => button.getAttribute('aria-controls') === requested)) page(requested, false);
+  const requested = link.hash.startsWith('#try-') ? link.hash.slice(1) : 'try-' + link.searchParams.get('demo');
+  if (choices.some(button => button.getAttribute('aria-controls') === requested)) {
+    page(requested, false);
+    if (!link.hash || link.hash.startsWith('#try-')) demo.scrollIntoView({behavior: 'instant'});
+  }
   choices.forEach(button => {
     button.addEventListener('click', () => {
       page(button.getAttribute('aria-controls'));
@@ -130,20 +133,34 @@ function setupDemo(demo) {
       ink.addEventListener(event, () => { find('ink').textContent = ink.dataset.ink; });
     }
   }
+  const prev = find('prev-tasks');
+  const next = find('next-tasks');
+  function showTasks(second, keyboard = false) {
+    find('tasks-1').hidden = second;
+    find('tasks-2').hidden = !second;
+    find('task-page').textContent = second ? '2 / 2' : '1 / 2';
+    prev.disabled = !second;
+    next.disabled = second;
+    if (keyboard) demo.querySelector('.tasks:not([hidden]) input').focus({preventScroll:true});
+  }
+  prev.addEventListener('click', e => showTasks(false, !e.detail));
+  next.addEventListener('click', e => showTasks(true, !e.detail));
   function countTasks() {
     const count = tasks.filter(input => !input.checked).length;
     find('left').textContent = count;
-    find('tasks-note').textContent = count ? '勾完最后一项，看看顶部的提醒' : '全部完成';
-    if (count === 0) notify('分组清单 · 3 项全部完成', 'try-list');
+    find('tasks-note').textContent = count ? '全部完成时提醒' : '全部完成';
+    if (count === 0) notify('清单已完成 · 6 项', 'try-list');
     else if (returnTo === 'try-list') notice.hidden = true;
   }
   tasks.forEach(input => input.addEventListener('change', countTasks));
   find('restore-tasks').addEventListener('click', () => {
     tasks.forEach(input => { input.checked = input.defaultChecked; });
+    showTasks(false);
     countTasks();
   });
   renderTime();
   countTasks();
-  demo.hidden = false;
+  demo.querySelector('.desk-demo').hidden = false;
+  demo.querySelector('.try-scenes').hidden = false;
 }
-setupDemo(document.querySelector('.desk-demo'));
+setupDemo(document.getElementById('try'));

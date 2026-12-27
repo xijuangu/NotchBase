@@ -33,36 +33,55 @@ for (const button of document.querySelectorAll('[data-copy], [data-value], [data
   button.addEventListener('click', () => copyText(button));
 }
 
-// Keep the installer URLs in the download section as the single source of truth.
+// An explicit OS choice follows the visitor between guides, including the
+// install links on the homepage. No cookies or device settings are used.
+const requestedPlatform = new URLSearchParams(location.search).get('platform');
+const hasPlatform = ['mac', 'windows'].includes(requestedPlatform);
+const system = navigator.userAgentData?.platform || navigator.platform || '';
+const platform = hasPlatform ? requestedPlatform : /^win/i.test(system) ? 'windows'
+  : /^mac/i.test(system) && navigator.maxTouchPoints < 2 ? 'mac' : '';
+const siteRoot = new URL('.', document.currentScript.src);
+const platformLinks = [...document.querySelectorAll('a[href]:not([href^="#"])')].filter(link => {
+  const url = new URL(link.href);
+  const local = url.origin === siteRoot.origin;
+  const page = url.pathname === siteRoot.pathname || url.pathname.startsWith(siteRoot.pathname + 'docs/');
+  return local && page && !url.searchParams.has('platform');
+});
+function keepPlatform(os) {
+  for (const link of platformLinks) {
+    const target = new URL(link.href);
+    target.searchParams.set('platform', os);
+    link.href = target;
+  }
+}
+if (hasPlatform) keepPlatform(requestedPlatform);
+
+function setupDownloads() {
+  const choose = document.querySelector('#alternative');
+  if (!choose) return;
+  const choices = document.querySelector('#choices');
+  const primary = document.querySelector('.primary');
+  const installers = document.querySelectorAll('.platform .download');
+  for (const [i, os] of ['mac', 'windows'].entries()) {
+    const link = choices.querySelector('[data-pick="' + os + '"]');
+    link.href = installers[i].href;
+    if (os !== platform) continue;
+    primary.href = link.href;
+    primary.querySelector('span').textContent = os === 'windows' ? '下载 Windows 版' : '下载 Mac 版';
+    document.querySelector('.version-note a').textContent = link.querySelector('small').textContent;
+  }
+  for (const item of document.querySelectorAll('.reasons [data-os]')) {
+    item.hidden = item.dataset.os !== (platform || 'mac');
+  }
+  choose.hidden = false;
+}
+
 function setupNavigation() {
   const header = document.querySelector('.mast');
   const menu = header.querySelector('.menu-button');
+  if (!menu) return;
   const nav = header.querySelector('nav');
-  const choose = document.querySelector('#alternative');
-  const choices = document.querySelector('#choices');
-  const primary = document.querySelector('.primary');
   const narrow = matchMedia('(max-width: 720px)');
-  const platforms = ['mac', 'windows'];
-  const installers = [...document.querySelectorAll('.platform .download')];
-  for (const [i, name] of platforms.entries()) {
-    choices.querySelector('[data-pick="' + name + '"]').href = installers[i].href;
-  }
-  const system = navigator.userAgentData?.platform || navigator.platform || '';
-  const target = new URLSearchParams(location.search).get('platform');
-  const likely = /^win/i.test(system) ? 'windows'
-    : /^mac/i.test(system) && navigator.maxTouchPoints < 2 ? 'mac' : '';
-  function choosePrimary(os) {
-    if (!platforms.includes(os)) return;
-    primary.href = installers[platforms.indexOf(os)].href;
-    primary.querySelector('span').textContent = os === 'windows' ? '下载 Windows 版' : '下载 Mac 版';
-    document.querySelector('.version-note a').textContent =
-      choices.querySelector('[data-pick="' + os + '"] small').textContent;
-  }
-  choosePrimary(platforms.includes(target) ? target : likely);
-  document.querySelectorAll('[data-platform]').forEach(button => {
-    button.addEventListener('click', () => choosePrimary(button.dataset.platform));
-  });
-
   function disclose(button, panel, open) {
     button.setAttribute('aria-expanded', String(open));
     panel.hidden = !open;
@@ -73,9 +92,9 @@ function setupNavigation() {
   }
   setMode();
   narrow.addEventListener('change', setMode);
-  choose.hidden = false;
 
-  for (const [button, panel] of [[menu,nav], [choose,choices]]) {
+  for (const button of document.querySelectorAll('.menu-button, #alternative')) {
+    const panel = document.getElementById(button.getAttribute('aria-controls'));
     button.addEventListener('click', () => disclose(button, panel, panel.hidden));
     document.addEventListener('keydown', e => {
       if (!panel.hidden && !button.hidden && e.key === 'Escape') {
@@ -94,81 +113,5 @@ function setupNavigation() {
   }
 }
 
-function setupFilm() {
-  const dialog = document.querySelector('#cinema');
-  const video = document.querySelector('#movie');
-  const caption = video.querySelector('track');
-  const problem = dialog.querySelector('.problem');
-  const chapters = [...dialog.querySelectorAll('.chapter')];
-  const editions = [...dialog.querySelectorAll('.cuts button')];
-  let lastChoice, pending, short, attempt = 0;
-  function highlight() {
-    const active = short || !problem.hidden ? null :
-      chapters.findLast(button => Number(button.dataset.start) <= video.currentTime + 0.05);
-    for (const chapter of chapters) {
-      if (chapter === active) chapter.setAttribute('aria-current', 'true');
-      else chapter.removeAttribute('aria-current');
-    }
-  }
-  function jump() {
-    if (pending == null || video.readyState < 1) return;
-    video.currentTime = pending;
-    pending = null;
-    highlight();
-  }
-  function failed() {
-    if (dialog.open) {
-      problem.hidden = false;
-      highlight();
-    }
-  }
-  function play(button) {
-    const current = ++attempt;
-    lastChoice = button;
-    short = button.hasAttribute('data-short');
-    const source = short ? 'shortSrc' : 'src';
-    const file = video.dataset[source];
-    if (typeof dialog.showModal !== 'function') {
-      location.href = file;
-      return;
-    }
-    if (!dialog.open) dialog.showModal();
-    if (video.getAttribute('src') !== file || video.error || !problem.hidden) {
-      video.setAttribute('aria-label', short ? 'NotchBase 精华短片' : 'NotchBase 宣传片《潮汐》');
-      caption.src = caption.dataset[source];
-      video.src = file;
-      video.load();
-    }
-    problem.hidden = true;
-    for (const edition of editions) {
-      edition.setAttribute('aria-pressed', String(edition.hasAttribute('data-short') === short));
-    }
-    pending = Number(button.dataset.start || 0);
-    jump();
-    video.play().catch(error => {
-      if (current === attempt && !['AbortError', 'NotAllowedError'].includes(error.name)) failed();
-    });
-    video.focus({preventScroll:true});
-  }
-  document.querySelectorAll('[data-start],[data-short]').forEach(button => {
-    button.addEventListener('click', () => play(button));
-  });
-  video.addEventListener('loadedmetadata',jump);
-  video.addEventListener('timeupdate',highlight);
-  video.addEventListener('error',failed);
-  dialog.querySelector('.retry').addEventListener('click', () => play(lastChoice));
-  dialog.querySelector('.dismiss').addEventListener('click', () => dialog.close());
-  dialog.addEventListener('click', e => {
-    if (e.target !== dialog) return;
-    const rect = dialog.getBoundingClientRect();
-    if (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom) dialog.close();
-  });
-  dialog.addEventListener('close', () => {
-    ++attempt;
-    pending = null;
-    video.pause();
-  });
-}
-
+setupDownloads();
 setupNavigation();
-setupFilm();

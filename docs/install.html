@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#faf9f5">
+  <title>安装模块 · NotchBase 文档</title>
+  <meta name="description" content="试试世界时钟，导入朋友分享的卡片或原生模块，了解安装和更新方式。">
+  <link rel="canonical" href="https://xijuangu.github.io/NotchBase/docs/install.html">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="zh_CN">
+  <meta property="og:title" content="安装模块 · NotchBase 文档">
+  <meta property="og:description" content="试试世界时钟，导入朋友分享的卡片或原生模块，了解安装和更新方式。">
+  <meta property="og:url" content="https://xijuangu.github.io/NotchBase/docs/install.html">
+  <meta property="og:image" content="https://xijuangu.github.io/NotchBase/media/NotchBase-2.10.1-Cover.webp">
+  <meta property="og:image:width" content="1920">
+  <meta property="og:image:height" content="1080">
+  <meta property="og:image:alt" content="你的屏幕顶部，由你定义。NotchBase 面板中的取色板和分组清单。">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="../assets/mark.png" type="image/png">
+  <link rel="apple-touch-icon" href="../assets/mark.png">
+  <link rel="preload" href="../assets/manrope.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="../assets/han.woff2?v=260" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../site.css?v=2101-film1">
+  <link rel="stylesheet" href="../guide.css?v=2101-film1">
+  <script src="../site.js?v=2101-film1" defer></script>
+  <script src="../film.js?v=2101-film1" defer></script>
+  <script src="../guide.js?v=2101-film1" defer></script>
+</head>
+<body id="top" class="docs docs-1">
+<a class="skip" href="#main">跳到主要内容</a>
+
+<svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="icon-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="icon-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M2.5 12h19M12 2.5c5.5 4.5 5.5 14.5 0 19-5.5-4.5-5.5-14.5 0-19Z"/></symbol>
+  <symbol id="icon-play" viewBox="0 0 24 24"><path stroke="none" fill="currentColor" d="M5 4.75c0-1.62 1.75-2.58 3.12-1.78l12.23 7.25c1.34.8 1.34 2.76 0 3.56L8.12 21.03C6.75 21.83 5 20.87 5 19.25z"/></symbol>
+  <symbol id="icon-out" viewBox="0 0 24 24"><path d="M6 18 18 6M6 6h12v12"/></symbol>
+  <symbol id="icon-down" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></symbol>
+  <symbol id="icon-close" viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5"/></symbol>
+  <symbol id="icon-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="12" height="12" rx="2.5"/><path d="M14.5 5V4.5A1.5 1.5 0 0 0 13 3H5a2 2 0 0 0-2 2v8c0 1 .8 1.7 2 1.7"/></symbol>
+  <symbol id="icon-up" viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></symbol>
+  <symbol id="icon-list" viewBox="0 0 24 24"><path d="m2 6 1.5 1.5L7 4m3 2h12M2 13l1.5 1.5L7 11m3 2h12m-12 7h12"/><circle cx="4" cy="20" r=".9"/></symbol>
+</svg>
+<header class="mast">
+  <div class="bar wrap">
+    <a class="brand" translate="no" href="../" aria-label="NotchBase 首页"><img src="../assets/mark.png" width="43" height="43" alt="">NotchBase<span>文档</span></a>
+    <nav class="doc-nav" aria-label="文档目录">
+      <a href="./">快速上手</a>
+      <a href="install.html" aria-current="page">安装模块</a>
+      <a href="create.html">用 AI 做模块</a>
+      <a href="develop.html">开发示例</a>
+    </nav>
+    <a class="pill small" href="../#download"><svg class="icon" aria-hidden="true"><use href="#icon-down"></use></svg>免费下载</a>
+  </div>
+</header>
+<main id="main">
+  <section class="install" id="install" aria-labelledby="install-heading">
+    <div class="wrap">
+      <div class="install-inner">
+        <div class="install-copy">
+          <p class="eyebrow"><span class="dash"></span>安装模块</p>
+          <h1 id="install-heading">安装别人分享的模块</h1>
+          <p class="lead">收到 <a href="#import-plugin"><code>.notchplugin</code> 原生模块</a>？按对应平台安装。收到 <code>.notchmodule</code> 共享卡片？Mac 和 Windows 可以用同一份文件。先试试影片里的世界时钟。</p>
+          <ol class="install-steps">
+            <li><strong>选好城市，下载卡片。</strong>拿到朋友分享的 ZIP 时，先解压。</li>
+            <li><strong>点齿轮进入「模块与页面」。</strong>将文件拖进设置里的模块列表，或点「导入模块」。</li>
+            <li><strong>核对预览，点「安装并启用」。</strong>点「查看模块」，就能看到三个城市的当地时间。</li>
+          </ol>
+          <div class="chapter-links"><a class="text-link play-fragment" href="../media/NotchBase-2.10.1-Web-1080p60.mp4#t=20.61" data-start="20.61" aria-haspopup="dialog"><svg class="icon" aria-hidden="true"><use href="#icon-play"></use></svg>看世界时钟安装片段</a>
+            <a class="text-link manual" href="https://github.com/xijuangu/NotchBase/blob/main/docs/INSTALL-MODULES.md">安装、更新与分享 <svg class="icon" aria-hidden="true"><use href="#icon-out"></use></svg></a>
+          </div>
+        </div>
+        <div class="clock-workbench">
+          <div class="clock" hidden>
+            <div class="clock-bar"><svg class="icon" aria-hidden="true"><use href="#icon-globe"></use></svg><strong id="clock-title">世界时钟</strong><button type="button" id="reset-cities" disabled>恢复默认</button></div>
+          <div class="clock-row">
+            <div class="clock-place">
+              <label class="city-pick"><span class="visually-hidden">时钟 1 的城市</span>
+                <select name="city-1" aria-label="时钟 1 的城市" autocomplete="off" data-initial="shanghai">
+              <option value="shanghai" data-zone="Asia/Shanghai">上海</option>
+              <option value="london" data-zone="Europe/London">伦敦</option>
+              <option value="new-york" data-zone="America/New_York">纽约</option>
+              <option value="beijing" data-zone="Asia/Shanghai">北京</option>
+              <option value="hong-kong" data-zone="Asia/Hong_Kong">香港</option>
+              <option value="tokyo" data-zone="Asia/Tokyo">东京</option>
+              <option value="singapore" data-zone="Asia/Singapore">新加坡</option>
+              <option value="bangkok" data-zone="Asia/Bangkok">曼谷</option>
+              <option value="delhi" data-zone="Asia/Kolkata">新德里</option>
+              <option value="dubai" data-zone="Asia/Dubai">迪拜</option>
+              <option value="paris" data-zone="Europe/Paris">巴黎</option>
+              <option value="berlin" data-zone="Europe/Berlin">柏林</option>
+              <option value="sydney" data-zone="Australia/Sydney">悉尼</option>
+              <option value="auckland" data-zone="Pacific/Auckland">奥克兰</option>
+              <option value="san-francisco" data-zone="America/Los_Angeles">旧金山</option>
+              <option value="vancouver" data-zone="America/Vancouver">温哥华</option>
+              <option value="toronto" data-zone="America/Toronto">多伦多</option>
+              <option value="chicago" data-zone="America/Chicago">芝加哥</option>
+                </select>
+                <svg class="icon" aria-hidden="true"><use href="#icon-chevron"></use></svg>
+              </label>
+              <span class="zone" translate="no">Asia/Shanghai</span>
+            </div>
+            <span class="clock-day"></span><time>--:--</time>
+          </div>
+          <div class="clock-row">
+            <div class="clock-place">
+              <label class="city-pick"><span class="visually-hidden">时钟 2 的城市</span>
+                <select name="city-2" aria-label="时钟 2 的城市" autocomplete="off" data-initial="london">
+                  <option value="london" data-zone="Europe/London">伦敦</option>
+                </select>
+                <svg class="icon" aria-hidden="true"><use href="#icon-chevron"></use></svg>
+              </label>
+              <span class="zone" translate="no">Europe/London</span>
+            </div>
+            <span class="clock-day"></span><time>--:--</time>
+          </div>
+          <div class="clock-row">
+            <div class="clock-place">
+              <label class="city-pick"><span class="visually-hidden">时钟 3 的城市</span>
+                <select name="city-3" aria-label="时钟 3 的城市" autocomplete="off" data-initial="new-york">
+                  <option value="new-york" data-zone="America/New_York">纽约</option>
+                </select>
+                <svg class="icon" aria-hidden="true"><use href="#icon-chevron"></use></svg>
+              </label>
+              <span class="zone" translate="no">America/New_York</span>
+            </div>
+            <span class="clock-day"></span><time>--:--</time>
+          </div>
+          </div>
+          <div class="clock-bottom">
+            <span class="clock-hint" hidden>点城市名切换时区</span>
+            <noscript><p>上海、伦敦、纽约</p></noscript>
+            <a id="get-card" class="pill" href="../examples/WorldClock.notchmodule" download="WorldClock.notchmodule"><svg class="icon" aria-hidden="true"><use href="#icon-down"></use></svg>下载这张卡片</a>
+          </div>
+        </div>
+      </div>
+      <details class="fold" id="import-plugin">
+        <summary>收到原生模块，怎么安装？<span class="fold-meta" translate="no">.notchplugin</span><svg class="icon" aria-hidden="true"><use href="#icon-chevron"></use></svg></summary>
+        <div class="native-import">
+          <p>选与电脑匹配的文件，Mac 选 Apple 芯片版，Windows 选 x64 版。双击 <code>.notchplugin</code>，或在「模块与页面」点「导入模块」。</p>
+          <p>原生模块会使用应用已有的权限。请确认来源可信，查看所需版本和功能，在「来源与校验」核对作者提供的文件 SHA-256。选好页码，勾选「我信任此模块的来源」，再点「安装并启用」。</p>
+          <p><a class="text-link play-fragment" href="../media/NotchBase-2.10.1-Web-1080p60.mp4#t=30.85" data-start="30.85" aria-haspopup="dialog"><svg class="icon" aria-hidden="true"><use href="#icon-play"></use></svg>看原生模块安装片段</a>　<a class="text-link manual" href="https://github.com/xijuangu/NotchBase/blob/v2.10.1/docs/INSTALL-MODULES.md#在-windows-找回模块">在 Windows 找回本机模块 <svg class="icon" aria-hidden="true"><use href="#icon-out"></use></svg></a></p>
+        </div>
+      </details>
+      <details class="fold card-source" id="card-format" hidden>
+        <summary>自己写一张共享卡片<span class="fold-meta" translate="no">.notchmodule</span><svg class="icon" aria-hidden="true"><use href="#icon-chevron"></use></svg></summary>
+        <div class="sample-grid">
+          <div class="sample-notes">
+            <h2>从刚才选的城市开始。</h2>
+            <p>复制这份 JSON，改好 <code>title</code> 和 <code>author</code>，给 <code>id</code> 起一个独有的名字，例如 <code>org.example.teamtime</code>。</p>
+            <p>在 <code>items</code> 里放 1 到 6 行。时钟用 <code>clock</code> 和时区，复制文字用 <code>copy</code> 和原文，网页用 <code>link</code> 和完整的 HTTPS 网址。</p>
+            <p>用纯文本编辑器以 UTF-8 保存为 <code>Team.notchmodule</code>，拖进「模块与页面」预览。更新时沿用标识和署名，把 <code>version</code> 加一。</p>
+            <a class="text-link manual" href="https://github.com/xijuangu/NotchBase/blob/main/docs/INSTALL-MODULES.md#自己写一张卡片">查看完整格式 <svg class="icon" aria-hidden="true"><use href="#icon-out"></use></svg></a>
+          </div>
+          <div class="code-sample">
+            <div class="code-top"><span id="card-filename" translate="no">WorldClock.notchmodule</span><button type="button" data-copy="card-code" data-label="卡片 JSON"><svg class="icon" aria-hidden="true"><use href="#icon-copy"></use></svg>复制 JSON</button></div>
+            <pre tabindex="0" aria-label="世界时钟 JSON"><code id="card-code" translate="no"></code></pre>
+          </div>
+        </div>
+      </details>
+    </div>
+  </section>
+</main>
+<nav class="next-topic wrap" aria-label="继续阅读">
+  <a href="./"><svg class="icon" aria-hidden="true"><use href="#icon-chevron"></use></svg>快速上手</a>
+  <a href="create.html">用 AI 做模块<svg class="icon" aria-hidden="true"><use href="#icon-chevron"></use></svg></a>
+</nav>
+<footer class="wrap">
+  <span>NotchBase © 2026 xijuangu</span>
+  <nav aria-label="项目资料">
+    <a href="https://github.com/xijuangu/NotchBase#readme">GitHub</a>
+    <a href="install.html">安装模块</a>
+    <a href="develop.html">开发示例</a>
+    <a href="../media/NotchBase-2.10.1-Web-1080p60.mp4" data-start="0" aria-haspopup="dialog">产品影片</a>
+    <a href="../credits/index.html">许可与署名</a>
+  </nav>
+  <a class="to-top" href="#top" aria-label="回到顶部"><svg class="icon" aria-hidden="true"><use href="#icon-up"></use></svg></a>
+</footer>
+<div class="notice" role="status" aria-live="polite"></div>
+</body>
+</html>

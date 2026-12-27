@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#faf9f5">
+  <title>快速上手 · NotchBase 文档</title>
+  <meta name="description" content="打开 NotchBase、安排页面，调整常驻显示，查看通知和 AI 额度。">
+  <link rel="canonical" href="https://xijuangu.github.io/NotchBase/docs/">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="zh_CN">
+  <meta property="og:title" content="快速上手 · NotchBase 文档">
+  <meta property="og:description" content="打开 NotchBase、安排页面，调整常驻显示，查看通知和 AI 额度。">
+  <meta property="og:url" content="https://xijuangu.github.io/NotchBase/docs/">
+  <meta property="og:image" content="https://xijuangu.github.io/NotchBase/media/NotchBase-2.10.1-Cover.webp">
+  <meta property="og:image:width" content="1920">
+  <meta property="og:image:height" content="1080">
+  <meta property="og:image:alt" content="你的屏幕顶部，由你定义。NotchBase 面板中的取色板和分组清单。">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="../assets/mark.png" type="image/png">
+  <link rel="apple-touch-icon" href="../assets/mark.png">
+  <link rel="preload" href="../assets/manrope.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="../assets/han.woff2?v=260" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../site.css?v=2101-film1">
+  <link rel="stylesheet" href="../guide.css?v=2101-film1">
+  <script src="../site.js?v=2101-film1" defer></script>
+  <script src="../film.js?v=2101-film1" defer></script>
+  <script src="../guide.js?v=2101-film1" defer></script>
+</head>
+<body id="top" class="docs docs-0">
+<a class="skip" href="#main">跳到主要内容</a>
+
+<svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="icon-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="icon-expand" viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5"/></symbol>
+  <symbol id="icon-play" viewBox="0 0 24 24"><path stroke="none" fill="currentColor" d="M5 4.75c0-1.62 1.75-2.58 3.12-1.78l12.23 7.25c1.34.8 1.34 2.76 0 3.56L8.12 21.03C6.75 21.83 5 20.87 5 19.25z"/></symbol>
+  <symbol id="icon-out" viewBox="0 0 24 24"><path d="M6 18 18 6M6 6h12v12"/></symbol>
+  <symbol id="icon-down" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></symbol>
+  <symbol id="icon-close" viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5"/></symbol>
+  <symbol id="icon-up" viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></symbol>
+  <symbol id="icon-mac" viewBox="0 0 24 24"><path d="M9 9h6v6H9zm0 0H6a3 3 0 1 1 3-3v3Zm6 0V6a3 3 0 1 1 3 3h-3ZM9 15v3a3 3 0 1 1-3-3h3Zm6 0h3a3 3 0 1 1-3 3v-3Z"/></symbol>
+  <symbol id="icon-win" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M2 2h9v9H2zm11 0h9v9h-9zM2 13h9v9H2zm11 0h9v9h-9z"/></symbol>
+  <symbol id="icon-list" viewBox="0 0 24 24"><path d="m2 6 1.5 1.5L7 4m3 2h12M2 13l1.5 1.5L7 11m3 2h12m-12 7h12"/><circle cx="4" cy="20" r=".9"/></symbol>
+</svg>
+<header class="mast">
+  <div class="bar wrap">
+    <a class="brand" translate="no" href="../" aria-label="NotchBase 首页"><img src="../assets/mark.png" width="43" height="43" alt="">NotchBase<span>文档</span></a>
+    <nav class="doc-nav" aria-label="文档目录">
+      <a href="./" aria-current="page">快速上手</a>
+      <a href="install.html">安装模块</a>
+      <a href="create.html">用 AI 做模块</a>
+      <a href="develop.html">开发示例</a>
+    </nav>
+    <a class="pill small" href="../#download"><svg class="icon" aria-hidden="true"><use href="#icon-down"></use></svg>免费下载</a>
+  </div>
+</header>
+<main id="main">
+  <section class="guide wrap" id="start" aria-labelledby="start-title">
+    <div class="section-head">
+      <div>
+        <p class="eyebrow"><span class="dash"></span>快速上手</p>
+        <h1 id="start-title">第一次使用 NotchBase</h1>
+      </div>
+      <div class="switch platforms-choice" role="group" aria-label="选择上手指南的平台" hidden>
+        <button type="button" data-platform="mac" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#icon-mac"></use></svg>macOS</button>
+        <button type="button" data-platform="windows" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#icon-win"></use></svg>Windows</button>
+      </div>
+    </div>
+    <details id="setup" class="setup-note fold">
+      <summary>安装和更新 NotchBase<span class="fold-meta">系统要求与下载</span><svg class="icon" aria-hidden="true"><use href="#icon-chevron"></use></svg></summary>
+      <div class="setup-info">
+        <div data-os="mac">
+          <h2>Mac</h2>
+          <p>Apple 芯片，macOS 14 或以上。<a href="https://github.com/xijuangu/NotchBase/releases/download/v2.10.1/NotchBase-v2.10.1-macOS-arm64-adhoc.zip">下载 Mac 版</a>，解压后将 NotchBase 拖入「应用程序」，再从那里打开。</p>
+          <a class="text-link manual" href="https://github.com/xijuangu/NotchBase/blob/main/docs/USAGE.md#安装与升级">Mac 安装与升级 <svg class="icon" aria-hidden="true"><use href="#icon-out"></use></svg></a>
+        </div>
+        <div data-os="windows">
+          <h2>Windows</h2>
+          <p>Windows 11 x64。<a href="https://github.com/xijuangu/NotchBase/releases/download/v2.10.1/NotchBase-v2.10.1-Windows-x64-Setup.exe">下载 Windows 版</a>，双击安装包，按提示安装到当前账户。</p>
+          <a class="text-link manual" href="https://github.com/xijuangu/NotchBase/blob/main/docs/WINDOWS.md#安装与升级">Windows 安装与升级 <svg class="icon" aria-hidden="true"><use href="#icon-out"></use></svg></a>
+        </div>
+      </div>
+    </details>
+    <div class="tour-container">
+      <div class="tour" data-os="mac">
+        <div class="tour-steps">
+          <p class="os-label">macOS · 默认 3 页，7 个模块</p>
+          <div class="tour-stop">
+            <button type="button" aria-controls="screen-mac-0" aria-expanded="true" class="tour-step">
+              <span class="step-number" aria-hidden="true">01</span>
+              <span><strong>打开面板，开始一次专注</strong><span>把鼠标移到屏幕顶部中央，点紧凑提示里的图标展开。点第二个圆点或左右轻扫，找到「专注计时」，调好时长后点「开始」。</span></span>
+              <span class="tour-arrow" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="#icon-chevron"></use></svg></span>
+            </button>
+            <a href="../assets/mac-panel-tools.png" class="tour-screen panel-view" id="screen-mac-0" target="_blank" rel="noopener" aria-label="放大查看 Mac 第 2 页，显示专注计时、常用入口和 AI 额度">
+              <img src="../assets/mac-panel-tools.png" width="820" height="768" alt="Mac 第 2 页，显示专注计时、常用入口和 AI 额度" loading="lazy">
+              <span class="enlarge"><svg class="icon" aria-hidden="true"><use href="#icon-expand"></use></svg></span>
+            </a>
+          </div>
+          <div class="tour-stop">
+            <button type="button" aria-controls="screen-mac-1" aria-expanded="false" class="tour-step">
+              <span class="step-number" aria-hidden="true">02</span>
+              <span><strong>把常用工具放在一起</strong><span>点齿轮进入「模块与页面」，把「专注计时」移到第 1 页，用「…」调整顺序。点「预览」看效果，再点一次结束预览。</span></span>
+              <span class="tour-arrow" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="#icon-chevron"></use></svg></span>
+            </button>
+            <a href="../assets/notchbase-settings.png?v=280" class="tour-screen" id="screen-mac-1" target="_blank" rel="noopener" aria-label="放大查看 Mac 按页面分组的模块列表，右侧可以调整页码、顺序和开关" hidden>
+              <img src="../assets/notchbase-settings.png?v=280" width="1520" height="1340" alt="Mac 按页面分组的模块列表，右侧可以调整页码、顺序和开关" loading="lazy">
+              <span class="enlarge"><svg class="icon" aria-hidden="true"><use href="#icon-expand"></use></svg></span>
+            </a>
+          </div>
+          <div class="tour-stop">
+            <button type="button" aria-controls="screen-mac-2" aria-expanded="false" class="tour-step">
+              <span class="step-number" aria-hidden="true">03</span>
+              <span><strong>收起后也能看倒计时</strong><span>在「面板与交互」里选好紧凑提示左右两侧的模块，打开「始终显示紧凑提示」。点倒计时就能回到计时卡片。</span></span>
+              <span class="tour-arrow" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="#icon-chevron"></use></svg></span>
+            </button>
+            <a href="../assets/macos-compact-settings.png?v=260" class="tour-screen" id="screen-mac-2" target="_blank" rel="noopener" aria-label="放大查看 Mac 面板与交互设置里的紧凑提示和左右两侧的模块选择" hidden>
+              <img src="../assets/macos-compact-settings.png?v=260" width="1520" height="1770" alt="Mac 面板与交互设置里的紧凑提示和左右两侧的模块选择" loading="lazy">
+              <span class="enlarge"><svg class="icon" aria-hidden="true"><use href="#icon-expand"></use></svg></span>
+            </a>
+          </div>
+          <div class="tour-stop">
+            <button type="button" aria-controls="screen-mac-3" aria-expanded="false" class="tour-step">
+              <span class="step-number" aria-hidden="true">04</span>
+              <span><strong>从提醒回到计时卡片</strong><span>专注结束时，顶部会显示本轮时长。面板已经展开？提醒就出现在标题下方。点提醒回到计时卡片，错过了也能点铃铛找回。</span></span>
+              <span class="tour-arrow" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="#icon-chevron"></use></svg></span>
+            </button>
+            <a href="../assets/mac-result-panel.png" class="tour-screen notice-view" id="screen-mac-3" target="_blank" rel="noopener" aria-label="放大查看 Mac 面板标题下方的结果提醒" hidden>
+              <span>收起时</span>
+              <img class="notice-top" src="../assets/mac-result-timer.png" width="744" height="202" alt="专注计时提醒本轮专注结束，共 25 分钟" loading="lazy">
+              <span>展开时</span>
+              <img class="notice-panel" src="../assets/mac-result-panel.png" width="904" height="526" alt="构建完成的提醒出现在标题和常用入口卡片之间，铃铛旁有未读圆点" loading="lazy">
+              <span class="enlarge"><svg class="icon" aria-hidden="true"><use href="#icon-expand"></use></svg></span>
+            </a>
+          </div>
+          <a class="text-link manual" href="https://github.com/xijuangu/NotchBase/blob/main/docs/USAGE.md">Mac 使用指南 <svg class="icon" aria-hidden="true"><use href="#icon-out"></use></svg></a>
+        </div>
+      </div>
+      <div class="tour" data-os="windows">
+        <div class="tour-steps">
+          <p class="os-label">Windows · 默认 1 页，4 个模块</p>
+          <div class="tour-stop">
+            <button type="button" aria-controls="screen-windows-0" aria-expanded="true" class="tour-step">
+              <span class="step-number" aria-hidden="true">01</span>
+              <span><strong>在屏幕顶边中央停留 0.4 秒</strong><span>展开后，点「开始」试试专注计时。收起时，灵动岛会在鼠标经过时变淡，你可以照常点击、拖动下方的标签页。</span></span>
+              <span class="tour-arrow" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="#icon-chevron"></use></svg></span>
+            </button>
+            <a href="../assets/windows-modules.png?v=281" class="tour-screen panel-view" id="screen-windows-0" target="_blank" rel="noopener" aria-label="放大查看 Windows 面板，显示 CPU 与内存、专注计时、常用入口和 AI 额度">
+              <img src="../assets/windows-modules.png?v=281" width="824" height="1080" alt="Windows 面板，显示 CPU 与内存、专注计时、常用入口和 AI 额度" loading="lazy">
+              <span class="enlarge"><svg class="icon" aria-hidden="true"><use href="#icon-expand"></use></svg></span>
+            </a>
+          </div>
+          <div class="tour-stop">
+            <button type="button" aria-controls="screen-windows-1" aria-expanded="false" class="tour-step">
+              <span class="step-number" aria-hidden="true">02</span>
+              <span><strong>把常用工具放在一起</strong><span>点齿轮进入「模块与页面」，右上角选 2 页。点「常用入口」旁的页码把它移到第 2 页。点顶部圆点或按住 Shift 滚动翻页。</span></span>
+              <span class="tour-arrow" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="#icon-chevron"></use></svg></span>
+            </button>
+            <a href="../assets/windows-settings.png?v=280" class="tour-screen" id="screen-windows-1" target="_blank" rel="noopener" aria-label="放大查看 Windows 模块与页面设置，右上角的页数和下方的模块开关" hidden>
+              <img src="../assets/windows-settings.png?v=280" width="1704" height="1290" alt="Windows 模块与页面设置，右上角的页数和下方的模块开关" loading="lazy">
+              <span class="enlarge"><svg class="icon" aria-hidden="true"><use href="#icon-expand"></use></svg></span>
+            </a>
+          </div>
+          <div class="tour-stop">
+            <button type="button" aria-controls="screen-windows-2" aria-expanded="false" class="tour-step">
+              <span class="step-number" aria-hidden="true">03</span>
+              <span><strong>选一种顺手的展开方式</strong><span>在「面板与交互」里选择顶边停留、点击或快捷键。开启顶边点击后，把鼠标移到最上沿中央，整条灵动岛会亮起，提示你可以点击展开。</span></span>
+              <span class="tour-arrow" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="#icon-chevron"></use></svg></span>
+            </button>
+            <a href="../assets/windows-interaction.png?v=260" class="tour-screen" id="screen-windows-2" target="_blank" rel="noopener" aria-label="放大查看 Windows 顶边唤醒、全局快捷键、鼠标穿透和不透明度设置" hidden>
+              <img src="../assets/windows-interaction.png?v=260" width="1704" height="1290" alt="Windows 顶边唤醒、全局快捷键、鼠标穿透和不透明度设置" loading="lazy">
+              <span class="enlarge"><svg class="icon" aria-hidden="true"><use href="#icon-expand"></use></svg></span>
+            </a>
+          </div>
+          <div class="tour-stop">
+            <button type="button" aria-controls="screen-windows-3" aria-expanded="false" class="tour-step">
+              <span class="step-number" aria-hidden="true">04</span>
+              <span><strong>从提醒回到计时卡片</strong><span>专注结束时，顶部会显示本轮时长。用顶边手势或快捷键唤醒面板，回到计时卡片。面板已展开时，点标题下方的提醒。错过了就点铃铛查看。</span></span>
+              <span class="tour-arrow" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="#icon-chevron"></use></svg></span>
+            </button>
+            <a href="../assets/windows-result-panel.png" class="tour-screen notice-view" id="screen-windows-3" target="_blank" rel="noopener" aria-label="放大查看 Windows 面板标题下方的专注结束提醒" hidden>
+              <span>收起时</span>
+              <img class="notice-top" src="../assets/windows-result-timer.png" width="320" height="96" alt="顶部提醒本轮专注结束，共 25 分钟" loading="lazy">
+              <span>展开时</span>
+              <img class="notice-panel" src="../assets/windows-result-panel.png" width="824" height="1164" alt="标题下方显示专注结束提醒和本轮时长，铃铛旁有未读圆点" loading="lazy">
+              <span class="enlarge"><svg class="icon" aria-hidden="true"><use href="#icon-expand"></use></svg></span>
+            </a>
+          </div>
+          <a class="text-link manual" href="https://github.com/xijuangu/NotchBase/blob/main/docs/WINDOWS.md">Windows 使用指南 <svg class="icon" aria-hidden="true"><use href="#icon-out"></use></svg></a>
+        </div>
+      </div>
+    </div>
+    <div class="chapter-links"><a class="text-link play-fragment" href="../media/NotchBase-2.10.1-Web-1080p60.mp4#t=5.25" data-start="5.25" aria-haspopup="dialog"><svg class="icon" aria-hidden="true"><use href="#icon-play"></use></svg>看项目与计时</a><a class="text-link play-fragment" href="../media/NotchBase-2.10.1-Web-1080p60.mp4#t=11.75" data-start="11.75" aria-haspopup="dialog"><svg class="icon" aria-hidden="true"><use href="#icon-play"></use></svg>看鼠标穿透</a><a class="text-link play-fragment" href="../media/NotchBase-2.10.1-Web-1080p60.mp4#t=14.8" data-start="14.8" aria-haspopup="dialog"><svg class="icon" aria-hidden="true"><use href="#icon-play"></use></svg>看页面设置</a></div>
+    <details class="fold everyday" id="notices">
+      <summary>错过的提醒，到铃铛里找<span class="fold-meta">最近通知与提示音</span><svg class="icon" aria-hidden="true"><use href="#icon-chevron"></use></svg></summary>
+      <div class="feature-guide">
+        <div>
+          <p>下载进度只在顶部短暂显示。专注结束、额度偏低这样的结果会带上模块名，短消息停留约 6 秒。你可以继续打字，面板也会保留当前页和滚动位置。</p>
+          <ol class="install-steps">
+            <li>点面板上的铃铛，查看本次运行最近 50 条结果。铃铛旁的小圆点表示有未读提醒。提醒消失或打开列表后，未读状态会保留。</li>
+            <li>点一条结果，回到对应卡片并标为已读。也可以点右侧的对勾单独标记，或用「全部已读」「清空」整理列表。退出应用后记录自动清空。</li>
+            <li>锁屏或息屏期间有新结果，回来时会看到一条「离开期间」摘要。打开摘要，查看最近通知。</li>
+            <li>「结果提示音」默认关闭。要听到提示，在「面板与交互」中打开它。连续多条只响一次，进度更新保持安静。</li>
+          </ol>
+        </div>
+        <figure class="recent-example" data-os="mac">
+          <a href="../assets/mac-returned.png" target="_blank" rel="noopener" aria-label="放大查看离开期间的汇总提醒"><img src="../assets/mac-returned.png" width="744" height="202" alt="离开期间有 2 条新提醒" loading="lazy"></a>
+          <a href="../assets/mac-recent.png" target="_blank" rel="noopener" aria-label="放大查看最近通知列表"><img src="../assets/mac-recent.png" width="904" height="478" alt="最近通知按时间列出构建结果，未读项右侧可单独标为已读" loading="lazy"></a>
+          <figcaption>Mac 示例。点一条结果后，另一条仍然保留未读圆点。</figcaption>
+        </figure>
+        <figure class="recent-example" data-os="windows" hidden>
+          <a href="../assets/windows-returned.png" target="_blank" rel="noopener" aria-label="放大查看 Windows 离开期间的汇总提醒"><img src="../assets/windows-returned.png" width="264" height="96" alt="离开期间有 2 条新提醒" loading="lazy"></a>
+          <a href="../assets/windows-recent.png" target="_blank" rel="noopener" aria-label="放大查看 Windows 最近通知列表"><img src="../assets/windows-recent.png" width="824" height="434" alt="最近通知列出专注结束和休息结束两条提醒，右侧都有标为已读的对勾" loading="lazy"></a>
+          <figcaption>Windows 示例。摘要出现时，照常唤醒面板，就能查看这两条计时提醒。</figcaption>
+        </figure>
+      </div>
+    </details>
+    <details class="fold" id="quota">
+      <summary>在屏幕顶部查看 AI 额度<span class="fold-meta">可调刷新频率</span><svg class="icon" aria-hidden="true"><use href="#icon-chevron"></use></svg></summary>
+      <div class="feature-guide">
+        <div>
+          <p>Kimi Coding Plan 还剩多少，什么时候重置？在一张卡片里查看 Kimi 和 Codex 的额度与重置时间、DeepSeek 的账户余额。也可以接入自己的查询接口。</p>
+          <ol class="install-steps">
+            <li><span data-os="mac">新装 Mac 版，打开面板第 2 页。</span><span data-os="windows" hidden>新装 Windows 版，展开面板。</span>升级用户在「模块与页面 → 未启用」打开「AI 额度」。</li>
+            <li>点「添加账户」，填写 Kimi Code 或 DeepSeek 的 API Key。选择 Codex 会使用本机已登录的命令行客户端。</li>
+            <li>在「面板与交互」选择显示「AI 额度」，点卡片上的账户切换。设好提醒阈值，余量偏低和恢复时都会收到提示。</li>
+            <li>点「管理账户」，在<span data-os="mac">「刷新频率」</span><span data-os="windows" hidden>「自动刷新」</span>里调整间隔。默认每 15 分钟更新一次，想跟踪短时用量可以选 15 秒或 30 秒。</li>
+          </ol>
+          <a class="text-link manual" href="https://github.com/xijuangu/NotchBase/blob/main/docs/AI-QUOTA.md">连接指南与免密钥示例 <svg class="icon" aria-hidden="true"><use href="#icon-out"></use></svg></a>
+        </div>
+        <figure>
+          <img data-os="mac" src="../assets/mac-ai-quota.png?v=281" width="764" height="722" alt="Mac 版 AI 额度卡片，列出账户余量和重置时间" loading="lazy">
+          <img data-os="windows" src="../assets/windows-ai-quota.png?v=281" width="708" height="539" alt="Windows 版 AI 额度卡片，列出账户余量和重置时间" loading="lazy" hidden>
+          <figcaption>图中为示例数据。<span data-os="mac"><a href="../assets/mac-ai-quota-wide.png" target="_blank" rel="noopener">查看双列布局</a>。</span>NotchBase 标准版随附 AI 额度 1.2.0，也可单独下载。<br>
+            <a href="https://github.com/xijuangu/NotchBase/releases/download/v2.10.1/NotchBase-AIQuota-v1.2.0-macOS-arm64.notchplugin" aria-label="单独下载 Mac 版 AI 额度">Mac 版</a> · <a href="https://github.com/xijuangu/NotchBase/releases/download/v2.10.1/NotchBase-AIQuota-v1.2.0-macOS-arm64.notchplugin.sha256" aria-label="Mac 版 AI 额度的 SHA-256">SHA-256</a>（需 2.6.0 或以上）<br>
+            <a href="https://github.com/xijuangu/NotchBase/releases/download/v2.10.1/NotchBase-AIQuota-v1.2.0-Windows-x64.notchplugin" aria-label="单独下载 Windows 版 AI 额度">Windows 版</a> · <a href="https://github.com/xijuangu/NotchBase/releases/download/v2.10.1/NotchBase-AIQuota-v1.2.0-Windows-x64.notchplugin.sha256" aria-label="Windows 版 AI 额度的 SHA-256">SHA-256</a>（需 2.9.0 或以上）
+          </figcaption>
+        </figure>
+      </div>
+    </details>
+    <details class="fold" id="built-ins">
+      <summary>随附的模块有哪些？<span class="fold-meta">查看操作与快捷方式</span><svg class="icon" aria-hidden="true"><use href="#icon-chevron"></use></svg></summary>
+      <div class="everyday-body">
+        <p>移开鼠标，面板会自动收起。点图钉保持展开，再点一次解除固定。右键点面板可打开「快捷操作」。</p>
+        <dl>
+          <div><dt>CPU 与内存</dt><dd>点负载图标查看占用，在模块设置里调整刷新间隔。面板与顶部都看不到负载时，采样会暂停。</dd></div>
+          <div><dt>专注计时</dt><dd>选专注或休息，点数字调整时长。到点后看顶部提醒，点圆圈箭头按本轮时长再来一次。</dd></div>
+          <div><dt>常用入口</dt><dd>添加一个项目文件夹。点名称打开目录，点旁边的「…」用首选终端进入项目。</dd></div>
+          <div><dt>AI 额度</dt><dd><a href="#quota">连接账户</a>，把最关心的余量放在顶部。点选一个账户，或让多个账户轮流显示。</dd></div>
+          <div data-mac-extra><dt>文件中转 <span>Mac</span></dt><dd>从访达拖文件到屏幕顶部，切到目标应用后再拖出文件名。列表保存原件的路径。</dd></div>
+          <div data-mac-extra><dt>文字暂存 <span>Mac</span></dt><dd>把选中的文字拖到顶部，点一行复制原文。文字默认保存在本机，重启后可继续使用。</dd></div>
+          <div data-mac-extra><dt>日历日程 <span>Mac</span></dt><dd>翻到第 3 页，连接系统日历。选中日期点「新建」，或点已有日程修改时间。</dd></div>
+        </dl>
+        <p>在「模块与页面」右上角可以选 1 到 6 页。点模块旁的设置按钮单独调整，用开关启停，点「…」移除。随附模块可从「已移除」找回。</p>
+        <p data-os="mac">有些卡片也能直接打开设置，例如 AI 额度的「管理账户」。</p>
+        <p data-os="windows">在 Windows 上，点卡片齿轮或 AI 额度的「管理账户」打开独立窗口。切换应用后，从任务栏或用 Alt+Tab 找回。从主设置进入，关闭模块窗口后会回到原处。</p>
+        <p>平时隐藏顶部面板也能收到提醒。在「面板与交互 → 允许提醒的模块」关掉某个模块的提醒，对应记录也会从最近通知中移除。<span data-os="windows">需要 Windows 系统通知时，在「专注计时」的设置里单独开启。</span></p>
+      </div>
+    </details>
+  </section>
+</main>
+<nav class="next-topic wrap" aria-label="继续阅读">
+  <a href="../#download"><svg class="icon" aria-hidden="true"><use href="#icon-chevron"></use></svg>下载 NotchBase</a>
+  <a href="install.html">安装模块<svg class="icon" aria-hidden="true"><use href="#icon-chevron"></use></svg></a>
+</nav>
+<footer class="wrap">
+  <span>NotchBase © 2026 xijuangu</span>
+  <nav aria-label="项目资料">
+    <a href="https://github.com/xijuangu/NotchBase#readme">GitHub</a>
+    <a href="install.html">安装模块</a>
+    <a href="develop.html">开发示例</a>
+    <a href="../media/NotchBase-2.10.1-Web-1080p60.mp4" data-start="0" aria-haspopup="dialog">产品影片</a>
+    <a href="../credits/index.html">许可与署名</a>
+  </nav>
+  <a class="to-top" href="#top" aria-label="回到顶部"><svg class="icon" aria-hidden="true"><use href="#icon-up"></use></svg></a>
+</footer>
+<div class="notice" role="status" aria-live="polite"></div>
+</body>
+</html>

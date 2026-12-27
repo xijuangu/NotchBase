@@ -2,14 +2,9 @@
 
 // Both the walkthrough and the build example follow the same platform choice.
 function setupGuide() {
-  const url = new URL(location.href);
   const choices = document.querySelectorAll('[data-platform]');
-  const requested = url.searchParams.get('platform');
-  const system = navigator.userAgentData?.platform || navigator.platform || '';
-  const initial = ['mac', 'windows'].includes(requested)
-    ? requested : /^Win/i.test(system) ? 'windows' : 'mac';
-  const updateBrief = setupBrief();
-  const updateTransfer = setupTransfer();
+  const updateBrief = document.querySelector('.brief-inputs') && setupBrief();
+  const updateTransfer = document.querySelector('.transfer-controls') && setupTransfer();
 
   function showPlatform(os) {
     for (const button of choices) {
@@ -21,16 +16,20 @@ function setupGuide() {
     for (const row of document.querySelectorAll('[data-mac-extra]')) {
       row.hidden = os !== 'mac';
     }
-    updateBrief(os);
-    updateTransfer(os);
+    updateBrief?.(os);
+    updateTransfer?.(os);
   }
-  showPlatform(initial);
+  const linkedOS = location.hash.match(/^#(?:prompt|commands|palette|screen)-(mac|windows)\b/);
+  showPlatform(linkedOS?.[1] || platform || 'mac');
+  if (linkedOS) keepPlatform(linkedOS[1]);
   for (const group of document.querySelectorAll('.platforms-choice')) group.hidden = false;
   for (const button of choices) {
     button.addEventListener('click', () => {
       showPlatform(button.dataset.platform);
+      keepPlatform(button.dataset.platform);
       if (location.protocol === 'file:') return;
       const link = new URL(location.href);
+      if (/^#(?:prompt|commands|palette|screen)-(mac|windows)\b/.test(link.hash)) link.hash = '';
       link.searchParams.set('platform', button.dataset.platform);
       history.replaceState(history.state, '', link);
     });
@@ -39,7 +38,7 @@ function setupGuide() {
   const narrow = window.matchMedia('(max-width: 720px)');
   for (const tour of document.querySelectorAll('.tour')) {
     const steps = tour.querySelectorAll('.tour-step');
-    let current = steps[0];
+    let current = [...steps].find(step => '#' + step.getAttribute('aria-controls') === location.hash) || steps[0];
     function selectStep(next) {
       current = next;
       for (const step of steps) {
@@ -63,7 +62,10 @@ function setupGuide() {
   // Fragment links also work for the folded examples.
   function openExample(hash) {
     const target = document.getElementById(hash.slice(1));
-    if (target?.tagName === 'DETAILS') target.open = true;
+    if (!target) return;
+    for (let fold = target.closest('details'); fold; fold = fold.parentElement.closest('details')) {
+      fold.open = true;
+    }
   }
   // A second click on the current fragment won't fire hashchange.
   for (const link of document.querySelectorAll('a[href^="#"]')) {
@@ -421,5 +423,5 @@ function setupPalette() {
 }
 
 setupGuide();
-setupClock();
-setupPalette();
+if (document.querySelector('.clock')) setupClock();
+if (document.querySelector('.palette')) setupPalette();
