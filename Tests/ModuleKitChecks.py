@@ -54,7 +54,7 @@ with ZipFile(package) as z:
             target = posixpath.normpath(posixpath.join(posixpath.dirname(source), filename)) if filename else source
             read(target)
             links[source].add(target)
-    for guide in ("authoring", "notices", "layout"):
+    for guide in ("capabilities", "patterns", "authoring", "notices", "layout"):
         ref = f"{skill}references/{guide}.md"
         for entry in ("README.md", skill + "SKILL.md"):
             if ref not in links[entry]:

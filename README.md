@@ -29,7 +29,7 @@ https://github.com/user-attachments/assets/4c5cb768-31f2-4884-9eb7-26a3e8306104
 | [**macOS ZIP**](https://github.com/xijuangu/NotchBase/releases/download/v2.10.1/NotchBase-v2.10.1-macOS-arm64-adhoc.zip) · [SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.10.1/NotchBase-v2.10.1-macOS-arm64-adhoc.zip.sha256) | Apple Silicon，macOS 14 及以上 | [解压后将 NotchBase 拖入「应用程序」](docs/USAGE.md#安装与升级)。 |
 | [**Windows 安装包**](https://github.com/xijuangu/NotchBase/releases/download/v2.10.1/NotchBase-v2.10.1-Windows-x64-Setup.exe) · [SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.10.1/NotchBase-v2.10.1-Windows-x64-Setup.exe.sha256) | Windows 11 x64 | [运行安装包](docs/WINDOWS.md#安装与升级)，点「完成」打开 NotchBase。 |
 
-[**下载模块开发包 · 2.10.1**](https://github.com/xijuangu/NotchBase/releases/download/v2.10.1/NotchBase-v2.10.1-ModuleKit.zip) · [SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.10.1/NotchBase-v2.10.1-ModuleKit.zip.sha256)　日常使用和安装模块只需标准版。开发包包含双端 SDK、预览工具、示例和 AI 助手指引。
+[**下载模块开发包 · 2.10.1 修订版**](https://github.com/xijuangu/NotchBase/releases/download/v2.10.1/NotchBase-v2.10.1-ModuleKit-r2.zip) · [SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.10.1/NotchBase-v2.10.1-ModuleKit-r2.zip.sha256)　日常使用和安装模块只需标准版。开发包包含双端 SDK、预览工具、示例和 AI 助手指引。
 
 **[AI 额度独立包](docs/AI-QUOTA.md#使用独立包)**　[Mac 版](https://github.com/xijuangu/NotchBase/releases/download/v2.10.1/NotchBase-AIQuota-v1.2.0-macOS-arm64.notchplugin) · [SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.10.1/NotchBase-AIQuota-v1.2.0-macOS-arm64.notchplugin.sha256)　[Windows 版](https://github.com/xijuangu/NotchBase/releases/download/v2.10.1/NotchBase-AIQuota-v1.2.0-Windows-x64.notchplugin) · [SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.10.1/NotchBase-AIQuota-v1.2.0-Windows-x64.notchplugin.sha256)。2.10.1 标准版已随附 AI 额度 1.2.0。升级后可在「模块与页面」中启用。
 
@@ -138,24 +138,19 @@ https://github.com/user-attachments/assets/4c5cb768-31f2-4884-9eb7-26a3e8306104
 
 ## 让 AI 写一个模块
 
-[在官网定制提示词](https://xijuangu.github.io/NotchBase/#module-ai)，或复制下面的例子。先解压[模块开发包](#下载)，用能读写文件、运行构建命令的 AI 助手打开这个目录。把平台和需求换成自己的，告诉它**平时看什么、什么时候提醒、空间变小时保留什么**。
+先[下载并解压开发包](#下载)，用 AI 编程助手打开解压目录。去[官网生成提示词](https://xijuangu.github.io/NotchBase/docs/create.html#module-ai)，也可以直接说出最想省掉的一步。
 
-```text
-请读开发包的 VERSION、README.md 和 skills/notchbase-module-dev/SKILL.md，为【Windows 11 x64】独立制作【喝水计数器，点击加一，重启后保留杯数】。
-平时在顶部显示杯数。在卡片里放一个可打开模块设置的按钮，让我能调整每日目标。首次达标时发一条结果提醒，静音时卡片仍显示已达标。
-只使用公开 SDK 和平台接口。明确区分进度和结果提醒，由 NotchBase 负责未读、提示音、返回摘要和跳转。
-理想内容宽度 480，窄时保留杯数、目标和加一按钮，宽时多显示一条进度条。
-参考技能目录中的 references/authoring.md、notices.md、layout.md 和平台的 Examples/Transfer，核对公开 API、能力声明和最低版本。
-先编译检查并说明数据用途，等我同意再运行预览和测试。验证跨过目标只提醒一次、宽度变化和重启恢复。交付源码、.notchplugin、SHA-256、安装说明，标出实际结果与待验项。
-```
+> 请读 skills/notchbase-module-dev/SKILL.md。我用 Windows，每次都要展开面板才能知道还有几条待办。先帮我看看现有设置能否解决。
 
-用 Mac 时，平台填「macOS 14 或更高版本，Apple 芯片」。想把一个想法做成两端版本时，分别构建和测试。更多[提示词和可运行练习](SDK/README.md#让编程助手帮忙)。如果只需要时钟、文字或链接，可以让 AI 参照[共享卡片格式](docs/INSTALL-MODULES.md#自己写一张卡片)直接生成 `.notchmodule`。收到文件后，先检查内容和来源，再决定是否安装。
+**想继续改？** 把原项目也交给助手。例如“我想一次拖进六行文字，每页三项，保留原来的勾选记录”。助手可以从[分组清单](SDK/README.md#试用分组清单)找到相近做法。
+
+**想先听建议？** 试试“对照开发包看看这个旧模块，哪些操作可以更方便？先列两条建议，保留现有代码”。[按需求找能力](SDK/skills/notchbase-module-dev/references/capabilities.md) · [官方模块与示例](SDK/skills/notchbase-module-dev/references/patterns.md) · [更多提示词](SDK/README.md#让编程助手帮忙)
 
 ## 自己开发模块
 
 **想做一张能记住进度的卡片？** 两端的开发包都附有[分组清单](SDK/README.md#试用分组清单)。把六行文字拖入卡片，试试翻页、勾选、退出重开和完成提醒。再让 AI 按你的习惯调整它。
 
-下载[模块开发包](https://github.com/xijuangu/NotchBase/releases/download/v2.10.1/NotchBase-v2.10.1-ModuleKit.zip)，[跟着分步命令做一个喝水计数器](https://xijuangu.github.io/NotchBase/#example)，再试试[保留计数的升级练习](SDK/README.md#安装重启升级)。**只需编译自己的模块**，主程序沿用标准版。先在独立窗口试用，满意后把生成的 `.notchplugin` 和校验值发给同平台的朋友。
+下载[模块开发包](https://github.com/xijuangu/NotchBase/releases/download/v2.10.1/NotchBase-v2.10.1-ModuleKit-r2.zip)，[跟着分步命令做一个喝水计数器](https://xijuangu.github.io/NotchBase/docs/develop.html#build)，再试试[保留计数的升级练习](SDK/README.md#安装重启升级)。**只需编译自己的模块**，主程序沿用标准版。先在独立窗口试用，满意后把生成的 `.notchplugin` 和校验值发给同平台的朋友。
 
 **从一张你已经在用的卡片开始。** Mac 的 7 个随附模块和 Windows 的 4 个随附模块都用同一套公开 SDK。想把「专注计时」改成自己的番茄钟？复制[对应平台的计时器项目](docs/SDK-PARITY.md#试做一个自己的计时器)，换个名字、标识与存储键，修改常用时长，打包后就能和原版并排试用。
 

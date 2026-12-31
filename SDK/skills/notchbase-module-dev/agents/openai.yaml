@@ -1,4 +1,4 @@
 interface:
-  display_name: "NotchBase 模块开发"
-  short_description: "开发和验证双端原生模块，接入紧凑通知、常驻指示与自适应布局"
-  default_prompt: "用 $notchbase-module-dev 帮我做一张能显示任务进度、完成时提醒并随宽度重排的 NotchBase 卡片。"
+  display_name: "NotchBase 模块助手"
+  short_description: "找到现有用法，制作跨平台共享卡片，或用公开 SDK 改进双端模块"
+  default_prompt: "用 $notchbase-module-dev 看看我现在的 NotchBase 模块，找出最能省步骤的用法或改进，先给建议。"

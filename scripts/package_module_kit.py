@@ -20,7 +20,8 @@ SOURCES = {
     **{f'Data/{name}.json': f'Examples/LocalStatus/{name}.json' for name in ('Build', 'Quota', 'Services')},
     **{f'skills/notchbase-module-dev/{name}': f'SDK/skills/notchbase-module-dev/{name}'
        for name in ('SKILL.md', 'agents/openai.yaml', 'references/authoring.md',
-                    'references/notices.md', 'references/layout.md')},
+                    'references/notices.md', 'references/layout.md',
+                    'references/capabilities.md', 'references/patterns.md')},
     **{f'macOS/{name}': f'SDK/{name}' for name in (
         'Examples/Counter.swift', 'build_plugin.sh', 'Package.swift',
         'module.py', 'Tools/Preview.swift', 'Examples/Hydration.swift',

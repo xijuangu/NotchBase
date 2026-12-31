@@ -1,6 +1,6 @@
 # NotchBase Module Kit
 
-用这个开发包做出一张能直接安装的卡片。[从自己的卡片开始](#从自己的卡片开始)，或跟着喝水计数示例完成首次安装和升级。作者只需解压开发包和准备对应平台的工具链。使用者安装 NotchBase 2.10.1 后，双击收到的 `.notchplugin` 即可预览。
+先[按需求找现有用法](skills/notchbase-module-dev/references/capabilities.md)，或从[示例与官方模块](skills/notchbase-module-dev/references/patterns.md)挑一个接近的做法。[从自己的卡片开始](#从自己的卡片开始)，或跟着喝水计数示例完成首次安装和升级。作者只需解压开发包和准备对应平台的工具链。使用者安装 NotchBase 2.10.1 后，双击收到的 `.notchplugin` 即可预览。
 
 **想从现成的卡片开始？** Mac 的 7 个随附模块与 Windows 的 4 个随附模块都能用公开 SDK 独立构建。打开[对应版本的源码清单](https://github.com/xijuangu/NotchBase/blob/v2.10.1/docs/SDK-PARITY.md#随附模块源码)，选一个带 `module.json` 的项目，例如「专注计时」。复制整个目录，在源码和清单里使用自己的标识、名称、署名与存储键，再用 `pack` 打包。
 
@@ -209,17 +209,17 @@ Mac 可查阅 `macOS/Sources/NotchBaseSDK/` 的 Swift 接口和视图组件，Wi
 
 ### 让编程助手帮忙
 
-用能读写文件的编程助手打开解压目录。复制下面这段，替换平台、用途和希望验证的动作。安装过技能的助手也可以直接调用 `$notchbase-module-dev`。把提示词交给普通编程助手时，保留文件路径即可。
+用编程助手打开解压目录。已安装 Skill 时可以直接调用 `$notchbase-module-dev`。也可以把下面这句和你的需求一起发给助手。
 
-```text
-请读当前 NotchBase 开发包的 VERSION、README.md 和 skills/notchbase-module-dev/SKILL.md，在独立目录为【Apple 芯片 Mac / Windows 11 x64，选一个】制作【我的模块】。用户可以【进行什么操作】，卡片显示【结果】，重启后保留【哪些数据】。先查 references/authoring.md、对应平台的公开接口和最接近的示例。按需声明能力和最低版本。先做 doctor 和 check，说明数据用途和权限。我确认运行后再做 test 和 dev。交付源码、.notchplugin、SHA-256 和安装步骤，分别列出自动检查、实际试用与待验项。
-```
+> 请读开发包的 VERSION、README.md 和 skills/notchbase-module-dev/SKILL.md。先看现有用法能否解决我的需求，再按需选共享卡片或公开 SDK。用我的平台和当前项目继续，保留已有选择与数据。
 
-**需要提醒或自适应时，追加这一段。** 例子用模拟数据，换成实际项目时保留想要的规则。
+**第一次做**　“我用 Windows，想一次拖入六行待办，每页三项，重开后保留进度。全部做完提醒一次。” 可以从[分组清单](#试用分组清单)改起。
 
-```text
-请同时读技能目录的 references/notices.md、references/layout.md 和平台目录的 Examples/Transfer。只用公开 SDK 和平台接口，这组接口至少需要 2.9.0。按项目全部接口中要求最高的版本填写 minimumHostVersion，例如分组清单仍用 2.10.0。用按钮模拟导出从 68% 到 90% 再到成功或失败。给卡片加一个打开自身设置的按钮。卡片与紧凑指示显示最新进度，开始发送进度，更新原句柄，结束另发结果。显式区分两种类型，由宿主提供摘要和未读管理。静音、过期或停用后妥善收尾。理想卡片 560 × 128，依实际宽度排版，小于 440 时进度换行，达到 530 再显示剩余时间。检查三档和 420 窄屏、单侧文字、标题和通知结束后的恢复。给出能实际触发通知的操作或预览步骤。
-```
+**继续修改**　“这是上次的清单。我想收起面板时看到还剩几项，保留每页三项和勾选记录。” 把原项目交给助手。先试模块的「显示未完成数量」和面板的顶部显示设置。
+
+**只看建议**　“请对照这份开发包审视旧模块。哪些操作可以少点一次？哪些功能能交给底座？按收益排序，先给建议。” 你可以从中只挑一项继续做。
+
+开发原生模块时，先用 `doctor` 和 `check` 核对工具链与清单。审阅源码、数据用途和权限后，再授权运行 `test` 和 `dev`。交付包括源码、安装文件、SHA-256 和试用方法。若涉及提醒或尺寸，按[通知练习](skills/notchbase-module-dev/references/notices.md)和[布局示例](skills/notchbase-module-dev/references/layout.md)选取对应操作。
 
 **练习升级后保留数据**
 

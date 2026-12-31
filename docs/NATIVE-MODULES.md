@@ -2,9 +2,9 @@
 
 [首页](../README.md) · [只想安装别人发来的文件](INSTALL-MODULES.md) · [Swift SDK](MODULES.md) · [Windows SDK](WINDOWS-MODULES.md)
 
-**编译一次自己的模块，双击就能在标准版里试用。** 下载 [NotchBase 2.10.1 模块开发包](https://github.com/xijuangu/NotchBase/releases/download/v2.10.1/NotchBase-v2.10.1-ModuleKit.zip)（[SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.10.1/NotchBase-v2.10.1-ModuleKit.zip.sha256)），解压后选择 `macOS` 或 `Windows` 目录。内含项目模板、独立预览、SDK 源码和示例。使用者收到单个 `.notchplugin` 文件，就能直接导入已安装的 NotchBase。
+**编译一次自己的模块，双击就能在标准版里试用。** 下载 [NotchBase 2.10.1 模块开发包修订版](https://github.com/xijuangu/NotchBase/releases/download/v2.10.1/NotchBase-v2.10.1-ModuleKit-r2.zip)（[SHA-256](https://github.com/xijuangu/NotchBase/releases/download/v2.10.1/NotchBase-v2.10.1-ModuleKit-r2.zip.sha256)），解压后选择 `macOS` 或 `Windows` 目录。内含项目模板、独立预览、SDK 源码和示例。使用者收到单个 `.notchplugin` 文件，就能直接导入已安装的 NotchBase。
 
-**跟着开发包做**　[通用提示词](../SDK/README.md#让编程助手帮忙) · [接口与清单](../SDK/skills/notchbase-module-dev/references/authoring.md) · [通知练习](../SDK/skills/notchbase-module-dev/references/notices.md) · [尺寸与指示](../SDK/skills/notchbase-module-dev/references/layout.md)。解压后在 `skills/notchbase-module-dev/references/` 就能离线阅读后三份指南。
+**跟着开发包做**　[按需求找能力](../SDK/skills/notchbase-module-dev/references/capabilities.md) · [官方模块与示例](../SDK/skills/notchbase-module-dev/references/patterns.md) · [通用提示词](../SDK/README.md#让编程助手帮忙) · [接口与清单](../SDK/skills/notchbase-module-dev/references/authoring.md) · [通知练习](../SDK/skills/notchbase-module-dev/references/notices.md) · [尺寸与指示](../SDK/skills/notchbase-module-dev/references/layout.md)。解压后在 `skills/notchbase-module-dev/references/` 就能离线阅读这些指南。
 
 要试用源码中的新接口，可在仓库根目录运行 `python3 scripts/package_module_kit.py`，再从 `build/release` 解压与源码同版本的开发包。安装新模块时请核对它要求的最低应用版本。
 

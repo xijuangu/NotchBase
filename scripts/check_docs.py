@@ -23,7 +23,7 @@ if f'## [{version}] · 开发中' in changelog.splitlines():
         raise SystemExit('请在更新记录中保留当前公开版的发布链接')
     published = release[1]
 prefix = 'https://github.com/xijuangu/NotchBase/releases/download/'
-kit = 'ModuleKit-r2.zip' if published == '2.8.0' else 'ModuleKit.zip'
+kit = 'ModuleKit-r2.zip' if published in ('2.8.0', '2.10.1') else 'ModuleKit.zip'
 downloads = {
     f'{prefix}v{published}/NotchBase-v{published}-{platform}{checksum}'
     for platform in ('macOS-arm64-adhoc.zip', 'Windows-x64-Setup.exe', kit)
