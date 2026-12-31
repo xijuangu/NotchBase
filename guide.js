@@ -82,6 +82,9 @@ function setupBrief() {
   const fields = document.querySelector('.brief-inputs');
   const sample = document.querySelector('.brief-sample');
   const idea = fields.querySelector('#idea');
+  const intent = fields.querySelector('#intent');
+  const manual = fields.querySelector('#manual');
+  const options = fields.querySelector('#custom-options');
   const indicator = fields.querySelector('#keep-status');
   const notices = fields.querySelector('#send-notice');
   const settings = fields.querySelector('#open-settings');
@@ -103,10 +106,16 @@ function setupBrief() {
 
   function render() {
     ideas.forEach((button, i) => button.setAttribute('aria-pressed', String(idea.value === prompts[i])));
-    size.hidden = !layout.checked;
-    const invalid = layout.checked && dimensions.some(input =>
+    const review = intent.value === 'review';
+    const edit = intent.value === 'edit';
+    const custom = manual.checked && !review;
+    manual.closest('label').hidden = review;
+    options.hidden = !custom;
+    size.hidden = !custom || !layout.checked;
+    const invalid = !size.hidden && dimensions.some(input =>
       !input.validity.valid || (input.value && !Number.isSafeInteger(input.valueAsNumber)));
     error.textContent = !idea.value.trim() ? '先写下你想做的事。' :
+      custom && ![indicator, notices, settings, layout].some(item => item.checked) ? '请选择功能，或取消手动指定。' :
       invalid ? '宽高请填正整数。留空的尺寸跟随内容。' : '';
     copy.disabled = !!error.textContent;
     copy.querySelector('span').textContent = mac ? '复制 Mac 提示词' : '复制 Windows 提示词';
@@ -115,25 +124,34 @@ function setupBrief() {
       return;
     }
 
-    const platform = mac ? 'Apple 芯片 Mac（SwiftUI）' : 'Windows 11 x64（C# 和 WPF）';
-    const refs = ['authoring.md'];
-    if (notices.checked) refs.push('notices.md');
-    if (layout.checked || indicator.checked) refs.push('layout.md');
-    const usesTransfer = notices.checked || settings.checked;
-    const checklist = idea.value.trim() === prompts[0];
-    const minimum = checklist ? '2.10.0' : usesTransfer ? '2.9.0' :
-      !mac && indicator.checked ? '2.7.0' : layout.checked ? '2.6.0' : '2.5.0';
+    const os = mac ? 'Apple 芯片 Mac' : 'Windows 11 x64';
     const parts = [
-      '请只用 NotchBase 2.10.1 开发包的公开接口，在独立目录为 ' + platform + ' 制作可导入的原生模块。' + idea.value.trim(),
-      '先读 VERSION、README.md 和 skills/notchbase-module-dev/SKILL.md，再读技能目录 references/ 下的 ' + refs.join('、') + '。核对平台公开 API' +
-        (usesTransfer ? '，参考 ' + (mac ? 'macOS' : 'Windows') + '/Examples/Transfer' : '') + '。'
+      '我用 ' + os + ' 上的 NotchBase。' + (review ? '请只读评估下面的需求。' : edit ? '请在原项目上继续修改。' : '') + '\n' + idea.value.trim(),
+      '先读开发包的 VERSION、README.md 和 skills/notchbase-module-dev/SKILL.md，按需查该技能目录 references/ 下的 capabilities.md 和 patterns.md。'
     ];
-    const omitted = [!indicator.checked && '常驻指示', !notices.checked && '紧凑通知',
-      !settings.checked && '独立设置界面', !layout.checked && '尺寸声明'].filter(Boolean);
-    if (omitted.length) parts.push('以本次的功能选择为准，先略过' + omitted.join('、') + '。');
-    if (checklist) {
-      parts.push('以 ' + (mac ? 'macOS' : 'Windows') + '/Examples/Pages 为起点，复制到自己的目录并更换模块标识、名称和署名。在保留 2、4、6 项的基础上补上每页 3 项并设为默认。用六行文字验收两页、跨页勾选与重开恢复。');
+    if (review) {
+      parts.push('只给建议，保留文件和设置原样。对照已有用法与公开 SDK，指出能省步骤的设置、可复用的功能或可精简之处。按收益给出最值得做的改进和试用方法。');
+      prompt.textContent = parts.join('\n\n');
+      return;
     }
+    if (edit) parts.push('先读现有实现和用户选择，保留标识、署名、配置和数据，只改本次要求。');
+    if (!custom) {
+      parts.push('先看现有模块或设置能否满足，能解决就给操作步骤。需要另做时，固定文字、时钟和网页可用 .notchmodule 共享卡片。需要交互或动态数据时，按需复用公开 SDK 和相近示例，只加入与本次目标有关的能力。');
+    } else {
+      parts.push(manualFeatures(mac));
+    }
+    if (!edit && !custom && idea.value.trim() === prompts[0]) {
+      parts.push('参考 Examples/Pages 的分页和保存做法，保留每页 2、4、6 项，增加 3 项并设为默认。用六行文字核对两页、跨页勾选和重开恢复。');
+    }
+    parts.push('如需开发原生模块，用对应平台的公开接口独立构建，按实际接口填写清单与最低版本。先 check 并说明数据用途，经我同意后再运行 test 和 dev。交付源码、安装文件、SHA-256 和试用方法。');
+    prompt.textContent = parts.join('\n\n');
+  }
+
+  function manualFeatures(mac) {
+    const parts = ['紧凑指示、通知、设置和尺寸以本次手动选择为准，保留原项目已有能力。'];
+    const omitted = [!indicator.checked && '紧凑指示', !notices.checked && '紧凑通知',
+      !settings.checked && '独立设置界面', !layout.checked && '尺寸声明'].filter(Boolean);
+    if (omitted.length) parts.push('本次不新增' + omitted.join('、') + '。');
     if (indicator.checked) {
       parts.push(mac
         ? '提供 SwiftUI 紧凑指示，平时显示最新状态。空间紧张时优先保留关键信息，兼顾刘海分侧。'
@@ -141,9 +159,9 @@ function setupBrief() {
     }
     if (notices.checked) {
       parts.push('声明 compactNotices，实现 ' + (mac
-        ? 'CompactNoticeProviding，通过 CompactNoticeDelivery.post(_:kind:) 发送 .progress 和 .result'
-        : 'ICompactNoticeProvider，通过 ICompactNoticeDelivery.Post(notice, kind) 发送 NoticeKind.Progress 和 NoticeKind.Result') +
-        '。先更新卡片。进度复用原句柄，完成或失败另发一次结果。由宿主管理最近通知、已读、离开汇总与声音。验证标题下的结果、点开回到卡片与静音后卡片仍可用。');
+        ? 'CompactNoticeProviding，通过 CompactNoticeDelivery.post(_:kind:) 按需发送 .progress 或 .result'
+        : 'ICompactNoticeProvider，通过 ICompactNoticeDelivery.Post(notice, kind) 按需发送 NoticeKind.Progress 或 NoticeKind.Result') +
+        '。进度更新原句柄，结果单独发送。先更新卡片，由底座管理未读、返回摘要与跳转。');
     }
     if (settings.checked) {
       parts.push('提供一个可保存的模块偏好。' + (mac
@@ -161,10 +179,7 @@ function setupBrief() {
         '）。' + (surfaces.length > 1 ? '分别处理' + surfaces.join('、') + '的尺寸。' : '') +
         '按实际分配重排。窄时保留核心操作和关键数值，宽时补充细节。验证三档及 420 窄屏。');
     }
-    parts.push('按实际接口填写 module.json，minimumHostVersion 至少 ' + minimum +
-      '。按用到的最高版本填写。涉及' + (mac ? '暂存或关闭确认时参考 Examples/Draft' : '持续任务或设置草稿时参考 Examples/Session') +
-      '，使用这些新接口至少需要 2.10.0。先运行 doctor 和 check，说明数据与权限。经我同意再运行 test 和 dev，实际触发关键操作。做分页待办时参考 Examples/Pages，沿用示例接口至少需要 2.10.0。按需求检查保存失败、重开后数据、重复提醒与停用清理。用 pack 打包，交付源码、.notchplugin、SHA-256 和安装说明，分别列出通过、失败和待验证的步骤。');
-    prompt.textContent = parts.join('\n\n');
+    return parts.join('\n');
   }
 
   ideas.forEach((button, i) => {

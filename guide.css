@@ -648,7 +648,11 @@
 .composer summary::-webkit-details-marker { display: none; }
 .composer summary .icon { transition: transform .2s var(--ease); }
 .composer details[open] summary .icon { transform: rotate(180deg); }
-.composer-options[open] { padding-bottom: 16px; }
+.brief-mode, .manual-choice { display: flex; align-items: center; gap: 10px; min-height: 46px; font-size: 15px; }
+.brief-mode { flex-wrap: wrap; justify-content: space-between; padding-block: 4px 12px; }
+.brief-mode select { color-scheme: dark; font: inherit; font-size: 16px; color: #edfffa; background: #123238; border: 1px solid #a1c4bc66; border-radius: 10px; padding: 9px 12px; cursor: pointer; }
+.manual-choice { cursor: pointer; width: fit-content; }
+.composer-options { padding-bottom: 16px; }
 .composer-options fieldset { margin-top: 10px; }
 .composer-options legend { font-size: 15px; }
 .composer .copy-prompt { width: 100%; justify-content: center; margin-top: 16px; }
